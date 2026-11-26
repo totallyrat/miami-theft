@@ -57,6 +57,7 @@ const _col = { x: 0, z: 0, nx: 0, nz: 0, hit: 0 };
 const _hip = new THREE.Vector3();
 const _m4 = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _v = new THREE.Vector3(), _one = new THREE.Vector3(1, 1, 1);
 let NEXT_ID = 1;
+const _dm = new THREE.Matrix4(), _dt = new THREE.Matrix4(), _dr = new THREE.Matrix4();
 
 export class Vehicle {
   constructor(type, x, z, yaw = 0, paint) {
@@ -433,6 +434,15 @@ export class Vehicle {
     return out;
   }
 
+  // cars with a door that visibly swings open (closed-cabin cars: not bikes, buggies, the bus or the tank)
+  get hasDoor() { return this.kind === 'car' && !this.def.open && this.type !== 'bus'; }
+  // where you stand to open the driver's door: just behind it, so it swings past you
+  doorStand() {
+    const ds = G.vehicles.doorShape(this);
+    const lx = ds.xmax + 0.55, lz = ds.z0 - 0.35;
+    const c = Math.cos(this.yaw), s = Math.sin(this.yaw);
+    return [this.x + lx * c + lz * s, this.z - lx * s + lz * c];
+  }
   // door position (driver side = local +X)
   doorPos(side = 1) {
     const d = this.def;
@@ -563,6 +573,79 @@ export class Vehicles {
     this.renderer = new VehicleRenderer(scene);
     this.hash = new SpatialHash(12);
     this.tmp = [];
+    this.doors = new Map(); // vehicle -> { open 0..1, target, delay }
+    this.doorShapes = {};
+  }
+  // ------------------------------------------------------------ opening doors
+  door(v, open, delay = 0) {
+    if (!v || !v.hasDoor) return;
+    let st = this.doors.get(v);
+    if (!st) { if (!open) return; st = { open: 0, target: 1, delay: 0 }; this.doors.set(v, st); }
+    st.target = open ? 1 : 0; st.delay = delay;
+    if (open) bus.emit('sound', 'door', v.x, v.z);
+  }
+  // measured from each model: how far out the side is at the door, sill / window line / roof heights
+  doorShape(v) {
+    const d = v.def, key = d.model;
+    if (this.doorShapes[key]) return this.doorShapes[key];
+    const pa = this.renderer.modelGeo(d.model, false).attributes.position.array;
+    const s = d.seat || [0.45, 0.55, 0.1], z0 = s[2] - 0.42, z1 = s[2] + 0.75, zm = (z0 + z1) / 2;
+    // cast rays at the real surface (low-poly sides are big panels whose corners lie outside the door area)
+    const side = (y, z) => {
+      let best = -Infinity;
+      for (let i = 0; i < pa.length; i += 9) {
+        const ay = pa[i + 1], az = pa[i + 2], by = pa[i + 4], bz = pa[i + 5], cy = pa[i + 7], cz = pa[i + 8];
+        const dd = (by - ay) * (cz - az) - (bz - az) * (cy - ay);
+        if (Math.abs(dd) < 1e-9) continue;
+        const u = ((y - ay) * (cz - az) - (z - az) * (cy - ay)) / dd, w = ((by - ay) * (z - az) - (bz - az) * (y - ay)) / dd;
+        if (u < 0 || w < 0 || u + w > 1) continue;
+        const x = pa[i] + (pa[i + 3] - pa[i]) * u + (pa[i + 6] - pa[i]) * w;
+        if (x > best) best = x;
+      }
+      return best;
+    };
+    let xmax = -Infinity;
+    for (const y of [0.5, 0.6, 0.7, 0.8, 0.9]) { const x = side(y, zm); if (x > 0 && x <= d.wid / 2 + 0.05) xmax = Math.max(xmax, x); }
+    if (!(xmax > 0.3)) xmax = d.wid / 2 - 0.05;
+    let sill = 0.3, roof = 0;
+    for (let y = 0.15; y < 0.8; y += 0.03) if (side(y, zm) > xmax - 0.18) { sill = y; break; }
+    for (let y = 2.4; y > sill + 0.4; y -= 0.04) if (side(y, zm) > 0.25) { roof = y; break; }
+    sill = clamp(sill, 0.18, 0.6);
+    const top = clamp((roof || sill + 1.0) - 0.08, sill + 0.55, sill + 1.15), belt = sill + (top - sill) * 0.56;
+    const sh = { xmax, sill, top, belt, z0, z1, len: z1 - z0 };
+    // the swinging panel, built around its hinge (front edge, outer skin) so it can just rotate
+    const b = new GeoBuilder(), L = sh.len;
+    b.boxMM(-0.07, sill, -L, 0, belt, 0, 0xffffff, F.PAINT);                       // outer skin (body colour)
+    b.boxMM(-0.075, sill + 0.03, -L + 0.03, -0.07, belt - 0.02, -0.03, 0x2a2a2e);     // inner trim
+    b.boxMM(-0.05, belt, -L, -0.02, top, -L + 0.07, 0xffffff, F.PAINT);              // window frame
+    b.boxMM(-0.05, top - 0.05, -L, -0.02, top, -0.12, 0xffffff, F.PAINT);
+    b.boxMM(-0.045, belt, -L + 0.07, -0.025, top - 0.05, -0.12, 0x1b2633, F.GLASS); // window
+    b.boxMM(-0.02, belt - 0.16, -L + 0.12, 0.0, belt - 0.12, -L + 0.3, 0xc8c8c8, F.METAL); // handle
+    sh.panel = b.build();
+    const h = new GeoBuilder();                                                       // the dark doorway it leaves behind
+    h.boxMM(xmax + 0.004, sill + 0.02, z0 + 0.02, xmax + 0.012, top - 0.02, z1 - 0.02, 0x141416);
+    sh.hole = h.build();
+    return (this.doorShapes[key] = sh);
+  }
+  updateDoors(dt) {
+    for (const [v, st] of this.doors) {
+      if (v.removed || v.destroyed) { this.doors.delete(v); continue; }
+      if (st.delay > 0) { st.delay -= dt; continue; }
+      const was = st.open;
+      st.open = st.target ? Math.min(1, st.open + dt * 3.2) : Math.max(0, st.open - dt * 4.2);
+      if (!st.target && was > 0 && st.open === 0) { this.doors.delete(v); bus.emit('sound', 'door', v.x, v.z); }
+    }
+  }
+  pushDoors(r) {
+    for (const [v, st] of this.doors) {
+      if (st.open <= 0) continue;
+      const sh = this.doorShape(v), key = v.def.model;
+      v.bodyMatrix(_m4);
+      r.pushRaw('dhole:' + key, () => sh.hole, 6, _m4, _white);
+      const e = st.open, ang = -1.2 * (e * e * (3 - 2 * e)); // ~70 degrees, eased
+      _dm.copy(_m4).multiply(_dt.makeTranslation(sh.xmax, 0, sh.z1)).multiply(_dr.makeRotationY(ang));
+      r.pushRaw('door:' + key, () => sh.panel, 6, _dm, v.paint);
+    }
   }
   spawn(type, x, z, yaw, paint) {
     const v = new Vehicle(type, x, z, yaw, paint);
@@ -595,6 +678,7 @@ export class Vehicles {
     const r = this.renderer;
     r.begin(cam, dt);
     for (const v of this.list) r.push(v);
+    if (this.doors.size) { this.updateDoors(dt); this.pushDoors(r); }
     if (G.net) G.net.renderVehicles(r);
     if (G.drones) G.drones.render(r);
     r.end();

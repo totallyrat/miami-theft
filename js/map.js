@@ -416,7 +416,7 @@ export function buildMap() {
     }
     return best;
   };
-  map.findPath = (fromNode, toNode) => aStar(nodes, edges, fromNode, toNode);
+  map.findPath = (fromNode, toNode, plain = false) => aStar(nodes, edges, fromNode, toNode, plain); // plain: shortest distance, no avenue preference
   map.districtAt = (x, z) => DISTRICT_NAMES[district(x, z)] || 'Miami';
   map.poi = (id) => pois.find((p) => p.id === id);
   return map;
@@ -471,7 +471,7 @@ function makeBuilding(rng, d, fp, block) {
 }
 
 // --------------------------------------------------------------- A*
-function aStar(nodes, edges, start, goal) {
+function aStar(nodes, edges, start, goal, plain) {
   if (!start || !goal) return null;
   if (start === goal) return [start.id];
   const N = nodes.length;
@@ -496,7 +496,7 @@ function aStar(nodes, edges, start, goal) {
       const nb = e.a === cur ? e.b : e.a;
       if (closed[nb]) continue;
       // prefer wide roads a little (like a sat-nav would)
-      const cost = g[cur] + e.len * (e.w >= 18 ? 0.85 : 1);
+      const cost = g[cur] + e.len * (e.w >= 18 && !plain ? 0.85 : 1);
       if (cost < g[nb]) {
         if (g[nb] === Infinity) open.push(nb);
         came[nb] = cur; g[nb] = cost; f[nb] = cost + Math.hypot(nodes[nb].x - goal.x, nodes[nb].z - goal.z) * 0.85;

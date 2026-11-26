@@ -2,7 +2,7 @@
 // San Fuerarara (Fuera Streets) and Reba McReba (the Gold Coast Federal Reserve job).
 import { G, dist, rand } from './game.js';
 import { poiToWorld, FUERA } from './map.js';
-import { streetPath } from './crew.js';
+import { routePath } from './crew.js';
 
 // ---------------------------------------------------------------- places
 const pat = () => G.map.poi('patio');
@@ -64,7 +64,7 @@ export const GANG = [
         ['chato', "Nah, I'm messing with you. Nobody tells Tony nothing. Chato. San Fuerarara."],
         ['chato', "Walk with me. Hands where the homies can see them. They're friendly. Mostly."],
       ]);
-      const there = S.lead('chato', [...streetPath(cx, cz, H.gate[0], H.gate[1], 1), H.yard, H.door, H.inside], { waitFor: 11 });
+      const there = S.lead('chato', [...routePath(cx, cz, H.gate[0], H.gate[1]), H.yard, H.door, H.inside], { waitFor: 11 });
       yield* S.talk([
         ['chato', "This is Fuera Streets. The city forgot about us, so we stopped asking it for stuff."],
         ['chato', "Rent's cheap, the tacos are the best in Florida, and the cops only come when somebody's already dead."],
@@ -225,7 +225,7 @@ export const GANG = [
       ]);
     },
     steps: [
-      { type: 'follow', adopt: 'flaco', model: 'homie3', mode: 'tail', to: at(FUERA.x1 - 8, 260, 'the old rail line'), text: 'Tail Flaco. Stay back, but don\'t lose him', spotted: 'Flaco spotted you and ran.', lost: 'You lost Flaco.' },
+      { type: 'follow', adopt: 'flaco', model: 'homie3', mode: 'tail', via: () => [hq().yard, hq().gate], to: at(FUERA.x1 - 8, 260, 'the old rail line'), text: 'Tail Flaco. Stay back, but don\'t lose him', spotted: 'Flaco spotted you and ran.', lost: 'You lost Flaco.' },
       { type: 'scene', *scene(S) {
         const f = M() && M().sceneActors && M().sceneActors.flaco;
         const fx = f ? f.x : FUERA.x1 - 8, fz = f ? f.z : 260;

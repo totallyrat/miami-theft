@@ -71,7 +71,7 @@ PAINT, TINT, RUBBER, EMIT, METAL, WIN, GLASS, NORMAL = 0, 64, 96, 128, 160, 192,
 GLASSC = (.07, .09, .12)
 
 CARS = [
-    dict(name='hatch', file=('car-low-poly', 'source', 'CARRO1_2.fbx'), rotZ=0, length=3.7, tris=2400, lod=420, ultra=5000, autoAlign=True,
+    dict(name='hatch', file=('car-low-poly', 'source', 'CARRO1_2.fbx'), rotZ=0, length=3.7, tris=2400, lod=420, ultra=5000, autoAlign=True, fixNormals=True,
          mats={'principal': dict(flag=PAINT), 'farol frente': dict(color=(1, .95, .8), flag=EMIT),
                'lanterna tarseira': dict(color=(.9, .05, .05), flag=EMIT), 'seta': dict(color=(1, .5, 0), flag=EMIT),
                'vidro': dict(color=GLASSC, flag=GLASS), 'pneu': dict(color=(.05, .05, .05), flag=RUBBER),
@@ -359,6 +359,16 @@ def auto_align(obj):
         pts = np.array([tuple(v.co) for v in obj.data.vertices])
 
 
+def inward_report(name, obj):
+    me = obj.data
+    if not len(me.polygons):
+        return
+    cen = sum((v.co for v in me.vertices), Vector()) / len(me.vertices)
+    inward = sum(1 for p in me.polygons if p.normal.dot(p.center - cen) < 0) / len(me.polygons)
+    if inward > 0.55:
+        print('  WARNING:', name, 'looks inside-out (%d%% of faces point inwards): set fixNormals=True' % round(inward * 100))
+
+
 def load_and_normalise(cfg):
     reset()
     import_file(P(*cfg['file']))
@@ -372,6 +382,9 @@ def load_and_normalise(cfg):
             bpy.data.objects.remove(o)
     obj = join_meshes(selected_meshes())
     bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+    if cfg.get('fixNormals'):  # inside-out source mesh (the Hatch): make every face point outwards
+        bm = bmesh.new(); bm.from_mesh(obj.data); bmesh.ops.recalc_face_normals(bm, faces=bm.faces); bm.to_mesh(obj.data); bm.free(); obj.data.update()
+    inward_report(cfg['name'], obj)
     if cfg.get('autoAlign'):
         auto_align(obj)
     if cfg.get('preRot'):

@@ -8,21 +8,104 @@ import { Character } from './characters.js';
 const _m = new THREE.Matrix4(), _v = new THREE.Vector3();
 
 // ---------------------------------------------------------------- paths through the street grid
-export function streetPath(fx, fz, tx, tz, side = 1, drive = false) {
+// Routes start on the road you're actually next to (not the nearest junction, which may be behind you),
+// pick whichever junctions make the whole trip shortest, follow the right-hand lane or sidewalk around
+// corners, and walk straight there when the destination is close and in plain view.
+function edgeNear(x, z, heading) {
   const m = G.map;
-  const a = m.nearestNode(fx, fz), b = m.nearestNode(tx, tz);
-  const ids = m.findPath(a, b) || [a.id];
-  const pts = [];
-  for (let i = 0; i < ids.length; i++) {
-    const n = m.nodes[ids[i]], nx = m.nodes[ids[Math.min(ids.length - 1, i + 1)]];
-    const pv = m.nodes[ids[Math.max(0, i - 1)]];
-    let dx = nx.x - pv.x, dz = nx.z - pv.z; const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l;
-    const off = drive ? 3.0 : 10.5; // driving lane / sidewalk
-    pts.push([n.x - dz * off * side, n.z + dx * off * side]);
+  let best = null, bs = Infinity;
+  for (const e of m.edges) {
+    const A = m.nodes[e.a];
+    const t = Math.max(0, Math.min(e.len, (x - A.x) * e.dx + (z - A.z) * e.dz));
+    const px = A.x + e.dx * t, pz = A.z + e.dz * t, d = Math.hypot(px - x, pz - z);
+    const sc = d - (heading ? Math.abs(e.dx * heading[0] + e.dz * heading[1]) * 6 : 0);
+    if (sc < bs) { bs = sc; best = { edge: e, x: px, z: pz, t, d }; }
   }
+  return best;
+}
+function edgeBetween(a, b) { const m = G.map; for (const id of m.nodes[a].edges) { const e = m.edges[id]; if ((e.a === a && e.b === b) || (e.a === b && e.b === a)) return e; } return null; }
+function clearLine(fx, fz, tx, tz) {
+  const d = Math.hypot(tx - fx, tz - fz);
+  if (d < 0.5) return true;
+  return G.city.raycast(fx, 1.0, fz, (tx - fx) / d, 0, (tz - fz) / d, d) >= d - 0.6;
+}
+const laneOff = (e, drive) => (drive ? (e.lanes === 2 ? 2.05 : 3.0) : e.w / 2 + 1.5);
+// a chain of road points -> the right-hand lane / sidewalk line, cornering properly
+function offsetChain(chain, ws) {
+  const out = [];
+  for (let i = 0; i < chain.length; i++) {
+    const p = chain[i];
+    const din = i > 0 ? norm(p.x - chain[i - 1].x, p.z - chain[i - 1].z) : null;
+    const dout = i < chain.length - 1 ? norm(chain[i + 1].x - p.x, chain[i + 1].z - p.z) : null;
+    const oin = i > 0 ? ws[i - 1] : 0, oout = i < chain.length - 1 ? ws[i] : 0;
+    if (!din || !dout) { const d = din || dout, o = din ? oin : oout; if (d) out.push([p.x - d[1] * o, p.z + d[0] * o]); continue; }
+    const r1 = [-din[1], din[0]], r2 = [-dout[1], dout[0]];
+    const a1 = [p.x + r1[0] * oin, p.z + r1[1] * oin], a2 = [p.x + r2[0] * oout, p.z + r2[1] * oout];
+    const cr = din[0] * dout[1] - din[1] * dout[0], dot = din[0] * dout[0] + din[1] * dout[1];
+    if (dot < -0.5) { out.push(a1, a2); continue; }            // U-turn: two points
+    if (Math.abs(cr) < 0.15) { out.push(a1); continue; }       // straight on
+    const t = ((a2[0] - a1[0]) * dout[1] - (a2[1] - a1[1]) * dout[0]) / cr;
+    out.push([a1[0] + din[0] * t, a1[1] + din[1] * t]);
+  }
+  return out;
+}
+function norm(x, z) { const l = Math.hypot(x, z); return l < 1e-6 ? null : [x / l, z / l]; }
+function simplify(pts) {
+  const out = [];
+  for (const p of pts) {
+    if (out.length && Math.hypot(p[0] - out[out.length - 1][0], p[1] - out[out.length - 1][1]) < 1) continue;
+    if (out.length >= 2) {
+      const a = out[out.length - 2], b = out[out.length - 1];
+      const d1 = norm(b[0] - a[0], b[1] - a[1]), d2 = norm(p[0] - b[0], p[1] - b[1]);
+      if (d1 && d2 && d1[0] * d2[0] + d1[1] * d2[1] > 0.999) out.pop(); // collinear
+    }
+    out.push(p);
+  }
+  return out;
+}
+function legPath(fx, fz, tx, tz, drive, heading) {
+  const m = G.map;
+  if (!drive && Math.hypot(tx - fx, tz - fz) < 70 && clearLine(fx, fz, tx, tz)) return [[tx, tz]];
+  const from = edgeNear(fx, fz, heading), to = edgeNear(tx, tz, null);
+  const fe = from.edge, te = to.edge;
+  let chain, ws;
+  if (fe === te) {
+    chain = [{ x: from.x, z: from.z }, { x: to.x, z: to.z }]; ws = [laneOff(fe, drive)];
+  } else {
+    const plen = (p) => { let l = 0; for (let i = 1; i < p.length; i++) l += Math.hypot(m.nodes[p[i]].x - m.nodes[p[i - 1]].x, m.nodes[p[i]].z - m.nodes[p[i - 1]].z); return l; };
+    let best = null, bc = Infinity;
+    for (const sa of [fe.a, fe.b]) {
+      const S = m.nodes[sa];
+      const behind = heading && ((S.x - from.x) * heading[0] + (S.z - from.z) * heading[1]) < -1;
+      for (const eb of [te.a, te.b]) {
+        const E = m.nodes[eb];
+        const p = sa === eb ? [sa] : m.findPath(S, E, true);
+        if (!p) continue;
+        if (p.length > 1 && p[1] === (sa === fe.a ? fe.b : fe.a)) continue;          // doubles back along the start road
+        if (p.length > 1 && p[p.length - 2] === (eb === te.a ? te.b : te.a)) continue; // overshoots along the end road
+        const c = Math.hypot(S.x - from.x, S.z - from.z) + plen(p) + Math.hypot(E.x - to.x, E.z - to.z) + (behind ? 150 : 0);
+        if (c < bc) { bc = c; best = p; }
+      }
+    }
+    if (!best) best = [m.nearestNode(fx, fz).id, ...(m.findPath(m.nearestNode(fx, fz), m.nearestNode(tx, tz), true) || []).slice(1)];
+    chain = [{ x: from.x, z: from.z }, ...best.map((id) => m.nodes[id]), { x: to.x, z: to.z }];
+    ws = [laneOff(fe, drive)];
+    for (let i = 0; i < best.length - 1; i++) { const e = edgeBetween(best[i], best[i + 1]); ws.push(laneOff(e || fe, drive)); }
+    ws.push(laneOff(te, drive));
+  }
+  const pts = offsetChain(chain, ws);
   pts.push([tx, tz]);
   return pts;
 }
+// opts: { drive, heading: [x, z], via: [[x, z], ...] }
+export function routePath(fx, fz, tx, tz, opts = {}) {
+  const out = [];
+  let sx = fx, sz = fz;
+  for (const v of opts.via || []) { out.push(v); sx = v[0]; sz = v[1]; }
+  out.push(...legPath(sx, sz, tx, tz, !!opts.drive, opts.heading || null));
+  return simplify(out);
+}
+export function streetPath(fx, fz, tx, tz, side = 1, drive = false) { void side; return routePath(fx, fz, tx, tz, { drive }); }
 
 // ---------------------------------------------------------------- seats
 function seatFor(v, idx) {
@@ -138,6 +221,7 @@ export class LeaderBrain {
     }
     const wait = this.mode === 'escort' && pd > (this.drive ? 75 : 22);
     if (this.drive) return this.driveStep(dt, wait);
+    this.advance(c.x, c.z, 1.2);
     if (this.i >= this.pts.length) { this.done = true; c.vx = c.vz = 0; if (this.onArrive) this.onArrive(); return; }
     const [tx, tz] = this.pts[this.i], dx = tx - c.x, dz = tz - c.z, d = Math.hypot(dx, dz);
     if (d < 1.2) { this.i++; return; }
@@ -148,14 +232,23 @@ export class LeaderBrain {
     c.yaw += angDiff(Math.atan2(dx, dz), c.yaw) * Math.min(1, dt * 7);
     if (d > 30 && pd > 60) { c.x = tx; c.z = tz; } // teleport-catch-up when nobody is looking
   }
+  // move on to the next point once we're close, or already past it along the route (no circling back)
+  advance(px, pz, rad) {
+    while (this.i < this.pts.length - 1) {
+      const [ax, az] = this.pts[this.i], [bx, bz] = this.pts[this.i + 1];
+      const near = Math.hypot(ax - px, az - pz) < rad;
+      const past = (px - ax) * (bx - ax) + (pz - az) * (bz - az) > 0;
+      if (near || past) this.i++; else break;
+    }
+  }
   driveStep(dt, wait) {
     const v = this.drive, c = this.char;
     if (v.destroyed) { this.done = true; return; }
     v.static = false;
     if (this.i >= this.pts.length) { v.ctrl.throttle = 0; v.ctrl.handbrake = true; if (Math.abs(v.speed) < 1) { this.done = true; if (this.onArrive) this.onArrive(); } return; }
+    this.advance(v.x, v.z, 7);
     let [tx, tz] = this.pts[this.i];
     const d = dist(tx, tz, v.x, v.z);
-    if (d < 7 && this.i < this.pts.length - 1) { this.i++; [tx, tz] = this.pts[this.i]; }
     const last = this.i >= this.pts.length - 1;
     if (last && d < 5) { this.i = this.pts.length; return; }
     // look ahead along the route for corners

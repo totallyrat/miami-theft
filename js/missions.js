@@ -6,7 +6,7 @@ import { GeoBuilder, F } from './models.js';
 import { MAT } from './render.js';
 import { poiToWorld } from './map.js';
 import { VEH } from './vehicles.js';
-import { LeaderBrain, streetPath } from './crew.js';
+import { LeaderBrain, routePath } from './crew.js';
 
 export const CONTACTS = {
   tony: { name: 'Tony "Flamingo" Moretti', avatar: '🦩', color: '#ff5fa2', bio: 'Runs Star Island. Owns half the cops and all of the flamingos.' },
@@ -504,13 +504,14 @@ export class Missions {
       G.npc.add(c); a.spawned.push(c);
     }
     let v = null;
+    const pts = routePath(c.x, c.z, to.x, to.z, { drive: !!s.drive, via: s.via ? s.via() : null });
     if (s.drive) {
-      const r = G.map.nearestRoad(c.x, c.z), e = r.edge;
-      v = G.vehicles.spawn(s.vtype || 'lowrider', r.x - e.dz * 3, r.z + e.dx * 3, Math.atan2(e.dx, e.dz), s.paint);
+      // the car waits in the right lane, already pointing the way it's going
+      const [sx, sz] = pts[0], nx = pts[1] || [to.x, to.z];
+      v = G.vehicles.spawn(s.vtype || 'lowrider', sx, sz, Math.atan2(nx[0] - sx, nx[1] - sz), s.paint);
       v.keep = true; v.mission = true; v.noEnter = s.mode !== 'tail';
       c.vehicle = v; v.driver = c; c.hidden = !v.def.open;
     }
-    const pts = streetPath(c.x, c.z, to.x, to.z, 1, !!s.drive);
     c.brain = new LeaderBrain(c, { pts, drive: v, mode: s.mode || 'escort', speed: s.speed,
       onArrive: () => { a.stepData.arrived = true; },
       onSpotted: () => this.fail(s.spotted || 'They spotted you.'), onLost: () => this.fail(s.lost || 'You lost them.') });

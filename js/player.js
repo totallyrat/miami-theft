@@ -303,6 +303,7 @@ export class Player {
     const seat = { x: c.x, y: c.y, z: c.z, yaw: c.yaw, pitch: c.pose.rootPitch, roll: c.pose.rootRoll };
     const door = this.freeDoor(v);
     this.trans = { type: 'exit', v, t: 0, seat, door };
+    G.vehicles.door(v, 1);
     c.hidden = false;
     bus.emit('exitVehicle', v);
     bus.emit('invChanged');
@@ -319,13 +320,16 @@ export class Player {
     const tr = this.trans, c = this.char, v = tr.v, P = c.pose;
     tr.t += dt;
     const ease = (k) => k * k * (3 - 2 * k);
-    if (v.destroyed || v.removed) { this.trans = null; P.state = 'stand'; P.sitBlend = 1; c.hidden = false; return; }
+    if (v.destroyed || v.removed) { this.trans = null; P.state = 'stand'; P.sitBlend = 1; c.hidden = false; G.vehicles.door(v, 0); return; }
     if (tr.type === 'enter') {
-      const [dx, dz] = v.doorPos(1);
+      const [dx, dz] = v.hasDoor ? v.doorStand() : v.doorPos(1);
       if (tr.phase === 'walk') {
         const ex = dx - c.x, ez = dz - c.z, d = Math.hypot(ex, ez);
         if (d > 9) { this.trans = null; return; } // it drove off
-        if (d < 0.35 || tr.t > 1.6) { tr.phase = v.driver ? 'jack' : 'open'; tr.t = 0; c.x = dx; c.z = dz; c.vx = c.vz = 0; }
+        if (d < 0.35 || tr.t > 1.6) {
+          tr.phase = v.driver ? 'jack' : 'open'; tr.t = 0; c.x = dx; c.z = dz; c.vx = c.vz = 0;
+          G.vehicles.door(v, 1); // grab the handle: the door swings open past you
+        }
         else { c.physics(dt, ex / d * 4, ez / d * 4, 16); c.yaw += angDiff(Math.atan2(ex, ez), c.yaw) * Math.min(1, dt * 12); }
         c.animate(dt);
         return;
@@ -340,7 +344,7 @@ export class Player {
           bus.emit('carjack', v, drv);
           v.driver = null; drv.vehicle = null;
         }
-        const dur = v.kind === 'bike' ? 0.15 : 0.4;
+        const dur = v.kind === 'bike' ? 0.15 : v.hasDoor ? 0.5 : 0.4;
         if (tr.t >= dur) { tr.phase = 'in'; tr.t = 0; P.reach = 0; tr.from = { x: c.x, y: c.y, z: c.z, yaw: c.yaw }; if (v.kind === 'bike' && v.fallen > 0) { v.fallen = 0; v.roll = 0; } }
         c.animate(dt);
         return;
@@ -355,12 +359,12 @@ export class Player {
       P.rootPitch *= e; P.rootRoll *= e;
       P.sitBlend = e; P.mount = v.kind === 'bike' ? k : 0;
       c.hidden = false;
-      if (k >= 1) { this.trans = null; P.sitBlend = 1; P.mount = 0; this.enterVehicle(v); }
+      if (k >= 1) { this.trans = null; P.sitBlend = 1; P.mount = 0; this.enterVehicle(v); G.vehicles.door(v, 0, 0.12); }
       return;
     }
-    // exit
-    const dur = v.kind === 'bike' ? 0.45 : 0.55;
-    const k = Math.min(1, tr.t / dur), e = ease(k);
+    // exit (the door opens first, then you climb out)
+    const dur = v.kind === 'bike' ? 0.45 : 0.55, lag = v.hasDoor ? 0.18 : 0;
+    const k = clamp((tr.t - lag) / dur, 0, 1), e = ease(k);
     const S = tr.seat, D = tr.door;
     const gy = Math.max(G.map.groundY(D.x, D.z), v.y);
     c.x = S.x + (D.x - S.x) * e; c.z = S.z + (D.z - S.z) * e;
@@ -371,6 +375,7 @@ export class Player {
     c.yaw = S.yaw;
     if (k >= 1) {
       this.trans = null;
+      G.vehicles.door(v, 0, 0.2);
       P.state = 'stand'; P.sitBlend = 1; P.mount = 0; P.rootPitch = 0; P.rootRoll = 0; P.rootY = 0;
       c.x = D.x; c.z = D.z; c.y = gy; c.vx = c.vz = 0;
       if (v.kind === 'bike' && Math.abs(v.speed) < 3 && v.fallen <= 0) { v.roll = 0.25; }
