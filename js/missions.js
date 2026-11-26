@@ -6,6 +6,7 @@ import { GeoBuilder, F } from './models.js';
 import { MAT } from './render.js';
 import { poiToWorld } from './map.js';
 import { VEH } from './vehicles.js';
+import { LeaderBrain, streetPath } from './crew.js';
 
 export const CONTACTS = {
   tony: { name: 'Tony "Flamingo" Moretti', avatar: '🦩', color: '#ff5fa2', bio: 'Runs Star Island. Owns half the cops and all of the flamingos.' },
@@ -14,6 +15,10 @@ export const CONTACTS = {
   neon: { name: 'DJ Neon', avatar: '🎧', color: '#29f0ff', bio: 'Runs Club Neon in Wynwood. Needs things moved. Quietly. Loudly.' },
   reyes: { name: 'Captain Reyes', avatar: '👮', color: '#4da3ff', bio: 'Miami PD. Very, very crooked.' },
   zz: { name: 'Zamazama Flex', avatar: '📦', color: '#ff9900', bio: 'Gig work. Pick it up, drop it off, get rated 5 stars.' },
+  // story-only contacts (no Jobs list: their chapters wait for you on the map)
+  santo: { name: 'El Santo', avatar: '🟢', color: '#2bd46a', bio: 'Runs San Fuerarara. Never raises his voice. Never has to.', story: true },
+  chato: { name: 'Chato', avatar: '🛞', color: '#8be04e', bio: 'San Fuerarara. Lowriders, loyalty, bad jokes.', story: true },
+  reba: { name: 'Reba McReba', avatar: '💎', color: '#29f0ff', bio: 'Nobody has ever caught her. Nobody has ever seen her twice.', story: true },
 };
 
 // location helpers
@@ -126,6 +131,7 @@ export class Missions {
     bus.on('playerWasted', () => this.active && this.fail('You got wasted.'));
     bus.on('playerBusted', () => this.active && this.fail('You got busted.'));
     bus.on('trickDone', (t) => this.event('trick', t));
+    bus.on('pickup', (k) => { const m = this.active; if (m && m.stepData && m.def.steps[m.step] && m.def.steps[m.step].type === 'loot' && k.kind === 'cash') m.stepData.got++; });
   }
 
   contactMissions(cid) {
@@ -152,7 +158,7 @@ export class Missions {
   start(def, opts = {}) {
     if (this.active) { G.ui.toast('Finish or abandon your current mission first'); return false; }
     if (def.req === 'drill' && !G.save.data.inv.drill) G.ui.toast('Tip: buy a drill on Zamazama → Hammer Depot');
-    this.active = { def, step: -1, t: 0, data: {}, spawned: [] };
+    this.active = { def, step: -1, t: 0, data: {}, spawned: [], sceneActors: Object.assign({}, opts.actors || {}) };
     const a = this.active;
     if (opts.noCall) { bus.emit('missionStart', def); this.next(); return true; } // briefed in person (cutscene)
     // the contact FaceTimes you with the briefing; the job starts when the call ends
@@ -169,13 +175,19 @@ export class Missions {
     if (a.step >= a.def.steps.length) return this.complete();
     const s = a.def.steps[a.step];
     a.t = 0; a.timer = s.time || 0; a.stepData = {};
+    const fromScene = (b) => Object.assign({}, b, { char: b.fromScene && a.sceneActors[b.fromScene] && !a.sceneActors[b.fromScene].dead ? a.sceneActors[b.fromScene] : null });
+    if (a.step === 0 && a.def.buddies) for (const b of a.def.buddies) G.crew.add(b.id, b.model, fromScene(b));
+    if (s.addBuddy) G.crew.add(s.addBuddy.id, s.addBuddy.model, fromScene(s.addBuddy));
+    if (s.dropBuddy) G.crew.remove(s.dropBuddy);
+    a.trackChar = null;
     const loc = s.loc ? s.loc() : null;
     a.loc = loc;
+    if (s.type === 'scene' && !s.text && loc) s.text = `Meet up: ${loc.label}`;
     if (s.type === 'race') { a.stepData.cp = 0; a.timer = 0; a.raceStarted = false; const p = s.points[0]; a.loc = { x: p[0], z: p[1], label: 'Checkpoint 1' }; }
     // message with a location link -> auto-route
     const linkLoc = a.loc;
     const text = s.msg || (a.step === 0 ? null : s.text);
-    if (a.step === 0) G.phone.message(a.def.contact, s.text + '.', linkLoc);
+    if (a.step === 0 && s.text) G.phone.message(a.def.contact, s.text + '.', linkLoc);
     else if (text) G.phone.message(a.def.contact, text, linkLoc);
     if (linkLoc) G.minimap.setRoute(linkLoc.x, linkLoc.z, linkLoc.label);
     // step setup
@@ -196,11 +208,19 @@ export class Missions {
     if (s.type === 'kill') {
       a.stepData.enemies = [];
       for (let i = 0; i < s.count; i++) {
-        const c = new Character('pedC', loc.x + rand(-14, 14), loc.z + rand(-10, 10), rand(0, 6.28));
+        const ad = i === 0 && s.adopt && a.sceneActors[s.adopt];
+        if (ad && !ad.dead) { // the person from the last scene turns on you
+          Object.assign(ad, { hostile: true, friendly: false, invulnerable: false, mission: true, keep: true, target: false });
+          ad.health = (s.boss && s.boss.hp) || 80; ad.bossName = s.boss && s.boss.name; ad.brain = new HostileBrain(ad); ad.brain.alert = true;
+          a.stepData.enemies.push(ad); a.spawned.push(ad); if (s.boss) a.stepData.boss = ad;
+          continue;
+        }
+        const c = new Character(s.model || 'gangster', loc.x + rand(-14, 14), loc.z + rand(-10, 10), rand(0, 6.28));
         c.paint = [0.85, 0.1, 0.12]; c.paint2 = [0.1, 0.1, 0.1]; c.skin = pick([[0.78, 0.56, 0.4], [0.55, 0.37, 0.25], [0.93, 0.74, 0.58]]);
         c.hostile = true; c.mission = true; c.keep = true; c.health = 80;
         if (s.boss && i === 0) { // the named target: tougher, different clothes, maybe a bigger gun
-          c.health = s.boss.hp || 150; c.paint = s.boss.paint || c.paint; c.gun = s.boss.weapon || null; c.bossName = s.boss.name; a.stepData.boss = c;
+          c.health = s.boss.hp || 150; c.gun = s.boss.weapon || null; c.bossName = s.boss.name; a.stepData.boss = c;
+          if (s.boss.model) c.setModel(s.boss.model);
           c.x = loc.x + rand(-4, 4); c.z = loc.z + rand(-4, 4);
         }
         c.y = Math.max(0, G.map.groundY(c.x, c.z));
@@ -222,6 +242,14 @@ export class Missions {
       }
     }
     if (s.type === 'survive') { a.stepData.left = s.seconds; G.police.set(s.stars); }
+    if (s.type === 'scene') { a.stepData.started = false; if (!loc) this.startScene(a, s); }
+    if (s.type === 'follow') this.setupFollow(a, s);
+    if (s.type === 'defend') { a.stepData.wave = 0; a.stepData.enemies = []; this.spawnWave(a, s); }
+    if (s.type === 'tag' || s.type === 'scout') { a.stepData.spots = s.spots.map((f) => Object.assign({ done: false, hold: 0 }, f())); this.nextSpot(a); }
+    if (s.type === 'hack') { a.stepData.prog = 0; a.stepData.enemies = []; if (s.who) G.crew.hold(s.who, [loc.x, loc.z], typeof s.yaw === 'function' ? s.yaw() : s.yaw, 'type'); a.stepData.spawnT = 2; }
+    if (s.type === 'loot') a.stepData.got = 0;
+    if (s.type === 'vault' && s.unlock) { G.heist.vaultOpen = true; }
+    if (s.onStart) s.onStart(a);
     this.updateMarker();
     G.ui.objective(s.text);
   }
@@ -302,6 +330,56 @@ export class Missions {
         if (!left) this.next();
         break;
       }
+      case 'scene':
+        if (!a.stepData.started) {
+          if (a.loc && near(6)) { if (pc.vehicle) G.ui.objective('Get out and walk over'); else this.startScene(a, s); }
+        }
+        break;
+      case 'follow': {
+        const L = a.stepData.leader;
+        if (!L || L.dead) return this.fail(s.who ? 'They were killed.' : 'The target is gone.');
+        if (a.stepData.arrived && dist(L.x, L.z, pc.x, pc.z) < (s.drive ? 30 : 15)) { this.finishFollow(a, s); this.next(); break; }
+        this.chatter(a, s);
+        if (s.mode === 'tail') { const d = dist(L.x, L.z, pc.x, pc.z); G.ui.objective(`${s.text} · ${d < (s.drive ? 18 : 7) ? '⚠️ too close!' : d > (s.drive ? 110 : 55) ? '⚠️ losing them' : 'good distance'}`); }
+        break;
+      }
+      case 'defend': {
+        const left = a.stepData.enemies.filter((c) => !c.dead).length;
+        G.ui.objective(`${s.text} · wave ${a.stepData.wave}/${s.waves} · ${left} left`);
+        if (!left) { if (a.stepData.wave >= s.waves) { this.next(); break; } a.stepData.gap = (a.stepData.gap || 0) + dt; if (a.stepData.gap > 3) { a.stepData.gap = 0; this.spawnWave(a, s); } }
+        break;
+      }
+      case 'tag': case 'scout': {
+        const sp = a.stepData.cur;
+        if (!sp) { this.next(); break; }
+        if (s.type === 'scout' && P.aiming) return this.fail('Security saw your gun.');
+        if (dist(sp.x, sp.z, pc.x, pc.z) < (s.type === 'tag' ? 2.6 : 3.2) && !pc.vehicle) {
+          if (s.type === 'scout') { sp.done = true; G.ui.toast(`📸 ${sp.label || 'Noted'}`); bus.emit('sound', 'ui'); this.nextSpot(a); break; }
+          const holding = G.input.held.use;
+          G.places.setPrompt(holding ? `Tagging... ${Math.floor(sp.hold / 2.5 * 100)}%` : 'Hold USE to tag the wall', null);
+          if (holding) {
+            sp.hold += dt; pc.pose.activity = 'point';
+            if (Math.random() < dt * 25) G.weapons.emit(sp.x + rand(-0.4, 0.4), 1.4 + rand(-0.3, 0.3), sp.z + rand(-0.4, 0.4), rand(-0.3, 0.3), rand(-0.1, 0.2), rand(-0.3, 0.3), 0.8, 0.25, 0.17, 0.83, 0.42, 0.9, 0, 0.6);
+            if (sp.hold >= 2.5) { sp.done = true; pc.pose.activity = null; G.ui.toast('🎨 Tagged'); if (s.heat) G.police.atLeast(1); this.nextSpot(a); }
+          } else if (pc.pose.activity === 'point') pc.pose.activity = null;
+        }
+        G.ui.objective(`${s.text} (${a.stepData.spots.filter((q) => q.done).length}/${a.stepData.spots.length})`);
+        break;
+      }
+      case 'hack': {
+        const d = dist(a.loc.x, a.loc.z, pc.x, pc.z);
+        if (d < 30) a.stepData.prog = Math.min(1, a.stepData.prog + dt / s.seconds);
+        G.ui.robProgress({ name: s.label || 'Hacking', progress: a.stepData.prog });
+        G.ui.objective(d < 30 ? `${s.text} ${Math.floor(a.stepData.prog * 100)}%` : 'Get back to the terminal. They need cover!');
+        a.stepData.spawnT -= dt;
+        if (a.stepData.spawnT <= 0 && s.enemies) { a.stepData.spawnT = s.every || 9; this.spawnAttackers(a, s, s.enemies); }
+        if (a.stepData.prog >= 1) { if (s.who) G.crew.release(s.who); if (s.onDone) s.onDone(a); this.next(); }
+        break;
+      }
+      case 'loot':
+        G.ui.objective(`${s.text} (${a.stepData.got}/${s.count})`);
+        if (a.stepData.got >= s.count) this.next();
+        break;
       case 'destroy': {
         const left = a.stepData.targets.filter((v) => !v.destroyed && !v.removed).length;
         G.ui.objective(`${s.text} (${s.count - left}/${s.count})`);
@@ -318,6 +396,7 @@ export class Missions {
       case 'undr': if (G.homes && G.homes.club && P.interior === G.homes.club) this.next(); break;
       case 'dance':
         if (P.activity && P.activity.type === 'dance') a.stepData.acc = (a.stepData.acc || 0) + dt;
+        else if (!pc.vehicle && !(G.homes && G.homes.club && P.interior === G.homes.club)) G.places.setPrompt('Dance', () => { P.activity = { type: 'dance', t: 0, dur: 1e9, style: (Math.random() * 4) | 0 }; });
         G.ui.objective(`${s.text} (${Math.min(s.seconds, a.stepData.acc || 0).toFixed(1)} / ${s.seconds}s)`);
         if ((a.stepData.acc || 0) >= s.seconds) this.next();
         break;
@@ -352,7 +431,7 @@ export class Missions {
   updateMarker() {
     const a = this.active;
     const s = a && a.def.steps[a.step];
-    if (!a || !a.loc || !s || ['lose', 'stars', 'wheelie', 'survive', 'dance'].includes(s.type) || (s.type === 'steal')) { this.marker.visible = false; return; }
+    if (!a || !a.loc || !s || ['lose', 'stars', 'wheelie', 'survive', 'dance', 'follow', 'loot', 'defend'].includes(s.type) || (s.type === 'steal') || (s.type === 'scene' && a.stepData.started)) { this.marker.visible = false; return; }
     this.marker.visible = true;
     this.marker.position.set(a.loc.x, Math.max(0, G.map.groundY(a.loc.x, a.loc.z)) + 0.05, a.loc.z);
     this.markerR = s.type === 'race' ? 9 : s.vehicle || s.type === 'bring' || s.type === 'passenger' || s.type === 'destroy' ? 6 : 2.5;
@@ -375,7 +454,9 @@ export class Missions {
     let paid = false;
     const give = () => { if (paid) return; paid = true; G.save.addMoney(def.pay); G.ui.moneyPop(def.pay); };
     // Ultra: they come and hand you the money in person. Otherwise they FaceTime you.
-    if (!(G.cutscene.enabled && def.contact !== 'zz' && G.cutscene.payout(def, give))) {
+    // (story chapters that end in a scene already did their goodbyes: just the money)
+    if (def.noPayout) give();
+    else if (!(G.cutscene.enabled && def.contact !== 'zz' && G.cutscene.payout(def, give))) {
       give();
       if (def.contact === 'zz') G.phone.message(def.contact, `${def.outro} (+${fmtMoney(def.pay)})`, null);
       else setTimeout(() => G.facetime.call(def.contact, def.outro + ` I sent you ${fmtMoney(def.pay)}.`, null), 2500);
@@ -403,11 +484,90 @@ export class Missions {
   }
   abandon() { if (this.active) this.fail('Abandoned.'); }
 
+  // ---------------------------------------------------------------- story step helpers
+  startScene(a, s) {
+    a.stepData.started = true;
+    this.updateMarker();
+    G.ui.objective(null);
+    G.scenes.play(s.scene, { onEnd: (skip, actors) => { Object.assign(a.sceneActors, actors || {}); if (this.active === a && a.def.steps[a.step] === s && G.player.state === 'alive') this.next(); }, ctx: a });
+  }
+  setupFollow(a, s) {
+    const from = s.from ? s.from() : { x: G.player.char.x + 4, z: G.player.char.z };
+    const to = s.to();
+    let c = s.who && G.crew.get(s.who);
+    if (c) { G.crew.remove(s.who, true); c.pose.state = 'stand'; c.hidden = false; }
+    else if (s.adopt && a.sceneActors[s.adopt] && !a.sceneActors[s.adopt].dead) { c = a.sceneActors[s.adopt]; c.friendly = s.mode !== 'tail'; if (s.mode === 'tail') c.target = true; a.spawned.push(c); }
+    else {
+      c = new Character(s.model, from.x, from.z, 0);
+      c.y = Math.max(0, G.map.groundY(from.x, from.z)); c.keep = true; c.noCash = true; c.mission = true; c.friendly = s.mode !== 'tail'; c.invulnerable = s.mode !== 'tail';
+      if (s.mode === 'tail') { c.target = true; c.health = s.hp || 100; }
+      G.npc.add(c); a.spawned.push(c);
+    }
+    let v = null;
+    if (s.drive) {
+      const r = G.map.nearestRoad(c.x, c.z), e = r.edge;
+      v = G.vehicles.spawn(s.vtype || 'lowrider', r.x - e.dz * 3, r.z + e.dx * 3, Math.atan2(e.dx, e.dz), s.paint);
+      v.keep = true; v.mission = true; v.noEnter = s.mode !== 'tail';
+      c.vehicle = v; v.driver = c; c.hidden = !v.def.open;
+    }
+    const pts = streetPath(c.x, c.z, to.x, to.z, 1, !!s.drive);
+    c.brain = new LeaderBrain(c, { pts, drive: v, mode: s.mode || 'escort', speed: s.speed,
+      onArrive: () => { a.stepData.arrived = true; },
+      onSpotted: () => this.fail(s.spotted || 'They spotted you.'), onLost: () => this.fail(s.lost || 'You lost them.') });
+    a.stepData.leader = c; a.stepData.leaderV = v; a.trackChar = c;
+    a.loc = s.mode === 'escort' ? to : null;
+    if (a.loc && s.mode === 'escort') G.minimap.setRoute(to.x, to.z, to.label);
+    else G.minimap.clearRoute();
+  }
+  finishFollow(a, s) {
+    const c = a.stepData.leader, v = a.stepData.leaderV;
+    if (v && c.vehicle === v) { v.driver = null; c.vehicle = null; c.hidden = false; const [dx, dz] = v.doorPos(1); c.x = dx; c.z = dz; c.y = Math.max(0, G.map.groundY(dx, dz)); c.pose.state = 'stand'; v.keep = false; v.noEnter = false; }
+    if (s.who && s.rejoin !== false) G.crew.add(s.who, null, { char: c });
+    else if (!s.keep) a.spawned.push(c);
+    a.trackChar = null; a.lastLeader = c;
+  }
+  chatter(a, s) {
+    if (!s.lines) return;
+    a.stepData.li = a.stepData.li || 0;
+    const l = s.lines[a.stepData.li];
+    if (l && a.t >= l[0]) { a.stepData.li++; G.scenes.chatter(l[1], l[2]); }
+  }
+  spawnWave(a, s) {
+    a.stepData.wave++;
+    const loc = a.loc || { x: G.player.char.x, z: G.player.char.z };
+    this.spawnAttackers(a, s, s.perWave + a.stepData.wave - 1, loc);
+    G.ui.bigText(`WAVE ${a.stepData.wave}`, '#ff3b3b', s.waveText || 'Here they come');
+  }
+  spawnAttackers(a, s, n, at) {
+    const loc = at || a.loc;
+    for (let i = 0; i < n; i++) {
+      const ang = rand(0, Math.PI * 2), r = rand(28, 42);
+      let x = loc.x + Math.cos(ang) * r, z = loc.z + Math.sin(ang) * r;
+      if (s.indoor) { x = s.indoor[0] + rand(-3, 3); z = s.indoor[1] + rand(-3, 3); }
+      const c = new Character(s.model || 'gangster', x, z, 0);
+      c.y = s.indoor ? (s.indoorY || 0.15) : Math.max(0, G.map.groundY(x, z));
+      c.hostile = true; c.mission = true; c.keep = true; c.health = s.hp || 80; c.gun = s.gun || null;
+      c.brain = new HostileBrain(c); c.brain.alert = true;
+      G.npc.add(c);
+      (a.stepData.enemies = a.stepData.enemies || []).push(c); a.spawned.push(c);
+    }
+  }
+  nextSpot(a) {
+    const sp = a.stepData.spots.find((q) => !q.done);
+    a.stepData.cur = sp || null;
+    if (sp) { a.loc = { x: sp.x, z: sp.z, label: sp.label || 'Next spot' }; G.minimap.setRoute(sp.x, sp.z, a.loc.label); this.updateMarker(); }
+  }
+
   cleanupAll() {
     const a = this.active;
     if (!a) return;
     this.cleanupStep();
     for (const c of a.spawned) if (!c.dead) G.npc.remove(c); else c.keep = false;
+    if (a.stepData && a.stepData.leader && !a.stepData.leader.crewId) { const L = a.stepData.leader; if (L.vehicle) { L.vehicle.keep = false; L.vehicle.mission = false; } G.npc.remove(L); }
+    if (G.scenes && G.scenes.running) G.scenes.end(true);
+    G.crew.clear(); a.trackChar = null;
+    for (const k in a.sceneActors) { const c = a.sceneActors[k]; if (c && c.keepAfter && !c.dead) G.npc.remove(c); }
+    if (G.heist) G.heist.reset();
     if (a.stepData && a.stepData.targets) for (const v of a.stepData.targets) { v.mission = false; v.keep = false; }
     if (a.missionVehicle && !a.missionVehicle.removed) { a.missionVehicle.mission = false; a.missionVehicle.keep = false; }
   }

@@ -127,6 +127,7 @@ export class Places {
       if (!pc.vehicle && dist2(k.x, k.z, pc.x, pc.z) < 1.6 && Math.abs(k.y - pc.y) < 2) {
         if (k.kind === 'cash') { G.save.addMoney(k.amount); G.weapons.cash(k.x, k.y + 0.3, k.z); bus.emit('sound', 'cash'); G.ui.moneyPop(k.amount); }
         if (k.onPick) k.onPick(k);
+        bus.emit('pickup', k);
         this.pickups.splice(i, 1);
       } else if (k.t > 120 && k.kind === 'cash') this.pickups.splice(i, 1);
     }
@@ -162,7 +163,7 @@ export class Places {
         const spots = s.bank ? s.poi.tellers : [s.poi.cashier];
         s.cashiers = spots.map((loc, i) => {
           const [x, z] = poiToWorld(fr, loc.lx, loc.lz);
-          const model = s.bank ? pick(['pedA', 'pedB']) : pick(['pedA', 'pedB', 'pedC', 'pedD']);
+          const model = s.bank ? pick(['cit01', 'cit04', 'cit05', 'cit08']) : pick(['cit02', 'cit06', 'cit07', 'cit10', 'cit11', 'cit12', 'cit13', 'cit14']);
           const c = new Character(model, x, z, s.poi.yaw);
           c.paint = SHOP_SHIRT[s.sub]; c.paint2 = [0.15, 0.15, 0.2]; c.skin = pick([[1, 0.86, 0.72], [0.78, 0.56, 0.4], [0.55, 0.37, 0.25]]);
           c.cashier = true; c.place = s; c.keep = true; c.y = 0.15; c.noCash = true;
@@ -263,6 +264,7 @@ export class Places {
       else { const [dx, dz] = poiToWorld(p, 0, p.vault.lz); vt.door.position.set(dx, 2.1, dz); }
     }
     if (vt.state !== 'closed' || d > 3 || pc.vehicle) return;
+    if (p.giant && !(G.heist && G.heist.vaultOpen)) { this.setPrompt('Federal Reserve vault: time-locked. You would need a crew and a plan.', null); return; }
     const inv = G.save.data.inv;
     if (!inv.drill) { this.setPrompt('Vault door — you need a drill (Zamazama → Hammer Depot, $500)', null); return; }
     if (G.player.equipped !== 'drill') { this.setPrompt('Equip your drill to crack the vault', () => G.player.equip('drill')); return; }
@@ -286,11 +288,11 @@ export class Places {
     G.police.crime(p.big ? 'robBigVault' : 'robVault');
     G.ui.toast('🔓 The vault is open! Grab the cash!');
     bus.emit('sound', 'vault');
-    const n = p.big ? 10 : 7;
+    const n = p.giant ? 16 : p.big ? 10 : 7;
     for (let i = 0; i < n; i++) {
       const lx = -p.W / 2 + 2 + (i % 5) * ((p.W - 4) / 5) + 1, lz = p.vault.inner.lz0 + 1 + Math.floor(i / 5) * 2.2;
       const [x, z] = poiToWorld(p, lx * 0.5, lz);
-      this.pickups.push({ kind: 'cash', x, y: 0.4, z, amount: Math.floor(rand(1800, 3200) * (p.big ? 1.4 : 1)), t: -999, vault: s });
+      this.pickups.push({ kind: 'cash', x, y: 0.4, z, amount: Math.floor(rand(1800, 3200) * (p.giant ? 4 : p.big ? 1.4 : 1)), t: -999, vault: s });
     }
     bus.emit('vaultOpened', s);
     if (G.cutscene && G.cutscene.enabled) G.cutscene.vault(s);

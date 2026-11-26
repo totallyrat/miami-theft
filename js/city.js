@@ -4,7 +4,8 @@ import * as THREE from './three.js';
 import { GeoBuilder, F, palm, tree, lamp } from './models.js';
 import { MAT } from './render.js';
 import { Rng, G } from './game.js';
-import { SIDEWALK, poiToWorld } from './map.js';
+import { SIDEWALK, poiToWorld, WORLD, HIDEOUT } from './map.js';
+import { buildFueraHouse, buildFueraBlock, buildFueraEdge, buildPatio, buildTaco, buildHopCity, buildHideout, buildReserve } from './fuera.js';
 import { buildHomeExterior, buildCasinoExterior } from './buildings.js';
 
 const CHUNK = 200;
@@ -185,9 +186,11 @@ export class City {
     this.furniture();
     if (this.ultra) this.ultraStreets();
     this.port();
+    buildHideout(this);
+    buildFueraEdge(this);
     for (const r of m.ramps) this.ramp(r);
     // world bounds
-    const W = { x0: -1240, x1: 1180, z0: -940, z1: 940 };
+    const W = { x0: WORLD.minX + 20, x1: WORLD.maxX, z0: WORLD.minZ, z1: WORLD.maxZ };
     this.collider(W.x0 - 10, W.z0, W.x0, W.z1, 99, 'bound');
     this.collider(W.x1, W.z0, W.x1 + 10, W.z1, 99, 'bound');
     this.collider(W.x0, W.z0 - 10, W.x1, W.z0, 99, 'bound');
@@ -253,8 +256,9 @@ export class City {
     b.quad([o.x1, 0, o.z1], [o.x1, 0, o.z0], [o.x1, y, o.z0], [o.x1, y, o.z1], CURB);
     b.quad([o.x0, 0, o.z0], [o.x0, 0, o.z1], [o.x0, y, o.z1], [o.x0, y, o.z0], CURB);
     const d = bk.district;
-    const gcol = bk.park ? GRASS : d === 'havana' || d === 'grove' ? 0x7aa35a : d === 'beach' ? 0xd8d0bf : d === 'wynwood' || d === 'industrial' ? 0x8f8b84 : 0xa9a59c;
+    const gcol = d === 'fuera' ? 0x8a8070 : bk.park ? GRASS : d === 'havana' || d === 'grove' ? 0x7aa35a : d === 'beach' ? 0xd8d0bf : d === 'wynwood' || d === 'industrial' ? 0x8f8b84 : 0xa9a59c;
     this.groundRect(bk.x0, bk.z0, bk.x1, bk.z1, y, gcol);
+    if (bk.land === 'fuera') { buildFueraBlock(this, bk); return; } // courts, empty lots, burnt-out cars
     if (bk.park) this.park(bk);
   }
 
@@ -314,6 +318,7 @@ export class City {
   // ------------------------------------------------------------ buildings
   building(bd) {
     if (bd.home) { buildHomeExterior(this, bd); return; } // apartment towers have lobbies, floors, garages
+    if (bd.kind === 'fuera') { buildFueraHouse(this, bd); return; }
     const b = this.B((bd.x0 + bd.x1) / 2, (bd.z0 + bd.z1) / 2);
     const { x0, x1, z0, z1 } = bd;
     const w = x1 - x0, d = z1 - z0, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
@@ -635,8 +640,10 @@ export class City {
         for (let x = x0 + 2; x < x1 - 6; x += 7) for (let z = z0 + 2; z < z1 - 3; z += 3) {
           if (r.chance(0.3)) continue;
           const stack = r.int(1, 3);
+          const cc = []; for (let k = 0; k < stack; k++) cc.push(r.pick(cols)); // same dice either way
+          if (x + 6 > HIDEOUT.x0 - 3 && x < HIDEOUT.x1 + 3 && z + 2.4 > HIDEOUT.z0 - 3 && z < HIDEOUT.z1 + 6) continue; // Reba's warehouse
           const b = this.B(x, z);
-          for (let k = 0; k < stack; k++) b.box(x + 3, k * 2.6, z + 1.2, 6, 2.55, 2.4, r.pick(cols));
+          for (let k = 0; k < stack; k++) b.box(x + 3, k * 2.6, z + 1.2, 6, 2.55, 2.4, cc[k]);
           this.collider(x, z, x + 6, z + 2.4, stack * 2.6, 'container');
         }
       }
@@ -664,7 +671,7 @@ export class City {
   // ------------------------------------------------------------ POIs
   poi(p) {
     const fn = {
-      shop: this.shop, bank: this.bank, garage: this.garage, dealer: this.dealer, bikeshop: this.dealer, hospital: this.hospital,
+      shop: this.shop, bank: (q) => (q.giant ? buildReserve(this, q) : this.bank(q)), garage: this.garage, dealer: this.dealer, bikeshop: this.dealer, hospital: this.hospital,
       police: this.policeStation, spray: this.spray, landmark: this.landmark, casino: (q) => buildCasinoExterior(this, q),
     }[p.type];
     if (fn) fn.call(this, p);
@@ -934,6 +941,9 @@ export class City {
       this.poiBox(p, -2, D / 2, 2, D / 2 + 2, 10, 36, 0xffffff);
       this.poiBox(p, -2.05, D / 2 + 0.3, 2.05, D / 2 + 1.7, 12, 32, 0xff2fa0, F.EMIT, false, { top: false, bottom: false, front: false, back: false });
       this.poiBox(p, -6, D / 2, 6, D / 2 + 3, 3.5, 0.4, 0xffffff, 255, false);
+    } else if (p.sub === 'patio') { buildPatio(this, p);
+    } else if (p.sub === 'taco') { buildTaco(this, p);
+    } else if (p.sub === 'hopcity') { buildHopCity(this, p);
     } else if (p.sub === 'chop') {
       this.poiBox(p, -W / 2, -D / 2, W / 2, D / 2, 0.15, 7, 0x6a6f74);
       this.poiBox(p, -4, D / 2, 4, D / 2 + 0.05, 0.15, 4.5, 0x2a2a2a, 255, false);

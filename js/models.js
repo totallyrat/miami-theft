@@ -132,6 +132,7 @@ export async function loadModelPack(url, onProgress, merge = false) {
       g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
       g.setAttribute('normal', new THREE.BufferAttribute(new Int8Array(buf, base + p.n, n * 3), 3, true));
       g.setAttribute('col', new THREE.BufferAttribute(new Uint8Array(buf, base + p.c, n * 4), 4, true));
+      if (p.u !== undefined) g.setAttribute('aUv', new THREE.BufferAttribute(new Uint16Array(buf, base + p.u, n * 2), 2, true)); // textured people
       g.computeBoundingSphere();
       return { name: p.name, pivot: p.pivot, parent: p.parent, geo: g, count: n };
     });
@@ -193,6 +194,21 @@ function carShape(b, o) {
 }
 
 const BUILDERS = {
+  // Fuera Streets lowrider: long, low, candy paint, chrome everything, whitewalls + wire wheels
+  lowrider(b) {
+    const L = 5.6, W = 2.0;
+    carShape(b, { L, W, clear: 0.16, bodyH: 0.8, roofH: 1.24, cabF: 0.35, cabR: -1.45, roofF: -0.15, roofR: -1.15, hood: 0.02, bumper: CHROME, wheelR: 0.3, wheelW: 0.22, axleF: 1.15, axleR: 1.05, wheelSides: 12 });
+    b.box(0, 0.6, 0, W + 0.02, 0.04, L - 0.4, CHROME, F.METAL);                       // chrome belt line
+    b.box(0, 0.82, L / 2 - 0.9, W * 0.7, 0.03, 1.2, CHROME, F.METAL);                 // hood ornament strip
+    b.box(0, 0.3, L / 2 - 0.02, W * 0.55, 0.26, 0.06, CHROME, F.METAL);               // big grille
+    for (const sx of [1, -1]) for (const z of [L / 2 - 1.15, -L / 2 + 1.05]) {
+      const xo = sx > 0 ? W / 2 + 0.03 : -W / 2 - 0.05;
+      b.cyl(xo, 0.3, z, 0.24, 0.02, 12, 0xf4f4f4, 255, 'x');                         // whitewall
+      b.cyl(xo + (sx > 0 ? 0.005 : -0.005), 0.3, z, 0.16, 0.025, 12, CHROME, F.METAL, 'x'); // wire rim
+      for (let k = 0; k < 6; k++) { b.push(new THREE.Matrix4().makeTranslation(xo + 0.012 * sx, 0.3, z).multiply(new THREE.Matrix4().makeRotationX(k * Math.PI / 6))); b.box(0, -0.15, 0, 0.012, 0.3, 0.015, 0xdedede, F.METAL); b.pop(); }
+    }
+    b.box(0, 1.25, -0.6, 1.3, 0.02, 0.9, 0x111111, F.PAINT);                         // vinyl roof
+  },
   taxi(b) {
     carShape(b, { L: 4.6, W: 1.9, cabF: 0.75, cabR: -1.35, roofF: 0.25, roofR: -1.0 });
     b.box(0, 1.5, -0.35, 0.7, 0.22, 0.32, 0xfff36b, F.EMIT);

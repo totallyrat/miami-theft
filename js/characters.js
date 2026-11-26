@@ -6,7 +6,16 @@ import { G, clamp, lerp, angWrap, smooth } from './game.js';
 import { MODELS, GeoBuilder, F } from './models.js';
 import { MAT } from './render.js';
 
-const CAP = { male: 12, female: 12, cop: 40, swat: 24, pedA: 40, pedB: 40, pedC: 40, pedD: 40 };
+// ---------------------------------------------------------------- who exists
+// Real textured people (assets/people.bin + assets/people/*.jpg, built from Models/NPCs by tools/convert_models.py)
+export const CITIZENS = ['cit01', 'cit02', 'cit03', 'cit04', 'cit05', 'cit06', 'cit07', 'cit08', 'cit09', 'cit10', 'cit11', 'cit12', 'cit13', 'cit14'];
+export const HOMIES = ['homie1', 'homie2', 'homie3'];          // San Fuerarara, the Fuera Streets gang
+export const STORY_PEOPLE = ['tony', 'reba', 'boss', 'gangster', 'crew'];
+export const ALL_PEOPLE = ['male', 'female', 'cop', 'swat', ...CITIZENS, ...HOMIES, ...STORY_PEOPLE];
+const CAP = { male: 12, female: 12, cop: 40, swat: 24, pedA: 24, pedB: 24, pedC: 24, pedD: 24, tony: 6, reba: 6, boss: 8, gangster: 24, crew: 10, homie1: 20, homie2: 20, homie3: 20 };
+for (const c of CITIZENS) CAP[c] = 12;
+// a model that failed to load falls back to the old procedural people
+export function resolveModel(name) { return MODELS[name] ? name : MODELS.pedA ? 'pedA' : 'male'; }
 const _m = new THREE.Matrix4(), _r = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _p = new THREE.Vector3(), _s = new THREE.Vector3(1, 1, 1);
 const _sph = new THREE.Sphere();
 const _d = new THREE.Vector3();
@@ -72,10 +81,13 @@ class Batch {
     let n = 0;
     for (const p of parts) n += p.geo.attributes.position.count;
     const pos = new Float32Array(n * 3), nor = new Int8Array(n * 3), col = new Uint8Array(n * 4), part = new Uint8Array(n);
+    const hasUv = parts.every((p) => p.geo.attributes.aUv);
+    const uvs = hasUv ? new Uint16Array(n * 2) : null;
     let o = 0;
     parts.forEach((p, i) => {
       const g = p.geo, c = g.attributes.position.count;
       pos.set(g.attributes.position.array, o * 3);
+      if (uvs) uvs.set(g.attributes.aUv.array, o * 2);
       const na = g.attributes.normal.array;
       if (na instanceof Int8Array) nor.set(na, o * 3); else for (let k = 0; k < c * 3; k++) nor[o * 3 + k] = Math.round(na[k] * 127);
       col.set(g.attributes.col.array, o * 4);
@@ -87,6 +99,7 @@ class Batch {
     geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3, true));
     geo.setAttribute('col', new THREE.BufferAttribute(col, 4, true));
     geo.setAttribute('aPart', new THREE.BufferAttribute(part, 1, false));
+    if (uvs) geo.setAttribute('aUv', new THREE.BufferAttribute(uvs, 2, true));
     const inst = new Float32Array(this.cap);
     for (let i = 0; i < this.cap; i++) inst[i] = i;
     geo.setAttribute('aInst', new THREE.InstancedBufferAttribute(inst, 1));
@@ -104,6 +117,16 @@ class Batch {
     this.tex.needsUpdate = true;
     this.mesh = new THREE.Mesh(geo, MAT.makeCharMat(this.tex, this.W, this.cap));
     this.mesh.frustumCulled = false;
+    // the colour texture streams in after boot (Low keeps the baked vertex colours: less memory, same speed)
+    const q = G.R && G.R.q;
+    if (uvs && model.tex && q && q.name !== 'Low' && this.mesh.material.userData.setMap) {
+      const hd = model.hd && (q.ultra ? !q.perf : q.name === 'High');
+      const mat = this.mesh.material;
+      new THREE.TextureLoader().load(`assets/people/${model.tex}${hd ? '_hd' : ''}.jpg`, (t) => {
+        t.anisotropy = 4; t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
+        mat.userData.setMap(t);
+      }, undefined, () => { /* keep vertex colours */ });
+    }
     if (this.mesh.material.userData.depth) { // Ultra: characters cast real shadows
       this.mesh.customDepthMaterial = this.mesh.material.userData.depth;
       this.mesh.castShadow = this.mesh.receiveShadow = true;
@@ -316,6 +339,51 @@ function activityPose(P, set) {
       break;
     }
     case 'run': break; // treadmill: the normal run cycle (animate() drives walk/run)
+    // ---------------------------------------------------------------- conversation + scene acting
+    case 'talk': { // gestures while speaking: 4 styles, beats every ~0.7 s
+      const st = P.style || 0, k = 0.5 + 0.5 * s(t * 4.4), k2 = 0.5 + 0.5 * s(t * 3.1 + 1.3);
+      set(0, 0.04 + k * 0.04, s(t * 1.7) * 0.12, 0);
+      if (st === 0) { set(1, -0.35 - k * 0.45, 0, 0.2); set(2, -1.1 - k * 0.4, 0, 0); set(3, -0.2, 0, -0.1); set(4, -0.6, 0, 0); }
+      else if (st === 1) { set(1, -0.25, 0, 0.12); set(2, -0.5, 0, 0); set(3, -0.45 - k2 * 0.5, 0.2, -0.25); set(4, -1.2 - k2 * 0.3, 0, 0); }
+      else if (st === 2) { set(1, -0.5 - k * 0.3, 0, 0.45); set(2, -1.2, 0, 0); set(3, -0.5 - k2 * 0.3, 0, -0.45); set(4, -1.2, 0, 0); } // open palms
+      else { set(1, 0.05, 0, 0.35); set(2, -1.6, 0, 0); set(3, -0.6 - k * 0.6, 0, -0.1); set(4, -0.5, 0, 0); } // hand on hip, point
+      break;
+    }
+    case 'listen': {
+      const st = P.style || 0, nod = s(t * 1.3) * 0.04;
+      set(0, 0.02 + nod, 0, 0);
+      if (st % 2) { set(1, -0.55, 0.5, 0.25); set(2, -2.0, 0, 0); set(3, -0.55, -0.5, -0.25); set(4, -2.0, 0, 0); } // arms crossed
+      else { set(1, 0.15, 0, 0.45); set(2, -1.4, 0, 0); set(3, 0.15, 0, -0.45); set(4, -1.4, 0, 0); } // hands on hips
+      set(5, -0.05, 0, 0.12); set(7, 0.05, 0, -0.12);
+      break;
+    }
+    case 'lean': { // back against a wall / car, one foot up
+      P.rootPitch = -0.12; P.rootY = -0.02;
+      set(1, 0.2, 0, 0.3); set(2, -1.5, 0, 0); set(3, 0.2, 0, -0.3); set(4, -1.5, 0, 0);
+      set(7, -0.6, 0, -0.1); set(8, 1.2, 0, 0); set(0, 0.1 + s(t * 0.8) * 0.02, s(t * 0.4) * 0.1, 0);
+      break;
+    }
+    case 'point': set(3, -1.55, 0.15, -0.05); set(4, 0, 0, 0); set(1, 0.1, 0, 0.1); set(0, 0.05, -0.2, 0); break;
+    case 'wave': { const k = s(t * 9); set(3, -2.6, 0, -0.35); set(4, -0.5 + k * 0.4, 0, 0); set(0, 0, 0.1, 0); break; }
+    case 'sit': case 'sittalk': { // on a couch / chair: hips at seat height
+      P.rootY = -0.5;
+      set(5, -1.45, 0, 0.12); set(7, -1.45, 0, -0.12); set(6, 1.45, 0, 0); set(8, 1.45, 0, 0);
+      set(0, -0.08, 0, 0);
+      if (P.activity === 'sittalk') { const k = 0.5 + 0.5 * s(t * 4); set(1, -0.6 - k * 0.4, 0, 0.25); set(2, -1.0, 0, 0); set(3, -0.9, 0, -0.1); set(4, -0.9, 0, 0); set(0, 0.05 + k * 0.04, s(t * 1.5) * 0.1, 0); }
+      else if ((P.style || 0) % 2) { set(1, -0.6, 0, 0.6); set(2, -0.2, 0, 0); set(3, -0.6, 0, -0.6); set(4, -0.2, 0, 0); } // arms along the backrest
+      else { set(1, -0.7, 0, 0.1); set(2, -0.9, 0, 0); set(3, -0.7, 0, -0.1); set(4, -0.9, 0, 0); }
+      break;
+    }
+    case 'celebrate': { const k = Math.abs(s(t * 6)); P.rootY = k * 0.08; set(1, -2.8 + k * 0.3, 0, 0.3); set(3, -2.8 + k * 0.3, 0, -0.3); set(2, -0.4, 0, 0); set(4, -0.4, 0, 0); break; }
+    case 'shrug': { const k = Math.min(1, t * 4) * Math.max(0, Math.min(1, (1.6 - t) * 3)); set(1, -0.4 * k, 0, 0.5 * k); set(2, -1.5 * k, 0, 0); set(3, -0.4 * k, 0, -0.5 * k); set(4, -1.5 * k, 0, 0); P.rootY = 0.03 * k; break; }
+    case 'facepalm': set(3, -1.2, 0, -0.5); set(4, -2.5, 0, 0); set(0, 0.25, 0, 0); break;
+    case 'handshake': { const k = s(t * 8) * 0.08; set(3, -1.0 + k, 0.1, -0.1); set(4, -0.4, 0, 0); break; }
+    case 'smoke': { const up = ((t % 5) < 1.4) ? 1 : 0; set(3, -0.5 - up * 0.3, 0, -0.3); set(4, -1.4 - up * 0.9, 0, 0); set(1, 0.1, 0, 0.12); break; }
+    case 'count': { const k = s(t * 7) * 0.12; set(1, -0.7, 0, 0.2); set(2, -1.0 + k, 0, 0); set(3, -0.7, 0, -0.2); set(4, -1.0 - k, 0, 0); set(0, 0.2, 0, 0); break; }
+    case 'type': { const k = s(t * 14) * 0.05, k2 = s(t * 12 + 1) * 0.05; set(1, -0.9, 0, 0.15); set(2, -0.7 + k, 0, 0); set(3, -0.9, 0, -0.15); set(4, -0.7 + k2, 0, 0); set(0, 0.15, 0, 0); break; }
+    case 'carry': set(1, -0.9, 0, 0.25); set(2, -0.9, 0, 0); set(3, -0.9, 0, -0.25); set(4, -0.9, 0, 0); set(0, -0.05, 0, 0); break;
+    case 'think': set(3, -1.0, 0, -0.3); set(4, -2.2, 0, 0); set(1, -0.5, 0.5, 0.25); set(2, -1.6, 0, 0); set(0, 0.06, s(t * 0.7) * 0.15, 0); break;
+    case 'guard': set(1, -0.2, 0.4, 0.15); set(2, -1.3, 0, 0); set(3, -0.2, -0.4, -0.15); set(4, -1.3, 0, 0); set(5, 0, 0, 0.15); set(7, 0, 0, -0.15); break;
     case 'bench': {
       const k = 0.5 + 0.5 * s(t * 2.4);
       P.rootPitch = -1.5; P.rootY = 0.12;
@@ -373,6 +441,7 @@ let CID = 0;
 export class Character {
   constructor(model, x, z, yaw = 0) {
     this.id = ++CID;
+    model = resolveModel(model);
     this.model = model;
     const m = MODELS[model];
     this.model_hipY = m ? (m.hipY || 0.95) : 0.95;
@@ -387,7 +456,7 @@ export class Character {
     this.pose = { state: 'stand', phase: 0, walk: 0, run: 0, aim: false, aimPitch: 0, aimTwist: 0, handsUp: false, punch: 0, fall: 0, fallDir: 1, seatY: 0.5, idleT: 0, drawT: 0, holdT: 0, aimT: 0, rootX: 0, rootY: 0, rootZ: 0, rootPitch: 0, rootRoll: 0 };
     this.deadT = 0;
   }
-  setModel(model) { this.model = model; const m = MODELS[model]; this.model_hipY = m ? (m.hipY || 0.95) : 0.95; }
+  setModel(model) { model = resolveModel(model); this.model = model; const m = MODELS[model]; this.model_hipY = m ? (m.hipY || 0.95) : 0.95; }
 
   // move with desired horizontal velocity, collide with the world
   physics(dt, wantVx, wantVz, accel = 12) {
@@ -482,5 +551,11 @@ export function randomPedLook() {
   const pants = [[0.2, 0.3, 0.55], [0.15, 0.15, 0.17], [0.75, 0.68, 0.5], [0.9, 0.9, 0.88], [0.4, 0.25, 0.15], [0.95, 0.45, 0.6]];
   const skins = [[1, 0.86, 0.72], [0.93, 0.74, 0.58], [0.78, 0.56, 0.4], [0.55, 0.37, 0.25], [0.4, 0.27, 0.18]];
   const P = (a) => a[(Math.random() * a.length) | 0];
-  return { paint: P(shirts), paint2: P(pants), skin: P(skins), model: P(['pedA', 'pedB', 'pedC', 'pedD']) };
+  return { paint: P(shirts), paint2: P(pants), skin: P(skins), model: P(MODELS.cit01 ? CITIZENS : ['pedA', 'pedB', 'pedC', 'pedD']) };
+}
+// a Fuera Streets local: mostly San Fuerarara, some regular people
+export function fueraLook() {
+  const l = randomPedLook();
+  if (MODELS.homie1 && Math.random() < 0.6) { l.model = HOMIES[(Math.random() * 3) | 0]; l.gang = true; }
+  return l;
 }

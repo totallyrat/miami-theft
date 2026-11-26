@@ -57,6 +57,7 @@ export class UI {
     if (!s) return;
     const P = G.player;
     bus.emit('sound', 'ui');
+    if (P.limited && s.id !== 'medkit' && s.id !== 'snack' && s.id !== 'armor') { this.toast('Not now. Somebody is talking to you'); return; }
     if (s.id === 'phone') { G.phone.toggle(); this.buildInv(); return; }
     if (s.id === 'medkit') return P.useMedkit();
     if (s.id === 'armor') return P.useArmor();
@@ -256,7 +257,7 @@ export class UI {
     // wheelie gauge
     this.updateTrick(v);
     // touch context
-    G.input.setContext({ veh: !!v, bike: !!(v && v.kind === 'bike'), gun: P.isGun() && !v, near: !v && !!P.nearVehicle, use: !!(G.places.prompt && G.places.prompt.fn) || P.equipped === 'drill', foot: !v });
+    G.input.setContext({ veh: !!v, bike: !!(v && (v.kind === 'bike' || v.def.hop)), gun: P.isGun() && !v, near: !v && !!P.nearVehicle, use: !!(G.places.prompt && G.places.prompt.fn) || P.equipped === 'drill', foot: !v });
     this.updateSpeech(dt);
   }
 

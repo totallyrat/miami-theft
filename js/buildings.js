@@ -11,10 +11,14 @@ const LOBBY_H = 5, FLOOR_H = 3.5;
 export const LOOKS = [
   { id: 'male', name: 'Dude', model: 'male' },
   { id: 'female', name: 'Chica', model: 'female' },
-  { id: 'pedA', name: 'Classic', model: 'pedA', custom: true },
-  { id: 'pedB', name: 'Beach', model: 'pedB', custom: true },
-  { id: 'pedC', name: 'Big Tony', model: 'pedC', custom: true },
-  { id: 'pedD', name: 'Surfer', model: 'pedD', custom: true },
+  { id: 'cit01', name: 'Grey suit', model: 'cit01' }, { id: 'cit04', name: 'Black suit', model: 'cit04' },
+  { id: 'cit05', name: 'Business', model: 'cit05' }, { id: 'cit08', name: 'Smart casual', model: 'cit08' },
+  { id: 'cit03', name: 'Rocker', model: 'cit03' }, { id: 'cit06', name: 'Red jacket', model: 'cit06' },
+  { id: 'cit10', name: 'Green shirt', model: 'cit10' }, { id: 'cit11', name: 'Denim', model: 'cit11' },
+  { id: 'cit12', name: 'Casual', model: 'cit12' }, { id: 'cit02', name: 'White blouse', model: 'cit02' },
+  { id: 'cit07', name: 'Summer dress', model: 'cit07' }, { id: 'cit09', name: 'Orange skirt', model: 'cit09' },
+  { id: 'cit13', name: 'Pink skirt', model: 'cit13' }, { id: 'cit14', name: 'Belted', model: 'cit14' },
+  { id: 'gangster', name: 'Red hoodie', model: 'gangster' }, { id: 'homie1', name: 'Fuera colors', model: 'homie1', rep: 3 },
 ];
 export const SHIRTS = [[1, 0.3, 0.55], [0.2, 0.75, 0.9], [1, 0.85, 0.2], [0.95, 0.95, 0.95], [0.15, 0.15, 0.18], [0.55, 0.35, 0.9], [1, 0.5, 0.2], [0.3, 0.8, 0.45], [0.85, 0.1, 0.12], [0.1, 0.25, 0.5]];
 export const PANTS = [[0.2, 0.3, 0.55], [0.15, 0.15, 0.17], [0.75, 0.68, 0.5], [0.9, 0.9, 0.88], [0.4, 0.25, 0.15], [0.95, 0.45, 0.6]];
@@ -196,12 +200,14 @@ export function buildCasinoExterior(city, p) {
   wtop(b, fr, L + 0.3, lz0, R - 0.3, front - 0.2, y0 + 0.02, 0x2a1820);
   for (let lx = L + 2; lx < R - 2; lx += 3) wtop(d, fr, lx, lz0 + 1, lx + 1.5, front - 1, y0 + 0.03, 0x4a2030);
   wbox(b, fr, L + 0.3, lz0, R - 0.3, front - 0.2, 8 + y0, 8.3 + y0, 0x2b1520, 255, { bottom: true, top: false });
-  wbox(b, fr, L + 0.3, lz0 - 0.4, R - 0.3, lz0, y0, 8 + y0, 0x3a1f2e);
+  wbox(b, fr, L + 0.3, lz0 - 0.4, -6, lz0, y0, 8 + y0, 0x3a1f2e); wbox(b, fr, 6, lz0 - 0.4, R - 0.3, lz0, y0, 8 + y0, 0x3a1f2e);
+  wbox(b, fr, -6, lz0 - 0.4, 6, lz0, 5.2, 8 + y0, 0x3a1f2e);
   wbox(b, fr, L, lz0, L + 0.3, front, y0, 8 + y0, 0x3a1f2e); wbox(b, fr, R - 0.3, lz0, R, front, y0, 8 + y0, 0x3a1f2e);
-  // locked gaming-floor doors + "closed" stanchions
-  wbox(b, fr, -6, lz0, 6, lz0 + 0.1, y0, 4.5, 0xc9a75a, F.METAL);
-  for (let i = 0; i < 6; i++) wbox(d, fr, -5 + i * 2, lz0 + 1.6, -4.85 + i * 2, lz0 + 1.75, y0, 1.0, 0xc9a75a, F.METAL);
-  wbox(d, fr, -5, lz0 + 1.62, 5, lz0 + 1.72, 0.85, 0.95, 0xb0101f);
+  // the casino is open: a gold arch into the gaming floor
+  for (const lx of [-6.4, 6]) wbox(b, fr, lx, lz0 - 0.5, lx + 0.4, lz0 + 0.1, y0, 5.4, 0xc9a75a, F.METAL);
+  wbox(b, fr, -6.4, lz0 - 0.5, 6.4, lz0 + 0.1, 5.0, 5.4, 0xc9a75a, F.METAL);
+  wbox(b, fr, -4, lz0 + 0.12, 4, lz0 + 0.16, 5.5, 6.3, 0xff2fa0, F.EMIT);
+  buildGamingFloor(city, p, fr, b, d, L, R, back, lz0, y0);
   // UNDR elevator on the right with a neon arrow
   const ex = R - 4;
   wbox(b, fr, ex - 1, lz0, ex + 1, lz0 + 0.08, y0, 3, 0x111111);
@@ -212,13 +218,68 @@ export function buildCasinoExterior(city, p) {
   // colliders
   wcol(city, fr, L, back, R, back + 0.6, -5, H + 2); wcol(city, fr, L, back, L + 0.6, front, -5, H + 2); wcol(city, fr, R - 0.6, back, R, front, -5, H + 2);
   wcol(city, fr, L, front - 0.6, -2.4, front, -5, H + 2); wcol(city, fr, 2.4, front - 0.6, R, front, -5, H + 2); wcol(city, fr, -2.4, front - 0.6, 2.4, front, 4.6, H + 2);
-  wcol(city, fr, L, back, R, lz0, -5, 8.4);
-  wcol(city, fr, L, lz0, R, front, 8.15, 8.5);
-  wcol(city, fr, -5, lz0 + 1.55, 5, lz0 + 1.8, -1, 1);
+  wcol(city, fr, L, lz0 - 0.5, -6, lz0, -5, 8.4); wcol(city, fr, 6, lz0 - 0.5, R, lz0, -5, 8.4); wcol(city, fr, -6, lz0 - 0.5, 6, lz0, 5.0, 8.4);
+  wcol(city, fr, L, back, R, front, 8.15, 8.5);
   for (let i = 0; i < 8; i++) { const lx = L + 3 + i * (W - 6) / 7; wcol(city, fr, lx - 0.5, front, lx + 0.5, front + 1, -1, 9); }
   p.elev = poiToWorld(fr, ex, lz0 + 1.3);
   p.lights = []; for (const lx of [-10, 0, 10]) { const [x, z] = poiToWorld(fr, lx, (lz0 + front) / 2); p.lights.push(x, 6, z); }
   p.lobbyRect = (() => { const [a, b2] = poiToWorld(fr, L, lz0), [c, e] = poiToWorld(fr, R, front); return { x0: Math.min(a, c), x1: Math.max(a, c), z0: Math.min(b2, e), z1: Math.max(b2, e) }; })();
+}
+
+// the Flamingo Casino gaming floor: slots, roulette, blackjack, poker, horse racing, the Lucky Wheel, a bar
+function buildGamingFloor(city, p, fr, b, d, L, R, back, lz0, y0) {
+  const z0 = back + 0.6, z1 = lz0 - 0.5, H = 8;
+  wtop(b, fr, L + 0.6, z0, R - 0.6, z1, y0 + 0.02, 0x5a0f1f);
+  for (let lx = L + 2; lx < R - 2; lx += 3) for (let lz = z0 + 1.5; lz < z1 - 1; lz += 3) wtop(d, fr, lx - 0.25, lz - 0.25, lx + 0.25, lz + 0.25, y0 + 0.03, 0xc9a75a, F.METAL);
+  wbox(b, fr, L + 0.3, z0 - 0.3, R - 0.3, z1, H + y0, H + 0.3 + y0, 0x2b1520, 255, { bottom: true, top: false });
+  const lights = [], games = [];
+  for (const lx of [-16, -4, 8, 18]) for (const lz of [-12, -3]) { wbox(d, fr, lx - 1.6, lz - 1.6, lx + 1.6, lz + 1.6, H - 1.6, H - 0.6, 0xfff2cc, F.EMIT); const [x, z] = poiToWorld(fr, lx, lz); lights.push(x, H - 1.5, z); }
+  for (const [lx, lz] of [[-9, -6], [9, -6], [-9, -14], [9, -14]]) { wbox(b, fr, lx - 0.6, lz - 0.6, lx + 0.6, lz + 0.6, y0, H, 0x3a1f2e); wbox(d, fr, lx - 0.7, lz - 0.7, lx + 0.7, lz + 0.7, y0, 0.5, 0xc9a75a, F.METAL); wbox(d, fr, lx - 0.7, lz - 0.7, lx + 0.7, lz + 0.7, H - 0.6, H, 0xc9a75a, F.METAL); wcol(city, fr, lx - 0.6, lz - 0.6, lx + 0.6, lz + 0.6, -1, H); }
+  const G_ = (type, lx, lz, yawOff, extra) => { const [x, z] = poiToWorld(fr, lx, lz); games.push(Object.assign({ type, x, z, yaw: fr.yaw + (yawOff || 0) }, extra || {})); };
+  // slot machine rows (left), facing the arch
+  for (const lz of [-15, -9, -3]) {
+    for (let i = 0; i < 6; i++) {
+      const lx = L + 2.2 + i * 2.1, col = [0x6a1a8a, 0xb0101f, 0x1a4a8a][((lz + 15) / 6) % 3 | 0];
+      wbox(b, fr, lx - 0.55, lz - 0.45, lx + 0.55, lz + 0.35, y0, 1.85, col);
+      wbox(b, fr, lx - 0.42, lz + 0.35, lx + 0.42, lz + 0.37, 0.95, 1.55, 0x29f0ff, F.EMIT);
+      wbox(b, fr, lx - 0.55, lz - 0.45, lx + 0.55, lz + 0.35, 1.85, 2.15, 0xffd23f, F.EMIT);
+      wbox(d, fr, lx + 0.5, lz + 0.25, lx + 0.56, lz + 0.31, 1.1, 1.7, 0xc0c0c0, F.METAL);
+      wbox(d, fr, lx - 0.25, lz + 0.8, lx + 0.25, lz + 1.2, y0, 0.6, 0x2a2a30);
+      G_('slots', lx, lz + 1.1, Math.PI, { seat: poiToWorld(fr, lx, lz + 1.0) });
+    }
+    wcol(city, fr, L + 1.5, lz - 0.45, L + 2.2 + 5 * 2.1 + 0.6, lz + 0.35, -1, 2.2);
+  }
+  // roulette (2), blackjack (2): green felt, gold rails
+  const table = (lx, lz, w, dpt, felt) => { wbox(b, fr, lx - w / 2, lz - dpt / 2, lx + w / 2, lz + dpt / 2, y0, 0.85, 0x3a1f12); wbox(b, fr, lx - w / 2 - 0.1, lz - dpt / 2 - 0.1, lx + w / 2 + 0.1, lz + dpt / 2 + 0.1, 0.85, 0.92, 0xc9a75a, F.METAL); wbox(b, fr, lx - w / 2 + 0.05, lz - dpt / 2 + 0.05, lx + w / 2 - 0.05, lz + dpt / 2 - 0.05, 0.92, 0.94, felt); wcol(city, fr, lx - w / 2 - 0.1, lz - dpt / 2 - 0.1, lx + w / 2 + 0.1, lz + dpt / 2 + 0.1, -1, 0.95); };
+  for (const lx of [-3, 5]) {
+    table(lx, -12, 4, 2.2, 0x0f6a3a);
+    d.cyl(...(() => { const [x, z] = poiToWorld(fr, lx - 1.3, -12); return [x, 0.94, z]; })(), 0.55, 0.12, 16, 0x5a2a12);
+    d.cyl(...(() => { const [x, z] = poiToWorld(fr, lx - 1.3, -12); return [x, 1.0, z]; })(), 0.4, 0.04, 16, 0xc9a75a, F.METAL);
+    G_('roulette', lx + 0.6, -10.2, 0, { dealer: poiToWorld(fr, lx, -13.6) });
+    table(lx, -2, 3.2, 1.6, 0x0f6a3a);
+    G_('blackjack', lx, -0.6, 0, { dealer: poiToWorld(fr, lx, -3.4) });
+  }
+  // poker
+  table(14, -6, 4, 2.2, 0x14529a);
+  for (const [ox, oz] of [[-1.4, 1.6], [0, 1.7], [1.4, 1.6], [-2.4, 0], [2.4, 0]]) wbox(d, fr, 14 + ox - 0.25, -6 + oz - 0.25, 14 + ox + 0.25, -6 + oz + 0.25, y0, 0.6, 0x2a1a12);
+  G_('poker', 14, -3.9, 0, { dealer: poiToWorld(fr, 14, -7.8), seats: [poiToWorld(fr, 12.6, -4.4), poiToWorld(fr, 15.4, -4.4)] });
+  // horse racing: the big screen + betting kiosks
+  wbox(b, fr, -7, back + 0.6, 9, back + 0.8, 2.4, 7.4, 0x111111);
+  for (let i = 0; i < 4; i++) { const lx = -4 + i * 4; wbox(b, fr, lx - 0.4, -15.4, lx + 0.4, -15.0, y0, 1.3, 0x2a2a30); wbox(b, fr, lx - 0.35, -15.0, lx + 0.35, -14.98, 0.9, 1.25, 0x3dff8b, F.EMIT); wcol(city, fr, lx - 0.4, -15.4, lx + 0.4, -15.0, -1, 1.3); G_('horses', lx, -14.2, 0); }
+  // the Lucky Wheel stage
+  wbox(b, fr, 17, -16.5, 23, -12.5, y0, 0.45, 0x3a1f2e); wbox(d, fr, 16.9, -12.6, 23.1, -12.4, 0.45, 0.55, 0xffd23f, F.EMIT);
+  wcol(city, fr, 17, -16.5, 23, -12.5, -1, 0.5);
+  G_('wheel', 20, -11.4, 0);
+  // the Flamingo Bar
+  wbox(b, fr, 17, 0.4, 24, 1.4, y0, 1.15, 0x1c1c22); wbox(b, fr, 16.95, 0.35, 24.05, 1.45, 1.15, 1.22, 0xff2fa0, F.EMIT);
+  wbox(b, fr, 17, -1.6, 24, -1.2, y0, 3.2, 0x2a1820); for (let i = 0; i < 10; i++) wbox(d, fr, 17.3 + i * 0.65, -1.2, 17.5 + i * 0.65, -1.1, 1.4 + (i % 3) * 0.5, 1.75 + (i % 3) * 0.5, [0x3dff8b, 0xffd23f, 0xff5fa2, 0x29f0ff][i % 4], F.EMIT);
+  wcol(city, fr, 17, 0.4, 24, 1.4, -1, 1.2);
+  G_('bar', 20.5, 2.4, 0, { dealer: poiToWorld(fr, 20.5, -0.4) });
+  p.games = games;
+  p.wheelAt = poiToWorld(fr, 20, -15.2); p.screenAt = poiToWorld(fr, 1, back + 0.82);
+  p.lights = (p.lights || []).concat(lights);
+  const [a1, a2] = poiToWorld(fr, L, back), [c1, c2] = poiToWorld(fr, R, p.D / 2);
+  p.floorRect = { x0: Math.min(a1, c1), x1: Math.max(a1, c1), z0: Math.min(a2, c2), z1: Math.max(a2, c2) };
 }
 
 // ================================================================= RUNTIME
@@ -442,14 +503,12 @@ export class Homes {
 
   openWardrobe() {
     const d = G.save.data, look = d.look;
-    const sw = (arr, key) => arr.map((c, i) => `<i data-k="${key}" data-i="${i}" style="background:rgb(${c.map((x) => (x * 255) | 0).join(',')})" class="${String(look[key]) === String(c) ? 'on' : ''}"></i>`).join('');
-    const custom = LOOKS.find((l) => l.model === look.model && l.custom);
+    const unlocked = (l) => !l.rep || (G.save.data.gangStory || 0) >= l.rep;
     G.ui.dialog(`<h2>👔 Wardrobe</h2><p class="muted">Pick who you are. Changes show up for everyone online too.</p>
-      <div class="chips">${LOOKS.map((l) => `<button class="${look.model === l.model ? 'on' : ''}" data-m="${l.model}">${l.name}</button>`).join('')}</div>
-      ${custom ? `<div class="mlabel">Shirt</div><div class="shirts">${sw(SHIRTS, 'shirt')}</div><div class="mlabel">Pants</div><div class="shirts">${sw(PANTS, 'pants')}</div><div class="mlabel">Skin</div><div class="shirts">${sw(SKINS, 'skin')}</div>` : '<p class="muted">This outfit is fixed — pick Classic, Beach, Big Tony or Surfer to choose colours.</p>'}
+      <div class="chips">${LOOKS.map((l) => unlocked(l) ? `<button class="${look.model === l.model ? 'on' : ''}" data-m="${l.model}">${l.name}</button>` : `<button disabled title="Earn your place with San Fuerarara">🔒 ${l.name}</button>`).join('')}</div>
+      <p class="muted">${LOOKS.some((l) => !unlocked(l)) ? 'Some outfits unlock as you earn respect in Fuera Streets.' : ''}</p>
       <div class="row" style="margin-top:12px"><button class="primary" data-close>Done</button></div>`, (root) => {
       root.querySelectorAll('[data-m]').forEach((b) => b.addEventListener('click', () => { look.model = b.dataset.m; this.applyLook(); this.openWardrobe(); }));
-      root.querySelectorAll('.shirts i').forEach((b) => b.addEventListener('click', () => { const arr = b.dataset.k === 'shirt' ? SHIRTS : b.dataset.k === 'pants' ? PANTS : SKINS; look[b.dataset.k] = arr[+b.dataset.i]; this.applyLook(); this.openWardrobe(); }));
     });
   }
   applyLook() {
@@ -495,7 +554,7 @@ export class Homes {
     }
     for (const [x, z, yaw, w] of cl.staff) {
       const look = randomPedLook();
-      const c = new Character(w === 'dj' ? 'pedD' : 'pedC', x, z, yaw);
+      const c = new Character(w === 'dj' ? 'cit03' : w === 'bouncer' ? 'cit04' : 'cit12', x, z, yaw);
       Object.assign(c, { paint: w === 'bouncer' ? [0.08, 0.08, 0.08] : look.paint, paint2: [0.08, 0.08, 0.1], skin: look.skin, keep: true, noCash: true, invulnerable: true });
       if (w === 'dj') c.y = 0.9;
       c.brain = { update: () => { c.vx = c.vz = 0; c.yaw = yaw; c.pose.activity = w === 'dj' ? 'dj' : null; } };

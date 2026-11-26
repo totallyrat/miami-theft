@@ -459,3 +459,39 @@ body.cutscene #hud > *:not(#toasts):not(#bigtext):not(#tags), body.cutscene #tou
 /* ---------------------------------------------------------------- dialogs: elevators, wardrobe, bars */
 .floor:disabled { opacity: 0.45; }
 .shirts { flex-wrap: wrap; }
+
+/* ---------------------------------------------------------------- walk-and-talk subtitles */
+#talksub { display: none; position: fixed; left: 50%; bottom: calc(118px + var(--sab)); transform: translateX(-50%); z-index: 22; max-width: min(640px, 88vw);
+  background: rgba(8, 4, 16, 0.78); border-radius: 14px; padding: 10px 40px 10px 14px; font-size: 16px; line-height: 1.35; color: #fff; text-align: left;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.35); cursor: pointer; backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); }
+#talksub b { display: block; font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; margin-bottom: 2px; }
+#talksub i { position: absolute; right: 12px; bottom: 9px; font-style: normal; opacity: 0.55; font-size: 13px; }
+
+/* ---------------------------------------------------------------- casino games */
+.cmsg { text-align: center; font-weight: 700; margin: 10px 0; min-height: 22px; }
+.cmsg .win, .win { color: #3dff8b; }
+.cbets { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; margin: 8px 0; }
+.cbets button { border: 1px solid var(--line); background: rgba(255, 255, 255, 0.08); color: #fff; padding: 7px 10px; border-radius: 18px; font-weight: 700; }
+.cbets button.on { background: #ffd23f; color: #1a1a1a; border-color: #ffd23f; }
+.cbets button:disabled, .chips button:disabled { opacity: 0.35; }
+.reels { display: flex; justify-content: center; gap: 10px; margin: 12px 0 4px; }
+.reels span { width: 74px; height: 84px; border-radius: 14px; background: linear-gradient(180deg, #fff, #e8e0f0); display: flex; align-items: center; justify-content: center; font-size: 44px; box-shadow: inset 0 -6px 0 rgba(0, 0, 0, 0.12), 0 0 0 3px #ffd23f; }
+.bj { display: flex; flex-direction: column; gap: 10px; margin-top: 8px; }
+.bjrow { display: flex; align-items: center; gap: 10px; background: rgba(15, 106, 58, 0.55); border-radius: 12px; padding: 8px 10px; min-height: 64px; }
+.bjrow small { width: 46px; opacity: 0.8; }
+.bjrow b { margin-left: auto; font-size: 18px; }
+.pcard { display: inline-flex; flex-direction: column; align-items: center; justify-content: center; width: 38px; height: 54px; margin-right: 4px; border-radius: 6px; background: #fff; color: #111; font-weight: 900; font-size: 16px; line-height: 1; box-shadow: 0 2px 0 rgba(0, 0, 0, 0.25); }
+.pcard small { font-size: 16px; }
+.pcard.red { color: #c0392b; }
+.pcard.back { background: repeating-linear-gradient(45deg, #ff2fa0 0 6px, #b0106a 6px 12px); color: #fff; }
+.pcard.held { box-shadow: 0 0 0 3px #ffd23f; transform: translateY(-5px); }
+.tap .pcard { cursor: pointer; }
+.rwheel, .hrace { display: block; margin: 8px auto; border-radius: 12px; background: #2a1408; max-width: 100%; }
+.rbets { justify-content: center; margin-top: 6px; }
+.rbets input { width: 64px; padding: 6px; border-radius: 10px; border: 0; font-weight: 700; }
+.horses { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; margin-top: 8px; }
+.horses button { display: flex; align-items: center; gap: 6px; border: 1px solid var(--line); background: rgba(255, 255, 255, 0.06); color: #fff; padding: 8px; border-radius: 10px; text-align: left; }
+.horses button.on { border-color: #ffd23f; background: rgba(255, 210, 63, 0.15); }
+.horses button i { width: 12px; height: 12px; border-radius: 3px; flex: none; }
+.horses button b { margin-left: auto; }
+.small { font-size: 11px; }

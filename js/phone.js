@@ -144,7 +144,7 @@ export class Phone {
     if (a) h += `<div class="jcard active"><div class="jtag">${a.def.story ? 'MAIN STORY' : 'ACTIVE'}</div><div class="jt">${CONTACTS[a.def.contact].avatar} ${escapeHtml(a.def.title)}</div><p>${escapeHtml(a.def.steps[a.step] ? a.def.steps[a.step].text : 'Talking to ' + CONTACTS[a.def.contact].name + '…')}</p>
       <div class="row">${a.loc ? `<button class="jb" data-a="route" data-x="${a.loc.x}" data-z="${a.loc.z}" data-l="${escapeHtml(a.loc.label || '')}">📍 Route</button>` : ''}<button class="jb danger" data-a="abandon">Abandon</button></div></div>`;
     for (const cid in CONTACTS) {
-      if (cid === 'tony') continue; // the Main Story: find the pink T on the map
+      if (cid === 'tony' || CONTACTS[cid].story) continue; // story contacts: their chapters wait on the map
       const c = CONTACTS[cid];
       h += `<div class="contact"><div class="ch"><span class="av" style="background:${c.color}">${c.avatar}</span><div><b>${escapeHtml(c.name)}</b><small>${escapeHtml(c.bio)}</small></div></div>`;
       if (cid === 'zz') {
@@ -266,7 +266,7 @@ export class Phone {
       <div class="wl"><div class="ws">Career</div>
       <div class="wrow">Total earned <b>${fmtMoney(s.earned)}</b></div><div class="wrow">Stores robbed <b>${s.robberies}</b></div><div class="wrow">Vaults cracked <b>${s.vaults}</b></div>
       <div class="wrow">Longest wheelie <b>${s.bestWheelie || 0}s</b></div><div class="wrow">Jobs done <b>${s.missions}</b></div><div class="wrow">Cars owned <b>${d.garage.length}</b></div>
-      <div class="wrow">Main story <b>${Math.min(d.story || 0, 8)}/8</b></div><div class="wrow">Homes <b>${d.homes.owned.length}</b></div></div>
+      <div class="wrow">🦩 Tony <b>${Math.min(d.story || 0, 8)}/8</b></div><div class="wrow">🟢 San Fuerarara <b>${Math.min(d.gangStory || 0, 7)}/7</b></div><div class="wrow">💎 Reba <b>${Math.min(d.rebaStory || 0, 6)}/6</b></div><div class="wrow">Homes <b>${d.homes.owned.length}</b></div></div>
       <div class="wl"><div class="ws">Fitness</div><div class="wrow">💪 Strength <b>${d.fitness.str}/100</b></div><div class="wrow">🏃 Stamina <b>${d.fitness.sta}/100</b></div><div class="wrow">❤️ Max health <b>${G.player.maxHealth()}</b></div></div>`;
   }
 

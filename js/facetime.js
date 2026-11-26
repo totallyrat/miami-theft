@@ -2,7 +2,7 @@
 // inside the phone's (transparent) screen, with a jaw that moves while the subtitles type out.
 import * as THREE from './three.js';
 import { G, bus, clamp, rand, escapeHtml, smooth } from './game.js';
-import { GeoBuilder, F } from './models.js';
+import { GeoBuilder, F, MODELS } from './models.js';
 import { CONTACTS } from './missions.js';
 
 // per-contact look
@@ -14,6 +14,52 @@ const LOOKS = {
   reyes: { skin: 0xc48b63, hair: 0x222222, hairStyle: 'short', shirt: 0x1c3fa8, cap: 0x15204a, stache: 'thick', badge: true, bg: 'office' },
   zz: { skin: 0xe8b894, hair: 0x5a3a22, hairStyle: 'short', shirt: 0xff9900, cap: 0xff9900, bg: 'warehouse' },
 };
+
+// contacts with a real (textured) character model: their FaceTime shows the actual person
+const REAL = { tony: 'tony', rosa: 'cit09', mike: 'cit03', neon: 'cit10', reyes: 'cop', zz: 'cit12', santo: 'boss', chato: 'homie2', reba: 'reba', pixel: 'cit03', wheels: 'cit10', knuckles: 'crew' };
+const BG = { tony: 'mansion', rosa: 'garage', mike: 'bikes', neon: 'club', reyes: 'office', zz: 'warehouse', santo: 'street', chato: 'street', reba: 'docks', pixel: 'docks', wheels: 'docks', knuckles: 'docks' };
+
+function texMat(model) {
+  const m = new THREE.ShaderMaterial({
+    uniforms: { uMap: { value: null }, uUse: { value: 0 } },
+    vertexShader: `attribute vec4 col; attribute vec2 aUv; varying vec3 vC; varying vec3 vN; varying vec3 vV; varying vec2 vUv;
+      void main(){ vec4 mv = modelViewMatrix * vec4(position,1.0); vN = normalize(normalMatrix * normal); vV = -mv.xyz; vC = col.rgb; vUv = aUv; gl_Position = projectionMatrix * mv; }`,
+    fragmentShader: `uniform sampler2D uMap; uniform float uUse; varying vec3 vC; varying vec3 vN; varying vec3 vV; varying vec2 vUv;
+      void main(){ vec3 n = normalize(vN); vec3 v = normalize(vV);
+        vec3 b = uUse > 0.5 ? texture2D(uMap, vUv).rgb : vC;
+        float key = max(dot(n, normalize(vec3(0.6, 0.5, 0.8))), 0.0);
+        float fill = max(dot(n, normalize(vec3(-0.7, 0.1, 0.6))), 0.0) * 0.35;
+        float rim = pow(1.0 - max(dot(n, v), 0.0), 3.0) * 0.45;
+        gl_FragColor = vec4(b * (0.42 + key * 0.75 + fill) + vec3(1.0, 0.9, 0.85) * rim * 0.35, 1.0); }`,
+  });
+  if (model.tex) new THREE.TextureLoader().load(`assets/people/${model.tex}${model.hd ? '_hd' : ''}.jpg`, (t) => { m.uniforms.uMap.value = t; m.uniforms.uUse.value = 1; });
+  return m;
+}
+// head + shoulders of a real character in its rest pose (neck at the origin)
+function bust(model) {
+  const parts = model.parts.filter((p) => ['torso', 'uarmL', 'uarmR', 'farmL', 'farmR'].includes(p.name));
+  let n = 0; for (const p of parts) n += p.count;
+  const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), col = new Uint8Array(n * 4), uv = new Uint16Array(n * 2);
+  let o = 0;
+  for (const p of parts) {
+    const g = p.geo, a = g.attributes, c = p.count;
+    for (let i = 0; i < c; i++) {
+      for (let k = 0; k < 3; k++) { pos[(o + i) * 3 + k] = a.position.array[i * 3 + k] + p.pivot[k]; nor[(o + i) * 3 + k] = a.normal.array[i * 3 + k] / 127; }
+    }
+    col.set(a.col.array, o * 4);
+    if (a.aUv) uv.set(a.aUv.array, o * 2);
+    o += c;
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+  geo.setAttribute('col', new THREE.BufferAttribute(col, 4, true));
+  geo.setAttribute('aUv', new THREE.BufferAttribute(uv, 2, true));
+  const me = new THREE.Mesh(geo, texMat(model));
+  me.frustumCulled = false;
+  me.position.y = -((model.height || 1.8) - 0.24);
+  return me;
+}
 
 function mat() {
   // fixed studio lighting so faces look the same day or night
@@ -32,6 +78,23 @@ function mat() {
 }
 
 function buildRig(id) {
+  const realM = REAL[id] && MODELS[REAL[id]];
+  if (realM) {
+    const bg = new GeoBuilder();
+    const kind = BG[id] || 'warehouse';
+    const wall = { mansion: 0xffc2d6, garage: 0x6a6f74, bikes: 0x1b1b24, club: 0x0c0614, office: 0xd9d4c7, warehouse: 0x8a7a66, street: 0x5a4a3a, docks: 0x2b3a4a }[kind];
+    bg.box(0, -1.2, -1.2, 4, 3, 0.1, wall);
+    if (kind === 'street') { for (let i = 0; i < 5; i++) bg.box(-0.9 + i * 0.45, -0.2 + (i % 2) * 0.3, -1.1, 0.35, 0.18, 0.02, [0xff2fa0, 0x3dff8b, 0xffe14d, 0x29f0ff, 0xff7b3a][i], F.EMIT); bg.box(0, 0.55, -1.1, 2.4, 0.03, 0.02, 0x999999, F.METAL); }
+    if (kind === 'docks') { for (let i = 0; i < 4; i++) bg.box(-0.8 + i * 0.55, -0.5, -1.05, 0.5, 0.45, 0.3, [0xc0392b, 0x2471a3, 0xd4ac0d, 0x239b56][i]); bg.box(0.6, 0.3, -1.1, 0.6, 0.4, 0.02, 0xf5f0e4); }
+    if (kind === 'mansion') { bg.box(0.7, -0.2, -1.1, 0.7, 0.9, 0.05, 0x8fd8ff, F.EMIT); bg.box(0.7, 0.25, -1.08, 0.7, 0.04, 0.05, 0xffffff); }
+    if (kind === 'club') { const cs = [0xff2fa0, 0x29f0ff, 0xb05cff, 0xffe14d]; for (let i = 0; i < 7; i++) bg.sphere(-1 + i * 0.33, 0.1 + Math.sin(i * 2.1) * 0.4, -1.1, 0.05, 0.05, 0.02, 6, 3, cs[i % 4], F.EMIT); }
+    const g = new THREE.Group(), headG = new THREE.Group();
+    const bgm = new THREE.Mesh(bg.build(), mat()); bgm.frustumCulled = false;
+    headG.add(bust(realM));
+    headG.position.y = -0.12;
+    g.add(bgm, headG);
+    return { group: g, head: headG, jaw: null, lids: null, eyes: null, real: true };
+  }
   const L = LOOKS[id] || LOOKS.zz;
   const head = new GeoBuilder(), jaw = new GeoBuilder(), lids = new GeoBuilder(), eyes = new GeoBuilder(), body = new GeoBuilder(), bg = new GeoBuilder();
   const skin = L.skin;
@@ -121,7 +184,7 @@ export class FaceTime {
     // calling a contact back: they tell you what they've got
     const m = G.missions.contactMissions(id).find((x) => !x.done && !x.locked);
     const C = CONTACTS[id];
-    const line = id === 'tony' && G.story ? G.story.callLine() : id === 'zz' ? "Zamazama Flex dispatch! There's always a gig. Check the Jobs app." : m ? `Hey. I've got something for you: "${m.m.title}". Sign up in your Jobs app if you're in.` : `You've done everything I asked. Respect. Enjoy Miami.`;
+    const line = G.story && G.story.lineFor(id) ? G.story.lineFor(id) : id === 'zz' ? "Zamazama Flex dispatch! There's always a gig. Check the Jobs app." : m ? `Hey. I've got something for you: "${m.m.title}". Sign up in your Jobs app if you're in.` : `You've done everything I asked. Respect. Enjoy Miami.`;
     this.call(id, line, null);
     void C;
   }
@@ -199,16 +262,18 @@ export class FaceTime {
 
   animate(dt) {
     const c = this.active, R = this.rigs[c.id];
-    R.jaw.rotation.x = c.mouth * 0.32;
     c.blink -= dt;
     const bl = c.blink < 0.12 ? 1 : 0;
     if (c.blink < 0) c.blink = rand(2, 5);
-    R.lids.scale.y = 0.15 + bl * 1.6;
-    R.lids.position.y = (1 - (0.15 + bl * 1.6)) * 0.13;
-    R.head.rotation.y = Math.sin(c.t * 0.7) * 0.12 + Math.sin(c.t * 1.9) * 0.03;
-    R.head.rotation.x = Math.sin(c.t * 0.9) * 0.05 - c.mouth * 0.04;
+    if (R.jaw) R.jaw.rotation.x = c.mouth * 0.32;
+    if (R.lids) { R.lids.scale.y = 0.15 + bl * 1.6; R.lids.position.y = (1 - (0.15 + bl * 1.6)) * 0.13; }
+    if (R.eyes) R.eyes.position.x = Math.sin(c.t * 0.4) * 0.004;
+    // real people talk with their head and shoulders: nods on the words, a little sway
+    const talk = R.real ? 2.2 : 1;
+    R.head.rotation.y = Math.sin(c.t * 0.7) * 0.12 + Math.sin(c.t * 1.9) * 0.03 * talk;
+    R.head.rotation.x = Math.sin(c.t * 0.9) * 0.05 - c.mouth * 0.04 * talk;
     R.head.rotation.z = Math.sin(c.t * 0.5) * 0.04;
-    R.eyes.position.x = Math.sin(c.t * 0.4) * 0.004;
+    if (R.real) R.head.position.y = -0.12 + Math.sin(c.t * 1.6) * 0.004;
     // handheld camera wobble
     this.cam.position.x = Math.sin(c.t * 1.3) * 0.015; this.cam.position.y = Math.sin(c.t * 1.7) * 0.01;
     this.cam.lookAt(0, -0.1, 0);

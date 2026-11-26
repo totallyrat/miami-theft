@@ -5,7 +5,7 @@
 import * as THREE from './three.js';
 import { G, bus, clamp, lerp, angLerp, escapeHtml, dist } from './game.js';
 import { RoomCore, PROTOCOL } from './roomcore.js';
-import { Character } from './characters.js';
+import { Character, ALL_PEOPLE } from './characters.js';
 import { Vehicle, VEH } from './vehicles.js';
 import { angDiff } from './game.js';
 import { WEAPONS, rayVehicle } from './weapons.js';
@@ -14,7 +14,7 @@ const PEERJS_URL = 'https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js
 const PREFIX = 'miamitheft-v1-';
 const TYPES = Object.keys(VEH);
 const STATES = ['stand', 'sit', 'bike', 'swim', 'ragdoll', 'dead'];
-const MODELS_N = ['male', 'female', 'cop', 'swat', 'pedA', 'pedB', 'pedC', 'pedD'];
+const MODELS_N = ['male', 'female', 'cop', 'swat', 'pedA', 'pedB', 'pedC', 'pedD', ...ALL_PEOPLE.slice(4)];
 const WEAP = [null, 'pistol', 'smg', 'shotgun', 'rifle', 'rpg', 'drill'];
 const hex = (c) => (c ? ((Math.round(c[0] * 255) << 16) | (Math.round(c[1] * 255) << 8) | Math.round(c[2] * 255)) : 0xffffff);
 const unhex = (h) => [((h >> 16) & 255) / 255, ((h >> 8) & 255) / 255, (h & 255) / 255];
@@ -411,7 +411,7 @@ export class Net {
       const [id, mi, x, y, z, yaw, st, walk, run, aim, bits, fall, phase, wi, sh, pa, sk, flags, rp, rr, ry] = e;
       seenC.add(id);
       let c = this.cprox.get(id);
-      const model = MODELS_N[mi] || 'pedA';
+      const model = MODELS_N[mi] || 'cit01';
       if (!c || c.model !== model) {
         c = new Character(model, x, z, yaw);
         c.npcProxy = true; c.proxyId = id; c.y = y;

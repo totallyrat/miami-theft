@@ -4,7 +4,7 @@ import { WORLD } from './map.js';
 
 const S = 0.5; // pixels per metre on the pre-rendered map
 const ICONS = { shop: '$', bank: '🏦', garage: 'P', dealer: '🚗', bikeshop: '🏍', hospital: '✚', police: '👮', spray: '🎨', landmark: '★', casino: '🎰', pgarage: 'P' };
-const SUB_ICONS = { ammo: '🔫', pharm: '💊', jewel: '💎', gas: '⛽', club: '🎧', cafe: '☕', hotel: '🏨', chop: '🔧' };
+const SUB_ICONS = { ammo: '🔫', pharm: '💊', jewel: '💎', gas: '⛽', club: '🎧', cafe: '☕', hotel: '🏨', chop: '🔧', patio: 'SF', taco: '🌮', hopcity: '🚗' };
 
 export class Minimap {
   constructor() {
@@ -61,60 +61,114 @@ export class Minimap {
     if (user) G.ui.toast(`📍 Route set${label ? ': ' + label : ''}`);
   }
   clearRoute() { this.route = null; this.turnEl.style.display = 'none'; }
+  // the route always starts on the road you're on, and (in a vehicle) prefers to keep going the way you're facing
   recompute() {
     const r = this.route;
     if (!r) return;
-    const P = G.player.char;
-    const from = G.map.nearestRoad(P.x, P.z), to = G.map.nearestRoad(r.x, r.z);
+    const m = G.map, P = G.player.char, v = P.vehicle;
+    let hx = 0, hz = 0;
+    if (v && Math.abs(v.speed) > 2) { const s = Math.sign(v.speed); hx = Math.sin(v.yaw) * s; hz = Math.cos(v.yaw) * s; }
+    const moving = !!(hx || hz);
+    // the road I'm on: nearest, but at junctions the one lined up with the car wins
+    let from = null, fb = Infinity;
+    for (const e of m.edges) {
+      const A = m.nodes[e.a];
+      const t = Math.max(0, Math.min(e.len, (P.x - A.x) * e.dx + (P.z - A.z) * e.dz));
+      const px = A.x + e.dx * t, pz = A.z + e.dz * t, d = Math.hypot(px - P.x, pz - P.z);
+      const sc = d - (moving ? Math.abs(e.dx * hx + e.dz * hz) * 8 : 0);
+      if (sc < fb) { fb = sc; from = { edge: e, x: px, z: pz, d }; }
+    }
+    const to = m.nearestRoad(r.x, r.z);
     if (!from || !to) return;
-    // start from whichever end of my current road leads there faster
-    const e0 = from.edge, ea = G.map.nodes[e0.a], eb = G.map.nodes[e0.b];
-    const goal = G.map.nodes[dist(G.map.nodes[to.edge.a].x, G.map.nodes[to.edge.a].z, r.x, r.z) < dist(G.map.nodes[to.edge.b].x, G.map.nodes[to.edge.b].z, r.x, r.z) ? to.edge.a : to.edge.b];
-    const pa = G.map.findPath(ea, goal) || [], pb = G.map.findPath(eb, goal) || [];
-    const len = (p, start) => { let l = dist(start.x, start.z, P.x, P.z); for (let i = 1; i < p.length; i++) l += dist(G.map.nodes[p[i - 1]].x, G.map.nodes[p[i - 1]].z, G.map.nodes[p[i]].x, G.map.nodes[p[i]].z); return l; };
-    let path = pa.length && (!pb.length || len(pa, ea) <= len(pb, eb)) ? pa : pb;
-    // same edge: go straight there
-    if (from.edge === to.edge) path = [];
-    const pts = path.map((id) => ({ x: G.map.nodes[id].x, z: G.map.nodes[id].z }));
+    const goal = m.nodes[dist(m.nodes[to.edge.a].x, m.nodes[to.edge.a].z, r.x, r.z) < dist(m.nodes[to.edge.b].x, m.nodes[to.edge.b].z, r.x, r.z) ? to.edge.a : to.edge.b];
+    const plen = (p) => { let l = 0; for (let i = 1; i < p.length; i++) l += dist(m.nodes[p[i - 1]].x, m.nodes[p[i - 1]].z, m.nodes[p[i]].x, m.nodes[p[i]].z); return l; };
+    let path = [], bestCost = Infinity;
+    for (const id of [from.edge.a, from.edge.b]) {
+      const n = m.nodes[id];
+      const dx = n.x - from.x, dz = n.z - from.z, behind = moving && (dx * hx + dz * hz) < -1;
+      const base = Math.hypot(dx, dz) + (behind ? 160 : 0); // turning around right now costs a lot
+      if (id === goal.id) { if (base < bestCost) { bestCost = base; path = [id]; } continue; }
+      // drive through this junction onto any other road (no doubling back on the one I'm on)
+      for (const eid of n.edges) {
+        if (eid === from.edge.id) continue;
+        const e = m.edges[eid], nb = e.a === id ? e.b : e.a;
+        const p = nb === goal.id ? [nb] : m.findPath(m.nodes[nb], goal);
+        if (!p) continue;
+        if (p.length > 1 && p[1] === id) continue; // would come straight back through this junction
+        const cost = base + e.len + plen(p);
+        if (cost < bestCost) { bestCost = cost; path = [id, ...p]; }
+      }
+      // dead end or nothing better: turn around here
+      const p = m.findPath(n, goal);
+      if (p) { const cost = base + plen(p) + (moving ? 120 : 0); if (cost < bestCost) { bestCost = cost; path = p; } }
+    }
+    // destination on the road we're already on, ahead of us (or we're on foot): just go there
+    if (from.edge === to.edge) {
+      const ax = to.x - from.x, az = to.z - from.z;
+      if (!(hx || hz) || ax * hx + az * hz > 0) path = [];
+    }
+    const pts = [{ x: from.x, z: from.z }];
+    for (const id of path) pts.push({ x: m.nodes[id].x, z: m.nodes[id].z });
     // drop the last node if the destination is between it and the previous one
-    if (pts.length >= 2) { const a = pts[pts.length - 2], b = pts[pts.length - 1]; if (dist(a.x, a.z, to.x, to.z) + dist(to.x, to.z, b.x, b.z) < dist(a.x, a.z, b.x, b.z) + 1) pts.pop(); }
+    if (pts.length >= 3) { const a = pts[pts.length - 2], b = pts[pts.length - 1]; if (dist(a.x, a.z, to.x, to.z) + dist(to.x, to.z, b.x, b.z) < dist(a.x, a.z, b.x, b.z) + 1) pts.pop(); }
     pts.push({ x: to.x, z: to.z });
     pts.push({ x: r.x, z: r.z });
-    r.path = pts;
+    r.path = pts; r.offT = 0; r.wrongT = 0; r.cool = 1.2;
   }
 
   updateRoute(dt) {
     const r = this.route;
     if (!r) return;
-    const P = G.player.char;
-    if (dist(P.x, P.z, r.x, r.z) < (P.vehicle ? 14 : 8)) {
+    const P = G.player.char, v = P.vehicle;
+    if (dist(P.x, P.z, r.x, r.z) < (v ? 14 : 8)) {
       if (r.user) { G.ui.toast('📍 You have arrived'); this.clearRoute(); }
       return;
     }
-    // pop passed nodes
-    while (r.path.length > 2 && dist(r.path[0].x, r.path[0].z, P.x, P.z) < 12) r.path.shift();
-    r.recalc -= dt;
-    if (r.recalc <= 0) {
-      r.recalc = 0.6;
-      // off route?
-      const a = r.path[0];
-      if (a && segDist(P.x, P.z, P.x, P.z, a.x, a.z) > 0 && this.offRoute(P)) this.recompute();
+    if (G.player.interior) return;
+    // where am I along the route? (only look a few segments ahead so loops don't confuse it)
+    const pts = r.path;
+    let best = Infinity, bi = 0, bt = 0;
+    for (let i = 0; i < Math.min(pts.length - 1, 6); i++) {
+      const a = pts[i], b = pts[i + 1], ex = b.x - a.x, ez = b.z - a.z, L2 = ex * ex + ez * ez || 1;
+      const t = Math.max(0, Math.min(1, ((P.x - a.x) * ex + (P.z - a.z) * ez) / L2));
+      const d = Math.hypot(a.x + ex * t - P.x, a.z + ez * t - P.z);
+      if (d < best - 0.5) { best = d; bi = i; bt = t; }
     }
+    // drop what we've passed; the route now starts where we are on it
+    if (pts.length > 2) {
+      const a = pts[bi], b = pts[bi + 1];
+      pts.splice(0, bi);
+      pts[0] = { x: a.x + (b.x - a.x) * bt, z: a.z + (b.z - a.z) * bt };
+      if (pts.length > 2 && dist(pts[0].x, pts[0].z, pts[1].x, pts[1].z) < 1.5) pts.shift();
+    }
+    // off course? (too far from the line, or driving the wrong way along it) -> reroute
+    r.cool = (r.cool || 0) - dt;
+    r.offT = best > (v ? 16 : 12) ? (r.offT || 0) + dt : 0;
+    const seg = pts.length > 1 ? [pts[1].x - pts[0].x, pts[1].z - pts[0].z] : null;
+    if (v && seg && Math.abs(v.speed) > 5) {
+      const l = Math.hypot(seg[0], seg[1]) || 1, s = Math.sign(v.speed);
+      const dot = (Math.sin(v.yaw) * s * seg[0] + Math.cos(v.yaw) * s * seg[1]) / l;
+      r.wrongT = dot < -0.45 ? (r.wrongT || 0) + dt : 0;
+    } else r.wrongT = 0;
+    if (r.cool <= 0 && (r.offT > (v ? 0.7 : 1.5) || r.wrongT > 1.5)) { this.recompute(); r.rerouteT = 1.6; this._turnTxt = null; }
     // next turn indicator
     let txt = '';
-    const pts = [{ x: P.x, z: P.z }, ...r.path];
-    let acc = 0;
-    for (let i = 1; i < pts.length - 1; i++) {
-      acc += dist(pts[i - 1].x, pts[i - 1].z, pts[i].x, pts[i].z);
-      const a1 = Math.atan2(pts[i].x - pts[i - 1].x, pts[i].z - pts[i - 1].z);
-      const a2 = Math.atan2(pts[i + 1].x - pts[i].x, pts[i + 1].z - pts[i].z);
-      const d = angDiff(a2, a1);
-      if (Math.abs(d) > 0.5 && dist(pts[i].x, pts[i].z, pts[i + 1].x, pts[i + 1].z) > 6) {
-        txt = `${d > 0 ? '↰' : '↱'} ${Math.round(acc / 10) * 10} m`;
-        break;
+    if (r.rerouteT > 0) { r.rerouteT -= dt; txt = '↻ Rerouting'; }
+    else {
+      const q = [{ x: P.x, z: P.z }, ...pts];
+      let acc = 0;
+      for (let i = 1; i < q.length - 1; i++) {
+        acc += dist(q[i - 1].x, q[i - 1].z, q[i].x, q[i].z);
+        const a1 = Math.atan2(q[i].x - q[i - 1].x, q[i].z - q[i - 1].z);
+        const a2 = Math.atan2(q[i + 1].x - q[i].x, q[i + 1].z - q[i].z);
+        const d = angDiff(a2, a1);
+        if (Math.abs(d) > 0.5 && dist(q[i].x, q[i].z, q[i + 1].x, q[i + 1].z) > 6 && dist(q[i - 1].x, q[i - 1].z, q[i].x, q[i].z) > 0.5) {
+          txt = `${Math.abs(d) > 2.6 ? '⤾' : d > 0 ? '↰' : '↱'} ${Math.round(acc / 10) * 10} m`;
+          break;
+        }
       }
+      if (!txt) txt = `⬆ ${Math.round(this.routeLen() / 10) * 10} m`;
     }
-    if (!txt) txt = `⬆ ${Math.round(this.routeLen() / 10) * 10} m`;
     if (txt !== this._turnTxt) { this._turnTxt = txt; this.turnEl.textContent = txt + ' · ' + r.label; }
     this.turnEl.style.display = 'block';
   }
@@ -123,12 +177,6 @@ export class Minimap {
     let l = 0, px = P.x, pz = P.z;
     for (const p of r.path) { l += dist(px, pz, p.x, p.z); px = p.x; pz = p.z; }
     return l;
-  }
-  offRoute(P) {
-    const pts = this.route.path;
-    let best = dist(P.x, P.z, pts[0].x, pts[0].z);
-    for (let i = 1; i < Math.min(pts.length, 4); i++) best = Math.min(best, segDist(P.x, P.z, pts[i - 1].x, pts[i - 1].z, pts[i].x, pts[i].z));
-    return best > 30;
   }
 
   // ------------------------------------------------------------ drawing
@@ -193,9 +241,8 @@ export class Minimap {
       if (x < 0 || y < 0 || x > w || y > h) continue;
       this.icon(ctx, x, y, p, 0.9);
     }
-    // Tony's main story: the pink T (stays on the edge so you can always find it)
-    const tp = G.story && G.story.pin;
-    if (tp) { const [x, y] = this.worldToMini(tp.x, tp.z, c.x, c.z, rot, sc, cx, cy); const e = clampEdge(x, y, w, h, 10 * this.dpr); this.tee(ctx, e[0], e[1], 1); }
+    // storyline markers: Tony's T, San Fuerarara's S, Reba's R (they stay on the edge so you can always find them)
+    if (G.story) for (const tp of G.story.pins) { const [x, y] = this.worldToMini(tp.x, tp.z, c.x, c.z, rot, sc, cx, cy); const e = clampEdge(x, y, w, h, 10 * this.dpr); this.tee(ctx, e[0], e[1], 1, tp.letter, tp.color); }
     // vehicles with sirens, cops, remote players, mission blips
     for (const v of G.vehicles.list) {
       if (!v.police || v.destroyed) continue;
@@ -216,6 +263,8 @@ export class Minimap {
       edgeDot(ctx, x, y, w, h, 4 * this.dpr);
     }
     const m = G.missions.active;
+    const tc = m && m.trackChar;
+    if (tc && !tc.dead) { const [x, y] = this.worldToMini(tc.x, tc.z, c.x, c.z, rot, sc, cx, cy); ctx.fillStyle = tc.target ? '#ff3b3b' : '#3dff8b'; edgeDot(ctx, x, y, w, h, 5 * this.dpr); }
     if (r) { const [x, y] = this.worldToMini(r.x, r.z, c.x, c.z, rot, sc, cx, cy); ctx.fillStyle = m ? '#ffd23f' : '#c34dff'; edgeDot(ctx, x, y, w, h, 5 * this.dpr, true); }
     // player arrow
     ctx.save(); ctx.translate(cx, cy); ctx.rotate(rot - (c.vehicle ? c.vehicle.yaw : c.yaw));
@@ -256,11 +305,11 @@ export class Minimap {
     }
     return (this._extras = out);
   }
-  tee(ctx, x, y, k) {
+  tee(ctx, x, y, k, letter = 'T', color = '#ff5fa2') {
     const r = 9 * this.dpr * k;
-    ctx.fillStyle = '#ff5fa2'; dot(ctx, x, y, r);
+    ctx.fillStyle = color; dot(ctx, x, y, r);
     ctx.lineWidth = 2 * this.dpr; ctx.strokeStyle = '#fff'; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.stroke();
-    ctx.fillStyle = '#fff'; ctx.font = `bold ${12 * this.dpr * k}px Georgia, serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('T', x, y + 0.5);
+    ctx.fillStyle = '#fff'; ctx.font = `bold ${12 * this.dpr * k}px Georgia, serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(letter, x, y + 0.5);
   }
   icon(ctx, x, y, p, k) {
     const ic = p.ic || (p.sub && SUB_ICONS[p.sub]) || ICONS[p.type] || '•';
@@ -354,11 +403,10 @@ export class Minimap {
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     for (const p of G.map.pois) { const [x, y] = P(p.cx, p.cz); this.icon(ctx, x, y, p, 1); }
     for (const p of this.extras()) { const [x, y] = P(p.cx, p.cz); this.icon(ctx, x, y, p, 1); }
-    const tp = G.story && G.story.pin;
-    if (tp) { const [x, y] = P(tp.x, tp.z); this.tee(ctx, x, y, 1.3); ctx.fillStyle = '#fff'; ctx.font = `bold ${11 * dpr}px sans-serif`; ctx.fillText('Tony: ' + tp.label, x, y - 20 * dpr); }
+    if (G.story) for (const tp of G.story.pins) { const [x, y] = P(tp.x, tp.z); this.tee(ctx, x, y, 1.3, tp.letter, tp.color); ctx.fillStyle = '#fff'; ctx.font = `bold ${11 * dpr}px sans-serif`; ctx.fillText(`${tp.name}: ${tp.label}`, x, y - 20 * dpr); }
     // labels for districts
     ctx.font = `bold ${13 * dpr}px sans-serif`; ctx.fillStyle = 'rgba(255,255,255,0.55)';
-    for (const [n, x, z] of [['WYNWOOD', -350, -620], ['DOWNTOWN', -80, -60], ['BRICKELL', -100, 480], ['LITTLE HAVANA', -750, 400], ['ALLAPATTAH', -950, -450], ['MIDTOWN', -490, -170], ['COCONUT GROVE', -100, 780], ['MIAMI BEACH', 850, -500], ['SOUTH BEACH', 850, 450], ['PORT', 400, 480], ['BISCAYNE BAY', 400, -480]]) { const [a, b] = P(x, z); ctx.fillText(n, a, b); }
+    for (const [n, x, z] of [['WYNWOOD', -350, -620], ['DOWNTOWN', -80, -60], ['BRICKELL', -100, 480], ['LITTLE HAVANA', -750, 400], ['ALLAPATTAH', -950, -450], ['MIDTOWN', -490, -170], ['COCONUT GROVE', -100, 780], ['MIAMI BEACH', 850, -500], ['SOUTH BEACH', 850, 450], ['PORT', 400, 480], ['BISCAYNE BAY', 400, -480], ['FUERA STREETS', -1470, -560]]) { const [a, b] = P(x, z); ctx.fillText(n, a, b); }
     if (G.net) for (const rp of G.net.remoteList()) { const [x, y] = P(rp.char.x, rp.char.z); ctx.fillStyle = rp.gangColor || '#fff'; dot(ctx, x, y, 5 * dpr); ctx.fillStyle = '#fff'; ctx.font = `${10 * dpr}px sans-serif`; ctx.fillText(rp.name, x, y - 12 * dpr); }
     const c = G.player.char;
     const [px, py] = P(c.x, c.z);

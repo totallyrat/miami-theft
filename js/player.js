@@ -98,8 +98,8 @@ export class Player {
     if (this.trans) { this.updateTransition(dt); this.char.weapon = null; return; }
     if (this.activity && !c.vehicle) { this.updateActivity(dt, input); return; }
     if (input.pressed.camera) this.camMode = (this.camMode + 1) % 3;
-    if (input.pressed.nextWeapon && !this.vehicle) this.cycleWeapon(1);
-    if (input.pressed.prevWeapon && !this.vehicle) this.cycleWeapon(-1);
+    if (input.pressed.nextWeapon && !this.vehicle && !this.limited) this.cycleWeapon(1);
+    if (input.pressed.prevWeapon && !this.vehicle && !this.limited) this.cycleWeapon(-1);
     if (c.vehicle) this.updateDriving(dt, input);
     else this.updateFoot(dt, input);
     this.updateTricks(dt);
@@ -134,10 +134,11 @@ export class Player {
     const rx = -Math.cos(yaw), rz = Math.sin(yaw);
     let wx = fx * mv.y + rx * mv.x, wz = fz * mv.y + rz * mv.x;
     const mag = Math.min(1, Math.hypot(wx, wz));
-    const wantAim = (input.aimHeld || input.fireHeld) && this.equipped !== 'drill' && !c.swimming;
+    const lim = this.limited; // walk-and-talk scenes: walking pace, hands empty
+    const wantAim = !lim && (input.aimHeld || input.fireHeld) && this.equipped !== 'drill' && !c.swimming;
     this.aiming = wantAim && this.isGun();
-    const sprint = input.held.sprint && !this.aiming;
-    const speed = c.swimming ? 2.2 : this.aiming ? 2.4 : sprint ? 7.2 + this.fit().sta * 0.012 : 4.6;
+    const sprint = input.held.sprint && !this.aiming && !lim;
+    const speed = lim ? 1.9 : c.swimming ? 2.2 : this.aiming ? 2.4 : sprint ? 7.2 + this.fit().sta * 0.012 : 4.6;
     if (mag > 0.01) { wx /= Math.max(mag, 1e-3); wz /= Math.max(mag, 1e-3); }
     const tv = speed * mag;
     c.physics(dt, wx * tv, wz * tv, c.grounded ? 14 : 2);
@@ -145,14 +146,14 @@ export class Player {
     if (this.aiming || (wantAim && this.equipped === 'fist')) c.yaw += angDiff(this.camYaw, c.yaw) * Math.min(1, dt * 18);
     else if (mag > 0.1) c.yaw += angDiff(Math.atan2(wx, wz), c.yaw) * Math.min(1, dt * 12);
     // jump
-    if (input.pressed.jump && c.grounded && !c.swimming) { c.vy = 6.2; c.grounded = false; }
+    if (input.pressed.jump && c.grounded && !c.swimming && !lim) { c.vy = 6.2; c.grounded = false; }
     P.jumpY = 0;
     // fall damage
     if (c.grounded && (this.lastVy || 0) < -13) { this.hurt((-this.lastVy - 13) * 9, null); }
     this.lastVy = c.vy;
     // weapons
     P.aim = this.aiming; P.twoHand = !!(WEAPONS[this.equipped] && WEAPONS[this.equipped].twoHand);
-    c.weapon = this.equipped === 'fist' || c.swimming ? null : this.equipped;
+    c.weapon = this.equipped === 'fist' || c.swimming || lim ? null : this.equipped;
     P.drill = this.equipped === 'drill' && input.held.use;
     this.updateAimDir();
     P.aimPitch = clamp(-this.camPitch * 0.9, -1.0, 1.0);
@@ -160,12 +161,12 @@ export class Player {
     if (this.reloadT > 0) { this.reloadT -= dt; if (this.reloadT <= 0) this.finishReload(); }
     if (input.pressed.reload) this.startReload();
     const w = WEAPONS[this.equipped];
-    if (w && !c.swimming) {
+    if (w && !c.swimming && !lim) {
       const wantFire = w.auto ? input.fireHeld : input.firePressed || (input.fireHeld && w.melee);
       if (wantFire && this.fireCd <= 0) this.shoot(w);
     }
     // interactions
-    this.nearVehicle = this.findVehicle();
+    this.nearVehicle = lim ? null : this.findVehicle();
     if (input.pressed.enter && this.nearVehicle) this.beginEnter(this.nearVehicle);
     if (input.slot >= 0) G.ui.useSlot(input.slot);
     c.animate(dt);
@@ -426,8 +427,8 @@ export class Player {
     v.ctrl.throttle = mv.y;
     v.ctrl.steer = mv.x;
     v.ctrl.handbrake = v.kind !== 'bike' && !!input.held.jump;
-    v.ctrl.wheelie = v.kind === 'bike' && input.wheelieHeld;
-    v.ctrl.stoppie = v.kind === 'bike' && input.stoppieHeld;
+    v.ctrl.wheelie = (v.kind === 'bike' || !!v.def.hop) && input.wheelieHeld;
+    v.ctrl.stoppie = (v.kind === 'bike' || !!v.def.hop) && input.stoppieHeld;
     if (input.pressed.horn) { v.horn = 0.4; bus.emit('horn', v); }
     if (v.police && input.pressed.horn) v.siren = !v.siren;
     if (input.pressed.enter) {
@@ -557,6 +558,11 @@ export class Player {
     if (this.interior) dist = Math.min(dist, 3.2);
     const fl = c.floorRef;
     if (fl && !fl.open) dist = Math.min(dist, 2.9);
+    const foc = this.camFocus;
+    if (foc && !v && this.lookIdle > 0.8 && foc.x !== undefined) { // scenes: drift towards whoever is talking
+      const mx = (foc.x + c.x) / 2, mz = (foc.z + c.z) / 2;
+      this.camYaw += angDiff(Math.atan2(mx - c.x, mz - c.z) + 0.5, this.camYaw) * Math.min(1, dt * 1.2);
+    }
     if (this.buzz > 0) { // tipsy
       this.buzz = Math.max(0, this.buzz - dt * 0.9);
       const b = Math.min(1, this.buzz / 60), T = G.t || 0;

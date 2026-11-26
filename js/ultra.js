@@ -6,6 +6,7 @@ import { G, clamp, lerp, smooth } from './game.js';
 import { U } from './render.js';
 
 const toLin = (c) => c.clone().convertSRGBToLinear();
+const _warm = new THREE.Color(1.0, 0.86, 0.68), _warmG = new THREE.Color(0.42, 0.33, 0.25);
 
 // ---------------------------------------------------------------- shared GLSL
 const ULTRA_VERT_PARS = /* glsl */`
@@ -110,7 +111,7 @@ function patchStandard(mat, { windows = false, ground = false, char = false, key
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uPaint = mat.userData.uPaint;
     shader.uniforms.uNight = U.uNight; shader.uniforms.uTime = U.uTime;
-    if (char) { shader.uniforms.uBones = mat.userData.uBones; shader.uniforms.uBoneSize = mat.userData.uBoneSize; }
+    if (char) { shader.uniforms.uBones = mat.userData.uBones; shader.uniforms.uBoneSize = mat.userData.uBoneSize; shader.uniforms.uCharMap = mat.userData.uCharMap; shader.uniforms.uUseMap = mat.userData.uUseMap; }
     if (windows) shader.defines.WINDOWS = 1;
     if (ground) shader.defines.GROUND_DETAIL = 1;
     let vs = shader.vertexShader;
@@ -123,8 +124,9 @@ function patchStandard(mat, { windows = false, ground = false, char = false, key
     vs = vs.replace('#include <project_vertex>', '#include <project_vertex>\n' + ULTRA_VERT_WORLD);
     shader.vertexShader = vs;
     let fs = shader.fragmentShader;
-    fs = fs.replace('#include <common>', '#include <common>\n' + ULTRA_FRAG_PARS);
-    fs = fs.replace('#include <color_fragment>', '#include <color_fragment>\n' + ULTRA_FRAG_SURFACE + '\n  diffuseColor.rgb = myAlb;');
+    fs = fs.replace('#include <common>', '#include <common>\n' + ULTRA_FRAG_PARS + (char ? 'uniform sampler2D uCharMap; uniform float uUseMap; varying vec2 vCUv;\n' : ''));
+    fs = fs.replace('#include <color_fragment>', '#include <color_fragment>\n' + ULTRA_FRAG_SURFACE
+      + (char ? '\n  if (uUseMap > 0.5) { myAlb = pow(texture2D(uCharMap, vCUv).rgb, vec3(2.2)); myRough = 0.72; }' : '') + '\n  diffuseColor.rgb = myAlb;');
     fs = fs.replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n  roughnessFactor = myRough;');
     fs = fs.replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\n  metalnessFactor = myMetal;');
     fs = fs.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance = myEmis;');
@@ -138,10 +140,12 @@ function patchStandard(mat, { windows = false, ground = false, char = false, key
 // characters: rigid skinning from a float texture (see characters.js)
 const CHAR_PARS = /* glsl */`
 attribute float aPart; attribute float aInst; attribute vec3 aPaint; attribute vec3 aPaint2; attribute vec3 aSkin;
+attribute vec2 aUv; varying vec2 vCUv;
 uniform sampler2D uBones; uniform vec2 uBoneSize;
 vec4 bfetch(float x, float y) { return texture2D(uBones, (vec2(x, y) + 0.5) / uBoneSize); }
 `;
 const CHAR_COLOR = /* glsl */`
+  vCUv = aUv;
   {
     float cf = floor(col.a * 8.0 + 0.5);
     if (cf < 0.5) vCol.rgb *= pow(aPaint, vec3(2.2));
@@ -171,6 +175,8 @@ export function ultraChar(boneTex, w, h) {
   m.userData.uPaint = { value: new THREE.Color(1, 1, 1) };
   m.userData.uBones = { value: boneTex };
   m.userData.uBoneSize = { value: new THREE.Vector2(w, h) };
+  m.userData.uCharMap = { value: null }; m.userData.uUseMap = { value: 0 };
+  m.userData.setMap = (t) => { m.userData.uCharMap.value = t; m.userData.uUseMap.value = 1; };
   patchStandard(m, { char: true, key: 'char' });
   // shadow caster needs the same skinning
   const d = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
@@ -380,13 +386,20 @@ export class UltraFX {
     this.hemi.color.copy(toLin(R.skyMat.uniforms.uZen.value)).lerp(toLin(U.uAmb.value), 0.5);
     this.hemi.groundColor.setRGB(0.12, 0.1, 0.09);
     this.hemi.intensity = lerp(1.15, 0.45, night);
+    // indoors: warm, even light from the ceiling no matter the time of day
+    const ind = U.uIndoor.value;
+    if (ind > 0.001) {
+      this.hemi.color.lerp(_warm, ind); this.hemi.groundColor.lerp(_warmG, ind);
+      this.hemi.intensity = lerp(this.hemi.intensity, 1.35, ind);
+      this.sun.intensity *= 1 - ind * 0.35;
+    }
     // fog matches the sky
     const fc = toLin(U.uFogColor.value);
     R.scene.fog.color.copy(fc);
     R.scene.fog.near = U.uFogNear.value; R.scene.fog.far = U.uFogFar.value;
     // street-light pools near the camera at night
-    const up = G.homes && G.homes.at && G.homes.at.fl.lights && G.homes.at.fl.lights.length ? G.homes.at.fl : null; // apartment / gym / rooftop
-    const inside = (G.player && G.player.interior) || up || (G.places && G.places.inside && G.places.inside.lights ? G.places.inside : null);
+    const zone = R.indoorZone; // set by main.js: shops, banks, garages, lobbies, flats, the casino, UNDR, El Patio, Pier 9...
+    const inside = zone && zone.lights && zone.lights.length ? zone : null;
     const lampsOn = night > 0.25 || !!inside;
     const lampList = inside ? inside.lights : G.city && G.city.lampPos;
     if (this.lastInside !== inside) { this.lastInside = inside; this.lampInit = false; }
@@ -407,7 +420,7 @@ export class UltraFX {
     }
     // lights that aren't needed are removed from the shaders entirely (programs for both setups get cached)
     for (const l of this.lamps) l.visible = lampsOn;
-    for (const l of this.lamps) { l.intensity = lampsOn && l.userData.on ? (inside ? 22 : 60 * clamp((night - 0.25) * 2, 0, 1)) : 0; l.distance = inside ? 16 : 26; }
+    for (const l of this.lamps) { l.intensity = lampsOn && l.userData.on ? (inside ? 34 : 60 * clamp((night - 0.25) * 2, 0, 1)) : 0; l.distance = inside ? 20 : 26; }
     // headlights of the player's car
     const v = G.player && G.player.vehicle;
     if (v && night > 0.3 && v.kind !== 'heli') {

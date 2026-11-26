@@ -1,12 +1,13 @@
 // Miami Theft — boot + main loop.
 import * as THREE from './three.js';
 import { G, bus, clamp, rand, fmtMoney, escapeHtml } from './game.js';
-import { Renderer, autoQuality, QUALITY } from './render.js';
+import { Renderer, autoQuality, QUALITY, U } from './render.js';
+import { poiToWorld } from './map.js';
 import { buildMap } from './map.js';
 import { City } from './city.js';
 import { loadModelPack, buildPedModels, MODELS } from './models.js';
 import { Input } from './input.js';
-import { CharRenderer } from './characters.js';
+import { CharRenderer, ALL_PEOPLE } from './characters.js';
 import { Vehicles, VEH, SkidMarks } from './vehicles.js';
 import { Weapons } from './weapons.js';
 import { Player } from './player.js';
@@ -27,6 +28,10 @@ import { Cutscenes } from './cutscene.js';
 import { TrafficLights } from './npc.js';
 import { Homes } from './buildings.js';
 import { Story } from './story.js';
+import { Fuera } from './fuera.js';
+import { Scenes } from './scenes.js';
+import { Crew } from './crew.js';
+import { Casino } from './casino.js';
 
 const $ = (id) => document.getElementById(id);
 // yield so the loading bar can paint; falls back to a timer if the tab is in the background
@@ -53,13 +58,15 @@ async function boot() {
   await nextFrame();
   await loadModelPack('assets/models.bin');
   if (R.ultra && !R.q.perf) { setLoad(0.7, 'Polishing Ultra models...'); await loadModelPack('assets/models_ultra.bin', null, true); }
-  buildPedModels();
+  buildPedModels(); // old blocky people: only a fallback now
+  setLoad(0.75, 'Casting real people...');
+  try { await loadModelPack('assets/people.bin'); } catch (e) { console.warn('people.bin failed, using fallback people', e); }
   setLoad(0.8, 'Hiring pedestrians...');
   await nextFrame();
   G.input = new Input($('game'));
   G.input.sens = s.sens;
   G.renderers = { chars: new CharRenderer(R.scene) };
-  for (const m of ['male', 'female', 'cop', 'swat', 'pedA', 'pedB', 'pedC', 'pedD']) G.renderers.chars.batch(m);
+  for (const m of ALL_PEOPLE) if (MODELS[m]) G.renderers.chars.batch(m);
   G.vehicles = new Vehicles(R.scene);
   G.weapons = new Weapons(R.scene);
   if (R.q.name !== 'Low') G.skids = new SkidMarks(R.scene);
@@ -69,6 +76,8 @@ async function boot() {
   G.places = new Places(G.map, R.scene);
   G.garage = new Garages(R.scene);
   G.homes = new Homes(R.scene);
+  G.fuera = new Fuera(R.scene);
+  G.casino = new Casino(R.scene);
   G.drones = new Drones();
   G.missions = new Missions(R.scene);
   G.audio = new Audio();
@@ -78,9 +87,12 @@ async function boot() {
   G.net = new Net();
   G.facetime = new FaceTime();
   G.cutscene = new Cutscenes();
+  G.scenes = new Scenes();
+  G.crew = new Crew();
   G.story = new Story(R.scene);
   if (R.ultra) G.lights = new TrafficLights();
   G.timeScale = 1;
+  G.indoors = buildIndoors();
   // distance² to the closest player (an Ultra host keeps the world alive around everyone)
   G.nearestPlayerD2 = (x, z) => {
     const c = G.player.char;
@@ -199,6 +211,35 @@ function loop(now) {
   requestAnimationFrame(loop);
   frame(now);
 }
+// every room you can walk into, as world rects (+ the ceiling lights Ultra uses there)
+function buildIndoors() {
+  const z = [];
+  const add = (r, lights, h = 8) => { if (r) z.push({ x0: r.x0, x1: r.x1, z0: r.z0, z1: r.z1, lights: lights || [], h }); };
+  for (const p of G.map.pois) {
+    if (p.type === 'shop' || p.type === 'bank') add(p.rect, p.lights, p.interior ? p.interior.H + 1 : 9);
+    if (p.type === 'casino') add(p.floorRect, p.lights, 8.2);
+    if (p.sub === 'patio' && p.hq) add(p.hq.rect, p.lights, 4.4);
+    if (p.sub === 'hopcity') add(p.rect, p.lights, 6.2);
+  }
+  if (G.city.hideout) add(G.city.hideout.rect, G.city.hideout.lights, 9);
+  for (const H of G.map.homes) {
+    if (!H.lobby) continue;
+    const fr = { cx: H.cx, cz: H.cz, yaw: H.yaw };
+    const [a, b] = poiToWorld(fr, -H.W / 2, H.lobby.lz0), [c, d] = poiToWorld(fr, H.W / 2, H.lobby.front);
+    const [lx, lz] = poiToWorld(fr, 0, (H.lobby.lz0 + H.lobby.front) / 2);
+    add({ x0: Math.min(a, c), x1: Math.max(a, c), z0: Math.min(b, d), z1: Math.max(b, d) }, [lx, 4.2, lz], 5.2);
+  }
+  return z;
+}
+function indoorZone() {
+  const P = G.player, pc = P.char;
+  if (P.interior) return P.interior;                                   // garages, UNDR
+  const at = G.homes && G.homes.at;
+  if (at) return at.dest.k === 'roof' ? null : at.fl;                    // flats + gyms (the roof is outside)
+  for (const r of G.indoors) if (pc.x > r.x0 && pc.x < r.x1 && pc.z > r.z0 && pc.z < r.z1 && pc.y < r.h) return r;
+  return null;
+}
+
 // debug: advance the game manually (works even when the tab is in the background)
 G.step = (n = 1, ms = 1000 / 60) => { for (let i = 0; i < n; i++) frame(last + ms); };
 
@@ -221,7 +262,7 @@ function frame(now) {
     else if (G.phone.open) G.phone.toggle();
     else G.ui.openPause();
   }
-  if (input.pressed.phone && !G.ui.dialogOpen) G.phone.toggle();
+  if (input.pressed.phone && !G.ui.dialogOpen && !G.player.limited) G.phone.toggle();
   if (input.pressed.map && !G.ui.dialogOpen) G.minimap.toggleFull();
   if (input.pressed.use) G.places.interact();
   const paused = G.ui.dialogOpen && !G.net.connected || (G.minimap.isOpen && !G.net.connected);
@@ -238,15 +279,24 @@ function frame(now) {
     G.police.update(dt);
     G.places.update(dt);
     G.homes.update(dt);
+    G.fuera.update(dt);
+    G.casino.update(dt);
     G.drones.update(dt);
     G.missions.update(dt);
     G.story.update(dt);
     G.cutscene.update(dt);
+    G.scenes.update(dt);
     G.weapons.update(dt);
     G.net.update(dt);
     R.updateTime(dt);
+    if (G._lastHour !== undefined && R.hour < G._lastHour) { G.save.data.day = (G.save.data.day || 0) + 1; G.save.dirty(); } // a new day (Lucky Wheel etc.)
+    G._lastHour = R.hour;
   } else input.consumeLook();
   G.player.lateUpdate(paused ? 0 : dt, input);
+  // interior lighting: fade to steady warm indoor light when you're inside anything
+  const zone = indoorZone();
+  R.indoorZone = zone;
+  U.uIndoor.value += ((zone ? 1 : 0) - U.uIndoor.value) * Math.min(1, dt * 3 + (paused ? 0.1 : 0));
   // render lists
   G.city.update(G.camera.position);
   const cr = G.renderers.chars;

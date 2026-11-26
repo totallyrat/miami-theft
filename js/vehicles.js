@@ -29,6 +29,7 @@ export const VEH = {
   golfcart: { name: 'Golf Cart', model: 'golfcart', kind: 'car', cls: 'Fun', price: 2500, max: 14, acc: 5, grip: 7, steer: 0.7, len: 2.3, wid: 1.25, hp: 400, traffic: 0, cols: [0xffffff, 0x3dff8b, 0xff8fb8], open: true, seat: [0.28, 0.5, -0.35] },
   monster: { name: 'Swamp Monster', model: 'monster', kind: 'car', cls: 'Fun', price: 85000, max: 41, acc: 13, grip: 7, steer: 0.5, len: 5.0, wid: 2.6, hp: 2000, traffic: 0, cols: CAR_COLS },
   bus: { name: 'Metro Bus', model: 'bus', kind: 'car', cls: 'Utility', price: 40000, max: 26, acc: 5, grip: 6, steer: 0.45, len: 11, wid: 2.6, hp: 2500, traffic: 2, cols: [0xff7b3a, 0x2a9d8f, 0xffffff] },
+  lowrider: { name: 'Fuera Lowrider', model: 'lowrider', kind: 'car', cls: 'Lowrider', price: 28000, max: 37, acc: 9, grip: 6.5, steer: 0.52, len: 5.6, wid: 2.0, hp: 950, traffic: 0, cols: [0x7a1fa2, 0x0f7a5a, 0xc0392b, 0x1f5fbf, 0xd4ac0d, 0xe0e0e8, 0x111111, 0xff5fa2], hop: true },
   police: { name: 'Police Cruiser', model: 'police', kind: 'car', cls: 'Emergency', price: 0, max: 50, acc: 14, grip: 8, steer: 0.6, len: 4.9, wid: 2.0, hp: 1100, traffic: 0, cols: [0xffffff], police: true },
   swatvan: { name: 'SWAT Van', model: 'van', kind: 'car', cls: 'Emergency', price: 0, max: 40, acc: 11, grip: 7, steer: 0.55, len: 5.2, wid: 2.05, hp: 1800, traffic: 0, cols: [0x14161c], police: true },
   tank: { name: 'Rhino Tank', model: 'tank', kind: 'tank', cls: 'Military', price: 2500000, max: 17, acc: 6, grip: 12, steer: 0.9, len: 6.8, wid: 3.2, hp: 9000, traffic: 0, cols: [0x4b5a32] },
@@ -108,6 +109,14 @@ export class Vehicle {
       return;
     }
     const c = this.ctrl;
+    if (d.hop) { // hit the switches: WHEELIE pumps the nose, STOPPIE rocks it side to side
+      this.hopT = (this.hopT || 0) + dt;
+      const on = this.driver && (c.wheelie || c.stoppie);
+      const k = Math.min(1, dt * (on ? 8 : 4));
+      const tY = c.wheelie ? Math.abs(Math.sin(this.hopT * 7)) * 0.55 : 0, tP = c.wheelie ? -Math.abs(Math.sin(this.hopT * 7)) * 0.16 : 0, tR = c.stoppie ? Math.sin(this.hopT * 6) * 0.13 : 0;
+      this.hopY = (this.hopY || 0) + (tY - (this.hopY || 0)) * k; this.hopP = (this.hopP || 0) + (tP - (this.hopP || 0)) * k; this.hopR = (this.hopR || 0) + (tR - (this.hopR || 0)) * k;
+      if (on && Math.random() < dt * 3) bus.emit('sound', 'door', this.x, this.z);
+    }
     const fx = Math.sin(this.yaw), fz = Math.cos(this.yaw);
     const rx = -Math.cos(this.yaw), rz = Math.sin(this.yaw); // driver's right
     let vF = this.vx * fx + this.vz * fz, vR = this.vx * rx + this.vz * rz;
@@ -409,6 +418,10 @@ export class Vehicle {
     _q.setFromEuler(_e);
     _v.set(this.x, this.y, this.z);
     out.compose(_v, _q, _one);
+    if (this.hopY || this.hopP || this.hopR) { // lowrider hydraulics
+      out.multiply(new THREE.Matrix4().makeTranslation(0, this.hopY || 0, 0)).multiply(new THREE.Matrix4().makeRotationFromEuler(_e.set(this.hopP || 0, 0, this.hopR || 0, 'YXZ')));
+      _e.set(this.pitch, this.yaw, this.roll, 'YXZ');
+    }
     if (this.kind === 'bike' && this.wheelie !== 0) {
       const b = this.bike;
       const az = this.wheelie > 0 ? b.rz : b.fz;

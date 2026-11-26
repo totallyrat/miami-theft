@@ -7,10 +7,12 @@ import { laneLine } from './npc.js';
 
 // how each contact shows up in person
 export const ACTORS = {
-  tony: { model: 'pedC', paint: [1, 0.45, 0.72], paint2: [0.96, 0.96, 0.96], skin: [0.85, 0.62, 0.45], vehicle: 'limo', vpaint: 0xff8fb8 },
-  rosa: { model: 'pedB', paint: [1, 0.55, 0.1], paint2: [0.18, 0.22, 0.35], skin: [0.66, 0.44, 0.3], vehicle: 'pickup', vpaint: 0xff8a00 },
-  mike: { model: 'pedC', paint: [0.08, 0.08, 0.08], paint2: [0.15, 0.2, 0.35], skin: [0.94, 0.76, 0.63], vehicle: 'chopper', vpaint: 0x111111 },
-  neon: { model: 'pedD', paint: [0.55, 0.2, 0.95], paint2: [0.08, 0.08, 0.08], skin: [0.42, 0.27, 0.19], vehicle: 'supercar', vpaint: 0x29f0ff },
+  tony: { model: 'tony', vehicle: 'limo', vpaint: 0xff8fb8 },
+  rosa: { model: 'cit09', vehicle: 'pickup', vpaint: 0xff8a00 },
+  mike: { model: 'cit03', vehicle: 'chopper', vpaint: 0x111111 },
+  neon: { model: 'cit10', vehicle: 'supercar', vpaint: 0x29f0ff },
+  reba: { model: 'reba', vehicle: 'coupe', vpaint: 0xe0e0e8 },
+  santo: { model: 'boss', vehicle: 'lowrider', vpaint: 0x2a6b5a },
   reyes: { model: 'cop', vehicle: 'police' },
 };
 
@@ -238,8 +240,8 @@ export class Cutscenes {
       const tx = pc.x + fx * 2.1, tz = pc.z + fz * 2.1;
       const tony = self.spawnChar(A.model, pc.x + fx * 9, pc.z + fz * 9, dir + Math.PI, A);
       const suit = { paint: [0.07, 0.07, 0.08], paint2: [0.07, 0.07, 0.08], skin: [0.55, 0.37, 0.25] };
-      const g1 = self.spawnChar('pedC', pc.x + fx * 10 + rx * 1.4, pc.z + fz * 10 + rz * 1.4, dir + Math.PI, suit);
-      const g2 = self.spawnChar('pedC', pc.x + fx * 10 - rx * 1.4, pc.z + fz * 10 - rz * 1.4, dir + Math.PI, Object.assign({}, suit, { skin: [0.93, 0.74, 0.58] }));
+      const g1 = self.spawnChar('cit04', pc.x + fx * 10 + rx * 1.4, pc.z + fz * 10 + rz * 1.4, dir + Math.PI, suit);
+      const g2 = self.spawnChar('cit01', pc.x + fx * 10 - rx * 1.4, pc.z + fz * 10 - rz * 1.4, dir + Math.PI, suit);
       // shot 1: low wide, Tony strolls in with his guys
       self.cut(pc.x - fx * 1.5 + rx * 5.5, 0.9, pc.z - fz * 1.5 + rz * 5.5, tony.x, 1.3, tony.z);
       self.tasks.push(() => { self.cam.tLook.set(tony.x, 1.3, tony.z); self.cam.lerp = 3; return !self.active || tony.vx * tony.vx + tony.vz * tony.vz < 0.01 && self.active.t > 1; });

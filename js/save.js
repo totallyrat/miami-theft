@@ -28,6 +28,9 @@ function defaults() {
     homes: { owned: [], gyms: [] },   // apartment unit ids, gym membership building ids
     fitness: { str: 0, sta: 0 },
     story: 0,                          // Tony main story chapter
+    gangStory: 0,                      // San Fuerarara chapter
+    rebaStory: 0,                      // Reba McReba chapter
+    casino: { chips: 0, wheelDay: -1, won: 0, lost: 0 },
   };
 }
 
@@ -46,6 +49,7 @@ export class Save {
         this.data.missions = Object.assign(def.missions, d.missions || {});
         this.data.homes = Object.assign(def.homes, d.homes || {});
         this.data.fitness = Object.assign(def.fitness, d.fitness || {});
+        this.data.casino = Object.assign(def.casino, d.casino || {});
         if (d.named === undefined) this.data.named = !!d.name && !/^Player\d+$/.test(d.name);
         this.data.garage = (d.garage || def.garage).filter((r) => VEH[r.type]);
         for (const r of this.data.garage) { r.out = false; r.parking = false; } // everything is back home after a restart

@@ -3,7 +3,7 @@ import * as THREE from './three.js';
 import { G, clamp, rand, pick, chance, angDiff, angWrap, smooth, bus, SpatialHash, dist2 } from './game.js';
 import { MAT } from './render.js';
 const MATL = () => MAT.inst;
-import { Character, randomPedLook } from './characters.js';
+import { Character, randomPedLook, fueraLook } from './characters.js';
 import { randomTrafficType, VEH } from './vehicles.js';
 
 const LANE_W = 3.3;
@@ -284,9 +284,10 @@ export class NPCs {
       const vx = x - cam.x, vz = z - cam.z;
       if (d < 170 && (vx * cam.fx + vz * cam.fz) / (Math.hypot(vx, vz) || 1) > 0.45) continue;
       if (G.vehicles.near(x, z, 9, tmp).length) continue;
-      const type = randomTrafficType();
+      const fu = x < -1200; // Fuera Streets: low and slow
+      const type = fu && chance(0.5) ? 'lowrider' : randomTrafficType();
       const v = G.vehicles.spawn(type, x, z, Math.atan2(L.dx, L.dz));
-      const look = randomPedLook();
+      const look = fu ? fueraLook() : randomPedLook();
       const c = new Character(look.model, x, z, v.yaw);
       Object.assign(c, { paint: look.paint, paint2: look.paint2, skin: look.skin });
       c.vehicle = v; v.driver = c;
@@ -336,9 +337,10 @@ export class NPCs {
       if (d < 28 || d > 95 || !m.onLandRect(x, z)) continue;
       const vx = x - cam.x, vz = z - cam.z;
       if (d < 60 && (vx * cam.fx + vz * cam.fz) / (Math.hypot(vx, vz) || 1) > 0.5) continue;
-      const look = randomPedLook();
+      const look = x < -1200 ? fueraLook() : randomPedLook();
       const c = new Character(look.model, x, z, Math.atan2(dx, dz));
       Object.assign(c, { paint: look.paint, paint2: look.paint2, skin: look.skin });
+      if (look.gang) c.gang = 'fuera';
       c.y = Math.max(0, m.groundY(x, z));
       const b = new PedBrain(c, e, fwd, t);
       b.side = side;

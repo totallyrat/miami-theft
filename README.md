@@ -54,14 +54,23 @@ drifts, skid marks and tyre smoke, cutscenes, and smarter traffic and police. Sw
 
 ## What's in it
 
-- **Main Story:** Tony "Flamingo" Moretti vs. Salazar and his Barracudas, 8 chapters (a stolen ledger, a night in UNDR, a burning dockyard, a crooked-cop betrayal, and the fight for the port). It's not in the Jobs app: look for the pink **T** on the map. When you get there, Tony either FaceTimes you or turns up in person with his bodyguards (a cutscene). Finishing it pays $50,000 and puts a pink Neon Diablo in your garage.
+- **Three storylines on the same chapter system.** None are in the Jobs app: each chapter waits at a lettered marker on the map.
+  - **San Fuerarara (green S):** 7 chapters in Fuera Streets with El Santo, Chato, Lupe and Flaco. Told mostly through **walk-and-talk scenes**: people gesture as they speak, turn to whoever is talking, walk you through the neighbourhood, and argue around El Santo's chair inside El Patio. You keep control, at walking pace, without phone or weapons. Chato and the family **ride along and fight with you**; sometimes you **follow** Chato's lowrider to a job, sometimes you **tail** a suspected rat without getting spotted. Defend El Patio from a drive-by, tag rival walls, and take the fight to Hammerhead at the docks. Finishing it makes you familia (the Fuera colours outfit, friendly homies) and pays $25,000.
+  - **Reba McReba: The Big One (cyan R):** 6 chapters. Case the Gold Coast Federal Reserve, rescue the hacker Pixel from the Barracudas, race Wheels for his loyalty, tail the bank manager home for his override card, steal an armoured truck with Knuckles, then the heist: the crew comes in with you, Pixel hacks the security gate while you hold off SWAT, you drill the giant vault, grab the gold and escape. The hideout is Pier 9, a warehouse on the Port of Miami docks. $250,000.
+  - **Tony (pink T):** unchanged.
+- **Real people:** every pedestrian, shopkeeper, dealer, gangster and story character is now a proper textured 3D model (14 different citizens, Fuera Streets gangsters, Tony, Reba and the crews), drawn with the same one-draw-call-per-model trick. FaceTime shows the real person too.
+- **Fuera Streets:** a new, sketchier district west of Red Road, across the old rail line under the "Bienvenidos" arch. Small run-down houses behind chain-link fences, graffiti, burnt-out cars in empty lots, basketball courts, San Fuerarara crews hanging out on corners, and lowriders everywhere. Tacos El Santo (+HP), Hop City Customs (buy a lowrider, then hold WHEELIE to hop and STOPPIE to rock it side to side), Fuera Liquors, and El Patio, the gang's clubhouse. Homies get angry if you start trouble, until you're familia.
+- **The Flamingo Casino is open:** slots, blackjack, European roulette, horse racing on Flamingo Downs (with a live race on the big screen), five-card draw poker against the dealer, the Flamingo Bar, and the **Lucky Wheel**: one free spin per in-game day for cash, guns, medkits, or the top prizes: a Neon Diablo, a Hyperion R1 or a lowrider.
+- **Better indoor lighting** everywhere you can walk in (shops, banks, garages, lobbies, flats, the casino, UNDR, El Patio, Pier 9): steady warm ceiling light that doesn't go dark at night, and on Ultra the room's own lights.
+- **Smarter routing:** the GPS notices quickly when you leave the route (or drive the wrong way along it) and reroutes from where you are, preferring to keep going rather than U-turn.
+- **Main Story (Tony):** Tony "Flamingo" Moretti vs. Salazar and his Barracudas, 8 chapters (a stolen ledger, a night in UNDR, a burning dockyard, a crooked-cop betrayal, and the fight for the port). It's not in the Jobs app: look for the pink **T** on the map. When you get there, Tony either FaceTimes you or turns up in person with his bodyguards (a cutscene). Finishing it pays $50,000 and puts a pink Neon Diablo in your garage.
 - **Apartments:** 9 buildings, from a $28k Calle Ocho studio to $900k penthouses. Buy at the lobby concierge desk, ride the elevator up and walk around: real floors at real height with windows onto the city, a kitchen, living room, bed (sleep until 08:00 and heal), fridge, stereo, and a **wardrobe** to change your character. The five high-end towers stand out (coloured facades, light fins, gold canopies, glass balconies), have rooftop bars (some with pools you can swim in), a resident gym, and a **private 10-car garage**, marked with a purple **P** on the map, that only opens for owners. The **Homes** app lists everything for sale.
 - **Gyms:** 5, all in the high-end towers (Elevator → Gym). Buy a membership at the lobby desk ($2,500). Treadmills and squats train stamina (more max health, faster sprint), bench press, curls and the heavy bag train strength (harder punches).
-- **The Flamingo Casino and UNDR:** the casino isn't open yet, but the lobby is. Take the elevator down to UNDR: LED wall, lasers, a dance floor that pulses to the beat, VIP booths, a bar (drinks heal you, a few make you tipsy, champagne makes it rain) and a **DJ booth**: paste a YouTube link and it plays in the club (for everyone in the club online too). You can dance.
+- **UNDR:** from the casino lobby, take the elevator down to UNDR: LED wall, lasers, a dance floor that pulses to the beat, VIP booths, a bar (drinks heal you, a few make you tipsy, champagne makes it rain) and a **DJ booth**: paste a YouTube link and it plays in the club (for everyone in the club online too). You can dance.
 - **Banks** got a proper banking hall: marble floors, columns, chandeliers, brass-barred teller windows, velvet rope queues, banker desks, and a vault lined with safe-deposit boxes, gold on pallets and cash carts. Shops are stocked on every quality setting.
-- **Map:** Downtown, Brickell, Wynwood, Little Havana, Allapattah docks, Midtown, Coconut Grove, Biscayne Bay with 3 causeways, Star Island, the Venetian Islands, the Port of Miami, Miami Beach with Ocean Drive and the beach. Day/night cycle with neon at night.
+- **Map:** Fuera Streets, Downtown, Brickell, Wynwood, Little Havana, Allapattah docks, Midtown, Coconut Grove, Biscayne Bay with 3 causeways, Star Island, the Venetian Islands, the Port of Miami, Miami Beach with Ocean Drive and the beach. Day/night cycle with neon at night.
 - **Phone:** every app has its own look. Jobs, Messages (contacts text you instructions with location links that auto-route), Gangs, **Zamazama** (white store, Pharmacy / AmmoStation / Hammer Depot, drone delivery in 10 s with a live order tracker), **Zamazama Car** (your garage cars, $100, lands in 5 s), Maps, Wallet, Online, Settings.
-- **FaceTime:** mission givers call you with the briefing. Their 3D face talks (moving jaw, blinking) with subtitles. Decline and they text you instead.
+- **FaceTime:** mission givers call you with the briefing, with subtitles. Characters with a real model appear as themselves (head and shoulders, nodding along); the rest keep their animated cartoon faces. Decline and they text you instead.
 - **Animations:** walk to the door and slide into cars, swing a leg over bikes, draw and holster guns. Your Glock and SG553 models are in your hands, and cops and gangsters carry guns too.
 - **Cutscenes (Ultra):** your contact drives up in person to pay you after a mission, cops cuff you and drive you off when you're busted, slow-mo when wasted, the vault door swinging open. All skippable.
 - **Robberies:** aim a gun at a cashier and keep aiming. AmmoStation clerks shoot back. Banks have tellers, a guard, and a vault you crack with the **$500 drill** (reusable, it sits in your inventory bar).
@@ -74,7 +83,7 @@ drifts, skid marks and tyre smoke, cutscenes, and smarter traffic and police. Sw
 
 ## How it stays fast on a potato 🥔
 
-- **Tiny downloads:** every model is decimated, textures are baked into vertex colours, and everything is quantised (int16 positions, int8 normals) into one ~0.9 MB file (`assets/models.bin`). There are no textures or sounds to download.
+- **Small downloads:** every model is decimated and quantised (int16 positions, int8 normals) into `assets/models.bin` (~1.4 MB) and `assets/people.bin` (~2.3 MB, the characters). Cars and the city have no textures at all. The people get one small JPEG atlas each (`assets/people/`, ~1.2 MB total) that streams in after the game starts; on Low they keep baked vertex colours instead. No sound files at all.
 - **Few draw calls:** the static city is merged into one mesh per 200 m chunk. All cars of a type are one instanced draw. **All characters of a model are one draw call**: body-part matrices go into a small float texture and the vertex shader reads them ("rigid skinning"), so there are no skeletons or skinning costs.
 - **Cheap shading:** one custom shader with per-vertex lighting. Building windows are generated in the fragment shader (no textures, no extra triangles) and light up at night.
 - **LODs:** low-poly versions of the imported cars in the distance, props (palms, lamps, road markings) switched off per chunk when far away, fog plus a short draw distance.
@@ -100,12 +109,18 @@ js/phone.js, js/facetime.js           phone apps + FaceTime faces
 js/ui.js, js/minimap.js       HUD, maps + routing
 js/ultra.js                   Ultra renderer (PBR, shadows, bloom, sky, water)
 js/garage.js, js/cutscene.js  garages + elevator, cutscenes
+js/scenes.js, js/crew.js      walk-and-talk scenes, buddies / followers / tails
+js/stories.js                 San Fuerarara + Reba McReba chapters
+js/fuera.js                   Fuera Streets, El Patio, Pier 9, the Federal Reserve
+js/casino.js                  casino games + the Lucky Wheel
 js/buildings.js               apartment towers, lobbies, floors, gyms, rooftops, the casino + UNDR
-js/story.js                   Tony's main story (the pink T)
+js/story.js                   the storyline engine + Tony's chapters
 js/net.js, js/roomcore.js     multiplayer client + shared room logic
 server/server.js              optional dedicated server (Node, no dependencies)
 tools/convert_models.py       rebuilds assets/models.bin from Models/ (Blender 3.x)
 ```
+
+The characters come from `Models/NPCs` (zips, incl. RAR inside): the converter finds their joints (or uses Tony's skeleton), swings T-pose arms down, splits them into the 9 rigid body parts and packs each one's textures into an atlas. Rebuild only the people with `... -P tools/convert_models.py -- people`.
 
 To change or add models, edit `tools/convert_models.py` and run it (old FBX 6 files like the "130" car go through `tools/fbx6_to_obj.py` automatically):
 

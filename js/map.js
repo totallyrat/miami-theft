@@ -2,7 +2,10 @@
 // The layout is generated from a fixed seed: every player in a multiplayer session gets the same city.
 import { Rng } from './game.js';
 
-export const WORLD = { minX: -1240, maxX: 1180, minZ: -940, maxZ: 940 };
+export const WORLD = { minX: -1760, maxX: 1180, minZ: -940, maxZ: 940 };
+export const FUERA = { x0: -1740, z0: -600, x1: -1200, z1: 600 }; // the sketchy west side
+// Reba's hideout: a warehouse on the Port of Miami docks
+export const HIDEOUT = { x0: 438, z0: 280, x1: 504, z1: 352, door: [471, 352] };
 
 // Apartment buildings. High-end towers get a bonus garage, most get a gym, some a rooftop bar / pool.
 // size: S studio, M one-bed, L two-bed, XL penthouse (whole floor). floor: fraction of the tower height, or 'top'.
@@ -37,6 +40,7 @@ const LAND = [
   { name: 'ven1', x0: 250, z0: -292, x1: 330, z1: -208 },
   { name: 'ven2', x0: 400, z0: -292, x1: 480, z1: -208 },
   { name: 'ven3', x0: 545, z0: -292, x1: 610, z1: -208 },
+  { name: 'fuera', x0: -1740, z0: -600, x1: -1200, z1: 600 },
 ];
 const SAND = { x0: 1030, z0: -900, x1: 1120, z1: 900 };
 
@@ -49,7 +53,7 @@ function buildRoads() {
   for (const x of mx) add('NS', x, -880, 880, (x === -490 ? 24 : x === -160 || x === 110 ? 20 : 14), mxNames[x] || ('NW ' + (Math.abs(x / 10 | 0)) + ' Ave'));
   for (let z = -880; z <= 880; z += 110) {
     const name = z === 0 ? 'Flagler Street' : z === -440 ? '36th Street' : z === 440 ? 'Calle Ocho' : z === -770 ? 'Wynwood Way' : (z < 0 ? 'NW ' : 'SW ') + Math.abs(z / 10 | 0) + ' St';
-    add('EW', z, -1150, 110, (z === 0 || z === -440 || z === 440 ? 18 : 14), name);
+    add('EW', z, Math.abs(z) <= 550 ? -1700 : -1150, 110, (z === 0 || z === -440 || z === 440 ? 18 : 14), name);
   }
   // Miami Beach
   const bx = { 700: 'Alton Road', 800: 'Washington Avenue', 900: 'Collins Avenue', 1000: 'Ocean Drive' };
@@ -65,10 +69,14 @@ function buildRoads() {
   add('EW', 445, 300, 520, 14, 'Container Row');
   add('NS', 400, 70, 150, 12, 'Star Island Drive');
   add('EW', 70, 345, 455, 12, 'Star Island Loop');
+  // Fuera Streets: narrow, potholed avenues west of Red Road (appended last so nothing else moves)
+  const fx = { '-1260': 'Calle Fuera', '-1370': 'Lowrider Lane', '-1480': 'Avenida Santo', '-1590': 'Cuervo Street', '-1700': 'Rail Yard Road' };
+  for (const x of [-1260, -1370, -1480, -1590, -1700]) add('NS', x, -550, 550, x === -1480 ? 14 : 12, fx[x]);
   return R;
 }
 
 export function district(x, z) {
+  if (x < -1200) return 'fuera';
   if (x > 650) return 'beach';
   if (x > 245 && z > 255 && z < 480) return 'port';
   if (x > 320 && x < 480 && z > 20 && z < 120) return 'star';
@@ -85,6 +93,7 @@ export function district(x, z) {
 export const DISTRICT_NAMES = {
   beach: 'Miami Beach', port: 'Port of Miami', star: 'Star Island', island: 'Venetian Islands', downtown: 'Downtown',
   brickell: 'Brickell', grove: 'Coconut Grove', wynwood: 'Wynwood', industrial: 'Allapattah Docks', midtown: 'Midtown', havana: 'Little Havana',
+  fuera: 'Fuera Streets',
 };
 
 // points of interest: type, target position (snapped to a block edge facing a road), size W x D
@@ -117,11 +126,18 @@ const POI_DEFS = [
   { id: 'hotel', type: 'landmark', sub: 'hotel', name: 'Hotel Flamingo', x: 960, z: -100 },
   { id: 'chop', type: 'landmark', sub: 'chop', name: "Rosa's Chop Shop", x: -1100, z: -620 },
   { id: 'casino', type: 'casino', name: 'The Flamingo Casino', x: 850, z: -500 },
+  // ---- added later: placed after everything above, so the older city keeps its layout
+  { id: 'patio', type: 'landmark', sub: 'patio', name: 'El Patio (San Fuerarara)', x: -1430, z: 40 },
+  { id: 'fliquor', type: 'shop', sub: 'liquor', name: 'Fuera Liquors', x: -1320, z: 330 },
+  { id: 'taco', type: 'landmark', sub: 'taco', name: 'Tacos El Santo', x: -1540, z: -280 },
+  { id: 'hopcity', type: 'landmark', sub: 'hopcity', name: 'Hop City Customs', x: -1320, z: -420 },
+  { id: 'reserve', type: 'bank', name: 'Gold Coast Federal Reserve', x: -110, z: 260, giant: true },
 ];
 const GARAGE_SPOTS = [[-100, -210], [850, 0], [-600, -700], [-1000, -300], [-900, 400], [-400, 650], [0, 760], [760, -760], [900, 700], [-350, -300]];
 const POI_SIZE = {
   shop: [16, 12], bank: [30, 24], dealer: [44, 34], bikeshop: [32, 24], hospital: [46, 34], police: [36, 26], spray: [16, 14],
   garage: [30, 36], casino: [52, 38], club: [26, 20], cafe: [14, 12], hotel: [30, 22], chop: [22, 18], gas: [18, 26], jewel: [16, 12], bigbank: [36, 26],
+  patio: [34, 30], taco: [14, 12], hopcity: [26, 20], giantbank: [56, 44],
 };
 
 export function buildMap() {
@@ -210,7 +226,7 @@ export function buildMap() {
     xs.sort((a, b) => a.v - b.v); zs.sort((a, b) => a.v - b.v);
     return { xs, zs };
   };
-  for (const land of [LAND[0], LAND[1]]) {
+  for (const land of [LAND[0], LAND[1], LAND.find((l) => l.name === 'fuera')]) {
     const { xs, zs } = linesFor(land);
     for (let i = 0; i < xs.length - 1; i++) for (let j = 0; j < zs.length - 1; j++) {
       const L = xs[i], Rr = xs[i + 1], T = zs[j], B = zs[j + 1];
@@ -233,7 +249,7 @@ export function buildMap() {
   const pois = [];
   const used = new Set();
   const placePoi = (def) => {
-    const key = def.type === 'landmark' ? def.sub : def.type === 'shop' ? (def.sub === 'gas' ? 'gas' : def.sub === 'jewel' ? 'jewel' : 'shop') : def.big ? 'bigbank' : def.type;
+    const key = def.type === 'landmark' ? def.sub : def.type === 'shop' ? (def.sub === 'gas' ? 'gas' : def.sub === 'jewel' ? 'jewel' : 'shop') : def.giant ? 'giantbank' : def.big ? 'bigbank' : def.type;
     const [W, D] = POI_SIZE[key];
     let best = null, bestD = 1e18;
     for (const b of blocks) {
@@ -272,16 +288,18 @@ export function buildMap() {
   GARAGE_SPOTS.forEach(([x, z], i) => placePoi({ id: 'garage' + i, type: 'garage', name: 'Garage #' + (i + 1), index: i, x, z }));
 
   // ------------------------------------------------ lots + buildings
+  const rngF = new Rng(4242); // Fuera Streets has its own dice so the rest of the city never changes
   const STYLE = {
     downtown: { nx: 2, nz: 2, gap: 6 }, brickell: { nx: 2, nz: 2, gap: 8 }, midtown: { nx: 2, nz: 2, gap: 5 },
     wynwood: { nx: 2, nz: 3, gap: 3 }, industrial: { nx: 2, nz: 2, gap: 6 }, havana: { nx: 3, nz: 3, gap: 4 },
-    grove: { nx: 3, nz: 3, gap: 7 }, beach: { nx: 2, nz: 3, gap: 3 },
+    grove: { nx: 3, nz: 3, gap: 7 }, beach: { nx: 2, nz: 3, gap: 3 }, fuera: { nx: 3, nz: 3, gap: 4 },
   };
   const buildings = [];
   const parks = [];
   const overlaps = (a, b, m = 0) => a.x0 < b.x1 + m && a.x1 > b.x0 - m && a.z0 < b.z1 + m && a.z1 > b.z0 - m;
   for (const b of blocks) {
     const st = STYLE[b.district] || STYLE.midtown;
+    if (b.land === 'fuera') { fueraBlock(rngF, b, st, buildings, parks, overlaps); continue; }
     const isPark = !b.reserved.length && (rng.chance(b.district === 'grove' ? 0.18 : b.district === 'downtown' ? 0.1 : 0.06) ||
       (b.district === 'downtown' && b.x1 > 90 && b.cz > -100 && b.cz < 150));
     if (isPark) { b.park = true; parks.push(b); continue; }
@@ -299,7 +317,7 @@ export function buildMap() {
   }
   // Venetian + Star island mansions, port containers
   for (const land of LAND.slice(2)) {
-    if (land.name === 'port') continue;
+    if (land.name === 'port' || land.name === 'fuera') continue;
     const roadZ = land.name === 'star' ? 70 : -250;
     for (let x = land.x0 + 12; x < land.x1 - 12; x += 26) {
       for (const side of [-1, 1]) {
@@ -404,6 +422,23 @@ export function buildMap() {
   return map;
 }
 
+// Fuera Streets: small run-down houses with fenced yards, a few corner stores, empty lots with burnt-out cars
+function fueraBlock(rng, b, st, buildings, parks, overlaps) {
+  if (!b.reserved.length && rng.chance(0.12)) { b.park = true; b.court = true; parks.push(b); return; } // basketball court / dirt lot
+  const lw = (b.x1 - b.x0) / st.nx, ld = (b.z1 - b.z0) / st.nz;
+  for (let i = 0; i < st.nx; i++) for (let j = 0; j < st.nz; j++) {
+    const lot = { x0: b.x0 + i * lw, x1: b.x0 + (i + 1) * lw, z0: b.z0 + j * ld, z1: b.z0 + (j + 1) * ld };
+    if (b.reserved.some((r) => overlaps(lot, r, 2))) continue;
+    if (rng.chance(0.14)) { b.lots = b.lots || []; b.lots.push(lot); continue; } // empty lot
+    const g = st.gap / 2;
+    const fp = { x0: lot.x0 + g, x1: lot.x1 - g, z0: lot.z0 + g, z1: lot.z1 - g };
+    if (fp.x1 - fp.x0 < 7 || fp.z1 - fp.z0 < 7) continue;
+    const bd = makeBuilding(rng, 'fuera', fp, b);
+    bd.lot = lot;
+    buildings.push(bd);
+  }
+}
+
 function makeBuilding(rng, d, fp, block) {
   const w = fp.x1 - fp.x0, dd = fp.z1 - fp.z0;
   const b = { x0: fp.x0, x1: fp.x1, z0: fp.z0, z1: fp.z1, style: d, seed: rng.next() };
@@ -415,6 +450,7 @@ function makeBuilding(rng, d, fp, block) {
       b.col = P([0x9fb8c8, 0x7fa6bd, 0xc9d6df, 0x6f8fa3, 0xb9c4cc, 0x8fb0b8, 0xdfe6ea]);
       b.kind = 'tower'; break;
     }
+    case 'fuera': b.h = rng.chance(0.2) ? rng.range(8, 12) : rng.range(4.2, 6.5); b.col = P([0xd9a7a0, 0x9fc4b8, 0xe0c98f, 0xc9b6d9, 0xb8b0a0, 0xe8b48c, 0x8fb0c4, 0xcfc6b8]); b.kind = 'fuera'; break;
     case 'brickell': b.h = 25 + rng.range(10, 110); b.col = P([0xf4f1ea, 0xe7efe9, 0xdfe9f0, 0xf3e3d3, 0xcfe3e6]); b.kind = 'tower'; break;
     case 'midtown': b.h = rng.range(10, 38); b.col = P([0xd9c8b0, 0xc4b59c, 0xe2d6c3, 0xb7c4c9, 0xe8dcc8]); b.kind = 'block'; break;
     case 'wynwood': b.h = rng.range(6, 13); b.col = P([0xff4f8b, 0x2ec4b6, 0xffbf3c, 0x7b5cff, 0xff6b35, 0x23a6f0, 0x9be564, 0xf15bb5]); b.kind = 'mural'; break;

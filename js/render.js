@@ -35,6 +35,7 @@ export const U = {
   uFogNear: { value: 150 },
   uFogFar: { value: 360 },
   uTime: { value: 0 },
+  uIndoor: { value: 0 },   // 0 outside .. 1 inside a building (steady warm interior light, any time of day)
 };
 
 // flags stored in the colour alpha channel, decoded as floor(alpha*8+0.5) (see tools/convert_models.py):
@@ -42,14 +43,17 @@ export const U = {
 //   6 windows (city) / skin (people) · 7 glass · 8 plain
 const VERT_COMMON = /* glsl */`
 attribute vec4 col;
-uniform vec3 uSunDir; uniform vec3 uSunCol; uniform vec3 uAmb; uniform float uNight;
+uniform vec3 uSunDir; uniform vec3 uSunCol; uniform vec3 uAmb; uniform float uNight; uniform float uIndoor;
 uniform float uFogNear; uniform float uFogFar;
 varying vec3 vColor; varying float vFog;
 vec3 shade(vec3 base, vec3 wn, float emissive) {
   float diff = max(dot(wn, uSunDir), 0.0);
   vec3 light = uAmb * (0.66 + 0.16 * wn.y) + uSunCol * diff * 0.62;
+  // indoors: ceiling lights from above + warm bounce off the floor, the same at noon and at 3am
+  vec3 inl = vec3(1.02, 0.95, 0.84) * (0.8 + 0.22 * wn.y) + vec3(0.16, 0.12, 0.09) * (1.0 - abs(wn.y));
+  light = mix(light, inl, uIndoor);
   vec3 c = base * light;
-  if (emissive > 0.5) c = mix(c, base * 1.35, uNight * 0.85 + 0.15);
+  if (emissive > 0.5) c = mix(c, base * 1.35, max(uNight, uIndoor) * 0.85 + 0.15);
   return c;
 }
 `;
@@ -132,10 +136,11 @@ function makeLite({ windows = false, paint = null, instPaint = false, side = THR
 // Character material: all body parts of all characters of one model in ONE draw call.
 // Part matrices live in a float texture ("rigid skinning"), looked up in the vertex shader.
 function makeCharMat(boneTex, w, h) {
-  return new THREE.ShaderMaterial({
-    uniforms: Object.assign({}, U, { uBones: { value: boneTex }, uBoneSize: { value: new THREE.Vector2(w, h) } }),
+  const m = new THREE.ShaderMaterial({
+    uniforms: Object.assign({}, U, { uBones: { value: boneTex }, uBoneSize: { value: new THREE.Vector2(w, h) }, uMap: { value: null }, uUseMap: { value: 0 } }),
     vertexShader: VERT_COMMON + /* glsl */`
       attribute float aPart; attribute float aInst; attribute vec3 aPaint; attribute vec3 aPaint2; attribute vec3 aSkin;
+      attribute vec2 aUv; varying vec2 vUv; varying vec3 vLight;
       uniform sampler2D uBones; uniform vec2 uBoneSize;
       vec4 bfetch(float x, float y) { return texture2D(uBones, (vec2(x, y) + 0.5) / uBoneSize); }
       void main() {
@@ -150,12 +155,21 @@ function makeCharMat(boneTex, w, h) {
         else if (flag < 2.5) base *= aPaint2;
         else if (flag > 5.5 && flag < 6.5) base *= aSkin;
         vColor = shade(base, wn, flag > 3.5 && flag < 4.5 ? 1.0 : 0.0);
+        vLight = shade(vec3(1.0), wn, 0.0); vUv = aUv;
         vec4 mv = viewMatrix * wp;
         gl_Position = projectionMatrix * mv;
         vFog = smoothstep(uFogNear, uFogFar, -mv.z);
       }`,
-    fragmentShader: FRAG_COMMON + `void main(){ gl_FragColor = vec4(mix(vColor, uFogColor, vFog), 1.0); }`,
+    fragmentShader: FRAG_COMMON + /* glsl */`
+      uniform sampler2D uMap; uniform float uUseMap; varying vec2 vUv; varying vec3 vLight;
+      void main(){
+        vec3 c = vColor;
+        if (uUseMap > 0.5) c = texture2D(uMap, vUv).rgb * vLight; // real textures on the new people
+        gl_FragColor = vec4(mix(c, uFogColor, vFog), 1.0);
+      }`,
   });
+  m.userData.setMap = (t) => { m.uniforms.uMap.value = t; m.uniforms.uUseMap.value = 1; };
+  return m;
 }
 
 function makeWater() {

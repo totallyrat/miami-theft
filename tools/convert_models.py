@@ -18,6 +18,7 @@ What it does (all the "make it run on a potato" tricks for models):
 """
 import bpy, bmesh, sys, os, json, struct, math, zipfile, tempfile, subprocess, colorsys
 import numpy as np
+import subprocess
 from mathutils import Vector, Matrix, Quaternion
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -45,6 +46,9 @@ def extract_all():
                         if g.endswith('.zip'):
                             with zipfile.ZipFile(os.path.join(r, g)) as z2:
                                 z2.extractall(os.path.join(r, 'inner'))
+                        elif g.lower().endswith('.rar'):
+                            os.makedirs(os.path.join(r, 'x'), exist_ok=True)
+                            subprocess.run(['bsdtar', '-xf', os.path.join(r, g), '-C', os.path.join(r, 'x')], check=False)
     # old FBX (version < 7100) -> OBJ, Blender can't read those
     import fbx6_to_obj
     for r, _, fs in os.walk(TMP):
@@ -652,6 +656,345 @@ def convert_char(cfg):
                 wrist=[to_three(J['wristL']), to_three(J['wristR'])], parts=parts)
 
 
+
+# ---------------------------------------------------------------- textured people (Models/NPCs)
+# These are proper textured models. Most aren't rigged, so the joints are found from the geometry,
+# T/A-pose arms are swung down with a smooth (blended) shoulder, faces are assigned to the 9 rigid
+# parts with capsules, and every character's textures are packed into one atlas (assets/people/*.jpg).
+PEOPLE_OUT = os.path.join(ROOT, 'assets', 'people.bin')
+PEOPLE_TEX = os.path.join(ROOT, 'assets', 'people')
+CIT = ('citizens', 'source', 'Citizen NPC.fbx')
+NPCS = [
+    dict(name='tony', file=('tony', 'rp_eric_rigged_001_yup_t.fbx'), height=1.84, tris=3600, hd=True),
+    dict(name='reba', file=('reba', 'source', 'AnimeGirl_01_2023.fbx'), height=1.70, tris=3600, hd=True),
+    dict(name='boss', file=('gangster-main', 'source', 'x', 'Gangster', 'GANGSTER.fbx'), height=1.83, tris=3600, hd=True),
+    dict(name='gangster', file=('gangster', 'source', 'x', 'Gangster', 'Gangster by Propshop', 'Gangster by Propshop.obj'), height=1.84, tris=3600, hd=True),
+    dict(name='crew', file=('gangster-rebasgang', 'source', 'x', 'Street Gangster by PP', 'GG.fbx'), height=1.82, tris=3600, hd=True),
+] + [dict(name='homie%d' % (i + 1), file=('gangster-inbackground', 'source', 'meixcan gangster.fbx'), mesh=n, height=None, tris=1300)
+     for i, n in enumerate(['unnamed', 'unnamed.001', 'unnamed.002'])] \
+  + [dict(name='cit%02d' % i, file=CIT, mesh='Citizen 00amza_%03d' % i, height=None, tris=1700) for i in range(1, 15)]
+
+
+def find_tex(path, root):
+    """textures referenced by absolute paths from the author's machine: look for the file name in the zip instead"""
+    if path and os.path.exists(path):
+        return path
+    if not path:
+        return None
+    want = os.path.basename(path.replace('\\', '/')).lower()
+    for r, _, fs in os.walk(root):
+        for f in fs:
+            if f.lower() == want:
+                return os.path.join(r, f)
+    return None
+
+
+def mat_tex(mat, root):
+    if not mat or not mat.node_tree:
+        return None
+    best, score = None, -1
+    for n in mat.node_tree.nodes:
+        if n.type == 'TEX_IMAGE' and n.image:
+            nm = (n.image.name + n.image.filepath).lower()
+            if any(k in nm for k in ('normal', 'rough', 'metal', '_ao', 'opacity', 'emissive', 'occlusion', 'specular', 'gloss', 'mask')):
+                continue
+            p = find_tex(bpy.path.abspath(n.image.filepath), root)
+            if not p:
+                continue
+            sc = 2 if any(k in nm for k in ('albedo', 'basecolor', 'diffuse', 'color', 'dif')) else 1
+            if sc > score:
+                best, score = p, sc
+    return best
+
+
+def load_pixels(path, w, h):
+    img = bpy.data.images.load(path, check_existing=False)
+    img.scale(w, h)
+    a = np.empty(w * h * 4, dtype=np.float32)
+    img.pixels.foreach_get(a)
+    bpy.data.images.remove(img)
+    return a.reshape(h, w, 4)
+
+
+def rot_z(deg):
+    c, s_ = math.cos(math.radians(deg)), math.sin(math.radians(deg))
+    return np.array([[c, -s_, 0], [s_, c, 0], [0, 0, 1]])
+
+
+def rodrigues(a, b, t=1.0):
+    """rotation matrix turning unit vector a towards b by fraction t"""
+    a = a / np.linalg.norm(a); b = b / np.linalg.norm(b)
+    ax = np.cross(a, b); sn = np.linalg.norm(ax); cs = float(np.dot(a, b))
+    ang = math.atan2(sn, cs) * t
+    if sn < 1e-8:
+        return np.eye(3)
+    k = ax / sn
+    K = np.array([[0, -k[2], k[1]], [k[2], 0, -k[0]], [-k[1], k[0], 0]])
+    return np.eye(3) + math.sin(ang) * K + (1 - math.cos(ang)) * (K @ K)
+
+
+def seg_dist_np(P, a, b):
+    ab = b - a
+    t = np.clip(((P - a) @ ab) / max(float(ab @ ab), 1e-12), 0, 1)
+    return np.linalg.norm(a + t[:, None] * ab - P, axis=1)
+
+
+RIG_NAMES = {
+    'shoulder': ['{S}Arm', 'upperarm_{s}', 'mixamorig:{S}Arm'], 'elbow': ['{S}ForeArm', 'lowerarm_{s}', 'mixamorig:{S}ForeArm'],
+    'wrist': ['{S}Hand', 'hand_{s}', 'mixamorig:{S}Hand'], 'hip': ['{S}UpLeg', 'thigh_{s}', 'mixamorig:{S}UpLeg'],
+    'knee': ['{S}Leg', 'calf_{s}', 'mixamorig:{S}Leg'], 'ankle': ['{S}Foot', 'foot_{s}', 'mixamorig:{S}Foot'],
+}
+
+
+def rig_joints(arm):
+    mw = arm.matrix_world
+    bones = {b.name.lower(): b for b in arm.data.bones}
+    def find(cands):
+        for c in cands:
+            if c.lower() in bones:
+                return np.array(mw @ bones[c.lower()].head_local)
+        return None
+    J = {}
+    for side, s in (('Left', 'l'), ('Right', 'r')):
+        for k, cands in RIG_NAMES.items():
+            v = find([c.format(S=side, s=s) for c in cands])
+            if v is None:
+                return None
+            J[k + s.upper()] = v
+    neck = find(['Neck', 'neck', 'neck_01'])
+    top = find(['HeadTop_End', 'head_end'])
+    head = find(['Head', 'head'])
+    if neck is None or head is None:
+        return None
+    J['neck'] = neck
+    J['head'] = top if top is not None else head + (head - neck) * 1.6
+    return J
+
+
+def estimate_joints(P, H):
+    """joints of an un-rigged T/A-pose human: feet at z=0, facing -Y, left hand on +X"""
+    def sl(z0, z1):
+        return P[(P[:, 2] > z0 * H) & (P[:, 2] < z1 * H)]
+    chest = sl(0.68, 0.74)
+    xs = np.sort(np.abs(chest[:, 0]))
+    cw = 0.0
+    for x in xs:
+        if x - cw > 0.012 * H:
+            break
+        cw = x
+    cw = max(cw, 0.07 * H)
+    yc = float(chest[:, 1].mean()) if len(chest) else 0.0
+    J = {'neck': np.array([0, yc, 0.865 * H]), 'head': np.array([0, yc, H])}
+    for s, sign in (('L', 1), ('R', -1)):
+        S = np.array([sign * max(0.8 * cw, 0.075 * H), yc, 0.815 * H])
+        arm = P[(P[:, 0] * sign > cw + 0.03 * H) & (P[:, 2] > 0.33 * H)]
+        E = arm[np.argmax(arm[:, 0] * sign)] if len(arm) else np.array([sign * 0.46 * H, yc, 0.81 * H])
+        d = (E - S) / max(np.linalg.norm(E - S), 1e-6)
+        Wr = E - d * 0.10 * H
+        J['shoulder' + s] = S; J['wrist' + s] = Wr; J['elbow' + s] = S + (Wr - S) * 0.52
+        legs = sl(0.24, 0.32); legs = legs[legs[:, 0] * sign > 0]
+        kx, ky = (float(legs[:, 0].mean()), float(legs[:, 1].mean())) if len(legs) else (sign * 0.06 * H, yc)
+        J['knee' + s] = np.array([kx, ky, 0.285 * H])
+        J['hip' + s] = np.array([sign * max(abs(kx) * 1.05, 0.05 * H), yc, 0.52 * H])
+        an = sl(0.05, 0.1); an = an[an[:, 0] * sign > 0]
+        ax_, ay_ = (float(an[:, 0].mean()), float(an[:, 1].mean())) if len(an) else (kx, ky)
+        J['ankle' + s] = np.array([ax_, ay_, 0.045 * H])
+    return J
+
+
+def capsules(J, H):
+    pelvis = (J['hipL'] + J['hipR']) / 2
+    caps = [('torso', pelvis + np.array([0, 0, -0.02 * H]), J['neck'], 0.13 * H), ('torso', J['neck'], J['head'], 0.06 * H)]
+    for s in 'LR':
+        caps += [('uarm' + s, J['shoulder' + s], J['elbow' + s], 0.035 * H),
+                 ('farm' + s, J['elbow' + s], J['wrist' + s] + (J['wrist' + s] - J['elbow' + s]) * 0.45, 0.03 * H),
+                 ('thigh' + s, J['hip' + s], J['knee' + s], 0.06 * H),
+                 ('shin' + s, J['knee' + s], J['ankle' + s] + np.array([0, 0, -0.08 * H]), 0.05 * H)]
+    return caps
+
+
+def part_scores(P, J, H):
+    sc = {}
+    for name, a, b, r in capsules(J, H):
+        d = seg_dist_np(P, a, b) - r
+        sc[name] = np.minimum(sc[name], d) if name in sc else d
+    return sc
+
+
+def convert_npc(cfg):
+    reset()
+    path = P(*cfg['file'])
+    root = P(cfg['file'][0])
+    import_file(path)
+    arm = next((o for o in bpy.context.scene.objects if o.type == 'ARMATURE'), None)
+    J = rig_joints(arm) if arm else None
+    for o in list(bpy.context.scene.objects):
+        if o.type == 'MESH':
+            mw = o.matrix_world.copy(); o.parent = None; o.matrix_world = mw
+            for mod in list(o.modifiers): o.modifiers.remove(mod)
+    for o in list(bpy.context.scene.objects):
+        if o.type != 'MESH' or not len(o.data.polygons) or (cfg.get('mesh') and o.name != cfg['mesh']):
+            bpy.data.objects.remove(o)
+    obj = join_meshes(selected_meshes())
+    bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+    decimate(obj, cfg['tris'])
+    me = obj.data
+    me.use_auto_smooth = True; me.auto_smooth_angle = math.radians(70)
+    me.calc_normals_split(); me.calc_loop_triangles()
+    nt = len(me.loop_triangles)
+    tl = np.empty(nt * 3, dtype=np.int64); me.loop_triangles.foreach_get('loops', tl)
+    tm = np.empty(nt, dtype=np.int64); me.loop_triangles.foreach_get('material_index', tm)
+    lv = np.empty(len(me.loops), dtype=np.int64); me.loops.foreach_get('vertex_index', lv)
+    co = np.empty(len(me.vertices) * 3); me.vertices.foreach_get('co', co); co = co.reshape(-1, 3)
+    ln = np.empty(len(me.loops) * 3); me.loops.foreach_get('normal', ln); ln = ln.reshape(-1, 3)
+    uv = np.zeros(len(me.loops) * 2)
+    if me.uv_layers.active:
+        me.uv_layers.active.data.foreach_get('uv', uv)
+    uv = uv.reshape(-1, 2)
+    CP = co[lv[tl]].copy()          # corner positions (nt*3, 3)
+    CN = ln[tl].copy()              # corner normals
+    CU = uv[tl].copy()              # corner uvs
+    CM = np.repeat(tm, 3)           # corner material
+    # ------------------------------------------------ texture atlas (one image per character)
+    A = 1024
+    mats = list(me.materials) or [None]
+    used = sorted(set(int(x) for x in tm))
+    K = len(used)
+    cols_, rows_ = (1, 1) if K == 1 else (2, 1) if K == 2 else (2, 2)
+    cw_, ch_ = A // cols_, A // rows_
+    atlas = np.zeros((A, A, 4), dtype=np.float32); atlas[:, :, 3] = 1
+    for k, mi in enumerate(used):
+        cx, cy = (k % cols_) * cw_, (k // cols_) * ch_
+        tp = mat_tex(mats[mi] if mi < len(mats) else None, root)
+        if tp:
+            atlas[cy:cy + ch_, cx:cx + cw_] = load_pixels(tp, cw_, ch_)
+        else:
+            c = material_color(mats[mi] if mi < len(mats) else None)
+            atlas[cy:cy + ch_, cx:cx + cw_, :3] = c
+        sel = CM == mi
+        u = CU[sel, 0]; v = CU[sel, 1]
+        if u.size and (u.min() < -0.01 or u.max() > 1.01 or v.min() < -0.01 or v.max() > 1.01):
+            print('  note: uvs outside 0..1 in', cfg['name'], 'mat', mi, round(float(u.min()), 2), round(float(u.max()), 2))
+        u = np.mod(u, 1.0); v = np.mod(v, 1.0)
+        CU[sel, 0] = (cx + 1.0 + u * (cw_ - 2)) / A
+        CU[sel, 1] = (cy + 1.0 + v * (ch_ - 2)) / A
+    # ------------------------------------------------ orientation: face -Y, left hand on +X
+    def apply(R):
+        nonlocal CP, CN, J
+        CP = CP @ R.T; CN = CN @ R.T
+        if J: J = {k: R @ v for k, v in J.items()}
+    if J:
+        if (J['shoulderL'] - J['shoulderR'])[1] ** 2 > (J['shoulderL'] - J['shoulderR'])[0] ** 2:
+            apply(rot_z(90))
+        if J['shoulderL'][0] < J['shoulderR'][0]:
+            apply(rot_z(180))
+    else:
+        ext = CP.max(0) - CP.min(0)
+        if ext[1] > ext[0] * 1.1:
+            apply(rot_z(90))
+        z0, H0 = CP[:, 2].min(), np.ptp(CP[:, 2])
+        foot = CP[CP[:, 2] < z0 + 0.035 * H0]; ank = CP[(CP[:, 2] > z0 + 0.08 * H0) & (CP[:, 2] < z0 + 0.12 * H0)]
+        if len(foot) and len(ank):
+            ay = ank[:, 1].mean()
+            if (foot[:, 1].max() - ay) > (ay - foot[:, 1].min()):  # toes point to +Y: turn around
+                apply(rot_z(180))
+    # feet on the ground, centred
+    zmin = CP[:, 2].min()
+    off = np.array([(CP[:, 0].min() + CP[:, 0].max()) / 2 if not J else (J['shoulderL'][0] + J['shoulderR'][0]) / 2, 0.0, zmin])
+    CP = CP - off
+    if J:
+        J = {k: v - off for k, v in J.items()}
+    H = float(CP[:, 2].max())
+    if not J:
+        J = estimate_joints(CP, H)
+    # ------------------------------------------------ faces -> parts (in the original pose, limbs are well apart)
+    FC = CP.reshape(-1, 3, 3).mean(axis=1)
+    sc = part_scores(FC, J, H)
+    names = list(sc.keys())
+    S_ = np.stack([sc[n] for n in names], axis=1)
+    face_part = [names[i] for i in np.argmin(S_, axis=1)]
+    # ------------------------------------------------ swing the arms down (blended shoulders = no ugly seams)
+    vs = part_scores(CP, J, H)
+    for s, sign in (('L', 1), ('R', -1)):
+        Sh, Wr = J['shoulder' + s], J['wrist' + s]
+        cur = Wr - Sh
+        want = np.array([sign * math.sin(math.radians(7)), 0.0, -math.cos(math.radians(7))])
+        s_arm = np.minimum(vs['uarm' + s], vs['farm' + s])
+        s_other = np.minimum.reduce([vs['torso'], vs['thighL'], vs['thighR'], vs['shinL'], vs['shinR'], np.minimum(vs['uarmR' if s == 'L' else 'uarmL'], vs['farmR' if s == 'L' else 'farmL'])])
+        w = np.clip(0.5 + (s_other - s_arm) / (0.05 * H), 0, 1)
+        w = w * w * (3 - 2 * w)
+        # faces that belong to the arm move fully, so the rigid parts stay whole
+        fp = np.repeat(np.array([fpn in ('uarm' + s, 'farm' + s) for fpn in face_part]), 3)
+        w = np.where(fp, np.maximum(w, 0.85), np.minimum(w, 0.6))
+        w = np.where(fp, 1.0, w) if True else w
+        idx = np.nonzero(w > 1e-3)[0]
+        for i in idx:
+            R = rodrigues(cur, want, float(w[i]))
+            CP[i] = Sh + R @ (CP[i] - Sh)
+            CN[i] = R @ CN[i]
+        R = rodrigues(cur, want)
+        J['elbow' + s] = Sh + R @ (J['elbow' + s] - Sh)
+        J['wrist' + s] = Sh + R @ (J['wrist' + s] - Sh)
+    # ------------------------------------------------ scale + pivots + output
+    sc_ = (cfg['height'] / H) if cfg.get('height') else 1.0
+    pelvis = (J['hipL'] + J['hipR']) / 2
+    T = lambda v: np.array([(v[0] - pelvis[0]) * sc_, (v[1] - pelvis[1]) * sc_, v[2] * sc_])
+    CP = np.stack([(CP[:, 0] - pelvis[0]) * sc_, (CP[:, 1] - pelvis[1]) * sc_, CP[:, 2] * sc_], axis=1)
+    J = {k: T(v) for k, v in J.items()}
+    pelvis = (J['hipL'] + J['hipR']) / 2
+    CN = CN / np.maximum(np.linalg.norm(CN, axis=1, keepdims=True), 1e-9)
+    # vertex colour fallback (Low preset / before the texture arrives): the atlas, blurred a bit
+    small = atlas.reshape(64, A // 64, 64, A // 64, 4).mean(axis=(1, 3))
+    piv = {'torso': pelvis, 'uarmL': J['shoulderL'], 'farmL': J['elbowL'], 'uarmR': J['shoulderR'],
+           'farmR': J['elbowR'], 'thighL': J['hipL'], 'shinL': J['kneeL'], 'thighR': J['hipR'], 'shinR': J['kneeR']}
+    parts = []
+    fpa = np.array(face_part)
+    for pn in PARTS:
+        fi = np.nonzero(fpa == pn)[0]
+        ci = (fi[:, None] * 3 + np.arange(3)[None, :]).reshape(-1)
+        cs, uvs = [], []
+        for i in ci:
+            u, v = CU[i]
+            c = small[min(63, int(v * 64)), min(63, int(u * 64))]
+            cs.append((to_three(tuple(CP[i])), to_three(tuple(CN[i])), (float(c[0]), float(c[1]), float(c[2]), NORMAL / 255)))
+            uvs.append((float(u), float(v)))
+        parts.append(dict(name=pn, pivot=to_three(tuple(piv[pn])), parent=PARENT[pn], corners=cs, uvs=uvs))
+    # ------------------------------------------------ the atlas images
+    os.makedirs(PEOPLE_TEX, exist_ok=True)
+    sc0 = bpy.context.scene
+    sc0.view_settings.view_transform = 'Standard'; sc0.view_settings.look = 'None'
+    sc0.view_settings.exposure = 0; sc0.view_settings.gamma = 1
+    sc0.render.image_settings.file_format = 'JPEG'; sc0.render.image_settings.quality = 80; sc0.render.image_settings.color_mode = 'RGB'
+    for suffix, size in (('', 512), ('_hd', 1024)) if cfg.get('hd') else (('', 512),):
+        img = bpy.data.images.new(cfg['name'] + suffix, A, A, alpha=False)
+        img.pixels.foreach_set(atlas.reshape(-1))
+        if size != A:
+            img.scale(size, size)
+        img.save_render(os.path.join(PEOPLE_TEX, cfg['name'] + suffix + '.jpg'), scene=sc0)
+        bpy.data.images.remove(img)
+    print(cfg['name'], 'tris', sum(len(p['corners']) for p in parts) // 3, 'H', round(H * sc_, 2),
+          {p['name']: len(p['corners']) // 3 for p in parts})
+    if os.environ.get('MT_DEBUG_OBJ'):
+        dump_obj(cfg['name'], parts)
+    return dict(kind='char', height=round(H * sc_, 3), hipY=to_three(tuple(pelvis))[1], tex=cfg['name'], hd=bool(cfg.get('hd')),
+                wrist=[to_three(tuple(J['wristL'])), to_three(tuple(J['wristR']))], parts=parts)
+
+
+def dump_obj(name, parts):
+    d = os.environ['MT_DEBUG_OBJ']
+    os.makedirs(d, exist_ok=True)
+    with open(os.path.join(d, name + '.obj'), 'w') as f:
+        f.write('mtllib %s.mtl\nusemtl m\n' % name)
+        n = 0
+        for p in parts:
+            for (pp, nn, cc), (u, v) in zip(p['corners'], p['uvs']):
+                f.write('v %.4f %.4f %.4f\nvt %.5f %.5f\n' % (pp[0], pp[1], pp[2], u, v))
+            for i in range(0, len(p['corners']), 3):
+                f.write('f %d/%d %d/%d %d/%d\n' % (n + i + 1, n + i + 1, n + i + 2, n + i + 2, n + i + 3, n + i + 3))
+            n += len(p['corners'])
+    with open(os.path.join(d, name + '.mtl'), 'w') as f:
+        f.write('newmtl m\nmap_Kd %s\n' % os.path.join(PEOPLE_TEX, name + '.jpg'))
+
 # ---------------------------------------------------------------- write
 def write(models, path):
     header = {'version': 2, 'models': {}}
@@ -675,7 +1018,7 @@ def write(models, path):
                 for i in range(3):
                     qs = max(qs, abs(c[0][i] - pv[i]))
         qs = qs * 1.0001 + 1e-6
-        mh = {k: v for k, v in m.items() if k != 'parts'}
+        mh = {k: v for k, v in m.items() if k not in ('parts', 'atlas')}
         mh['qs'] = qs
         mh['parts'] = []
         for p in m['parts']:
@@ -688,8 +1031,12 @@ def write(models, path):
             pq = np.clip(np.round(pos / qs * 32767), -32767, 32767).astype('<i2').tobytes()
             nq = np.clip(np.round(nor * 127), -127, 127).astype('i1').tobytes()
             cq = np.clip(np.round(col * 255), 0, 255).astype('u1').tobytes()
-            mh['parts'].append(dict(name=p['name'], pivot=[round(x, 4) for x in pv], parent=p['parent'], count=n,
-                                    p=push(pq), n=push(nq), c=push(cq)))
+            ph = dict(name=p['name'], pivot=[round(x, 4) for x in pv], parent=p['parent'], count=n,
+                      p=push(pq), n=push(nq), c=push(cq))
+            if p.get('uvs') is not None:
+                uq = np.clip(np.round(np.array(p['uvs'], dtype=np.float64).reshape(-1) * 65535), 0, 65535).astype('<u2').tobytes()
+                ph['u'] = push(uq)
+            mh['parts'].append(ph)
         header['models'][name] = mh
     hj = json.dumps(header, separators=(',', ':')).encode()
     hj += b' ' * ((-len(hj)) % 4)
@@ -704,6 +1051,14 @@ def write(models, path):
 
 def main():
     extract_all()
+    people = {}
+    for c in NPCS:
+        if len(sys.argv) > 1 and sys.argv[-1] not in ('people', '--') and False:
+            continue
+        people[c['name']] = convert_npc(c)
+    write(people, PEOPLE_OUT)
+    if 'people' in sys.argv:
+        return  # blender -b -P tools/convert_models.py -- people  (only the textured characters)
     models, ultra = {}, {}
     for c in CARS:
         models[c['name']], ultra[c['name']] = convert_car(c)
