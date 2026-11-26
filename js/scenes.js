@@ -174,6 +174,19 @@ export class Scenes {
   }
   // a whole exchange in one go: [['santo', 'line'], ['you', 'line'], ...]
   *talk(lines) { for (const [who, text, d] of lines) yield this.say(who, text, d); this.quiet(); }
+  // walk through several points in turn (around furniture); returns a "done?" function
+  walkPath(who, points, opts = {}) {
+    const c = this.active.actors[who];
+    if (!c) return () => true;
+    if (c.brain.seated) this.stand(c);
+    let i = 0, done = false;
+    this.active.tasks.push(() => {
+      if (c.dead) { done = true; return true; }
+      if (!c.brain.goal) { if (i >= points.length) { done = true; return true; } c.brain.goal = points[i++]; c.brain.speed = opts.speed || 1.45; c.brain.waitFor = 0; c.brain.face = null; }
+      return false;
+    });
+    return () => done;
+  }
   act(who, activity, style = 0) { const c = this.active.actors[who]; if (c) { c.brain.act = activity; c.brain.style = style; } }
   face(who, target) { const c = this.active.actors[who]; if (c) { c.brain.face = target === 'player' ? 'player' : this.active.actors[target] || target; c.brain.lockFace = true; } }
   sit(c, at) { c.brain.seated = true; c.x = at[0]; c.z = at[1]; c.y = (at[2] || 0.15); c.pose.activity = 'sit'; if (at[3] !== undefined) c.yaw = at[3]; c.brain.face = null; }

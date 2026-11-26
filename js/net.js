@@ -314,9 +314,12 @@ export class Net {
       for (let i = 0; i < b.length - 1; i++) if (b[i].rt <= now && b[i + 1].rt >= now) { a = b[i]; c2 = b[i + 1]; break; }
       const t = c2.rt > a.rt ? clamp((now - a.rt) / (c2.rt - a.rt), 0, 1) : 1;
       const ch = r.char;
-      ch.x = lerp(a.p[0], c2.p[0], t); ch.y = lerp(a.p[1], c2.p[1], t); ch.z = lerp(a.p[2], c2.p[2], t); ch.yaw = angLerp(a.p[3], c2.p[3], t);
+      const st = STATES[c2.a[0]] || 'stand', down = st === 'dead' || st === 'ragdoll';
+      if (down && !ch.rag && !ch.hidden && !c2.c && G.ragdolls) { ch.vx = (c2.p[0] - a.p[0]) * 8; ch.vz = (c2.p[2] - a.p[2]) * 8; G.ragdolls.start(ch, [0, 1.5, 0], 'upper'); }
+      if (!ch.rag) { ch.x = lerp(a.p[0], c2.p[0], t); ch.y = lerp(a.p[1], c2.p[1], t); ch.z = lerp(a.p[2], c2.p[2], t); ch.yaw = angLerp(a.p[3], c2.p[3], t); }
+      else if (!down) { G.ragdolls.stop(ch, false); ch.x = c2.p[0]; ch.y = c2.p[1]; ch.z = c2.p[2]; }
       const P = ch.pose, A = c2.a;
-      P.state = STATES[A[0]] || 'stand'; P.walk = A[1]; P.run = A[2]; P.aim = !!A[3]; P.aimPitch = A[4]; P.handsUp = !!A[5]; P.fall = A[6]; P.phase = lerp(a.a[7], A[7], t);
+      P.state = st; P.walk = A[1]; P.run = A[2]; P.aim = !!A[3]; P.aimPitch = A[4]; P.handsUp = !!A[5]; P.fall = A[6]; P.phase = lerp(a.a[7], A[7], t);
       ch.dead = P.state === 'dead'; ch.health = c2.h;
       ch.hidden = !!c2.i;
       r.stars = c2.s;
@@ -424,6 +427,9 @@ export class Net {
       P.state = STATES[st] || 'stand'; P.walk = walk; P.run = run; P.aim = !!aim; P.handsUp = !!(bits & 1); P.cuffed = !!(bits & 2); P.fall = fall; P.phase = phase;
       P.rootPitch = rp; P.rootRoll = rr; P.rootY = ry; P.sitBlend = 1;
       c.weapon = WEAP[wi] || null;
+      const down = c.dead || P.state === 'ragdoll';
+      if (down && !c.rag && G.ragdolls) { c.vx = (x - c.x) * 6; c.vz = (z - c.z) * 6; G.ragdolls.start(c, [0, 1.2, 0], 'upper'); }
+      else if (!down && c.rag) G.ragdolls.stop(c, false);
     }
     for (const id of [...this.cprox.keys()]) if (!seenC.has(id)) this.cprox.delete(id);
     this.npcChars.length = 0;
@@ -440,7 +446,7 @@ export class Net {
       if (p.kind === 'heli') p.rotor += dt * 30;
     }
     for (const c of this.cprox.values()) {
-      const t = c.tgt; if (!t) continue;
+      const t = c.tgt; if (!t || c.rag) continue;
       const jump = Math.abs(t.x - c.x) + Math.abs(t.z - c.z) > 12;
       c.x += (t.x - c.x) * (jump ? 1 : k); c.y += (t.y - c.y) * k; c.z += (t.z - c.z) * (jump ? 1 : k);
       c.yaw += angDiff(t.yaw, c.yaw) * k;

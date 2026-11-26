@@ -336,7 +336,7 @@ export const REBA = [
     where: hideoutDoor('Pier 9'), desc: 'Meet Reba McReba at the docks. Case the Gold Coast Federal Reserve.',
     *scene(S) {
       const h = hd();
-      S.actor('knuckles', 'crew', h.table[0] + 1.6, h.table[1] + 0.6, -2, { act: 'listen', style: 1 });
+      S.actor('knuckles', 'crew', h.tbRight[0], h.tbRight[1], -Math.PI / 2, { act: 'listen', style: 1 });
       const [rx, rz] = [h.door[0] + 3, h.door[1] - 1];
       S.actor('reba', 'reba', rx, rz, Math.PI, { act: 'lean' });
       yield* S.talk([
@@ -344,7 +344,7 @@ export const REBA = [
         ['you', "Who's asking?"],
         ['reba', "Reba. Reba McReba. Yes, really. Walk with me."],
       ]);
-      const there = S.lead('reba', [h.inside, [h.board[0], h.board[1] + 2.6]], { waitFor: 9 });
+      const there = S.lead('reba', [h.inside, [h.board[0] + 1.2, h.board[1] + 1.4]], { waitFor: 9 });
       yield* S.talk([
         ['reba', "Twenty-two jobs. Never caught, never photographed, never paid a lawyer."],
         ['reba', "That's Knuckles. He doesn't talk much. He doesn't need to."],
@@ -364,8 +364,8 @@ export const REBA = [
       { type: 'goto', loc: hideoutDoor(), text: 'Head back to Pier 9', msg: 'Nice and easy. Come back to the docks.' },
       { type: 'scene', loc: hideoutDoor(), *scene(S) {
         const h = hd();
-        S.actor('reba', 'reba', h.board[0] - 1, h.board[1] + 1.8, 0, { act: 'point' });
-        S.actor('knuckles', 'crew', h.board[0] + 2, h.board[1] + 2.4, -2.6, { act: 'listen', style: 1 });
+        S.actor('reba', 'reba', h.board[0] - 1, h.board[1] + 0.8, 0, { act: 'point' });
+        S.actor('knuckles', 'crew', h.board[0] + 2, h.board[1] + 1.4, -2.6, { act: 'listen', style: 1 });
         yield S.near(h.board[0], h.board[1] + 2, 6);
         yield* S.talk([
           ['you', "Six guards in the hall. Bars on the back door. The vault's behind those."],
@@ -399,7 +399,7 @@ export const REBA = [
       { type: 'scene', loc: hideoutDoor(), *scene(S) {
         const h = hd();
         const p = G.crew.get('pixel'); if (p) { G.crew.remove('pixel', true); S.actor('pixel', null, 0, 0, 0, { adopt: p }); S.walk('pixel', h.pc[0], h.pc[1]); }
-        S.actor('reba', 'reba', h.table[0], h.table[1] + 1.4, Math.PI, { act: 'listen' });
+        S.actor('reba', 'reba', h.tbFront[0], h.tbFront[1], 0, { act: 'listen' });
         yield S.near(h.inside[0], h.inside[1], 7);
         yield* S.talk([
           ['reba', "Pixel. You look terrible."],
@@ -417,10 +417,10 @@ export const REBA = [
     where: hideoutDoor('Pier 9'), desc: 'Win the best getaway driver in Miami in a race.',
     *scene(S) {
       const h = hd();
-      S.actor('reba', 'reba', h.table[0] - 1, h.table[1] + 1.3, Math.PI, { act: 'listen', style: 1 });
-      S.actor('knuckles', 'crew', h.table[0] + 1.4, h.table[1] + 1.2, Math.PI + 0.5, { act: 'listen', style: 1 });
-      S.actor('pixel', 'cit03', h.pc[0], h.pc[1], Math.PI / 2, { act: 'type' });
-      yield S.near(h.table[0], h.table[1] + 2, 6);
+      S.actor('reba', 'reba', h.tbFront[0], h.tbFront[1], 0, { act: 'listen', style: 1 });
+      S.actor('knuckles', 'crew', h.tbRight[0], h.tbRight[1], -Math.PI / 2, { act: 'listen', style: 1 });
+      S.actor('pixel', 'cit03', h.pc[0], h.pc[1], -Math.PI / 2, { act: 'type' });
+      yield S.near(h.tbFront[0], h.tbFront[1], 6);
       yield* S.talk([
         ['reba', "Every job dies in the getaway. We need the best driver in Miami."],
         ['knuckles', "Wheels."],
@@ -488,8 +488,8 @@ export const REBA = [
     buddies: [{ id: 'knuckles', model: 'crew', fromScene: 'knuckles', gun: 'shotgun' }],
     *scene(S) {
       const h = hd();
-      S.actor('knuckles', 'crew', h.rack[0] - 1.2, h.rack[1], -Math.PI / 2, { act: 'listen', style: 1, keepAfter: true });
-      S.actor('reba', 'reba', h.table[0], h.table[1] + 1.3, Math.PI, { act: 'listen' });
+      S.actor('knuckles', 'crew', h.rack[0], h.rack[1], -Math.PI / 2, { act: 'listen', style: 1, keepAfter: true });
+      S.actor('reba', 'reba', h.tbRight[0], h.tbRight[1], -Math.PI / 2, { act: 'listen' });
       yield S.near(h.rack[0] - 2, h.rack[1], 6);
       yield* S.talk([
         ['knuckles', "We go in loud. Loud needs armor."],
@@ -506,8 +506,8 @@ export const REBA = [
       { type: 'scene', loc: hideoutDoor(), *scene(S) {
         const h = hd();
         S.actor('reba', 'reba', h.inside[0], h.inside[1] - 2, 0, { act: 'listen' });
-        S.actor('pixel', 'cit03', h.pc[0], h.pc[1], Math.PI / 2, { act: 'type' });
-        S.actor('wheels', 'cit10', h.sofa[0], h.sofa[1], 0, { sit: [h.sofa[0], h.sofa[1], 0.15, 0], style: 1 });
+        S.actor('pixel', 'cit03', h.pc[0], h.pc[1], -Math.PI / 2, { act: 'type' });
+        S.actor('wheels', 'cit10', h.sofa[0], h.sofa[1], Math.PI, { sit: [h.sofa[0], h.sofa[1], 0.15, Math.PI], style: 1 });
         yield S.near(h.inside[0], h.inside[1], 7);
         yield* S.talk([
           ['reba', "Card. Hacker. Driver. Armor. Muscle. And a face."],
@@ -524,11 +524,11 @@ export const REBA = [
     buddies: [{ id: 'reba', model: 'reba', fromScene: 'reba', gun: 'smg' }, { id: 'knuckles', model: 'crew', fromScene: 'knuckles', gun: 'shotgun' }, { id: 'pixel', model: 'cit03', fromScene: 'pixel' }],
     *scene(S) {
       const h = hd();
-      S.actor('reba', 'reba', h.table[0], h.table[1] - 1.3, 0, { act: 'point', keepAfter: true });
-      S.actor('knuckles', 'crew', h.table[0] + 2.4, h.table[1], -Math.PI / 2, { act: 'listen', style: 1, keepAfter: true });
-      S.actor('pixel', 'cit03', h.table[0] - 2.4, h.table[1], Math.PI / 2, { act: 'think', keepAfter: true });
-      S.actor('wheels', 'cit10', h.table[0] + 1, h.table[1] + 2.2, Math.PI, { act: 'listen' });
-      yield S.near(h.table[0], h.table[1] + 2, 6);
+      S.actor('reba', 'reba', h.tbBack[0], h.tbBack[1], 0, { act: 'point', keepAfter: true });
+      S.actor('knuckles', 'crew', h.tbRight[0], h.tbRight[1], -Math.PI / 2, { act: 'listen', style: 1, keepAfter: true });
+      S.actor('pixel', 'cit03', h.tbLeft[0], h.tbLeft[1], Math.PI / 2, { act: 'think', keepAfter: true });
+      S.actor('wheels', 'cit10', h.tbFront[0] + 1.4, h.tbFront[1] + 0.6, Math.PI, { act: 'listen' });
+      yield S.near(h.tbFront[0], h.tbFront[1], 6);
       yield* S.talk([
         ['reba', "Last time, everybody listens. We walk in the front. Six guards. They go down fast."],
         ['pixel', "I take the security office. Forty seconds and the back bars lift. Forty. Don't let anybody shoot me during them."],
@@ -554,8 +554,8 @@ export const REBA = [
         for (const [id, c] of keep) if (c) S.actor(id, null, 0, 0, 0, { adopt: c });
         S.actor('wheels', 'cit10', h.inside[0] + 2, h.inside[1] - 1, 0, { act: 'celebrate' });
         yield 0.5;
-        S.walk('reba', h.table[0], h.table[1] + 1.2); S.walk('knuckles', h.table[0] + 2, h.table[1] + 0.5); S.walk('pixel', h.table[0] - 2, h.table[1] + 0.5);
-        yield S.near(h.table[0], h.table[1] + 2, 7);
+        S.walkPath('reba', [[h.tbRight[0] + 0.9, h.tbFront[1] + 0.6], [h.tbRight[0] + 0.9, h.tbBack[1]], h.tbBack]); S.walk('knuckles', h.tbRight[0], h.tbRight[1]); S.walk('pixel', h.tbFront[0] - 1.2, h.tbFront[1] + 0.3);
+        yield S.near(h.tbFront[0], h.tbFront[1], 7);
         S.act('pixel', 'celebrate'); S.act('knuckles', 'count');
         yield* S.talk([
           ['pixel', "WE DID IT. We did it! I'm never doing that again. When's the next one?"],

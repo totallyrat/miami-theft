@@ -242,6 +242,8 @@ export class NPCs {
   }
 
   onHit(c, dmg, from, kind, dx, dz) {
+    if (dx || dz) c.lastDir = [dx, dz];
+    c.lastKind = kind;
     if (c.isPlayer) { G.player.hurt(dmg, from); if (kind === 'explosion' && !c.vehicle && dmg > 15) c.knock(dx * 8, dz * 8, 1.2); return; }
     if (c.remote) return; // remote players handle their own damage
     if (c.invulnerable) return;

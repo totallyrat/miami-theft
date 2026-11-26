@@ -46,6 +46,8 @@ export class Player {
 
   spawnAt(x, z, yaw = 0) {
     const c = this.char;
+    if (c.rag && G.ragdolls) G.ragdolls.stop(c, false); // respawned: no lying around
+    c.pose.getup = 0;
     c.x = x; c.z = z; c.y = Math.max(0, G.map.groundY(x, z)); c.yaw = yaw; c.vx = c.vz = c.vy = 0;
     if (c.dead || this.state !== 'alive' || c.health <= 0) c.health = this.maxHealth(); // respawns heal, walking through doors doesn't
     c.dead = false; c.pose.state = 'stand'; c.pose.fall = 0; c.hidden = false;

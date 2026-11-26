@@ -249,45 +249,50 @@ export function buildHopCity(city, p) {
   box(-W / 2 + 2.5, -D / 2 + 1.8, -W / 2 + 5.5, -D / 2 + 2.6, 0.15, 1.05, 0x5a3a22);
 }
 
-// ================================================================= Reba's hideout (port warehouse)
+// ================================================================= Reba's hideout (a small port warehouse)
 export function buildHideout(city) {
-  const H = HIDEOUT, x0 = H.x0, x1 = H.x1, z0 = H.z0, z1 = H.z1, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, h = 9;
+  const H = HIDEOUT, x0 = H.x0, x1 = H.x1, z0 = H.z0, z1 = H.z1, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, h = 6.5;
   const b = city.B(cx, cz), d = city.D(cx, cz);
   const wall = (a0, b0, a1, b1, col = 0x6f7a80) => { b.boxMM(a0, 0, b0, a1, h, b1, col); city.collider(a0, b0, a1, b1, h, 'wall', -1); };
-  const dw = [H.door[0] - 7, H.door[0] + 7];
+  const dw = [H.door[0] - 4, H.door[0] + 4];
   wall(x0, z0, x1, z0 + 0.4); wall(x0, z0, x0 + 0.4, z1); wall(x1 - 0.4, z0, x1, z1);
   wall(x0, z1 - 0.4, dw[0], z1); wall(dw[1], z1 - 0.4, x1, z1);
-  b.boxMM(dw[0], 5.5, z1 - 0.4, dw[1], h, z1, 0x6f7a80);
-  b.boxMM(dw[0], 5.0, z1 - 0.35, dw[1], 5.5, z1 - 0.05, 0x9aa0a6, F.METAL); // rolled-up door
-  for (let x = x0; x < x1; x += 1.2) { b.boxMM(x, 0, z1, x + 0.12, h, z1 + 0.08, 0x5a646a); b.boxMM(x, 0, z0 - 0.08, x + 0.12, h, z0, 0x5a646a); } // ribs
-  b.boxMM(x0 - 0.3, h, z0 - 0.3, x1 + 0.3, h + 0.4, z1 + 0.3, 0x4a5258, 255, { bottom: true });
+  b.boxMM(dw[0], 4.2, z1 - 0.4, dw[1], h, z1, 0x6f7a80);
+  b.boxMM(dw[0], 3.8, z1 - 0.35, dw[1], 4.2, z1 - 0.05, 0x9aa0a6, F.METAL); // rolled-up door
+  for (let x = x0; x < x1; x += 1.2) { b.boxMM(x, 0, z1, x + 0.12, h, z1 + 0.08, 0x5a646a); b.boxMM(x, 0, z0 - 0.08, x + 0.12, h, z0, 0x5a646a); }
+  b.boxMM(x0 - 0.3, h, z0 - 0.3, x1 + 0.3, h + 0.35, z1 + 0.3, 0x4a5258, 255, { bottom: true });
   b.boxMM(x0 + 0.4, 0.15, z0 + 0.4, x1 - 0.4, 0.17, z1 - 0.4, 0x6a6f74);
-  d.boxMM(H.door[0] - 3, h - 1.2, z1 + 0.09, H.door[0] + 3, h - 0.2, z1 + 0.12, 0xd9d4c7); // "PIER 9 STORAGE"
-  // inside: the planning board, blueprint table, hacker station, weapons rack, office box, sofa, lamps
+  d.boxMM(H.door[0] - 2.6, h - 1.05, z1 + 0.09, H.door[0] + 2.6, h - 0.25, z1 + 0.12, 0xd9d4c7); // sign board ("PIER 9 STORAGE")
+  // lamps
   const lights = [];
-  for (const [lx, lz] of [[cx - 15, cz], [cx, cz - 12], [cx + 15, cz], [cx, cz + 12]]) { d.boxMM(lx - 0.6, h - 1.5, lz - 0.6, lx + 0.6, h - 1.3, lz + 0.6, 0xfff0c8, F.EMIT, { bottom: true }); d.boxMM(lx - 0.03, h - 1.3, lz - 0.03, lx + 0.03, h, lz + 0.03, 0x222222); lights.push(lx, h - 2, lz); }
+  for (const [lx, lz] of [[cx - 6, cz], [cx + 4, cz - 4], [cx + 1, cz + 6]]) { d.boxMM(lx - 0.5, h - 1.3, lz - 0.5, lx + 0.5, h - 1.15, lz + 0.5, 0xfff0c8, F.EMIT, { bottom: true }); d.boxMM(lx - 0.03, h - 1.15, lz - 0.03, lx + 0.03, h, lz + 0.03, 0x222222); lights.push(lx, h - 1.7, lz); }
+  // the planning board, centred on the back wall (the aisle from the door to it stays clear)
   const by = z0 + 0.45;
-  d.boxMM(cx - 5, 1.0, by, cx + 5, 4.4, by + 0.1, 0x6a4a33); d.boxMM(cx - 4.8, 1.2, by + 0.1, cx + 4.8, 4.2, by + 0.12, 0xf0ead8);
-  const pins = [[-4, 3.6, 0xc0392b], [-2.2, 3.2, 0x2471a3], [-0.2, 3.7, 0xd4ac0d], [2, 3.3, 0x239b56], [3.8, 3.7, 0x8e44ad], [-3, 2.0, 0xffffff], [1, 1.8, 0xffffff], [3.5, 2.2, 0xffffff]];
-  for (const [ox, oy, c] of pins) d.boxMM(cx + ox - 0.35, oy - 0.45, by + 0.12, cx + ox + 0.35, oy + 0.45, by + 0.15, c);
+  d.boxMM(cx - 3.6, 0.9, by, cx + 3.6, 3.6, by + 0.1, 0x6a4a33); d.boxMM(cx - 3.4, 1.1, by + 0.1, cx + 3.4, 3.4, by + 0.12, 0xf0ead8);
+  const pins = [[-2.8, 2.9, 0xc0392b], [-1.4, 2.6, 0x2471a3], [0, 3.0, 0xd4ac0d], [1.4, 2.7, 0x239b56], [2.8, 3.0, 0x8e44ad], [-2.0, 1.6, 0xffffff], [0.8, 1.5, 0xffffff], [2.4, 1.7, 0xffffff]];
+  for (const [ox, oy, c] of pins) d.boxMM(cx + ox - 0.3, oy - 0.38, by + 0.12, cx + ox + 0.3, oy + 0.38, by + 0.15, c);
   for (let i = 0; i < pins.length - 1; i++) { const [ax, ay] = pins[i], [bx2, by2] = pins[i + 1]; d.boxMM(cx + Math.min(ax, bx2), (ay + by2) / 2 - 0.01, by + 0.15, cx + Math.max(ax, bx2), (ay + by2) / 2 + 0.01, by + 0.16, 0xd62828); }
-  b.boxMM(cx - 3, 0.15, cz - 6, cx + 3, 0.95, cz - 3, 0x5a3a22); city.collider(cx - 3, cz - 6, cx + 3, cz - 3, 1, 'wall');
-  d.boxMM(cx - 2.7, 0.95, cz - 5.7, cx + 2.7, 0.97, cz - 3.3, 0x3a7adf, F.EMIT); // the blueprint
-  for (let i = 0; i < 5; i++) d.boxMM(cx - 2.5 + i * 1.1, 0.97, cz - 5.5, cx - 2.45 + i * 1.1, 0.98, cz - 3.5, 0xe8f4ff);
-  // Pixel's station
-  b.boxMM(x0 + 1, 0.15, cz - 3, x0 + 2.2, 0.9, cz + 3, 0x2a2a30); city.collider(x0 + 1, cz - 3, x0 + 2.2, cz + 3, 1, 'wall');
-  for (let i = -1; i <= 1; i++) { d.boxMM(x0 + 1.1, 1.0, cz + i * 1.6 - 0.6, x0 + 1.2, 1.8, cz + i * 1.6 + 0.6, 0x111111); d.boxMM(x0 + 1.2, 1.05, cz + i * 1.6 - 0.55, x0 + 1.21, 1.75, cz + i * 1.6 + 0.55, [0x3dff8b, 0x29f0ff, 0x3a7adf][i + 1], F.EMIT); }
-  // weapons rack + workbench + office box + sofa + crates
-  b.boxMM(x1 - 0.9, 0.15, cz - 4, x1 - 0.5, 2.6, cz + 4, 0x3a3f46); for (let i = 0; i < 6; i++) d.boxMM(x1 - 0.95, 1.0, cz - 3.4 + i * 1.3, x1 - 0.9, 2.2, cz - 3.2 + i * 1.3, 0x1a1a1a, F.METAL);
-  city.collider(x1 - 0.9, cz - 4, x1 - 0.5, cz + 4, 2.6, 'wall');
-  b.boxMM(x1 - 9, 0.15, z0 + 0.5, x1 - 0.5, 3.2, z0 + 6, 0xd9d4c7); city.collider(x1 - 9, z0 + 0.5, x1 - 0.5, z0 + 6, 3.2, 'wall');
-  d.boxMM(x1 - 8, 1.2, z0 + 6.01, x1 - 5, 2.4, z0 + 6.04, 0x23303c, F.EMIT);
-  b.boxMM(x0 + 6, 0.15, cz + 6, x0 + 9, 0.6, cz + 7, 0x6a1a22); d.boxMM(x0 + 6, 0.6, cz + 6.7, x0 + 9, 1.1, cz + 7, 0x6a1a22); city.collider(x0 + 6, cz + 6, x0 + 9, cz + 7, 1, 'wall');
-  for (let i = 0; i < 6; i++) { const ox = x0 + 3 + (i % 3) * 2.2, oz = z1 - 6 - Math.floor(i / 3) * 2.2; b.boxMM(ox, 0.15, oz, ox + 2, 1.9, oz + 2, 0x8a6a48); city.collider(ox, oz, ox + 2, oz + 2, 1.9, 'wall'); }
-  const P2 = (x, z) => [x, z];
+  // the blueprint table: off to the left of the aisle
+  const tx = cx - 5, tz = z0 + 9;
+  b.boxMM(tx - 2, 0.15, tz - 1.1, tx + 2, 0.95, tz + 1.1, 0x5a3a22); city.collider(tx - 2, tz - 1.1, tx + 2, tz + 1.1, 1, 'wall');
+  d.boxMM(tx - 1.8, 0.95, tz - 0.9, tx + 1.8, 0.97, tz + 0.9, 0x3a7adf, F.EMIT);
+  for (let i = 0; i < 4; i++) d.boxMM(tx - 1.6 + i * 1.05, 0.97, tz - 0.8, tx - 1.55 + i * 1.05, 0.98, tz + 0.8, 0xe8f4ff);
+  // Pixel's station along the left wall
+  b.boxMM(x0 + 1, 0.15, cz - 2, x0 + 2.2, 0.9, cz + 2, 0x2a2a30); city.collider(x0 + 1, cz - 2, x0 + 2.2, cz + 2, 1, 'wall');
+  for (let i = -1; i <= 1; i++) { d.boxMM(x0 + 1.1, 1.0, cz + i * 1.25 - 0.5, x0 + 1.2, 1.7, cz + i * 1.25 + 0.5, 0x111111); d.boxMM(x0 + 1.2, 1.05, cz + i * 1.25 - 0.45, x0 + 1.21, 1.65, cz + i * 1.25 + 0.45, [0x3dff8b, 0x29f0ff, 0x3a7adf][i + 1], F.EMIT); }
+  // weapons rack (right wall), a little office (back-right), the sofa (front-left), crates (front-right)
+  b.boxMM(x1 - 0.9, 0.15, cz - 2.5, x1 - 0.5, 2.5, cz + 2.5, 0x3a3f46); for (let i = 0; i < 4; i++) d.boxMM(x1 - 0.95, 1.0, cz - 1.9 + i * 1.25, x1 - 0.9, 2.1, cz - 1.7 + i * 1.25, 0x1a1a1a, F.METAL);
+  city.collider(x1 - 0.9, cz - 2.5, x1 - 0.5, cz + 2.5, 2.5, 'wall');
+  b.boxMM(x1 - 6, 0.15, z0 + 0.5, x1 - 0.5, 3.0, z0 + 4, 0xd9d4c7); city.collider(x1 - 6, z0 + 0.5, x1 - 0.5, z0 + 4, 3, 'wall');
+  d.boxMM(x1 - 5, 1.2, z0 + 4.01, x1 - 2.5, 2.2, z0 + 4.04, 0x23303c, F.EMIT);
+  b.boxMM(x0 + 1.5, 0.15, z1 - 5.6, x0 + 4.5, 0.6, z1 - 4.6, 0x6a1a22); d.boxMM(x0 + 1.5, 0.6, z1 - 4.6, x0 + 4.5, 1.1, z1 - 4.3, 0x6a1a22); city.collider(x0 + 1.5, z1 - 5.6, x0 + 4.5, z1 - 4.3, 1, 'wall');
+  for (let i = 0; i < 4; i++) { const ox = x1 - 5 + (i % 2) * 2.1, oz = z1 - 5 - Math.floor(i / 2) * 2.1; b.boxMM(ox, 0.15, oz, ox + 2, 1.9, oz + 2, 0x8a6a48); city.collider(ox, oz, ox + 2, oz + 2, 1.9, 'wall'); }
+  // named spots for scenes (always clear of furniture)
   city.hideout = {
-    rect: { x0: x0 + 0.4, x1: x1 - 0.4, z0: z0 + 0.4, z1: z1 - 0.4 }, door: P2(H.door[0], z1 + 2), inside: P2(H.door[0], z1 - 4),
-    board: P2(cx, by + 2.2), table: P2(cx, cz - 2.2), reba: P2(cx + 1.5, cz - 7.2), pc: P2(x0 + 3, cz), rack: P2(x1 - 2, cz), sofa: P2(x0 + 7.5, cz + 5.4), van: P2(cx + 10, cz + 10), lights,
+    rect: { x0: x0 + 0.4, x1: x1 - 0.4, z0: z0 + 0.4, z1: z1 - 0.4 }, door: [H.door[0], z1 + 2], inside: [H.door[0], z1 - 3],
+    board: [cx, by + 2.2], table: [tx, tz],
+    tbFront: [tx, tz + 1.9], tbBack: [tx, tz - 1.9], tbLeft: [tx - 2.7, tz], tbRight: [tx + 2.7, tz],
+    pc: [x0 + 3.0, cz], rack: [x1 - 2.2, cz], sofa: [x0 + 3, z1 - 5.1], van: [H.door[0], z1 + 6], lights,
   };
 }
 
@@ -385,7 +390,7 @@ export class Fuera {
     if (this.taco) { const [x, z] = poiToWorld(this.taco, 0, 1.06); sign(256, 64, (c, w, h) => { c.fillStyle = '#ffe14d'; c.fillRect(0, 0, w, h); graff(c, 'TACOS EL SANTO', w, h, '#c0392b', '#ffffff', '900 30px Arial'); }, x, 3.55, z, this.taco.yaw, 3.2, 0.8); }
     sign(1024, 128, (c, w, h) => { c.fillStyle = '#1c1c22'; c.fillRect(0, 0, w, h); graff(c, 'BIENVENIDOS A FUERA STREETS', w, h, '#2bd46a', '#000000', 'italic 900 60px Georgia, serif'); }, FUERA.x1 + 0.32, 6.9, 0, Math.PI / 2, 22, 1.3);
     sign(1024, 128, (c, w, h) => { c.fillStyle = '#1c1c22'; c.fillRect(0, 0, w, h); graff(c, 'BIENVENIDOS A FUERA STREETS', w, h, '#2bd46a', '#000000', 'italic 900 60px Georgia, serif'); }, FUERA.x1 - 0.32, 6.9, 0, -Math.PI / 2, 22, 1.3);
-    if (G.city.hideout) { const hd = G.city.hideout; sign(512, 96, (c, w, h) => { c.fillStyle = '#d9d4c7'; c.fillRect(0, 0, w, h); c.fillStyle = '#2b3a4a'; c.font = '900 56px Arial'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('PIER 9 STORAGE', w / 2, h / 2 + 4); }, HIDEOUT.door[0], 8.3, HIDEOUT.z1 + 0.14, 0, 6, 1); void hd; }
+    if (G.city.hideout) { const hd = G.city.hideout; sign(512, 96, (c, w, h) => { c.fillStyle = '#d9d4c7'; c.fillRect(0, 0, w, h); c.fillStyle = '#2b3a4a'; c.font = '900 56px Arial'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('PIER 9 STORAGE', w / 2, h / 2 + 4); }, HIDEOUT.door[0], 5.85, HIDEOUT.z1 + 0.14, 0, 5, 0.8); void hd; }
     const res = G.map.poi('reserve');
     if (res) { const [x, z] = poiToWorld(res, 0, res.D / 2 + 2.47); sign(1024, 96, (c, w, h) => { c.fillStyle = '#c9a75a'; c.fillRect(0, 0, w, h); c.fillStyle = '#2a1d08'; c.font = 'bold 60px Georgia, serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('GOLD COAST FEDERAL RESERVE', w / 2, h / 2 + 4); }, x, 15.9, z, res.yaw, 46, 0.95); }
   }

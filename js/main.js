@@ -32,6 +32,7 @@ import { Fuera } from './fuera.js';
 import { Scenes } from './scenes.js';
 import { Crew } from './crew.js';
 import { Casino } from './casino.js';
+import { Ragdolls } from './ragdoll.js';
 
 const $ = (id) => document.getElementById(id);
 // yield so the loading bar can paint; falls back to a timer if the tab is in the background
@@ -89,6 +90,7 @@ async function boot() {
   G.cutscene = new Cutscenes();
   G.scenes = new Scenes();
   G.crew = new Crew();
+  G.ragdolls = new Ragdolls();
   G.story = new Story(R.scene);
   if (R.ultra) G.lights = new TrafficLights();
   G.timeScale = 1;
@@ -221,7 +223,7 @@ function buildIndoors() {
     if (p.sub === 'patio' && p.hq) add(p.hq.rect, p.lights, 4.4);
     if (p.sub === 'hopcity') add(p.rect, p.lights, 6.2);
   }
-  if (G.city.hideout) add(G.city.hideout.rect, G.city.hideout.lights, 9);
+  if (G.city.hideout) add(G.city.hideout.rect, G.city.hideout.lights, 6.8);
   for (const H of G.map.homes) {
     if (!H.lobby) continue;
     const fr = { cx: H.cx, cz: H.cz, yaw: H.yaw };
@@ -276,6 +278,7 @@ function frame(now) {
     G.player.update(dt, input);
     G.vehicles.update(dt);
     G.npc.update(dt);
+    G.ragdolls.update(dt);
     G.police.update(dt);
     G.places.update(dt);
     G.homes.update(dt);

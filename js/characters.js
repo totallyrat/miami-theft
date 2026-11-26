@@ -192,6 +192,8 @@ export class CharRenderer {
       }
     }
   }
+  // where every body part of this character is right now (the ragdoll starts from it)
+  worldOf(c) { const b = this.batch(c.model); writePose(b, c, -1); return b.world; }
   // world position of a hand (for muzzle flashes)
   handPos(c, out) {
     const b = this.batch(c.model);
@@ -204,7 +206,18 @@ export class CharRenderer {
 
 // ---------------------------------------------------------------- pose -> matrices
 const POSE = new Float32Array(9 * 3);
+function writeRow(b, row, i) {
+  const e = b.world[i].elements, d = b.data, base = (row * b.W + i * 3) * 4;
+  d[base] = e[0]; d[base + 1] = e[4]; d[base + 2] = e[8]; d[base + 3] = e[12];
+  d[base + 4] = e[1]; d[base + 5] = e[5]; d[base + 6] = e[9]; d[base + 7] = e[13];
+  d[base + 8] = e[2]; d[base + 9] = e[6]; d[base + 10] = e[10]; d[base + 11] = e[14];
+}
 function writePose(b, c, row) {
+  if (c.rag && G.ragdolls) { // ragdoll: every body part sits where its joints are
+    const W = G.ragdolls.partWorlds(c);
+    for (let i = 0; i < b.parents.length; i++) { b.world[i].copy(W[i]); if (row >= 0) writeRow(b, row, i); }
+    return;
+  }
   // root transform
   const pose = c.pose;
   _e.set(pose.rootPitch, c.yaw, pose.rootRoll, 'YXZ');
@@ -219,12 +232,7 @@ function writePose(b, c, row) {
     const o = b.offsets[i];
     _r.elements[12] = o.x; _r.elements[13] = o.y; _r.elements[14] = o.z;
     b.world[i].multiplyMatrices(par >= 0 ? b.world[par] : _m, _r);
-    if (row >= 0) {
-      const e = b.world[i].elements, d = b.data, base = (row * b.W + i * 3) * 4;
-      d[base] = e[0]; d[base + 1] = e[4]; d[base + 2] = e[8]; d[base + 3] = e[12];
-      d[base + 4] = e[1]; d[base + 5] = e[5]; d[base + 6] = e[9]; d[base + 7] = e[13];
-      d[base + 8] = e[2]; d[base + 9] = e[6]; d[base + 10] = e[10]; d[base + 11] = e[14];
-    }
+    if (row >= 0) writeRow(b, row, i);
   }
 }
 
@@ -269,6 +277,14 @@ function computeAngles(c, P) {
     set(1, -0.4 * f, 0, 1.2 * f); set(3, -0.2 * f, 0, -1.3 * f);
     set(2, -0.3 * f, 0, 0); set(4, -0.6 * f, 0, 0);
     set(5, -0.3 * f, 0, 0.2 * f); set(7, 0.1 * f, 0, -0.25 * f); set(6, 0.4 * f, 0, 0); set(8, 0.2 * f, 0, 0);
+    return;
+  }
+  if (P.getup > 0 && P.state === 'stand') { // climbing back up after a knock-down
+    const g = P.getup, f = g * g * (3 - 2 * g), push = Math.sin(g * Math.PI);
+    P.rootPitch = -1.5 * f * (P.fallDir || 1); P.rootY = 0.15 * f - push * 0.12;
+    set(1, -0.9 * push - 0.3 * f, 0, 0.6 * f); set(3, -0.9 * push - 0.3 * f, 0, -0.6 * f);
+    set(2, -0.8 * push, 0, 0); set(4, -0.8 * push, 0, 0);
+    set(5, -1.2 * push, 0, 0.15 * f); set(7, -0.4 * push, 0, -0.15 * f); set(6, 1.6 * push, 0, 0); set(8, 0.6 * push, 0, 0);
     return;
   }
   if (P.state === 'swim') {
@@ -460,6 +476,7 @@ export class Character {
 
   // move with desired horizontal velocity, collide with the world
   physics(dt, wantVx, wantVz, accel = 12) {
+    if (this.rag) return; // the ragdoll moves this body
     const k = 1 - Math.exp(-accel * dt);
     if (this.grounded) { this.vx += (wantVx - this.vx) * k; this.vz += (wantVz - this.vz) * k; }
     else { this.vx += (wantVx - this.vx) * k * 0.15; this.vz += (wantVz - this.vz) * k * 0.15; }
@@ -494,6 +511,7 @@ export class Character {
     const P = this.pose;
     const sp = Math.hypot(this.vx, this.vz);
     P.idleT += dt;
+    if (P.getup > 0) P.getup = Math.max(0, P.getup - dt * 1.5);
     if (this.dead || P.state === 'ragdoll') { P.fall = Math.min(1, P.fall + dt * 3); return; }
     if (this.swimming && !this.vehicle) { P.state = 'swim'; P.phase += dt * (2 + sp); return; }
     if (P.state === 'swim') P.state = 'stand';
@@ -521,6 +539,7 @@ export class Character {
 
   damage(amount, from, kind) {
     if (this.dead) return 0;
+    if (kind) this.lastKind = kind;
     if (this.armor > 0) { const a = Math.min(this.armor, amount * 0.7); this.armor -= a; amount -= a; }
     this.health -= amount;
     this.lastHitBy = from;
@@ -530,18 +549,32 @@ export class Character {
 
   die(from, kind) {
     this.dead = true;
+    const wasDown = this.pose.state === 'ragdoll';
     this.pose.state = 'dead';
     this.pose.fall = 0;
     this.pose.fallDir = Math.random() < 0.5 ? 1 : -1;
-    this.pose.aim = false; this.pose.handsUp = false;
+    this.pose.aim = false; this.pose.handsUp = false; this.pose.activity = null;
     this.deadT = 0;
+    // ragdoll: thrown the way the hit came from
+    if (!G.ragdolls || this.hidden) return;
+    kind = kind || this.lastKind;
+    let [dx, dz] = this.lastDir || [0, 0];
+    if (!dx && !dz && from && from.x !== undefined) { const l = Math.hypot(this.x - from.x, this.z - from.z) || 1; dx = (this.x - from.x) / l; dz = (this.z - from.z) / l; }
+    if (!dx && !dz) { const a = Math.random() * 6.28; dx = Math.cos(a) * 0.3; dz = Math.sin(a) * 0.3; }
+    const k = kind === 'explosion' ? 9 : kind === 'car' ? 8 : kind === 'shotgun' || kind === 'rifle' ? 4.5 : kind === 'fist' ? 2.6 : kind === 'rpg' ? 9 : 3.2;
+    const up = kind === 'explosion' || kind === 'rpg' ? 6.5 : kind === 'car' ? 4 : 0.9;
+    if (wasDown && this.rag) G.ragdolls.kick(this, [dx * k * 0.5, up * 0.5, dz * k * 0.5], 'upper');
+    else G.ragdolls.start(this, [dx * k, up, dz * k], kind === 'car' ? 'lower' : 'upper');
   }
 
   // knocked over (hit by a car, fell off a bike). recovers after t seconds unless dead
   knock(vx, vz, t = 1.6) {
-    this.pose.state = 'ragdoll'; this.pose.fall = 0; this.pose.fallDir = Math.random() < 0.5 ? 1 : -1;
+    if (this.rag) { G.ragdolls.kick(this, [vx, 3.2, vz], 'lower'); if (!this.dead) this.knockT = Math.max(this.knockT || 0, t); return; }
+    if (!this.dead) this.pose.state = 'ragdoll';
+    this.pose.fall = 0; this.pose.fallDir = Math.random() < 0.5 ? 1 : -1; this.pose.activity = null;
     this.vx = vx; this.vz = vz; this.vy = 4; this.grounded = false;
     this.knockT = t;
+    if (G.ragdolls) G.ragdolls.start(this, [0, 3 + Math.hypot(vx, vz) * 0.12, 0], 'lower');
   }
 }
 const _col = { x: 0, z: 0, nx: 0, nz: 0, hit: 0 };

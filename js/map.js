@@ -5,7 +5,7 @@ import { Rng } from './game.js';
 export const WORLD = { minX: -1760, maxX: 1180, minZ: -940, maxZ: 940 };
 export const FUERA = { x0: -1740, z0: -600, x1: -1200, z1: 600 }; // the sketchy west side
 // Reba's hideout: a warehouse on the Port of Miami docks
-export const HIDEOUT = { x0: 438, z0: 280, x1: 504, z1: 352, door: [471, 352] };
+export const HIDEOUT = { x0: 452, z0: 326, x1: 478, z1: 350, door: [465, 350] }; // 26 x 24 m
 
 // Apartment buildings. High-end towers get a bonus garage, most get a gym, some a rooftop bar / pool.
 // size: S studio, M one-bed, L two-bed, XL penthouse (whole floor). floor: fraction of the tower height, or 'top'.
