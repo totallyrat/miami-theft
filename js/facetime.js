@@ -1,0 +1,237 @@
+// FaceTime: mission givers call you. Their 3D face is drawn straight onto the game canvas,
+// inside the phone's (transparent) screen, with a jaw that moves while the subtitles type out.
+import * as THREE from './three.js';
+import { G, bus, clamp, rand, escapeHtml, smooth } from './game.js';
+import { GeoBuilder, F } from './models.js';
+import { CONTACTS } from './missions.js';
+
+// per-contact look
+const LOOKS = {
+  tony: { skin: 0xd9a27c, hair: 0x151515, hairStyle: 'slick', shirt: 0xff5fa2, glasses: 'aviator', stache: 'thin', chain: true, bg: 'mansion' },
+  rosa: { skin: 0xa86f4c, hair: 0x2a1a10, hairStyle: 'curly', shirt: 0xff8a00, bandana: 0xd62828, earrings: true, bg: 'garage', female: true },
+  mike: { skin: 0xf0c2a0, hair: 0xb5562f, hairStyle: 'bald', beard: 0xb5562f, shirt: 0x1a1a1a, glasses: 'shades', bg: 'bikes' },
+  neon: { skin: 0x6b4430, hair: 0xb05cff, hairStyle: 'mohawk', shirt: 0x111111, visor: 0x29f0ff, headphones: true, bg: 'club' },
+  reyes: { skin: 0xc48b63, hair: 0x222222, hairStyle: 'short', shirt: 0x1c3fa8, cap: 0x15204a, stache: 'thick', badge: true, bg: 'office' },
+  zz: { skin: 0xe8b894, hair: 0x5a3a22, hairStyle: 'short', shirt: 0xff9900, cap: 0xff9900, bg: 'warehouse' },
+};
+
+function mat() {
+  // fixed studio lighting so faces look the same day or night
+  return new THREE.ShaderMaterial({
+    vertexShader: `attribute vec4 col; varying vec3 vC; varying vec3 vN; varying vec3 vV;
+      void main(){ vec4 mv = modelViewMatrix * vec4(position,1.0); vN = normalize(normalMatrix * normal); vV = -mv.xyz;
+        float f = floor(col.a * 8.0 + 0.5); vC = col.rgb * (f > 3.5 && f < 4.5 ? 2.0 : 1.0); gl_Position = projectionMatrix * mv; }`,
+    fragmentShader: `varying vec3 vC; varying vec3 vN; varying vec3 vV;
+      void main(){ vec3 n = normalize(vN); vec3 v = normalize(vV);
+        float key = max(dot(n, normalize(vec3(0.6, 0.5, 0.8))), 0.0);
+        float fill = max(dot(n, normalize(vec3(-0.7, 0.1, 0.6))), 0.0) * 0.35;
+        float rim = pow(1.0 - max(dot(n, v), 0.0), 3.0) * 0.45;
+        vec3 c = vC * (0.32 + key * 0.85 + fill) + vec3(1.0, 0.9, 0.85) * rim * 0.4;
+        gl_FragColor = vec4(c, 1.0); }`,
+  });
+}
+
+function buildRig(id) {
+  const L = LOOKS[id] || LOOKS.zz;
+  const head = new GeoBuilder(), jaw = new GeoBuilder(), lids = new GeoBuilder(), eyes = new GeoBuilder(), body = new GeoBuilder(), bg = new GeoBuilder();
+  const skin = L.skin;
+  // ---- body + shoulders
+  body.taper(0, -0.72, 0, 0.64, 0.32, 0.5, 0.5, 0.26, L.shirt);
+  body.cyl(0, -0.26, -0.01, 0.06, 0.12, 8, skin);
+  if (L.chain) for (let i = 0; i < 9; i++) { const a = -0.9 + i * 0.22; body.box(Math.sin(a) * 0.1, -0.33 - Math.cos(a) * 0.05, 0.11 + Math.cos(a) * 0.03, 0.025, 0.025, 0.025, 0xf5c542, F.METAL); }
+  if (L.badge) body.box(0.14, -0.42, 0.135, 0.06, 0.07, 0.01, 0xf5c542, F.METAL);
+  body.box(-0.06, -0.31, 0.13, 0.08, 0.05, 0.02, L.shirt); body.box(0.06, -0.31, 0.13, 0.08, 0.05, 0.02, L.shirt); // collar
+  // ---- head (neck pivot at origin, head centre ~0.12 up)
+  const hy = 0.12;
+  head.sphere(0, hy, -0.01, 0.112, 0.15, 0.105, 12, 9, skin, 255, 0, 0.62); // skull + upper face
+  head.sphere(0, hy - 0.05, -0.005, 0.098, 0.07, 0.095, 12, 3, skin, 255, 0.5, 1); // cheeks
+  head.taper(0, hy - 0.01, 0.1, 0.034, 0.035, 0.055, 0.018, 0.03, skin, 255, 0.014); // nose
+  head.box(0, hy - 0.03, 0.096, 0.058, 0.011, 0.02, 0x8a443a); // upper lip
+  for (const s of [1, -1]) head.sphere(s * 0.118, hy, -0.01, 0.022, 0.035, 0.02, 6, 4, skin); // ears
+  head.box(0.045, hy + 0.052, 0.1, 0.048, 0.011, 0.015, L.hair); head.box(-0.045, hy + 0.052, 0.1, 0.048, 0.011, 0.015, L.hair); // brows
+  // eyes: whites on the head, pupils + lids separate
+  for (const s of [1, -1]) { head.sphere(s * 0.044, hy + 0.025, 0.088, 0.022, 0.015, 0.012, 8, 4, 0xf4f4f4); eyes.sphere(s * 0.044, hy + 0.025, 0.099, 0.0095, 0.0095, 0.004, 6, 3, 0x2b1a10); lids.box(s * 0.044, hy + 0.017, 0.096, 0.05, 0.02, 0.012, skin); }
+  // hair styles
+  if (L.hairStyle === 'slick') { head.sphere(0, hy + 0.025, -0.02, 0.12, 0.15, 0.112, 12, 4, L.hair, 255, 0, 0.33); }
+  else if (L.hairStyle === 'short') head.sphere(0, hy + 0.02, -0.015, 0.118, 0.15, 0.11, 12, 3, L.hair, 255, 0, 0.27);
+  else if (L.hairStyle === 'curly') { for (let i = 0; i < 16; i++) { const a = (i / 16) * Math.PI * 2; head.sphere(Math.cos(a) * 0.12, hy + 0.06 + Math.sin(i * 1.7) * 0.03, Math.sin(a) * 0.1 - 0.04, 0.06, 0.06, 0.06, 6, 4, L.hair); } }
+  else if (L.hairStyle === 'mohawk') head.box(0, hy + 0.13, -0.02, 0.035, 0.09, 0.22, L.hair, F.EMIT);
+  if (L.bandana) head.sphere(0, hy + 0.04, -0.015, 0.122, 0.15, 0.114, 12, 2, L.bandana, 255, 0, 0.2);
+  if (L.cap) { head.sphere(0, hy + 0.04, -0.015, 0.122, 0.15, 0.115, 12, 3, L.cap, 255, 0, 0.28); head.box(0, hy + 0.1, 0.12, 0.2, 0.012, 0.1, L.cap); if (L.badge) head.box(0, hy + 0.13, 0.13, 0.04, 0.04, 0.01, 0xf5c542, F.METAL); }
+  if (L.earrings) for (const s of [1, -1]) head.cyl(s * 0.12, hy - 0.06, 0.0, 0.018, 0.005, 8, 0xf5c542, F.METAL, 'x');
+  if (L.headphones) for (const s of [1, -1]) head.cyl(s * 0.115, hy, 0, 0.05, 0.03, 10, 0x222222, 255, 'x');
+  if (L.headphones) head.box(0, hy + 0.15, 0, 0.26, 0.02, 0.04, 0x222222);
+  if (L.glasses === 'aviator') for (const s of [1, -1]) { head.box(s * 0.045, hy + 0.003, 0.108, 0.06, 0.045, 0.006, 0x3a2a10, F.GLASS); head.box(s * 0.045, hy + 0.047, 0.109, 0.064, 0.006, 0.006, 0xf5c542, F.METAL); }
+  if (L.glasses === 'shades') head.box(0, hy + 0.007, 0.108, 0.16, 0.04, 0.008, 0x050505, F.GLASS);
+  if (L.visor) head.box(0, hy + 0.008, 0.109, 0.19, 0.035, 0.01, L.visor, F.EMIT);
+  if (L.stache === 'thin') head.box(0, hy - 0.019, 0.104, 0.07, 0.009, 0.01, L.hair);
+  if (L.stache === 'thick') head.box(0, hy - 0.022, 0.105, 0.085, 0.02, 0.015, L.hair);
+  // ---- jaw: chin + lower lip + inside of the mouth (pivots under the ears)
+  jaw.box(0, -0.03, 0.08, 0.06, 0.03, 0.03, 0x3a0d0d); // mouth cavity
+  jaw.box(0, -0.022, 0.092, 0.048, 0.007, 0.01, 0xf2f2f2); // teeth
+  jaw.box(0, -0.04, 0.094, 0.056, 0.011, 0.018, 0x8a443a); // lower lip
+  jaw.sphere(0, -0.06, 0.035, 0.08, 0.05, 0.065, 12, 4, skin, 255, 0.35, 1);
+  if (L.beard) { jaw.taper(0, -0.13, 0.03, 0.14, 0.1, 0.1, 0.18, 0.12, L.beard); jaw.box(0, -0.055, 0.085, 0.075, 0.03, 0.02, L.beard); head.box(0, hy - 0.02, 0.104, 0.09, 0.02, 0.02, L.beard); for (const s2 of [1, -1]) head.box(s2 * 0.1, hy - 0.02, 0.03, 0.02, 0.09, 0.06, L.beard); }
+  // ---- backgrounds
+  const wall = { mansion: 0xffc2d6, garage: 0x6a6f74, bikes: 0x1b1b24, club: 0x0c0614, office: 0xd9d4c7, warehouse: 0x8a7a66 }[L.bg];
+  bg.box(0, -1.2, -1.2, 4, 3, 0.1, wall);
+  if (L.bg === 'mansion') { bg.box(0.7, -0.2, -1.1, 0.7, 0.9, 0.05, 0x8fd8ff, F.EMIT); bg.box(0.7, 0.25, -1.08, 0.7, 0.04, 0.05, 0xffffff); bg.cyl(-0.8, -1.2, -0.9, 0.05, 1.6, 6, 0x8a6a48); bg.sphere(-0.8, 0.45, -0.9, 0.35, 0.12, 0.35, 8, 3, 0x2f8a3a); }
+  if (L.bg === 'garage') { for (let i = 0; i < 5; i++) bg.box(-0.9 + i * 0.22, 0.2 - (i % 2) * 0.1, -1.1, 0.04, 0.3, 0.02, 0xb0b0b0, F.METAL); bg.box(0.8, -0.6, -1.0, 0.5, 0.05, 0.2, 0xff8a00); }
+  if (L.bg === 'bikes') { bg.box(0, 0.45, -1.1, 1.6, 0.08, 0.03, 0x3dff8b, F.EMIT); bg.box(0, 0.6, -1.1, 1.2, 0.05, 0.03, 0xff2fa0, F.EMIT); }
+  if (L.bg === 'club') { const cs = [0xff2fa0, 0x29f0ff, 0xb05cff, 0xffe14d]; for (let i = 0; i < 7; i++) bg.sphere(-1 + i * 0.33, 0.1 + Math.sin(i * 2.1) * 0.4, -1.1, 0.05, 0.05, 0.02, 6, 3, cs[i % 4], F.EMIT); }
+  if (L.bg === 'office') { for (let i = 0; i < 8; i++) bg.box(0.75, -0.4 + i * 0.1, -1.1, 0.7, 0.04, 0.02, 0xf5f0e4); bg.box(-0.8, -0.3, -1.1, 0.25, 0.5, 0.02, 0x2f6fde); }
+  if (L.bg === 'warehouse') for (let i = 0; i < 6; i++) bg.box(-0.9 + (i % 3) * 0.32, -0.6 + Math.floor(i / 3) * 0.3, -1.0, 0.28, 0.26, 0.2, 0xc49a6c);
+  const m = mat();
+  const g = new THREE.Group();
+  const mk = (b) => { const me = new THREE.Mesh(b.build(), m); me.frustumCulled = false; return me; };
+  const headG = new THREE.Group();
+  const headM = mk(head), jawM = mk(jaw), lidM = mk(lids), eyeM = mk(eyes);
+  jawM.position.set(0, hy - 0.02, -0.02);
+  headG.add(headM, jawM, lidM, eyeM);
+  headG.position.y = -0.1;
+  g.add(mk(bg), mk(body), headG);
+  return { group: g, head: headG, jaw: jawM, lids: lidM, eyes: eyeM };
+}
+
+export class FaceTime {
+  constructor() {
+    this.scene = new THREE.Scene();
+    this.cam = new THREE.PerspectiveCamera(32, 0.55, 0.05, 10);
+    this.cam.position.set(0, 0.0, 1.25);
+    this.cam.lookAt(0, -0.1, 0);
+    this.rigs = {};
+    this.active = null;
+    this.queue = [];
+    G.R.overlay = (r) => this.draw(r);
+  }
+
+  rig(id) {
+    if (!this.rigs[id]) { this.rigs[id] = buildRig(id); }
+    return this.rigs[id];
+  }
+
+  // lines: array of strings. onEnd(answered)
+  call(contactId, text, onEnd) {
+    const lines = Array.isArray(text) ? text : String(text).match(/[^.!?]+[.!?]*\s*/g).map((s) => s.trim()).filter(Boolean);
+    const c = { id: contactId, lines, idx: 0, chars: 0, t: 0, phase: 'ringing', ringT: 0, onEnd, mouth: 0, blink: 2, look: 0 };
+    if (this.active) { this.queue.push(c); return; }
+    this.start(c);
+  }
+  callFrom(id) {
+    // calling a contact back: they tell you what they've got
+    const m = G.missions.contactMissions(id).find((x) => !x.done && !x.locked);
+    const C = CONTACTS[id];
+    const line = id === 'tony' && G.story ? G.story.callLine() : id === 'zz' ? "Zamazama Flex dispatch! There's always a gig. Check the Jobs app." : m ? `Hey. I've got something for you: "${m.m.title}". Sign up in your Jobs app if you're in.` : `You've done everything I asked. Respect. Enjoy Miami.`;
+    this.call(id, line, null);
+    void C;
+  }
+  start(c) {
+    this.active = c;
+    this.rig(c.id);
+    for (const k in this.rigs) this.rigs[k].group.visible = false;
+    this.scene.add(this.rigs[c.id].group);
+    this.rigs[c.id].group.visible = true;
+    G.phone.app = 'facetime';
+    if (!G.phone.open) G.phone.toggle(true); else G.phone.render();
+    bus.emit('sound', 'ring');
+  }
+
+  accept() { const c = this.active; if (!c) return; c.phase = 'talking'; c.t = 0; c.chars = 0; G.phone.render(); }
+  decline() {
+    const c = this.active;
+    if (!c) return;
+    // they text you instead
+    G.phone.message(c.id, c.lines.join(' '), null);
+    this.finish(false);
+  }
+  hangup() { if (this.active) this.finish(true); }
+  finish(answered) {
+    const c = this.active;
+    this.active = null;
+    if (c && this.rigs[c.id]) this.scene.remove(this.rigs[c.id].group);
+    G.phone.app = 'home';
+    if (G.phone.open) G.phone.render();
+    if (c && c.onEnd) c.onEnd(answered);
+    if (this.queue.length) setTimeout(() => this.start(this.queue.shift()), 600);
+  }
+
+  html() {
+    const c = this.active;
+    if (!c) return '';
+    const C = CONTACTS[c.id];
+    if (c.phase === 'ringing') return `<div class="ftring"><div class="fav" style="background:${C.color}">${C.avatar}</div><div class="fn">${escapeHtml(C.name)}</div><div class="fs">FaceTime Video…</div>
+      <div class="ftbtns"><div><button class="no" data-a="ftdecline">✕</button><small>Decline</small></div><div><button class="ok" data-a="ftaccept">📹</button><small>Accept</small></div></div></div>`;
+    return `<div class="ftlive"><div class="fttop">${escapeHtml(C.name)}<small class="ftclock">0:00</small></div><div class="ftpip">🙂</div><div class="ftsub" data-a="ftnext"></div><button class="ftend" data-a="ftend">✕</button></div>`;
+  }
+
+  updateUI() {
+    const c = this.active;
+    if (!c || c.phase !== 'talking') return;
+    const el = G.phone.screen.querySelector('.ftsub');
+    if (el) { const line = c.lines[c.idx] || ''; el.innerHTML = `<b>${escapeHtml(CONTACTS[c.id].name.split(' ')[0].replace(/"/g, ''))}:</b> ${escapeHtml(line.slice(0, Math.floor(c.chars)))}`; }
+    const ck = G.phone.screen.querySelector('.ftclock');
+    if (ck) { const s = Math.floor(c.t); ck.textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; }
+  }
+
+  update(dt) {
+    const c = this.active;
+    if (!c) return;
+    if (c.phase === 'ringing') {
+      c.ringT += dt;
+      if (Math.floor(c.ringT * 1.2) !== Math.floor((c.ringT - dt) * 1.2)) bus.emit('sound', 'ring');
+      if (c.ringT > 14) this.decline();
+      return;
+    }
+    c.t += dt;
+    const line = c.lines[c.idx];
+    if (!line) { c.endT = (c.endT || 0) + dt; c.mouth = smooth(c.mouth, 0, 12, dt); if (c.endT > 0.8) this.finish(true); this.animate(dt); return; }
+    const prev = Math.floor(c.chars);
+    c.chars += dt * 17;
+    const ch = line[Math.min(Math.floor(c.chars), line.length - 1)] || ' ';
+    const talking = c.chars < line.length;
+    const vowel = /[aeiouyAEIOUY]/.test(ch) ? 1 : /[a-zA-Z]/.test(ch) ? 0.45 : 0.05;
+    c.mouth = smooth(c.mouth, talking ? vowel * (0.75 + 0.25 * Math.sin(c.t * 23)) : 0, 18, dt);
+    if (c.chars > line.length + 10) { c.idx++; c.chars = 0; }
+    void prev;
+    this.animate(dt);
+  }
+  skipLine() { const c = this.active; if (c && c.phase === 'talking') { const l = c.lines[c.idx] || ''; if (c.chars < l.length) c.chars = l.length; else { c.idx++; c.chars = 0; } } }
+
+  animate(dt) {
+    const c = this.active, R = this.rigs[c.id];
+    R.jaw.rotation.x = c.mouth * 0.32;
+    c.blink -= dt;
+    const bl = c.blink < 0.12 ? 1 : 0;
+    if (c.blink < 0) c.blink = rand(2, 5);
+    R.lids.scale.y = 0.15 + bl * 1.6;
+    R.lids.position.y = (1 - (0.15 + bl * 1.6)) * 0.13;
+    R.head.rotation.y = Math.sin(c.t * 0.7) * 0.12 + Math.sin(c.t * 1.9) * 0.03;
+    R.head.rotation.x = Math.sin(c.t * 0.9) * 0.05 - c.mouth * 0.04;
+    R.head.rotation.z = Math.sin(c.t * 0.5) * 0.04;
+    R.eyes.position.x = Math.sin(c.t * 0.4) * 0.004;
+    // handheld camera wobble
+    this.cam.position.x = Math.sin(c.t * 1.3) * 0.015; this.cam.position.y = Math.sin(c.t * 1.7) * 0.01;
+    this.cam.lookAt(0, -0.1, 0);
+  }
+
+  draw(r) {
+    const c = this.active;
+    if (!c || c.phase !== 'talking' || !G.phone.open || G.phone.app !== 'facetime') return;
+    const scr = G.phone.screen.getBoundingClientRect();
+    if (scr.width < 10) return;
+    const H = innerHeight;
+    this.cam.aspect = scr.width / scr.height; this.cam.updateProjectionMatrix();
+    const ac = r.autoClear;
+    r.autoClear = false;
+    r.setRenderTarget(null);
+    r.setScissorTest(true);
+    r.setViewport(scr.left, H - scr.bottom, scr.width, scr.height);
+    r.setScissor(scr.left, H - scr.bottom, scr.width, scr.height);
+    r.setClearColor(0x000000, 1);
+    r.clear(true, true, false);
+    r.render(this.scene, this.cam);
+    r.setScissorTest(false);
+    r.setViewport(0, 0, innerWidth, innerHeight);
+    r.autoClear = ac;
+  }
+}

@@ -1,0 +1,272 @@
+// Miami Theft — boot + main loop.
+import * as THREE from './three.js';
+import { G, bus, clamp, rand, fmtMoney, escapeHtml } from './game.js';
+import { Renderer, autoQuality, QUALITY } from './render.js';
+import { buildMap } from './map.js';
+import { City } from './city.js';
+import { loadModelPack, buildPedModels, MODELS } from './models.js';
+import { Input } from './input.js';
+import { CharRenderer } from './characters.js';
+import { Vehicles, VEH, SkidMarks } from './vehicles.js';
+import { Weapons } from './weapons.js';
+import { Player } from './player.js';
+import { NPCs } from './npc.js';
+import { Police } from './police.js';
+import { Places } from './places.js';
+import { Drones } from './drones.js';
+import { Missions } from './missions.js';
+import { Save } from './save.js';
+import { Audio } from './audio.js';
+import { UI } from './ui.js';
+import { Minimap } from './minimap.js';
+import { Phone } from './phone.js';
+import { Net } from './net.js';
+import { FaceTime } from './facetime.js';
+import { Garages } from './garage.js';
+import { Cutscenes } from './cutscene.js';
+import { TrafficLights } from './npc.js';
+import { Homes } from './buildings.js';
+import { Story } from './story.js';
+
+const $ = (id) => document.getElementById(id);
+// yield so the loading bar can paint; falls back to a timer if the tab is in the background
+const nextFrame = () => new Promise((r) => { let done = false; const go = () => { if (!done) { done = true; setTimeout(r, 0); } }; requestAnimationFrame(go); setTimeout(go, 60); });
+function setLoad(p, txt) { $('loadbar').style.width = Math.round(p * 100) + '%'; if (txt) $('loadtxt').textContent = txt; }
+
+async function boot() {
+  G.save = new Save();
+  const s = G.save.data.settings;
+  G.autoQ = autoQuality();
+  const qKey = s.quality === 'auto' ? G.autoQ : s.quality;
+  setLoad(0.05, 'Warming up the engine...');
+  await nextFrame();
+  const R = G.R = new Renderer($('game'), qKey);
+  G.scene = R.scene; G.camera = R.camera; G.THREE = THREE;
+  if (G.save.data.hour) R.hour = G.save.data.hour;
+  setLoad(0.15, 'Paving the streets of Miami...');
+  await nextFrame();
+  G.map = buildMap();
+  setLoad(0.3, 'Building the skyline...');
+  await nextFrame();
+  G.city = new City(G.map, R.scene, R.q);
+  setLoad(0.6, 'Unpacking your (questionable) 3D models...');
+  await nextFrame();
+  await loadModelPack('assets/models.bin');
+  if (R.ultra && !R.q.perf) { setLoad(0.7, 'Polishing Ultra models...'); await loadModelPack('assets/models_ultra.bin', null, true); }
+  buildPedModels();
+  setLoad(0.8, 'Hiring pedestrians...');
+  await nextFrame();
+  G.input = new Input($('game'));
+  G.input.sens = s.sens;
+  G.renderers = { chars: new CharRenderer(R.scene) };
+  for (const m of ['male', 'female', 'cop', 'swat', 'pedA', 'pedB', 'pedC', 'pedD']) G.renderers.chars.batch(m);
+  G.vehicles = new Vehicles(R.scene);
+  G.weapons = new Weapons(R.scene);
+  if (R.q.name !== 'Low') G.skids = new SkidMarks(R.scene);
+  G.player = new Player(G.save.data.look);
+  G.npc = new NPCs();
+  G.police = new Police();
+  G.places = new Places(G.map, R.scene);
+  G.garage = new Garages(R.scene);
+  G.homes = new Homes(R.scene);
+  G.drones = new Drones();
+  G.missions = new Missions(R.scene);
+  G.audio = new Audio();
+  G.ui = new UI();
+  G.minimap = new Minimap();
+  G.phone = new Phone();
+  G.net = new Net();
+  G.facetime = new FaceTime();
+  G.cutscene = new Cutscenes();
+  G.story = new Story(R.scene);
+  if (R.ultra) G.lights = new TrafficLights();
+  G.timeScale = 1;
+  // distance² to the closest player (an Ultra host keeps the world alive around everyone)
+  G.nearestPlayerD2 = (x, z) => {
+    const c = G.player.char;
+    let d = (c.x - x) ** 2 + (c.z - z) ** 2;
+    if (G.net && G.net.isAuthority) for (const r of G.net.remotes.values()) { if (r.char.hidden) continue; const e = (r.char.x - x) ** 2 + (r.char.z - z) ** 2; if (e < d) d = e; }
+    return d;
+  };
+  const allChars = [];
+  G.allChars = () => allChars;
+  G._allChars = allChars;
+  G.applyQuality = () => {
+    const k = G.save.data.settings.quality === 'auto' ? G.autoQ : G.save.data.settings.quality;
+    // Ultra swaps materials, models and the whole lighting pipeline: that needs a fresh start
+    if (!!(QUALITY[k] && QUALITY[k].ultra) !== R.ultra) { G.save.write(); location.reload(); return; }
+    R.setQuality(k); G.city.detailDist = R.q.draw * 0.45 + 140;
+  };
+  if (R.ultraUnsupported) setTimeout(() => G.ui.toast('Ultra needs WebGL2, which this browser lacks — using High'), 2000);
+  wireEvents();
+  setLoad(1, 'Ready');
+  await nextFrame();
+  // no menu: straight into Miami
+  startGame();
+  $('loading').classList.add('done');
+  requestAnimationFrame(loop);
+  // join links: ?join=CODE
+  const qp = new URLSearchParams(location.search);
+  if (qp.get('join')) setTimeout(() => G.netStart({ mode: 'join', code: qp.get('join').toUpperCase() }), 800);
+  // warm up shader programs so the first frame in-game doesn't hitch
+  R.r.compile(R.scene, R.camera);
+}
+
+function wireEvents() {
+  bus.on('bikeCrash', (v, drv, dir) => {
+    const fx = Math.sin(v.yaw), fz = Math.cos(v.yaw);
+    if (drv.isPlayer) {
+      G.player.exitVehicle(false);
+      drv.knock(v.vx * 0.6 + fx * dir * 2, v.vz * 0.6 + fz * dir * 2, 1.6);
+      G.player.hurt(12, null);
+      G.ui.toast(dir < 0 ? '💥 Looped it! Ease off the wheelie next time' : '💥 Over the bars!');
+      G.player.endTrick();
+    } else {
+      v.driver = null; drv.vehicle = null; drv.hidden = false;
+      drv.knock(v.vx * 0.6, v.vz * 0.6, 2);
+    }
+  });
+  bus.on('crash', (v, impact) => { if (v === G.player.vehicle && impact > 7) { bus.emit('sound', 'crash', v.x, v.z); G.weapons.shake = Math.max(G.weapons.shake, Math.min(0.5, impact / 40)); } });
+  bus.on('splash', (v) => bus.emit('sound', 'splash', v.x, v.z));
+  bus.on('sunk', (v) => { if (v === G.player.vehicle) { G.player.exitVehicle(false); G.ui.toast('🌊 Your ride sank. Swim!'); } if (v.ownedRec) { v.ownedRec.out = false; G.save.dirty(); bus.emit('garageChanged'); } });
+  bus.on('vehicleDestroyed', (v) => {
+    if (v.ownedRec) { v.ownedRec.out = false; G.save.dirty(); G.ui.toast(`🧾 Insurance: your ${v.def.name} is back in the garage`); bus.emit('garageChanged'); }
+    if (v.driver && v.driver.isPlayer) G.player.hurt(70, null);
+    else if (v.driver) { const d = v.driver; v.driver = null; d.vehicle = null; d.hidden = false; d.damage(999, null); }
+    if (v.lastHitBy && v.lastHitBy.isPlayer && v.police) G.police.crime('explode');
+  });
+  bus.on('airtime', (v, t) => { if (v === G.player.vehicle && t > 1) G.ui.toast(`🛫 Airtime ${t.toFixed(1)}s`); });
+  bus.on('pedScream', (c) => bus.emit('sound', 'scream', c.x, c.z));
+  bus.on('wanted', () => {});
+}
+
+function startGame() {
+  if (G.started) return;
+  G.started = true;
+  document.body.classList.add('ingame');
+  const d = G.save.data;
+  const P = G.player;
+  P.applyLook(d.look);
+  const g = G.places.myGarage();
+  if (d.pos && G.map.onLand(d.pos.x, d.pos.z) && d.pos.x < 4500) P.spawnAt(d.pos.x, d.pos.z, d.pos.yaw || 0);
+  else P.spawnAt(g.doorX + Math.sin(g.yaw) * 4, g.doorZ + Math.cos(g.yaw) * 4, g.yaw);
+  G.ui.buildInv();
+  // first time: the phone pops up and asks who you are
+  if (!d.named) setTimeout(() => { G.phone.app = 'welcome'; G.phone.toggle(true); }, 700);
+}
+
+// called by the phone's welcome screen
+G.finishWelcome = () => {
+  const d = G.save.data;
+  d.named = true; d.tutorial = false; G.save.dirty();
+  const g = G.places.myGarage();
+  G.phone.toggle(false);
+  G.ui.toast(G.isTouch ? 'Left thumb moves, right thumb looks. Tap the minimap for the full map.' : 'WASD move · mouse look (click) · F car · E use · Tab phone · M map · Esc pause', 7000);
+  setTimeout(() => G.phone.message('zz', `Welcome to Miami, ${d.name}! You've got ${fmtMoney(d.money)}, a pistol and two rides in your garage. Zamazama Car brings them to you. 📦`, { x: g.doorX, z: g.doorZ, label: 'Your garage' }), 2500);
+  setTimeout(() => G.story && G.story.introCall(), 9000);
+};
+
+G.netStart = async (opts) => {
+  if (G.net.connected) { G.ui.toast('Already online — leave first (phone → Online)'); return; }
+  const say = (t) => G.ui.toast('🌐 ' + t);
+  try {
+    if (opts.mode === 'host') {
+      say('Creating a game...');
+      const code = await G.net.host();
+      startGame();
+      const url = location.origin + location.pathname + '?join=' + code;
+      G.phone.ensureThread('all', 'Everyone (server)', '🌐', '#1e6bff');
+      G.phone.message('all', `You're hosting! Room code: ${code}. Friends open the game and join with that code (or this link: ${url}). Max 10 players — everyone gets their own garage.`, null, 'Server');
+      G.ui.bigText('HOSTING', '#3dff8b', 'Room code: ' + code);
+    } else if (opts.mode === 'join') {
+      say('Joining ' + opts.code + '...');
+      await G.net.join(opts.code);
+      startGame();
+    } else {
+      say('Connecting to ' + opts.url + '...');
+      await G.net.joinServer(opts.url);
+      startGame();
+    }
+  } catch (e) {
+    console.warn(e);
+    say('⚠️ ' + (e && e.message ? e.message : 'Connection failed'));
+  }
+};
+
+// ---------------------------------------------------------------- loop
+let last = performance.now();
+function loop(now) {
+  requestAnimationFrame(loop);
+  frame(now);
+}
+// debug: advance the game manually (works even when the tab is in the background)
+G.step = (n = 1, ms = 1000 / 60) => { for (let i = 0; i < n; i++) frame(last + ms); };
+
+function frame(now) {
+  const cap = G.save.data.settings.fpsCap || 60;
+  const elapsed = now - last;
+  if (cap < 60 && elapsed < 1000 / cap - 2) return;
+  const frameMs = Math.min(elapsed, 250);
+  last = now;
+  const dt = Math.min(0.05, frameMs / 1000) * (G.timeScale || 1);
+  G.dt = dt; G.t += dt; G.frame++;
+  const R = G.R;
+  if (!G.started) return;
+  const input = G.input;
+  input.update(dt);
+  // global hotkeys
+  if (input.pressed.menu) {
+    if (G.ui.dialogOpen) G.ui.closeDialog();
+    else if (G.minimap.isOpen) G.minimap.closeFull();
+    else if (G.phone.open) G.phone.toggle();
+    else G.ui.openPause();
+  }
+  if (input.pressed.phone && !G.ui.dialogOpen) G.phone.toggle();
+  if (input.pressed.map && !G.ui.dialogOpen) G.minimap.toggleFull();
+  if (input.pressed.use) G.places.interact();
+  const paused = G.ui.dialogOpen && !G.net.connected || (G.minimap.isOpen && !G.net.connected);
+  // assemble the list of everyone (used by bullets, aim assist...)
+  const all = G._allChars;
+  all.length = 0;
+  all.push(G.player.char);
+  for (const c of G.npc.chars) all.push(c);
+  if (G.net.connected) for (const c of G.net.chars()) all.push(c);
+  if (!paused) {
+    G.player.update(dt, input);
+    G.vehicles.update(dt);
+    G.npc.update(dt);
+    G.police.update(dt);
+    G.places.update(dt);
+    G.homes.update(dt);
+    G.drones.update(dt);
+    G.missions.update(dt);
+    G.story.update(dt);
+    G.cutscene.update(dt);
+    G.weapons.update(dt);
+    G.net.update(dt);
+    R.updateTime(dt);
+  } else input.consumeLook();
+  G.player.lateUpdate(paused ? 0 : dt, input);
+  // render lists
+  G.city.update(G.camera.position);
+  const cr = G.renderers.chars;
+  cr.begin(G.camera);
+  for (const c of all) cr.push(c);
+  cr.end();
+  G.vehicles.render(G.camera, dt);
+  if (G.skids) G.skids.update();
+  if (G.lights) G.lights.render(R.scene);
+  G.minimap.update(dt);
+  G.ui.update(dt);
+  G.phone.update(dt);
+  G.facetime.update(dt);
+  G.audio.update(dt);
+  R.render(dt);
+  if (G.save.data.settings.quality === 'auto' || true) R.adapt(frameMs);
+  input.endFrame();
+}
+
+boot().catch((e) => {
+  console.error(e);
+  $('loadtxt').textContent = '⚠️ ' + (e && e.message ? e.message : e) + ' — try reloading.';
+});

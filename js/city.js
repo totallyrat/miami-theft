@@ -1,0 +1,956 @@
+// Turns the map data into geometry. Everything static is merged per 200 m chunk:
+// the whole city renders in ~10-20 draw calls. Also owns the static collision grid.
+import * as THREE from './three.js';
+import { GeoBuilder, F, palm, tree, lamp } from './models.js';
+import { MAT } from './render.js';
+import { Rng, G } from './game.js';
+import { SIDEWALK, poiToWorld } from './map.js';
+import { buildHomeExterior, buildCasinoExterior } from './buildings.js';
+
+const CHUNK = 200;
+const CELL = 20;
+const ASPHALT = 0x3b3e44, WALK = 0xb9b5ad, CURB = 0x8d8a84, GRASS = 0x5f9e4c, SANDC = 0xf0dca6, CONCRETE = 0xa7a39b;
+const ROOF = 0x6b6e73;
+
+export class City {
+  constructor(map, scene, quality) {
+    this.map = map;
+    this.scene = scene;
+    this.q = quality;
+    this.rng = new Rng(77);
+    this.chunkB = new Map();
+    this.colliders = [];
+    this.grid = new Map();
+    this.meshes = [];
+    this.details = [];
+    this.lampPos = []; // street-lamp heads (Ultra lights the nearest ones at night)
+    this.ultra = !!(G.R && G.R.ultra);
+    this.extra = this.ultra && !!(G.R && G.R.q.details); // Ultra (Performance) skips the extra clutter
+    this.detailDist = quality.draw * 0.45 + CHUNK * 0.7;
+    this.build();
+  }
+
+  // ------------------------------------------------------------ helpers
+  B(x, z) {
+    const k = Math.floor(x / CHUNK) + ',' + Math.floor(z / CHUNK);
+    let b = this.chunkB.get(k);
+    if (!b) { b = new GeoBuilder(); this.chunkB.set(k, b); }
+    return b;
+  }
+  // small props live in a separate "detail" mesh per chunk that is switched off in the distance
+  D(x, z) {
+    const k = 'd' + Math.floor(x / CHUNK) + ',' + Math.floor(z / CHUNK);
+    let b = this.chunkB.get(k);
+    if (!b) { b = new GeoBuilder(); this.chunkB.set(k, b); }
+    return b;
+  }
+  update(cam) {
+    const d2 = this.detailDist * this.detailDist;
+    for (let i = 0; i < this.details.length; i++) {
+      const m = this.details[i];
+      const dx = m.userData.cx - cam.x, dz = m.userData.cz - cam.z;
+      m.visible = dx * dx + dz * dz < d2;
+    }
+  }
+  collider(x0, z0, x1, z1, h, kind = 'wall', y0 = -5) {
+    const c = { x0: Math.min(x0, x1), z0: Math.min(z0, z1), x1: Math.max(x0, x1), z1: Math.max(z0, z1), h, y0, kind, on: true, id: this.colliders.length };
+    this.colliders.push(c);
+    for (let i = Math.floor(c.x0 / CELL); i <= Math.floor(c.x1 / CELL); i++)
+      for (let j = Math.floor(c.z0 / CELL); j <= Math.floor(c.z1 / CELL); j++) {
+        const k = i * 100000 + j;
+        let a = this.grid.get(k);
+        if (!a) this.grid.set(k, (a = []));
+        a.push(c);
+      }
+    return c;
+  }
+  // quad on the ground (y), split into chunk tiles so culling still works
+  groundRect(x0, z0, x1, z1, y, col, flag = 255) {
+    for (let cx = Math.floor(x0 / CHUNK) * CHUNK; cx < x1; cx += CHUNK)
+      for (let cz = Math.floor(z0 / CHUNK) * CHUNK; cz < z1; cz += CHUNK) {
+        const a = Math.max(x0, cx), b = Math.min(x1, cx + CHUNK), c = Math.max(z0, cz), d = Math.min(z1, cz + CHUNK);
+        if (b - a < 0.01 || d - c < 0.01) continue;
+        this.B((a + b) / 2, (c + d) / 2).quad([a, y, d], [b, y, d], [b, y, c], [a, y, c], col, flag);
+      }
+  }
+  // local->world box for POI interiors (yaw multiple of 90 deg keeps it axis aligned)
+  poiBox(poi, lx0, lz0, lx1, lz1, y0, h, col, flag = 255, collide = true, o) {
+    const [ax, az] = poiToWorld(poi, lx0, lz0), [bx, bz] = poiToWorld(poi, lx1, lz1);
+    const x0 = Math.min(ax, bx), x1 = Math.max(ax, bx), z0 = Math.min(az, bz), z1 = Math.max(az, bz);
+    this.B((x0 + x1) / 2, (z0 + z1) / 2).boxMM(x0, y0, z0, x1, y0 + h, z1, col, flag, o);
+    if (collide) return this.collider(x0, z0, x1, z1, y0 + h, 'wall', y0);
+    return null;
+  }
+
+  // ------------------------------------------------------------ queries
+  // push a circle out of static boxes. returns number of contacts; writes normal + depth of the deepest into out
+  collideCircle(x, z, r, y, out) {
+    out.x = x; out.z = z; out.nx = 0; out.nz = 0; out.hit = 0;
+    for (let iter = 0; iter < 2; iter++) {
+      const i0 = Math.floor((out.x - r) / CELL), i1 = Math.floor((out.x + r) / CELL);
+      const j0 = Math.floor((out.z - r) / CELL), j1 = Math.floor((out.z + r) / CELL);
+      let moved = false;
+      for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) {
+        const a = this.grid.get(i * 100000 + j);
+        if (!a) continue;
+        for (let k = 0; k < a.length; k++) {
+          const c = a[k];
+          if (!c.on || y > c.h - 0.25 || y + 1.6 < c.y0) continue;
+          const px = out.x < c.x0 ? c.x0 : out.x > c.x1 ? c.x1 : out.x;
+          const pz = out.z < c.z0 ? c.z0 : out.z > c.z1 ? c.z1 : out.z;
+          let dx = out.x - px, dz = out.z - pz;
+          let d2 = dx * dx + dz * dz;
+          if (d2 >= r * r) continue;
+          let d = Math.sqrt(d2), nx, nz, pen;
+          if (d < 1e-5) { // centre inside box: push out along smallest axis
+            const l = out.x - c.x0, rr = c.x1 - out.x, t = out.z - c.z0, bb = c.z1 - out.z;
+            const m = Math.min(l, rr, t, bb);
+            if (m === l) { nx = -1; nz = 0; pen = l + r; } else if (m === rr) { nx = 1; nz = 0; pen = rr + r; }
+            else if (m === t) { nx = 0; nz = -1; pen = t + r; } else { nx = 0; nz = 1; pen = bb + r; }
+          } else { nx = dx / d; nz = dz / d; pen = r - d; }
+          out.x += nx * pen; out.z += nz * pen;
+          out.nx += nx; out.nz += nz; out.hit++;
+          moved = true;
+        }
+      }
+      if (!moved) break;
+    }
+    if (out.hit) { const l = Math.hypot(out.nx, out.nz) || 1; out.nx /= l; out.nz /= l; }
+    return out.hit;
+  }
+
+  // ray vs static boxes (3D, boxes extend from y0 to h). returns distance or Infinity
+  raycast(ox, oy, oz, dx, dy, dz, maxD) {
+    let best = maxD;
+    const stamp = (this._stamp = (this._stamp || 0) + 1);
+    const step = CELL * 0.5;
+    const n = Math.ceil(maxD / step) + 1;
+    for (let s = 0; s <= n; s++) {
+      const t = Math.min(s * step, maxD);
+      if (t > best + CELL) break;
+      const px = ox + dx * t, pz = oz + dz * t;
+      for (let ii = -1; ii <= 1; ii++) for (let jj = -1; jj <= 1; jj++) {
+        const a = this.grid.get((Math.floor(px / CELL) + ii) * 100000 + Math.floor(pz / CELL) + jj);
+        if (!a) continue;
+        for (let k = 0; k < a.length; k++) {
+          const c = a[k];
+          if (!c.on || c._s === stamp) continue;
+          c._s = stamp;
+          const hit = rayBox(ox, oy, oz, dx, dy, dz, c.x0, c.y0, c.z0, c.x1, c.h, c.z1);
+          if (hit < best) best = hit;
+        }
+      }
+    }
+    return best;
+  }
+
+  // ------------------------------------------------------------ build
+  build() {
+    const m = this.map;
+    const q = this.q;
+    // land + seawalls
+    for (const L of m.land) {
+      this.groundRect(L.x0, L.z0, L.x1, L.z1, 0, ASPHALT);
+      this.seawall(L.x0, L.z0, L.x1, L.z0, 0, -1);
+      this.seawall(L.x1, L.z0, L.x1, L.z1, 1, 0);
+      this.seawall(L.x0, L.z1, L.x1, L.z1, 0, 1);
+      this.seawall(L.x0, L.z0, L.x0, L.z1, -1, 0);
+    }
+    // the beach: sand, Lummus park, Ocean Drive palms
+    const S = m.sand;
+    this.groundRect(S.x0, S.z0, S.x1, S.z1, 0.04, SANDC);
+    this.plate(1007, -900, 1030, 900, GRASS, false);
+    for (let z = -880; z < 880; z += 16 / q.palms) {
+      if (Math.abs(((z + 880) % 110) - 0) < 10) continue;
+      this.palmAt(1012 + (z % 3), z, 7 + (Math.abs(z) % 4));
+      if (this.rng.chance(0.5)) this.palmAt(1025, z + 7, 8 + (Math.abs(z) % 3));
+    }
+    for (let z = -860; z < 880; z += 150) this.lifeguard(1075, z + 40);
+    for (let z = -880; z < 880; z += 23) if (this.rng.chance(0.55)) this.umbrella(1045 + this.rng.range(0, 55), z + this.rng.range(0, 10));
+    // bayfront promenade on the mainland
+    // bayfront promenade, cut open wherever a causeway or bridge leaves the mainland
+    const cuts = m.roadRects.filter((r) => r.x0 < 140 && r.x1 > 120 && r.road.dir === 'EW').map((r) => [r.z0 - 1, r.z1 + 1]).sort((a, b) => a[0] - b[0]);
+    let pz = -900;
+    for (const [c0, c1] of [...cuts, [900, 900]]) { if (c0 - pz > 2) this.plate(120, pz, 140, c0, 0xc9c1b2, true); pz = Math.max(pz, c1); }
+    for (let z = -880; z < 880; z += 20 / q.palms) if (Math.abs(((z + 880) % 110)) > 14 && !cuts.some(([c0, c1]) => z > c0 - 3 && z < c1 + 3)) this.palmAt(131, z, 8);
+    // blocks
+    for (const b of m.blocks) this.block(b);
+    // buildings
+    for (const bd of m.buildings) this.building(bd);
+    // POIs
+    for (const p of m.pois) this.poi(p);
+    // roads: markings, bridges, furniture
+    for (const e of m.edges) this.markings(e);
+    for (const br of m.bridges) this.bridge(br);
+    this.furniture();
+    if (this.ultra) this.ultraStreets();
+    this.port();
+    for (const r of m.ramps) this.ramp(r);
+    // world bounds
+    const W = { x0: -1240, x1: 1180, z0: -940, z1: 940 };
+    this.collider(W.x0 - 10, W.z0, W.x0, W.z1, 99, 'bound');
+    this.collider(W.x1, W.z0, W.x1 + 10, W.z1, 99, 'bound');
+    this.collider(W.x0, W.z0 - 10, W.x1, W.z0, 99, 'bound');
+    this.collider(W.x0, W.z1, W.x1, W.z1 + 10, 99, 'bound');
+    // meshes
+    let tris = 0;
+    for (const [k, b] of this.chunkB) {
+      if (!b.count) continue;
+      const geo = b.build();
+      const mesh = new THREE.Mesh(geo, MAT.city);
+      mesh.matrixAutoUpdate = false;
+      mesh.updateMatrix();
+      mesh.receiveShadow = this.ultra;
+      mesh.castShadow = this.ultra && !(G.R.q.perf && k[0] === 'd'); // perf: props don't cast
+      this.scene.add(mesh);
+      this.meshes.push(mesh);
+      if (k[0] === 'd') {
+        const [cx, cz] = k.slice(1).split(',').map(Number);
+        mesh.userData.cx = (cx + 0.5) * CHUNK; mesh.userData.cz = (cz + 0.5) * CHUNK;
+        this.details.push(mesh);
+      }
+      tris += b.count / 3;
+    }
+    this.chunkB.clear();
+    this.tris = tris;
+    console.log('city: chunks', this.meshes.length, 'tris', tris | 0, 'colliders', this.colliders.length);
+  }
+
+  seawall(x0, z0, x1, z1, nx, nz) {
+    const len = Math.hypot(x1 - x0, z1 - z0);
+    const n = Math.ceil(len / CHUNK);
+    for (let i = 0; i < n; i++) {
+      const ax = x0 + (x1 - x0) * i / n, az = z0 + (z1 - z0) * i / n, bx = x0 + (x1 - x0) * (i + 1) / n, bz = z0 + (z1 - z0) * (i + 1) / n;
+      const b = this.B((ax + bx) / 2 + nx, (az + bz) / 2 + nz);
+      // quad(a,b,bTop,aTop) faces (-dz, dx); flip if that points inward
+      if (-(bz - az) * nx + (bx - ax) * nz > 0) b.quad([ax, -3, az], [bx, -3, bz], [bx, 0, bz], [ax, 0, az], CONCRETE);
+      else b.quad([bx, -3, bz], [ax, -3, az], [ax, 0, az], [bx, 0, bz], CONCRETE);
+    }
+  }
+
+  // raised slab (sidewalk-like)
+  plate(x0, z0, x1, z1, col, curb = true, y = 0.15) {
+    this.groundRect(x0, z0, x1, z1, y, col);
+    const b = this.B((x0 + x1) / 2, (z0 + z1) / 2);
+    b.quad([x0, 0, z1], [x1, 0, z1], [x1, y, z1], [x0, y, z1], CURB);
+    b.quad([x1, 0, z0], [x0, 0, z0], [x0, y, z0], [x1, y, z0], CURB);
+    b.quad([x1, 0, z1], [x1, 0, z0], [x1, y, z0], [x1, y, z1], CURB);
+    b.quad([x0, 0, z0], [x0, 0, z1], [x0, y, z1], [x0, y, z0], CURB);
+  }
+
+  block(bk) {
+    const s = SIDEWALK;
+    const o = { x0: bk.x0 - s, x1: bk.x1 + s, z0: bk.z0 - s, z1: bk.z1 + s };
+    const y = 0.15;
+    // sidewalk ring
+    this.groundRect(o.x0, o.z0, o.x1, bk.z0, y, WALK);
+    this.groundRect(o.x0, bk.z1, o.x1, o.z1, y, WALK);
+    this.groundRect(o.x0, bk.z0, bk.x0, bk.z1, y, WALK);
+    this.groundRect(bk.x1, bk.z0, o.x1, bk.z1, y, WALK);
+    const b = this.B(bk.cx, bk.cz);
+    b.quad([o.x0, 0, o.z1], [o.x1, 0, o.z1], [o.x1, y, o.z1], [o.x0, y, o.z1], CURB);
+    b.quad([o.x1, 0, o.z0], [o.x0, 0, o.z0], [o.x0, y, o.z0], [o.x1, y, o.z0], CURB);
+    b.quad([o.x1, 0, o.z1], [o.x1, 0, o.z0], [o.x1, y, o.z0], [o.x1, y, o.z1], CURB);
+    b.quad([o.x0, 0, o.z0], [o.x0, 0, o.z1], [o.x0, y, o.z1], [o.x0, y, o.z0], CURB);
+    const d = bk.district;
+    const gcol = bk.park ? GRASS : d === 'havana' || d === 'grove' ? 0x7aa35a : d === 'beach' ? 0xd8d0bf : d === 'wynwood' || d === 'industrial' ? 0x8f8b84 : 0xa9a59c;
+    this.groundRect(bk.x0, bk.z0, bk.x1, bk.z1, y, gcol);
+    if (bk.park) this.park(bk);
+  }
+
+  park(bk) {
+    const r = this.rng, q = this.q;
+    const b = this.B(bk.cx, bk.cz);
+    // paths
+    b.box(bk.cx, 0.15, bk.cz, bk.x1 - bk.x0, 0.04, 3, 0xd7cdb8);
+    b.box(bk.cx, 0.15, bk.cz, 3, 0.04, bk.z1 - bk.z0, 0xd7cdb8);
+    // fountain
+    b.cyl(bk.cx, 0.15, bk.cz, 3.2, 0.6, 10, 0xd8d2c4);
+    b.cyl(bk.cx, 0.2, bk.cz, 2.8, 0.58, 10, 0x2ea6c9, F.EMIT);
+    b.cyl(bk.cx, 0.15, bk.cz, 0.4, 2.2, 6, 0xd8d2c4);
+    this.collider(bk.cx - 3.2, bk.cz - 3.2, bk.cx + 3.2, bk.cz + 3.2, 0.75, 'fountain');
+    const n = Math.floor(((bk.x1 - bk.x0) * (bk.z1 - bk.z0)) / 260 * q.palms);
+    for (let i = 0; i < n; i++) {
+      const x = r.range(bk.x0 + 3, bk.x1 - 3), z = r.range(bk.z0 + 3, bk.z1 - 3);
+      if (Math.abs(x - bk.cx) < 4 || Math.abs(z - bk.cz) < 4) continue;
+      if (r.chance(0.6)) this.palmAt(x, z, r.range(6, 10)); else this.treeAt(x, z, r.range(5, 8));
+    }
+    for (let i = 0; i < 4; i++) this.bench(bk.cx + (i < 2 ? -8 : 8), bk.cz + (i % 2 ? 2.5 : -2.5), 0);
+  }
+
+  lampAt(x, z, ang) {
+    lamp(this.D(x, z), x, z, ang);
+    this.lampPos.push(x + Math.cos(ang) * 1.2, 6.2, z + Math.sin(ang) * 1.2);
+  }
+  palmAt(x, z, h) {
+    palm(this.D(x, z), x, z, h, 0.06 + (Math.abs(x * 13 + z * 7) % 10) / 60, (x * 0.37 + z * 0.11) % 6.28);
+    this.collider(x - 0.3, z - 0.3, x + 0.3, z + 0.3, h, 'pole');
+  }
+  treeAt(x, z, h) {
+    tree(this.D(x, z), x, z, h, [0x3f8f3a, 0x4c9a41, 0x2f7d36][Math.abs(Math.floor(x + z)) % 3]);
+    this.collider(x - 0.3, z - 0.3, x + 0.3, z + 0.3, h, 'pole');
+  }
+  bench(x, z, rot) {
+    const b = this.D(x, z);
+    b.box(x, 0.15, z, rot ? 0.6 : 2.0, 0.45, rot ? 2.0 : 0.6, 0x8a5a33);
+  }
+  lifeguard(x, z) {
+    const b = this.B(x, z);
+    const c = [0xff5fa2, 0x3fd0ff, 0xffd23f, 0x7cf08a][Math.abs(Math.floor(z)) % 4];
+    for (const [dx, dz] of [[-1.2, -1.2], [1.2, -1.2], [-1.2, 1.2], [1.2, 1.2]]) b.box(x + dx, 0, z + dz, 0.2, 2.2, 0.2, 0xeeeeee);
+    b.box(x, 2.2, z, 3.2, 0.2, 3.2, 0xdddddd);
+    b.box(x, 2.4, z, 2.8, 2.0, 2.8, c);
+    b.box(x, 4.4, z, 3.4, 0.3, 3.4, 0xffffff);
+    b.box(x, 2.0, z + 2.0, 1.6, 0.15, 1.6, 0xdddddd);
+    this.collider(x - 1.6, z - 1.6, x + 1.6, z + 1.6, 4.6, 'wall');
+  }
+  umbrella(x, z) {
+    const b = this.D(x, z);
+    b.box(x, 0, z, 0.08, 2.2, 0.08, 0xffffff);
+    b.cyl(x, 2.0, z, 1.5, 0.5, 8, [0xff5fa2, 0x3fd0ff, 0xffd23f, 0xff7b3a, 0x8f6bff][Math.abs(Math.floor(x * 3 + z)) % 5], 255, 'y', 0.05);
+    b.box(x + 1.2, 0.05, z, 0.8, 0.02, 1.8, [0xffffff, 0x3fd0ff, 0xff5fa2][Math.abs(Math.floor(z)) % 3]);
+  }
+
+  // ------------------------------------------------------------ buildings
+  building(bd) {
+    if (bd.home) { buildHomeExterior(this, bd); return; } // apartment towers have lobbies, floors, garages
+    const b = this.B((bd.x0 + bd.x1) / 2, (bd.z0 + bd.z1) / 2);
+    const { x0, x1, z0, z1 } = bd;
+    const w = x1 - x0, d = z1 - z0, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
+    const r = new Rng(Math.floor(bd.seed * 1e9));
+    const y0 = 0.15;
+    let h = bd.h;
+    switch (bd.kind) {
+      case 'tower': {
+        const podium = w > 26 && d > 26 && r.chance(0.7);
+        if (podium) {
+          b.boxMM(x0, y0, z0, x1, y0 + 9, z1, 0x5c6670, F.WIN, { topCol: ROOF, topFlag: 255 });
+          const ins = 4 + r.range(0, 3);
+          this.tower(b, r, x0 + ins, z0 + ins, x1 - ins, z1 - ins, y0 + 9, h, bd);
+        } else this.tower(b, r, x0, z0, x1, z1, y0, h, bd);
+        break;
+      }
+      case 'block':
+        b.boxMM(x0, y0, z0, x1, y0 + h, z1, bd.col, F.WIN, { topCol: ROOF, topFlag: 255 });
+        b.boxMM(x0, y0 + h, z0, x1, y0 + h + 0.8, z0 + 0.4, bd.col); b.boxMM(x0, y0 + h, z1 - 0.4, x1, y0 + h + 0.8, z1, bd.col);
+        if (r.chance(0.3)) { b.cyl(cx + w / 4, y0 + h, cz, 1.6, 3, 8, 0x7a5a3a); b.cyl(cx + w / 4, y0 + h + 3, cz, 1.8, 1.2, 8, 0x5a3a2a, 255, 'y', 0.2); }
+        break;
+      case 'mural': {
+        b.boxMM(x0, y0, z0, x1, y0 + h, z1, bd.col, 255, { topCol: 0x7d7d7d });
+        const cols = [0xff4f8b, 0x2ec4b6, 0xffbf3c, 0x7b5cff, 0xff6b35, 0x23a6f0, 0x9be564, 0xffffff, 0x111111];
+        // painted stripes on two faces (cheap murals)
+        for (let i = 0; i < 4; i++) {
+          const c = r.pick(cols), t0 = r.range(0, 0.7), t1 = t0 + r.range(0.1, 0.3), hh = r.range(1, h * 0.8);
+          b.quad([x0 + w * t0, y0 + 0.5, z1 + 0.03], [x0 + w * t1, y0 + 0.5, z1 + 0.03], [x0 + w * t1 + 2, y0 + hh, z1 + 0.03], [x0 + w * t0 + 2, y0 + hh, z1 + 0.03], c, r.chance(0.3) ? F.EMIT : 255);
+          const s0 = r.range(0, 0.7), s1 = s0 + r.range(0.1, 0.3);
+          b.quad([x1 + 0.03, y0 + 0.5, z1 - d * s0], [x1 + 0.03, y0 + 0.5, z1 - d * s1], [x1 + 0.03, y0 + hh, z1 - d * s1 - 2], [x1 + 0.03, y0 + hh, z1 - d * s0 - 2], r.pick(cols));
+        }
+        break;
+      }
+      case 'warehouse':
+        b.boxMM(x0, y0, z0, x1, y0 + h, z1, bd.col, 255, { top: false });
+        b.hexa([[x0 - 0.3, y0 + h, z0 - 0.3], [x1 + 0.3, y0 + h, z0 - 0.3], [x1 + 0.3, y0 + h, z1 + 0.3], [x0 - 0.3, y0 + h, z1 + 0.3],
+          [cx, y0 + h + 2.5, z0 - 0.3], [cx, y0 + h + 2.5, z0 - 0.3], [cx, y0 + h + 2.5, z1 + 0.3], [cx, y0 + h + 2.5, z1 + 0.3]], 0x8c9399, 255, { bottom: true });
+        b.boxMM(cx - 3, y0, z1, cx + 3, y0 + 4.5, z1 + 0.05, 0x4a4f55);
+        break;
+      case 'house': {
+        b.boxMM(x0, y0, z0, x1, y0 + h, z1, bd.col, 255, { top: h > 7 });
+        if (h <= 7) {
+          b.hexa([[x0 - 0.5, y0 + h, z0 - 0.5], [x1 + 0.5, y0 + h, z0 - 0.5], [x1 + 0.5, y0 + h, z1 + 0.5], [x0 - 0.5, y0 + h, z1 + 0.5],
+            [cx - w * 0.15, y0 + h + 2.2, cz - d * 0.15], [cx + w * 0.15, y0 + h + 2.2, cz - d * 0.15], [cx + w * 0.15, y0 + h + 2.2, cz + d * 0.15], [cx - w * 0.15, y0 + h + 2.2, cz + d * 0.15]],
+          r.pick([0xc4643a, 0xb5562f, 0xd77a4a, 0x8a6f5f]), 255, { bottom: true });
+        } else b.boxMM(x0, y0 + h, z0, x1, y0 + h + 0.6, z0 + 0.3, 0xffffff);
+        // door + windows on all sides (cheap quads)
+        const doorC = r.pick([0x6a3d22, 0x2d5a7a, 0xffffff]);
+        b.quad([cx - 0.7, y0, z1 + 0.02], [cx + 0.7, y0, z1 + 0.02], [cx + 0.7, y0 + 2.2, z1 + 0.02], [cx - 0.7, y0 + 2.2, z1 + 0.02], doorC);
+        for (const wx of [x0 + w * 0.22, x1 - w * 0.22]) {
+          b.quad([wx - 0.7, y0 + 1.1, z1 + 0.02], [wx + 0.7, y0 + 1.1, z1 + 0.02], [wx + 0.7, y0 + 2.3, z1 + 0.02], [wx - 0.7, y0 + 2.3, z1 + 0.02], 0x2b3d4f, F.EMIT);
+          b.quad([wx + 0.7, y0 + 1.1, z0 - 0.02], [wx - 0.7, y0 + 1.1, z0 - 0.02], [wx - 0.7, y0 + 2.3, z0 - 0.02], [wx + 0.7, y0 + 2.3, z0 - 0.02], 0x2b3d4f);
+        }
+        if (bd.trees && r.chance(0.7)) this.treeAt(x0 - 1.5, z1 + 1.5, r.range(5, 8));
+        else if (r.chance(0.3)) this.palmAt(x1 + 1.5, z1 + 1.5, r.range(5, 8));
+        break;
+      }
+      case 'deco': {
+        b.boxMM(x0, y0, z0, x1, y0 + h, z1, bd.col, F.WIN, { topCol: 0xe8e0d8, topFlag: 255 });
+        // ledges, neon trim and a vertical sign fin
+        for (let k = 1; k <= Math.min(3, Math.floor(h / 4)); k++) {
+          const yy = y0 + k * (h / (Math.min(3, Math.floor(h / 4)) + 1));
+          b.boxMM(x0 - 0.5, yy, z1, x1 + 0.5, yy + 0.25, z1 + 0.9, 0xffffff);
+        }
+        b.boxMM(x0 - 0.05, y0 + h - 0.6, z0 - 0.05, x1 + 0.05, y0 + h - 0.35, z1 + 0.05, bd.neon, F.EMIT, { top: false, bottom: false });
+        b.boxMM(x0 - 0.05, y0 + 3.0, z1, x1 + 0.05, y0 + 3.2, z1 + 0.06, bd.neon, F.EMIT, { top: false, bottom: false });
+        if (r.chance(0.55)) {
+          const fx = cx + r.range(-w / 4, w / 4);
+          b.boxMM(fx - 0.3, y0 + h * 0.35, z1, fx + 0.3, y0 + h + 3, z1 + 1.6, 0xffffff);
+          b.boxMM(fx - 0.33, y0 + h * 0.4, z1 + 0.2, fx + 0.33, y0 + h + 2.6, z1 + 1.4, bd.neon, F.EMIT, { top: false, bottom: false, front: false, back: false });
+        }
+        b.boxMM(x0 + 1, y0, z1 + 0.02, x1 - 1, y0 + 2.6, z1 + 0.05, 0x223344, F.EMIT, { top: false });
+        break;
+      }
+      case 'mansion': {
+        b.boxMM(x0, y0, z0, x1, y0 + h * 0.6, z1, bd.col, 255);
+        b.boxMM(x0 + 2, y0 + h * 0.6, z0 + 2, x1 - 4, y0 + h, z1 - 1, bd.col, 255);
+        b.boxMM(x0, y0 + h * 0.6, z1 - 0.2, x1, y0 + h * 0.6 + 0.15, z1 + 1.5, 0xffffff);
+        b.boxMM(x0 + 1, y0 + 0.5, z1 + 0.02, x1 - 1, y0 + h * 0.55, z1 + 0.04, 0x26415a, F.EMIT, { top: false });
+        const pz = z0 < 0 ? z0 - 5 : z1 + 3;
+        b.boxMM(cx - 4, 0.17, Math.min(pz, pz + 0), cx + 4, 0.2, pz + 3, 0x2ec8e8, F.EMIT, { bottom: false });
+        this.palmAt(x0 - 1.5, (z0 + z1) / 2, 8);
+        this.palmAt(x1 + 1.5, (z0 + z1) / 2, 7);
+        h = h;
+        break;
+      }
+    }
+    if (this.extra) this.ultraBuilding(bd, b, r, h, y0);
+    this.collider(x0, z0, x1, z1, y0 + h + 3, 'building');
+  }
+
+  // Ultra-only architectural detail (extra geometry the potato presets never build)
+  ultraBuilding(bd, b, r, h, y0) {
+    const { x0, x1, z0, z1 } = bd;
+    const w = x1 - x0, d = z1 - z0, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
+    const top = bd.kind === 'tower' ? h : y0 + h;
+    if (bd.kind === 'tower' && bd.style === 'downtown' && r.chance(0.55)) {
+      // vertical aluminium fins on the long faces
+      const fh = top - y0 - 10, base = y0 + 9.5;
+      for (let x = x0 + 1.6; x < x1 - 1; x += 3.2) { b.box(x, base, z1 + 0.15, 0.12, fh, 0.3, 0xc8ced6, 160); b.box(x, base, z0 - 0.15, 0.12, fh, 0.3, 0xc8ced6, 160); }
+    }
+    if (bd.kind === 'tower' && bd.style === 'brickell') {
+      // glass-railed balconies on the sea-facing sides
+      for (let y = y0 + 4; y < top - 3; y += 3.5) {
+        b.boxMM(x0 + 1, y, z1, x1 - 1, y + 0.18, z1 + 1.4, 0xf2f2f2);
+        b.boxMM(x0 + 1, y + 0.18, z1 + 1.33, x1 - 1, y + 1.1, z1 + 1.4, 0xbfe6ff, 224);
+        b.boxMM(x1, y, z0 + 1, x1 + 1.4, y + 0.18, z1 - 1, 0xf2f2f2);
+      }
+    }
+    if (bd.kind === 'tower' || bd.kind === 'block') {
+      // rooftop plant: AC units, a water tank, antennas, sometimes a helipad
+      const rx = bd.kind === 'tower' && h > 70 ? Math.min(w, d) * 0.18 : 0;
+      for (let i = 0; i < 4; i++) b.box(x0 + rx + 2 + r.range(0, Math.max(1, w - rx * 2 - 4)), top, z0 + rx + 2 + r.range(0, Math.max(1, d - rx * 2 - 4)), 1.8, 1.2, 1.4, 0x9aa0a6, 160);
+      if (r.chance(0.4)) { b.cyl(cx - w * 0.2, top, cz + d * 0.2, 1.4, 2.6, 10, 0x8a6a48); b.cyl(cx - w * 0.2, top + 2.6, cz + d * 0.2, 1.5, 1.0, 10, 0x5a3a2a, 255, 'y', 0.1); }
+      if (h > 120 && r.chance(0.5)) { b.cyl(cx, top, cz, Math.min(w, d) * 0.3, 0.3, 16, 0x3a3f46); b.box(cx, top + 0.31, cz, 1.2, 0.02, 4.2, 0xffffff); b.box(cx - 1.4, top + 0.31, cz, 0.4, 0.02, 4.2, 0xffffff); b.box(cx + 1.4, top + 0.31, cz, 0.4, 0.02, 4.2, 0xffffff); }
+      for (let i = 0; i < 2; i++) b.box(x0 + 1 + r.range(0, w - 2), top, z0 + 1 + r.range(0, d - 2), 0.12, r.range(3, 7), 0.12, 0xb0b0b0, 160);
+    }
+    if (bd.kind === 'deco') {
+      // eyebrow ledges over every floor's windows + porthole lights
+      for (let y = y0 + 3.8; y < top - 1; y += 3.5) b.boxMM(x0 - 0.3, y, z1, x1 + 0.3, y + 0.15, z1 + 0.6, 0xffffff);
+      for (let x = x0 + 2; x < x1 - 1; x += 4) b.cyl(x, top - 2.2, z1 + 0.02, 0.4, 0.05, 10, bd.neon, 128, 'z');
+    }
+    if (bd.kind === 'house') {
+      // window frames, AC unit, hedge
+      for (const wx of [x0 + w * 0.22, x1 - w * 0.22]) { b.boxMM(wx - 0.85, y0 + 0.95, z1, wx + 0.85, y0 + 1.1, z1 + 0.12, 0xffffff); b.boxMM(wx - 0.85, y0 + 2.3, z1, wx + 0.85, y0 + 2.45, z1 + 0.08, 0xffffff); }
+      b.box(x1 + 0.35, y0 + 1.2, cz, 0.7, 0.6, 0.9, 0xd9d9d9, 160);
+      if (r.chance(0.6)) b.boxMM(x0 - 1, y0, z1 + 1.8, x1 + 1, y0 + 0.9, z1 + 2.4, 0x3f7d36);
+    }
+    if (bd.kind === 'warehouse') {
+      for (let y = y0 + 0.4; y < y0 + 4.4; y += 0.35) b.boxMM(cx - 3, y, z1 + 0.05, cx + 3, y + 0.05, z1 + 0.1, 0x3a3f45);
+      for (let i = 0; i < 3; i++) b.cyl(x0 + w * (0.25 + i * 0.25), y0 + h + 1.4, cz, 0.45, 1.2, 8, 0x9aa0a6, 160);
+    }
+  }
+
+  tower(b, r, x0, z0, x1, z1, y0, h, bd) {
+    const w = x1 - x0, d = z1 - z0;
+    const crown = [0x29f0ff, 0xff2fa0, 0xb05cff, 0x3dff8b, 0xffe14d][Math.floor(r.next() * 5)];
+    if (h > 70 && r.chance(0.6)) {
+      const h1 = h * 0.62;
+      b.boxMM(x0, y0, z0, x1, h1, z1, bd.col, F.WIN, { topCol: ROOF, topFlag: 255 });
+      const i = Math.min(w, d) * 0.18;
+      b.boxMM(x0 + i, h1, z0 + i, x1 - i, h, z1 - i, bd.col, F.WIN, { topCol: ROOF, topFlag: 255 });
+      b.boxMM(x0 + i - 0.05, h - 1.2, z0 + i - 0.05, x1 - i + 0.05, h - 0.6, z1 - i + 0.05, crown, F.EMIT, { top: false, bottom: false });
+      if (r.chance(0.5)) { b.box((x0 + x1) / 2, h, (z0 + z1) / 2, 0.4, 14, 0.4, 0x999999); b.box((x0 + x1) / 2, h + 14, (z0 + z1) / 2, 0.7, 0.7, 0.7, 0xff2020, F.EMIT); }
+    } else {
+      b.boxMM(x0, y0, z0, x1, h, z1, bd.col, F.WIN, { topCol: ROOF, topFlag: 255 });
+      b.boxMM(x0 - 0.05, h - 1.0, z0 - 0.05, x1 + 0.05, h - 0.4, z1 + 0.05, crown, F.EMIT, { top: false, bottom: false });
+      if (r.chance(0.5)) b.box(x0 + w * 0.3, h, z0 + d * 0.3, w * 0.25, 2.5, d * 0.25, 0x8a8f96);
+    }
+  }
+
+  // ------------------------------------------------------------ roads
+  markings(e) {
+    const m = this.map;
+    const A = m.nodes[e.a], B = m.nodes[e.b];
+    const s0 = A.size + 1.5, s1 = e.len - B.size - 1.5;
+    if (s1 - s0 < 4) return;
+    const px = -e.dz, pz = e.dx; // perpendicular
+    const y = 0.02;
+    const line = (off, t0, t1, wdt, col) => {
+      const ax = A.x + e.dx * t0 + px * off, az = A.z + e.dz * t0 + pz * off;
+      const bx = A.x + e.dx * t1 + px * off, bz = A.z + e.dz * t1 + pz * off;
+      const hw = wdt / 2;
+      const b = this.D((ax + bx) / 2, (az + bz) / 2);
+      const p = [[ax - px * hw, y, az - pz * hw], [ax + px * hw, y, az + pz * hw], [bx + px * hw, y, bz + pz * hw], [bx - px * hw, y, bz - pz * hw]];
+      b.quad(p[0], p[1], p[2], p[3], col); // perp = left of travel, so this winding faces up
+    };
+    const len = s1 - s0;
+    const bridge = !m.onLandRect(A.x + e.dx * (s0 + len / 2), A.z + e.dz * (s0 + len / 2));
+    if (e.lanes === 2) {
+      line(-0.18, s0, s1, 0.16, 0xe8c23a); line(0.18, s0, s1, 0.16, 0xe8c23a);
+      for (let t = s0; t < s1 - 3; t += 9) { line(3.6, t, t + 3, 0.14, 0xe8e8e8); line(-3.6, t, t + 3, 0.14, 0xe8e8e8); }
+    } else {
+      for (let t = s0; t < s1 - 3; t += 8) line(0, t, t + 3, 0.15, bridge ? 0xe8c23a : 0xe8e8e8);
+    }
+    // crosswalks in the busy parts of town
+    const busy = (x, z) => { const k = (x > 650) || (x > -270 && x < 140 && z < 660); return k; };
+    for (const [N, t, dir] of [[A, A.size + 0.8, 1], [B, e.len - B.size - 0.8, -1]]) {
+      if (N.edges.length < 3 || !busy(N.x, N.z) || bridge) continue;
+      for (let k = -e.w / 2 + 1; k < e.w / 2 - 0.5; k += 1.6) line(k + 0.4, t - 1.4 * (dir > 0 ? 0 : 1), t + 1.4 * (dir > 0 ? 1 : 0), 0.6, 0xf0f0f0);
+    }
+  }
+
+  bridge(br) {
+    const m = this.map;
+    const r = br.road;
+    const ns = r.dir === 'NS';
+    // deck
+    const b = this.B((br.x0 + br.x1) / 2, (br.z0 + br.z1) / 2);
+    const len = ns ? br.z1 - br.z0 : br.x1 - br.x0;
+    const pieces = Math.ceil(len / CHUNK);
+    for (let i = 0; i < pieces; i++) {
+      const a = i / pieces, c = (i + 1) / pieces;
+      const x0 = ns ? br.x0 : br.x0 + len * a, x1 = ns ? br.x1 : br.x0 + len * c;
+      const z0 = ns ? br.z0 + len * a : br.z0, z1 = ns ? br.z0 + len * c : br.z1;
+      this.B((x0 + x1) / 2, (z0 + z1) / 2).boxMM(x0, -0.9, z0, x1, 0, z1, CONCRETE, 255, { topCol: ASPHALT });
+    }
+    // pillars
+    for (let t = 15; t < len - 5; t += 36) {
+      if (ns) this.B(br.x0, br.z0 + t).boxMM(br.x0 + 1.5, -4, br.z0 + t - 0.8, br.x1 - 1.5, -0.9, br.z0 + t + 0.8, 0x8a867e);
+      else this.B(br.x0 + t, br.z0).boxMM(br.x0 + t - 0.8, -4, br.z0 + 1.5, br.x0 + t + 0.8, -0.9, br.z1 - 1.5, 0x8a867e);
+    }
+    // rails with gaps where other roads join
+    const gaps = { a: [], b: [] }; // a = min side, b = max side
+    for (const n of m.nodes) {
+      const along = ns ? n.z : n.x, across = ns ? n.x : n.z;
+      if (Math.abs(across - r.at) > 0.5) continue;
+      const lo = ns ? br.z0 : br.x0, hi = ns ? br.z1 : br.x1;
+      if (along < lo - 1 || along > hi + 1) continue;
+      for (const eid of n.edges) {
+        const e = m.edges[eid];
+        if (e.road === r) continue;
+        const dir = e.a === n.id ? 1 : -1;
+        const side = ns ? e.dx * dir : e.dz * dir;
+        (side < 0 ? gaps.a : gaps.b).push([along - e.w / 2 - 1, along + e.w / 2 + 1]);
+      }
+    }
+    for (const [side, at] of [['a', ns ? br.x0 : br.z0], ['b', ns ? br.x1 : br.z1]]) {
+      let segs = [[ns ? br.z0 : br.x0, ns ? br.z1 : br.x1]];
+      for (const [g0, g1] of gaps[side]) {
+        const out = [];
+        for (const [s0, s1] of segs) { if (g1 <= s0 || g0 >= s1) out.push([s0, s1]); else { if (g0 > s0) out.push([s0, g0]); if (g1 < s1) out.push([g1, s1]); } }
+        segs = out;
+      }
+      for (const [s0, s1] of segs) {
+        if (s1 - s0 < 1) continue;
+        const pieces2 = Math.ceil((s1 - s0) / CHUNK);
+        for (let i = 0; i < pieces2; i++) {
+          const a = s0 + (s1 - s0) * i / pieces2, c = s0 + (s1 - s0) * (i + 1) / pieces2;
+          const t = side === 'a' ? 0 : -0.5;
+          if (ns) { this.B(at, (a + c) / 2).boxMM(at + t, 0, a, at + t + 0.5, 1.0, c, 0xe6e2da); this.collider(at + t, a, at + t + 0.5, c, 1.1, 'rail'); }
+          else { this.B((a + c) / 2, at).boxMM(a, 0, at + t, c, 1.0, at + t + 0.5, 0xe6e2da); this.collider(a, at + t, c, at + t + 0.5, 1.1, 'rail'); }
+        }
+      }
+    }
+    // lamps on the causeways
+    for (let t = 20; t < len - 10; t += 60) {
+      if (ns) { this.lampAt(br.x0 + 0.3, br.z0 + t, 0); }
+      else { this.lampAt(br.x0 + t, br.z0 + 0.3, Math.PI / 2); this.lampAt(br.x0 + t + 30, br.z1 - 0.3, -Math.PI / 2); }
+    }
+  }
+
+  furniture() {
+    const m = this.map, q = this.q;
+    const palmRoads = new Set(['Biscayne Boulevard', 'Brickell Avenue', 'Collins Avenue', 'Ocean Drive', 'Calle Ocho', 'Alton Road']);
+    const doors = m.pois.map((p) => [p.doorX, p.doorZ]);
+    const nearDoor = (x, z) => doors.some(([dx, dz]) => (dx - x) ** 2 + (dz - z) ** 2 < 100);
+    for (const e of m.edges) {
+      const A = m.nodes[e.a], B = m.nodes[e.b];
+      const mid = [(A.x + B.x) / 2, (A.z + B.z) / 2];
+      if (!m.onLandRect(mid[0], mid[1])) continue;
+      const px = -e.dz, pz = e.dx;
+      const off = e.w / 2 + 1.2;
+      const palms = palmRoads.has(e.road.name);
+      const spacing = palms ? 18 / q.palms : 44;
+      for (let t = A.size + 6; t < e.len - B.size - 4; t += spacing) {
+        for (const s of [1, -1]) {
+          if (!palms && s < 0 && e.w < 18) continue;
+          const x = A.x + e.dx * t + px * off * s, z = A.z + e.dz * t + pz * off * s;
+          if (!m.onLandRect(x, z) || nearDoor(x, z)) continue;
+          if (palms) this.palmAt(x, z, 7 + ((t * 7) % 4));
+          else {
+            this.lampAt(x, z, Math.atan2(-pz * s, -px * s));
+            this.collider(x - 0.15, z - 0.15, x + 0.15, z + 0.15, 6, 'pole');
+          }
+        }
+      }
+    }
+  }
+
+  // Ultra street detail: signal poles, hydrants, bins, newspaper boxes, bus shelters
+  ultraStreets() {
+    const m = this.map, r = new Rng(99);
+    for (const n of m.nodes) {
+      if (!n.signal) continue;
+      for (const [sx, sz] of n.corners) {
+        const x = n.x + sx * (n.wNS / 2 + 1.2), z = n.z + sz * (n.wEW / 2 + 1.2);
+        const b = this.D(x, z);
+        b.box(x, 0.15, z, 0.2, 6.4, 0.2, 0x2a2d33, 160);
+        b.box(x + 0.3 * sx, 4.95, z, 0.5, 1.4, 0.32, 0x14161a);
+        b.box(x, 4.95, z + 0.3 * sz, 0.32, 1.4, 0.5, 0x14161a);
+        b.box(x, 2.6, z, 0.34, 0.5, 0.34, 0x2a2d33); // crossing button box
+        this.collider(x - 0.15, z - 0.15, x + 0.15, z + 0.15, 6, 'pole');
+      }
+    }
+    if (!this.extra) return; // Ultra (Performance): poles only
+    // sidewalk clutter along every land road
+    for (const e of m.edges) {
+      const A = m.nodes[e.a], B = m.nodes[e.b];
+      if (!m.onLandRect((A.x + B.x) / 2, (A.z + B.z) / 2)) continue;
+      const px = -e.dz, pz = e.dx;
+      for (let t = A.size + 10; t < e.len - B.size - 8; t += r.range(18, 34)) {
+        const s = r.chance(0.5) ? 1 : -1, off = e.w / 2 + 0.7;
+        const x = A.x + e.dx * t + px * off * s, z = A.z + e.dz * t + pz * off * s;
+        if (!m.onLandRect(x, z)) continue;
+        const b = this.D(x, z), k = r.next();
+        if (k < 0.3) { b.cyl(x, 0.15, z, 0.14, 0.55, 6, 0xd62828, 160); b.box(x, 0.7, z, 0.12, 0.08, 0.12, 0xd62828); } // hydrant
+        else if (k < 0.55) { b.cyl(x, 0.15, z, 0.28, 0.9, 8, 0x2f4a3a); b.cyl(x, 1.05, z, 0.3, 0.05, 8, 0x1c2a22); } // bin
+        else if (k < 0.75) { b.box(x, 0.15, z, 0.5, 1.0, 0.45, r.pick([0x1e6bff, 0xd62828, 0xffd23f, 0x3dff8b])); b.box(x, 1.15, z, 0.52, 0.04, 0.47, 0x111111); } // news box
+        else if (k < 0.85 && e.w >= 16) { // bus shelter
+          const ang = Math.atan2(e.dx, e.dz);
+          b.push(new THREE.Matrix4().makeTranslation(x + px * s * 0.6, 0.15, z + pz * s * 0.6).multiply(new THREE.Matrix4().makeRotationY(ang)));
+          b.box(0, 2.3, 0, 1.6, 0.08, 3.2, 0xe6e6e6); b.box(s * -0.75, 0, 0, 0.05, 2.3, 3.2, 0x9fd8ff, 224);
+          b.box(0, 0, 1.55, 1.5, 2.3, 0.05, 0x9fd8ff, 224); b.box(0, 0.45, 0, 0.5, 0.08, 2.6, 0x444444);
+          b.box(s * -0.7, 0.8, -1.2, 0.04, 1.3, 0.8, 0xffffff, 128);
+          b.pop();
+        } else continue;
+        this.collider(x - 0.3, z - 0.3, x + 0.3, z + 0.3, 1.2, 'pole');
+      }
+    }
+  }
+
+  port() {
+    const r = this.rng;
+    const cols = [0xd23a2a, 0x2a6bd2, 0x2aa04a, 0xe0a020, 0x8a8a8a, 0xe06a20, 0x1a8a8a];
+    // container yards between dock roads
+    for (const [x0, x1] of [[260, 292], [308, 412], [428, 512], [528, 552]]) {
+      for (const [z0, z1] of [[272, 357], [373, 437], [453, 465]]) {
+        for (let x = x0 + 2; x < x1 - 6; x += 7) for (let z = z0 + 2; z < z1 - 3; z += 3) {
+          if (r.chance(0.3)) continue;
+          const stack = r.int(1, 3);
+          const b = this.B(x, z);
+          for (let k = 0; k < stack; k++) b.box(x + 3, k * 2.6, z + 1.2, 6, 2.55, 2.4, r.pick(cols));
+          this.collider(x, z, x + 6, z + 2.4, stack * 2.6, 'container');
+        }
+      }
+    }
+    // cranes along the east edge
+    for (const z of [290, 340, 400, 450]) {
+      const b = this.B(548, z);
+      for (const [dx, dz] of [[-4, -5], [4, -5], [-4, 5], [4, 5]]) b.box(548 + dx, 0, z + dz, 1, 28, 1, 0xe0a020);
+      b.box(548, 28, z, 10, 2, 12, 0xe0a020);
+      b.box(560, 30, z, 44, 1.6, 2, 0xe0a020);
+      b.box(548, 30, z, 4, 4, 4, 0xcc3333);
+      this.collider(543, z - 6, 553, z + 6, 3, 'pole');
+    }
+  }
+
+  ramp(rp) {
+    const b = this.B(rp.x, rp.z);
+    b.push(new THREE.Matrix4().makeTranslation(rp.x, 0, rp.z).multiply(new THREE.Matrix4().makeRotationY(-rp.yaw)));
+    const w = rp.w / 2, l = rp.len / 2;
+    b.hexa([[-w, 0, -l], [w, 0, -l], [w, 0, l], [-w, 0, l], [-w, 0.01, -l], [w, 0.01, -l], [w, rp.h, l], [-w, rp.h, l]], 0xe0b030, 255, { topCol: 0x444444 });
+    for (let i = 0; i < 3; i++) b.quad([-w, 0.02 + (i * 2 + 1) / 6 * rp.h, -l + (i * 2 + 1) / 6 * rp.len], [w, 0.02 + (i * 2 + 1) / 6 * rp.h, -l + (i * 2 + 1) / 6 * rp.len], [w, 0.02 + (i * 2 + 1.5) / 6 * rp.h, -l + (i * 2 + 1.5) / 6 * rp.len], [-w, 0.02 + (i * 2 + 1.5) / 6 * rp.h, -l + (i * 2 + 1.5) / 6 * rp.len], 0xffd23f, F.EMIT);
+    b.pop();
+  }
+
+  // ------------------------------------------------------------ POIs
+  poi(p) {
+    const fn = {
+      shop: this.shop, bank: this.bank, garage: this.garage, dealer: this.dealer, bikeshop: this.dealer, hospital: this.hospital,
+      police: this.policeStation, spray: this.spray, landmark: this.landmark, casino: (q) => buildCasinoExterior(this, q),
+    }[p.type];
+    if (fn) fn.call(this, p);
+  }
+
+  // generic room: walls with a door gap at the front
+  room(p, W, D, H, wallCol, doorW, floorCol, opts = {}) {
+    const t = 0.4;
+    p.interior = { W, D, H };
+    this.poiBox(p, -W / 2, -D / 2, W / 2, D / 2, 0.15, 0.03, floorCol, 255, false);
+    this.poiBox(p, -W / 2, -D / 2, W / 2, -D / 2 + t, 0.15, H, wallCol, opts.win ? F.WIN : 255);
+    this.poiBox(p, -W / 2, -D / 2, -W / 2 + t, D / 2, 0.15, H, wallCol, opts.win ? F.WIN : 255);
+    this.poiBox(p, W / 2 - t, -D / 2, W / 2, D / 2, 0.15, H, wallCol, opts.win ? F.WIN : 255);
+    this.poiBox(p, -W / 2, D / 2 - t, -doorW / 2, D / 2, 0.15, H, wallCol);
+    this.poiBox(p, doorW / 2, D / 2 - t, W / 2, D / 2, 0.15, H, wallCol);
+    this.poiBox(p, -doorW / 2, D / 2 - t, doorW / 2, D / 2, 3.2, H - 3.05, wallCol, 255, false);
+    // roof (collides so nobody drives over it) + ceiling lights
+    this.poiBox(p, -W / 2, -D / 2, W / 2, D / 2, H + 0.15, 0.4, ROOF, 255, false, { bottom: true });
+    p.lights = [];
+    for (let x = -W / 2 + 3; x < W / 2 - 2; x += 5) {
+      this.poiBox(p, x - 0.8, -1, x + 0.8, 1, H - 0.05, 0.12, 0xfffbe8, F.EMIT, false, { bottom: true });
+      const [lx, lz] = poiToWorld(p, x, 0); p.lights.push(lx, H - 0.4, lz);
+    }
+    // glass storefront on both sides of the door
+    this.poiBox(p, -W / 2 + 1, D / 2, -doorW / 2 - 0.6, D / 2 + 0.04, 0.9, 2.2, 0x203040, F.EMIT, false);
+    this.poiBox(p, doorW / 2 + 0.6, D / 2, W / 2 - 1, D / 2 + 0.04, 0.9, 2.2, 0x203040, F.EMIT, false);
+  }
+
+  // interior clutter: goes into the distance-culled detail mesh, never collides
+  poiD(p, lx0, lz0, lx1, lz1, y0, h, col, flag = 255, o) {
+    const [ax, az] = poiToWorld(p, lx0, lz0), [bx, bz] = poiToWorld(p, lx1, lz1);
+    const x0 = Math.min(ax, bx), x1 = Math.max(ax, bx), z0 = Math.min(az, bz), z1 = Math.max(az, bz);
+    this.D((x0 + x1) / 2, (z0 + z1) / 2).boxMM(x0, y0, z0, x1, y0 + h, z1, col, flag, o);
+  }
+
+  sign(p, w, y, col, depthOff = 0.3) {
+    const D = p.interior ? p.interior.D : p.D;
+    this.poiBox(p, -w / 2, D / 2, w / 2, D / 2 + depthOff, y, 1.1, col, F.EMIT, false);
+  }
+
+  shop(p) {
+    const SUB = {
+      sunny: { wall: 0xfff1c9, sign: 0xffb300, floor: 0xe9e4d8 }, liquor: { wall: 0x7a4b3a, sign: 0xb0203a, floor: 0x9a7b5a },
+      gas: { wall: 0xf2f2f2, sign: 0x16a34a, floor: 0xdedbd2 }, jewel: { wall: 0x1c1c28, sign: 0xffd700, floor: 0x2a2a38 },
+      pharm: { wall: 0xffffff, sign: 0x14b8a6, floor: 0xeef4f3 }, ammo: { wall: 0x4a4f3a, sign: 0xff3b2f, floor: 0x6b6a5a },
+    }[p.sub];
+    const W = 16, D = 12, H = 5;
+    if (p.sub === 'gas') {
+      // forecourt with pumps in front, the shop sits at the back of the reserved lot
+      p.cz -= 0; // keep centre; shift interior back
+      const save = { cx: p.cx, cz: p.cz };
+      const [bx, bz] = poiToWorld(p, 0, -(p.D - D) / 2);
+      p.cx = bx; p.cz = bz;
+      this.room(p, W, D, H, SUB.wall, 3, SUB.floor);
+      this.shopInterior(p, W, D, H, SUB);
+      this.sign(p, W * 0.7, H - 1.4, SUB.sign);
+      const [fx, fz] = poiToWorld(p, 0, D / 2 + 7);
+      const cp = { cx: fx, cz: fz, yaw: p.yaw };
+      this.poiBox(cp, -8, -4, 8, 4, 5.5, 0.6, 0xffffff, 255, false);
+      this.poiBox(cp, -8, 3.6, 8, 4.05, 5.6, 0.4, SUB.sign, F.EMIT, false);
+      for (const lx of [-6, 6]) for (const lz of [-3, 3]) this.poiBox(cp, lx - 0.25, lz - 0.25, lx + 0.25, lz + 0.25, 0.15, 5.4, 0xdddddd);
+      for (const lx of [-3, 3]) { this.poiBox(cp, lx - 0.5, -0.4, lx + 0.5, 0.4, 0.15, 1.6, 0xd0d0d0); this.poiBox(cp, lx - 0.45, 0.4, lx + 0.45, 0.42, 0.9, 0.5, SUB.sign, F.EMIT, false); }
+      p.shopCx = p.cx; p.shopCz = p.cz;
+      p.cx = save.cx; p.cz = save.cz;
+      return;
+    }
+    this.room(p, W, D, H, SUB.wall, 3, SUB.floor);
+    this.shopInterior(p, W, D, H, SUB);
+    this.sign(p, W * 0.7, H - 1.4, SUB.sign);
+    p.shopCx = p.cx; p.shopCz = p.cz;
+  }
+
+  shopInterior(p, W, D, H, SUB) {
+    // counter + register, shelves, fridges
+    this.poiBox(p, -6, -2.7, 0.5, -1.9, 0.15, 1.05, 0x8a5a3a);
+    this.poiBox(p, -2.6, -2.6, -1.8, -2.0, 1.2, 0.35, 0x222222, 255, false);
+    const prod = p.sub === 'ammo' ? [0x333333, 0x555555, 0x6b4a2a] : p.sub === 'pharm' ? [0xffffff, 0x14b8a6, 0xff6b6b] : p.sub === 'jewel' ? [0xffd700, 0xc0c0ff, 0xffffff] : [0xff6b35, 0x2ec4b6, 0xffbf3c, 0xe63946];
+    for (const s of [-1, 1]) {
+      this.poiBox(p, s > 0 ? W / 2 - 1.3 : -W / 2 + 0.5, -1.2, s > 0 ? W / 2 - 0.5 : -W / 2 + 1.3, D / 2 - 1.5, 0.15, 1.9, 0x777777);
+      for (let k = 0; k < 3; k++) this.poiBox(p, s > 0 ? W / 2 - 1.35 : -W / 2 + 1.28, -1 + k * 2.2, s > 0 ? W / 2 - 1.28 : -W / 2 + 1.35, 0.9 + k * 2.2, 0.5, 1.2, prod[k % prod.length], 255, false);
+    }
+    this.poiBox(p, 1.5, 0, 4.5, 3, 0.15, 1.4, p.sub === 'jewel' ? 0x9fd8ff : 0x777777, p.sub === 'jewel' ? F.EMIT : 255);
+    {
+      // stocked shelves: rows of little products, a lottery stand, a floor mat, ceiling signs, a camera
+      const rr = new Rng(p.id.length * 97 + W);
+      const step = this.q.peds < 12 ? 0.5 : 0.32; // potato presets get fewer, chunkier products
+      for (const s2 of [-1, 1]) {
+        const sx = s2 > 0 ? W / 2 - 1.36 : -W / 2 + 1.28;
+        for (let lvl = 0; lvl < 3; lvl++) for (let lz = -0.9; lz < D / 2 - 1.8; lz += step) {
+          const ph = 0.18 + rr.next() * 0.14;
+          this.poiD(p, sx, lz, sx + 0.08 * -s2 + (s2 > 0 ? 0.08 : 0), lz + step - 0.06, 0.55 + lvl * 0.55, ph, rr.pick(prod));
+        }
+      }
+      for (let lz = 0.2; lz < 2.8; lz += 0.35) for (const lvl of [0.4, 0.9]) this.poiD(p, 1.6, lz, 4.4, lz + 0.25, 0.15 + lvl + 0.05, 0.2, rr.pick(prod));
+      this.poiD(p, 0.6, -2.6, 1.4, -2.1, 1.2, 0.6, 0xffd23f, F.EMIT);              // lottery stand
+      this.poiD(p, -1.4, D / 2 - 1.6, 1.4, D / 2 - 0.6, 0.16, 0.03, 0x2a3a4a);      // mat
+      this.poiD(p, -5.6, -2.55, -4.2, -2.0, 1.2, 0.5, 0x3a3f46);                     // cigarettes / phone cards behind the till
+      for (let i = 0; i < 6; i++) this.poiD(p, -5.5 + i * 0.22, -2.5, -5.35 + i * 0.22, -2.45, 1.75, 0.12, rr.pick(prod));
+      this.poiD(p, -1, -0.8, 1, -0.7, H - 1.2, 0.5, SUB.sign, F.EMIT);             // hanging aisle sign
+      this.poiD(p, W / 2 - 1.1, -D / 2 + 0.5, W / 2 - 0.7, -D / 2 + 0.9, H - 0.6, 0.3, 0x111111); // security camera
+      this.poiD(p, -W / 2 + 0.45, 0, -W / 2 + 0.5, 3, 2.6, 1.0, SUB.sign, F.EMIT);  // wall poster/promo
+      if (p.sub === 'ammo') for (let i = 0; i < 5; i++) this.poiD(p, -5 + i * 1.1, -D / 2 + 0.45, -4.2 + i * 1.1, -D / 2 + 0.5, 2.0, 0.25, 0x2a2a2a, F.METAL); // rifles on the wall
+    }
+    this.poiBox(p, 2.5, -D / 2 + 0.4, 7.4, -D / 2 + 1.2, 0.15, 2.3, 0xbfe8ff, F.EMIT);
+    p.cashier = { lx: -2.5, lz: -3.6 };
+  }
+
+  bank(p) {
+    const W = p.W, D = p.D, H = 8;
+    this.room(p, W, D, H, 0xece4d4, 4, 0xd9d2c0, { win: true });
+    // columns + pediment
+    for (let i = 0; i < 6; i++) {
+      const lx = -W / 2 + 2 + i * (W - 4) / 5;
+      if (Math.abs(lx) < 2.6) continue;
+      this.poiBox(p, lx - 0.5, D / 2 + 0.2, lx + 0.5, D / 2 + 1.2, 0.15, H, 0xffffff);
+    }
+    this.poiBox(p, -W / 2, D / 2, W / 2, D / 2 + 1.6, H + 0.15, 1.2, 0xf4efe6, 255, false);
+    this.sign(p, 12, H - 1.6, 0x2f6fde, 1.65);
+    // teller counter with glass
+    this.poiBox(p, -W / 2 + 0.4, -1.5, W / 2 - 5.5, -0.6, 0.15, 1.2, 0x5a3a28);
+    this.poiBox(p, -W / 2 + 0.4, -1.1, W / 2 - 5.5, -1.0, 1.35, 1.3, 0x9fd8ff, F.EMIT, false);
+    // vault wall with opening
+    const vz = -D / 2 + 5.5;
+    this.poiBox(p, -W / 2, vz - 0.8, -2, vz, 0.15, 6, 0x8a8a8a);
+    this.poiBox(p, 2, vz - 0.8, W / 2, vz, 0.15, 6, 0x8a8a8a);
+    this.poiBox(p, -2, vz - 0.8, 2, vz, 4.0, 2.15, 0x8a8a8a);
+    this.poiBox(p, -W / 2 + 0.4, -D / 2 + 0.4, W / 2 - 0.4, vz - 0.8, 0.16, 0.02, 0x4a4a4a, 255, false);
+    this.bankDetail(p, W, D, H, vz);
+    p.tellers = [{ lx: -7, lz: -3.0 }, { lx: 1, lz: -3.0 }];
+    p.vault = { lx: 0, lz: vz - 0.4, inner: { lz0: -D / 2 + 0.6, lz1: vz - 1.0 } };
+    p.cashier = p.tellers[0];
+  }
+
+  // the banking hall: marble, columns, chandeliers, brass teller windows, velvet ropes, desks, and a vault worth drilling
+  bankDetail(p, W, D, H, vz) {
+    const d = (...a) => this.poiD(p, ...a), GOLD = 0xc9a75a, WOOD = 0x5a3a28, MARBLE = 0xf1ebdf, DARK = 0x2b2f36;
+    // marble checkerboard + border in the public hall
+    for (let lx = -W / 2 + 1.4, i = 0; lx < W / 2 - 1.4; lx += 2, i++) for (let lz = 0, j = 0; lz < D / 2 - 1.4; lz += 2, j++) if ((i + j) % 2) d(lx, lz, lx + 2, lz + 2, 0.17, 0.012, 0x3a3f46);
+    d(-W / 2 + 0.4, -0.5, W / 2 - 0.4, -0.3, 0.17, 0.014, GOLD, F.METAL);
+    // wood wainscoting + gold rail around the hall
+    for (const s of [-1, 1]) { d(s * (W / 2 - 0.45) - 0.05, -0.5, s * (W / 2 - 0.45) + 0.05, D / 2 - 0.5, 0.15, 1.3, WOOD); d(s * (W / 2 - 0.45) - 0.07, -0.5, s * (W / 2 - 0.45) + 0.07, D / 2 - 0.5, 1.45, 0.06, GOLD, F.METAL); }
+    // columns (these collide) with gold capitals
+    for (const lx of [-6, 6]) for (const lz of [3, 8]) {
+      this.poiBox(p, lx - 0.5, lz - 0.5, lx + 0.5, lz + 0.5, 0.15, H, MARBLE);
+      d(lx - 0.65, lz - 0.65, lx + 0.65, lz + 0.65, 0.15, 0.4, 0xd9d2c4); d(lx - 0.65, lz - 0.65, lx + 0.65, lz + 0.65, H - 0.6, 0.45, GOLD, F.METAL);
+    }
+    // chandeliers
+    for (const lx of [-8, 0, 8]) { d(lx - 0.08, 4.9, lx + 0.08, 5.1, H - 1.4, 1.4, GOLD, F.METAL); d(lx - 1.2, 3.8, lx + 1.2, 6.2, H - 2.2, 0.8, 0xfff2cc, F.EMIT); d(lx - 1.4, 3.6, lx + 1.4, 6.4, H - 2.3, 0.1, GOLD, F.METAL); }
+    // teller windows: wood dividers, brass bars over the glass, green banker's lamps, name plates
+    for (let lx = -W / 2 + 0.4; lx <= W / 2 - 5.5; lx += 3) d(lx - 0.08, -1.5, lx + 0.08, -0.6, 1.35, 1.3, WOOD);
+    for (let lx = -W / 2 + 0.7; lx < W / 2 - 5.6; lx += 0.45) d(lx - 0.02, -1.08, lx + 0.02, -1.02, 1.35, 1.3, GOLD, F.METAL);
+    d(-W / 2 + 0.4, -1.12, W / 2 - 5.5, -0.98, 2.65, 0.12, GOLD, F.METAL);
+    for (let lx = -W / 2 + 1.9; lx < W / 2 - 5.5; lx += 3) { d(lx - 0.05, -1.4, lx + 0.05, -1.3, 1.35, 0.3, GOLD, F.METAL); d(lx - 0.25, -1.45, lx + 0.25, -1.25, 1.62, 0.12, 0x1f6b3a, F.EMIT); d(lx - 0.35, -0.62, lx + 0.35, -0.58, 1.15, 0.12, GOLD, F.METAL); }
+    // behind the counter: desks, monitors, filing cabinets, cash drawers
+    for (let lx = -W / 2 + 1.9; lx < W / 2 - 5.5; lx += 3) { d(lx - 0.9, -2.3, lx + 0.9, -1.6, 0.15, 0.75, 0x6b4a33); d(lx - 0.3, -2.2, lx + 0.3, -2.1, 0.9, 0.42, 0x111111); d(lx - 0.27, -2.1, lx + 0.27, -2.09, 0.93, 0.36, 0x3a8adf, F.EMIT); }
+    for (let lx = -W / 2 + 1; lx < -3; lx += 1.1) d(lx, vz + 0.05, lx + 0.9, vz + 0.7, 0.15, 1.4, 0x8d9096, F.METAL);
+    for (let lx = 3.5; lx < W / 2 - 1; lx += 1.1) d(lx, vz + 0.05, lx + 0.9, vz + 0.7, 0.15, 1.4, 0x8d9096, F.METAL);
+    // velvet rope queue
+    const posts = [[-3, 1.2], [-3, 3.2], [-3, 5.2], [3, 1.2], [3, 3.2], [3, 5.2], [0, 5.2]];
+    for (const [lx, lz] of posts) { d(lx - 0.06, lz - 0.06, lx + 0.06, lz + 0.06, 0.15, 0.95, GOLD, F.METAL); d(lx - 0.18, lz - 0.18, lx + 0.18, lz + 0.18, 0.15, 0.05, GOLD, F.METAL); }
+    for (const [a, b] of [[0, 1], [1, 2], [3, 4], [4, 5], [6, 2], [6, 5]]) { const [ax, az] = posts[a], [bx, bz] = posts[b]; d(Math.min(ax, bx) - 0.03, Math.min(az, bz) - 0.03, Math.max(ax, bx) + 0.03, Math.max(az, bz) + 0.03, 0.82, 0.05, 0x9a0f22); }
+    // banker desks on the right with computers + chairs, waiting benches on the left
+    for (const lz of [2, 7]) {
+      this.poiBox(p, W / 2 - 5, lz - 0.7, W / 2 - 2.6, lz + 0.7, 0.15, 0.78, 0x3a2a20);
+      d(W / 2 - 4.2, lz - 0.25, W / 2 - 4.1, lz + 0.25, 0.93, 0.4, 0x111111); d(W / 2 - 4.25, lz - 0.22, W / 2 - 4.24, lz + 0.22, 0.96, 0.33, 0x3a8adf, F.EMIT);
+      d(W / 2 - 2.2, lz - 0.3, W / 2 - 1.6, lz + 0.3, 0.15, 0.5, 0x1c1c22); d(W / 2 - 1.7, lz - 0.3, W / 2 - 1.6, lz + 0.3, 0.65, 0.6, 0x1c1c22);
+      d(W / 2 - 6.0, lz - 0.3, W / 2 - 5.4, lz + 0.3, 0.15, 0.5, 0x6b1a22); d(W / 2 - 6.0, lz - 0.3, W / 2 - 5.9, lz + 0.3, 0.65, 0.5, 0x6b1a22);
+      d(W / 2 - 3.6, lz - 0.6, W / 2 - 3.0, lz - 0.4, 0.93, 0.05, 0xf4f4f4);
+    }
+    for (const lz of [3.5, 7.5]) { this.poiBox(p, -W / 2 + 0.6, lz - 1.2, -W / 2 + 1.3, lz + 1.2, 0.15, 0.48, 0x6b1a22); d(-W / 2 + 0.5, lz - 1.2, -W / 2 + 0.7, lz + 1.2, 0.63, 0.5, 0x6b1a22); }
+    for (const [lx, lz] of [[-W / 2 + 1.2, D / 2 - 1.5], [W / 2 - 1.2, D / 2 - 1.5], [-W / 2 + 1.2, 0.4], [W / 2 - 1.2, 0.4]]) { d(lx - 0.4, lz - 0.4, lx + 0.4, lz + 0.4, 0.15, 0.6, 0x3a3f46); d(lx - 0.55, lz - 0.55, lx + 0.55, lz + 0.55, 0.75, 1.5, 0x2f7d36); }
+    // emblem + clock over the vault, security cameras
+    { const [ex, ez] = poiToWorld(p, 0, vz + 0.02); const yaw = p.yaw; const b = this.D(ex, ez); b.push(new THREE.Matrix4().makeTranslation(ex, 5.6, ez).multiply(new THREE.Matrix4().makeRotationY(yaw))); b.cyl(0, 0, 0, 1.1, 0.06, 16, GOLD, F.METAL, 'z'); b.cyl(0, 0, 0.06, 0.8, 0.04, 16, 0x2f6fde, F.EMIT, 'z'); b.pop(); }
+    d(-W / 2 + 6, vz + 0.02, -W / 2 + 7.2, vz + 0.08, 4.4, 1.2, 0xffffff);
+    for (const [lx, lz] of [[-W / 2 + 0.8, D / 2 - 0.8], [W / 2 - 0.8, D / 2 - 0.8], [-W / 2 + 0.8, -0.2], [W / 2 - 0.8, -0.2]]) d(lx - 0.18, lz - 0.18, lx + 0.18, lz + 0.18, H - 0.6, 0.3, 0x1a1a1a);
+    // ATMs outside
+    for (const lx of [-9, 9]) { this.poiBox(p, lx - 0.6, D / 2, lx + 0.6, D / 2 + 0.45, 0.15, 2.1, 0x3a3f46); d(lx - 0.4, D / 2 + 0.45, lx + 0.4, D / 2 + 0.47, 1.2, 0.5, 0x3aa0ff, F.EMIT); d(lx - 0.6, D / 2 + 0.45, lx + 0.6, D / 2 + 0.47, 1.9, 0.2, 0x2f6fde, F.EMIT); }
+    // ---- the vault: safe-deposit walls, gold on pallets, cash carts
+    const v0 = -D / 2 + 0.4, v1 = vz - 0.8;
+    d(-W / 2 + 0.4, v0, W / 2 - 0.4, v1, 0.18, 0.01, 0x2a2c30);
+    for (const [x0, x1] of [[-W / 2 + 0.5, -3], [3, W / 2 - 0.5]]) {
+      d(x0, v0, x1, v0 + 0.12, 0.3, 3.4, 0xa8adb3, F.METAL);
+      for (let y = 0.3; y <= 3.7; y += 0.42) d(x0, v0 + 0.12, x1, v0 + 0.15, y, 0.03, 0x5a5f66);
+      for (let lx = x0; lx <= x1; lx += 0.5) d(lx, v0 + 0.12, lx + 0.03, v0 + 0.15, 0.3, 3.4, 0x5a5f66);
+    }
+    for (const lx of [-6, 6]) {
+      d(lx - 1.2, -9.8 + (D / 2 - 12) * -1 * 0, lx + 1.2, -8.6, 0.15, 0.15, 0x8a6a48);
+      for (let row = 0; row < 3; row++) for (let i = 0; i < 4 - row; i++) d(lx - 1.0 + i * 0.5 + row * 0.25, -9.6, lx - 0.6 + i * 0.5 + row * 0.25, -8.8, 0.3 + row * 0.12, 0.12, 0xffc83d, F.METAL);
+    }
+    for (const lx of [-11, 11]) { d(lx - 0.6, -10.6, lx + 0.6, -9.6, 0.45, 0.6, 0x9aa0a6, F.METAL); for (let i = 0; i < 6; i++) d(lx - 0.5 + (i % 3) * 0.34, -10.5 + ((i / 3) | 0) * 0.45, lx - 0.22 + (i % 3) * 0.34, -10.15 + ((i / 3) | 0) * 0.45, 1.05, 0.18, 0x5fbf62); }
+  }
+
+  garage(p) {
+    const W = p.W, D = p.D;
+    this.poiBox(p, -W / 2 + 0.3, -D / 2 + 0.3, W / 2 - 0.3, D / 2 - 0.3, 0.15, 13, 0x2a2c30, 255, true);
+    for (let k = 0; k < 5; k++) this.poiBox(p, -W / 2, -D / 2, W / 2, D / 2, k * 3.2 + 0.15, 0.7, 0xb9b5ac, 255, false);
+    this.poiBox(p, -4, D / 2 - 0.25, 4, D / 2 + 0.05, 0.15, 3.6, 0x101010, 255, false);
+    this.poiBox(p, -4.2, D / 2, 4.2, D / 2 + 0.2, 3.6, 0.3, 0xffd23f, F.EMIT, false);
+    this.poiBox(p, W / 2 - 5, D / 2, W / 2 - 1, D / 2 + 0.35, 6, 4, 0x1e6bff, F.EMIT, false);
+    this.poiBox(p, W / 2 - 3.6, D / 2 + 0.36, W / 2 - 3.0, D / 2 + 0.4, 6.6, 2.8, 0xffffff, F.EMIT, false);
+    this.poiBox(p, W / 2 - 3.6, D / 2 + 0.36, W / 2 - 2.0, D / 2 + 0.4, 8.6, 0.8, 0xffffff, F.EMIT, false);
+    this.poiBox(p, W / 2 - 2.6, D / 2 + 0.36, W / 2 - 2.0, D / 2 + 0.4, 7.6, 1.2, 0xffffff, F.EMIT, false);
+  }
+
+  dealer(p) {
+    const W = p.W, D = p.D;
+    const bike = p.type === 'bikeshop';
+    this.poiBox(p, -W / 2, -D / 2, W / 2, D / 2, 0.15, 0.04, 0xd7d3ca, 255, false);
+    // office at the back
+    const ow = 14, od = 9;
+    this.poiBox(p, -ow / 2, -D / 2, ow / 2, -D / 2 + od, 0.15, 6, bike ? 0xff7b3a : 0xf2f2f2, F.WIN, true);
+    this.poiBox(p, -ow / 2 - 0.1, -D / 2 + od, ow / 2 + 0.1, -D / 2 + od + 0.3, 4.2, 1.2, bike ? 0x29f0ff : 0xff7b3a, F.EMIT, false);
+    // display podiums
+    p.displays = [];
+    const cols = bike ? 4 : 3, rows = 2;
+    for (let i = 0; i < cols; i++) for (let j = 0; j < rows; j++) {
+      const lx = -W / 2 + (i + 0.5) * W / cols, lz = -D / 2 + od + 5 + j * ((D - od - 8) / rows);
+      this.poiBox(p, lx - 3, lz - 1, lx + 3, lz + 1.5, 0.15, 0.12, 0x2a2a2a, 255, false);
+      p.displays.push({ lx, lz: lz + 0.25 });
+    }
+    // bunting poles
+    for (const lx of [-W / 2 + 0.5, W / 2 - 0.5]) {
+      this.poiBox(p, lx - 0.15, D / 2 - 0.6, lx + 0.15, D / 2 - 0.3, 0.15, 7, 0xcccccc);
+      this.poiBox(p, lx - 0.12, D / 2 - 0.55, lx + 0.12, D / 2 - 0.35, 7.1, 0.5, 0xff2fa0, F.EMIT, false);
+    }
+    p.desk = { lx: 0, lz: -D / 2 + od + 1.5 };
+  }
+
+  hospital(p) {
+    const W = p.W, D = p.D;
+    this.poiBox(p, -W / 2, -D / 2, W / 2, D / 2 - 6, 0.15, 22, 0xf4f6f8, F.WIN);
+    this.poiBox(p, -10, D / 2 - 6, 10, D / 2, 0.15, 4, 0xe8ecef, F.WIN);
+    this.poiBox(p, -10.5, D / 2 - 6, 10.5, D / 2 + 0.6, 4.15, 0.4, 0xffffff, 255, false);
+    this.poiBox(p, -1, D / 2 - 6.4, 1, D / 2 - 5.9, 13, 6, 0xff2222, F.EMIT, false);
+    this.poiBox(p, -3, D / 2 - 6.4, 3, D / 2 - 5.9, 15, 2, 0xff2222, F.EMIT, false);
+  }
+
+  policeStation(p) {
+    const W = p.W, D = p.D;
+    this.poiBox(p, -W / 2, -D / 2, W / 2, D / 2, 0.15, 12, 0xe9eef5, F.WIN);
+    this.poiBox(p, -W / 2 - 0.05, -D / 2 - 0.05, W / 2 + 0.05, D / 2 + 0.05, 4, 0.8, 0x1c3fa8, 255, false, { top: false, bottom: false });
+    this.poiBox(p, -6, D / 2, 6, D / 2 + 0.3, 8.5, 1.4, 0x2f6fde, F.EMIT, false);
+    this.poiBox(p, -2, D / 2, 2, D / 2 + 0.05, 0.15, 3, 0x1a2a40, 255, false);
+  }
+
+  spray(p) {
+    const W = p.W, D = p.D;
+    this.poiBox(p, -W / 2, -D / 2, W / 2, D / 2, 0.15, 6.5, 0x3a3a46);
+    this.poiBox(p, -4.5, D / 2, 4.5, D / 2 + 0.05, 0.15, 4.5, 0x1b1b1b, 255, false);
+    const splat = [0xff2fa0, 0x29f0ff, 0xffe14d, 0x3dff8b, 0xb05cff];
+    for (let i = 0; i < 5; i++) this.poiBox(p, -W / 2 + 0.5 + i * 3, D / 2, -W / 2 + 2.5 + i * 3, D / 2 + 0.06, 4.8 + (i % 2), 1.2, splat[i], F.EMIT, false);
+  }
+
+  landmark(p) {
+    const W = p.W, D = p.D;
+    if (p.sub === 'club') {
+      this.poiBox(p, -W / 2, -D / 2, W / 2, D / 2, 0.15, 10, 0x15121c);
+      for (let k = 0; k < 4; k++) this.poiBox(p, -W / 2 - 0.05, -D / 2 - 0.05, W / 2 + 0.05, D / 2 + 0.05, 2 + k * 2.2, 0.3, [0xff2fa0, 0x29f0ff, 0xb05cff, 0xffe14d][k], F.EMIT, false, { top: false, bottom: false });
+      this.poiBox(p, -2, D / 2, 2, D / 2 + 0.05, 0.15, 3, 0xff2fa0, F.EMIT, false);
+    } else if (p.sub === 'cafe') {
+      this.poiBox(p, -W / 2, -D / 2, W / 2, D / 2, 0.15, 5, 0xfff0c9);
+      this.poiBox(p, -W / 2, D / 2, W / 2, D / 2 + 2.5, 3.0, 0.3, 0x1f9d55, 255, false);
+      for (const lx of [-4, 0, 4]) this.poiBox(p, lx - 0.5, D / 2 + 3.5, lx + 0.5, D / 2 + 4.5, 0.15, 0.8, 0xffffff);
+      this.sign(p, 8, 3.4, 0xff7b3a, 0.25);
+    } else if (p.sub === 'hotel') {
+      this.poiBox(p, -W / 2, -D / 2, W / 2, D / 2, 0.15, 46, 0xffa3c4, F.WIN);
+      this.poiBox(p, -2, D / 2, 2, D / 2 + 2, 10, 36, 0xffffff);
+      this.poiBox(p, -2.05, D / 2 + 0.3, 2.05, D / 2 + 1.7, 12, 32, 0xff2fa0, F.EMIT, false, { top: false, bottom: false, front: false, back: false });
+      this.poiBox(p, -6, D / 2, 6, D / 2 + 3, 3.5, 0.4, 0xffffff, 255, false);
+    } else if (p.sub === 'chop') {
+      this.poiBox(p, -W / 2, -D / 2, W / 2, D / 2, 0.15, 7, 0x6a6f74);
+      this.poiBox(p, -4, D / 2, 4, D / 2 + 0.05, 0.15, 4.5, 0x2a2a2a, 255, false);
+      this.poiBox(p, -5, D / 2, 5, D / 2 + 0.2, 5.0, 1.0, 0xff3b2f, F.EMIT, false);
+    }
+  }
+}
+
+// slab test: ray vs AABB, returns t or Infinity
+function rayBox(ox, oy, oz, dx, dy, dz, x0, y0, z0, x1, y1, z1) {
+  let tmin = 0, tmax = Infinity;
+  if (Math.abs(dx) < 1e-9) { if (ox < x0 || ox > x1) return Infinity; }
+  else { let a = (x0 - ox) / dx, b = (x1 - ox) / dx; if (a > b) { const t = a; a = b; b = t; } tmin = Math.max(tmin, a); tmax = Math.min(tmax, b); }
+  if (Math.abs(dy) < 1e-9) { if (oy < y0 || oy > y1) return Infinity; }
+  else { let a = (y0 - oy) / dy, b = (y1 - oy) / dy; if (a > b) { const t = a; a = b; b = t; } tmin = Math.max(tmin, a); tmax = Math.min(tmax, b); }
+  if (Math.abs(dz) < 1e-9) { if (oz < z0 || oz > z1) return Infinity; }
+  else { let a = (z0 - oz) / dz, b = (z1 - oz) / dz; if (a > b) { const t = a; a = b; b = t; } tmin = Math.max(tmin, a); tmax = Math.min(tmax, b); }
+  return tmax >= tmin ? tmin : Infinity;
+}
+export { rayBox };

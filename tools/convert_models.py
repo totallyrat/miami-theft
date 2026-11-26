@@ -1,0 +1,718 @@
+"""
+Miami Theft model converter (run with Blender 3.x):
+
+  /Applications/Blender.app/Contents/MacOS/Blender -b -P tools/convert_models.py
+
+What it does (all the "make it run on a potato" tricks for models):
+  * Reads the zips in Models/, imports FBX / OBJ / DAE files (old FBX 6 files go through fbx6_to_obj.py).
+  * Decimates every model to a triangle budget (and builds a tiny LOD for cars).
+  * Bakes textures + material colours into per-vertex colours, so the game never
+    has to load or sample a single texture for these models.
+  * Detects the body paint in textures so every car can be resprayed.
+  * Tags glass / chrome / rubber / lights so the Ultra shader can make them shine.
+  * Splits characters into 9 rigid body parts (torso, arms, legs) so they can be
+    animated with plain matrices + GPU instancing instead of skinning.
+  * Re-poses T-pose / A-pose arms so every character shares one rest pose.
+  * Quantises positions to int16, normals to int8, colours to uint8 and writes
+    assets/models.bin (everyone) and assets/models_ultra.bin (hi-res, Ultra only).
+"""
+import bpy, bmesh, sys, os, json, struct, math, zipfile, tempfile, subprocess, colorsys
+import numpy as np
+from mathutils import Vector, Matrix, Quaternion
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+MODELS_DIR = os.path.join(ROOT, 'Models')
+OUT = os.path.join(ROOT, 'assets', 'models.bin')
+OUT_ULTRA = os.path.join(ROOT, 'assets', 'models_ultra.bin')
+TMP = tempfile.mkdtemp(prefix='mt_models_')
+sys.path.insert(0, HERE)
+
+
+# ---------------------------------------------------------------- extraction
+def extract_all():
+    for sub in os.listdir(MODELS_DIR):
+        d = os.path.join(MODELS_DIR, sub)
+        if not os.path.isdir(d):
+            continue
+        for f in os.listdir(d):
+            if f.endswith('.zip'):
+                dst = os.path.join(TMP, f[:-4])
+                with zipfile.ZipFile(os.path.join(d, f)) as z:
+                    z.extractall(dst)
+                for r, _, fs in os.walk(dst):
+                    for g in fs:
+                        if g.endswith('.zip'):
+                            with zipfile.ZipFile(os.path.join(r, g)) as z2:
+                                z2.extractall(os.path.join(r, 'inner'))
+    # old FBX (version < 7100) -> OBJ, Blender can't read those
+    import fbx6_to_obj
+    for r, _, fs in os.walk(TMP):
+        for g in fs:
+            if g.lower().endswith('.fbx'):
+                path = os.path.join(r, g)
+                with open(path, 'rb') as fh:
+                    head = fh.read(27)
+                if head.startswith(b'Kaydara FBX Binary') and struct.unpack_from('<I', head, 23)[0] < 7100:
+                    fbx6_to_obj.main(path, path[:-4] + '_fbx6.obj')
+
+
+def P(*a):
+    return os.path.join(TMP, *a)
+
+
+# ---------------------------------------------------------------- config
+# flags stored in colour alpha (the shaders decode alpha*8):
+PAINT, TINT, RUBBER, EMIT, METAL, WIN, GLASS, NORMAL = 0, 64, 96, 128, 160, 192, 224, 255
+GLASSC = (.07, .09, .12)
+
+CARS = [
+    dict(name='hatch', file=('car-low-poly', 'source', 'CARRO1_2.fbx'), rotZ=0, length=3.7, tris=2400, lod=420, ultra=5000, autoAlign=True,
+         mats={'principal': dict(flag=PAINT), 'farol frente': dict(color=(1, .95, .8), flag=EMIT),
+               'lanterna tarseira': dict(color=(.9, .05, .05), flag=EMIT), 'seta': dict(color=(1, .5, 0), flag=EMIT),
+               'vidro': dict(color=GLASSC, flag=GLASS), 'pneu': dict(color=(.05, .05, .05), flag=RUBBER),
+               'calota': dict(color=(.7, .7, .72), flag=METAL), 'espelho': dict(color=(.6, .65, .7), flag=METAL)}),
+    dict(name='muscle', file=('low-poly-car', 'source', 'car3.fbx'), rotZ=0, length=4.7, tris=2600, lod=420, ultra=6000,
+         mats={'Carcamero_ma': dict(flag=PAINT), 'Material.030': dict(color=(.9, .05, .05), flag=EMIT),
+               'Material.026': dict(color=(1, .97, .85), flag=EMIT), 'Material.029': dict(color=GLASSC, flag=GLASS),
+               'Material.027': dict(color=(.05, .05, .05), flag=RUBBER), 'Material.031': dict(color=(.7, .7, .72), flag=METAL)}),
+    dict(name='rotary', file=('mazda-rx7-stylised', 'source', 'LPRX7.fbx'), rotZ=90, length=4.35, tris=2800, lod=450, ultra=5600,
+         drop=['Floor'],
+         mats_by_index={0: dict(flag=PAINT), 1: dict(color=(.12, .12, .13)), 2: dict(color=(.85, .1, .08), flag=EMIT),
+                        3: dict(color=(.1, .1, .1)), 4: dict(color=GLASSC, flag=GLASS), 5: dict(color=GLASSC, flag=GLASS),
+                        6: dict(color=GLASSC, flag=GLASS), 7: dict(color=(.05, .05, .06), flag=RUBBER), 8: dict(color=(.1, .1, .1)),
+                        9: dict(color=(.75, .75, .78), flag=METAL), 10: dict(color=(.3, .3, .32), flag=METAL), 11: dict(color=(.2, .2, .2)),
+                        12: dict(color=(.2, .2, .2)), 13: dict(color=(1, .97, .85), flag=EMIT),
+                        14: dict(color=(.9, .1, .05), flag=EMIT), 15: dict(color=(.08, .08, .08))}),
+    dict(name='police', file=('police-car-low-poly', 'source', 'inner', 'police_car.obj'), rotZ=-90, length=4.9,
+         tris=2600, lod=450, ultra=3900, tex=('police-car-low-poly', 'textures', 'police_car.png'), darkGlass=True),
+    dict(name='challenger', file=('dodge-challenger-muscle-car-low-poly', 'source', 'inner', 'model', 'model.dae'), rotZ=180, length=5.0,
+         tris=2600, lod=500, ultra=8000,
+         mats={'Body_Shd': dict(tex=('dodge-challenger-muscle-car-low-poly', 'textures', 'Body_Shd_albedo.jpeg'), paintDominant=True,
+                                emitTex=('dodge-challenger-muscle-car-low-poly', 'textures', 'Body_Shd_emissive.jpeg'),
+                                glassTex=('dodge-challenger-muscle-car-low-poly', 'textures', 'Body_Shd_opacity.jpeg')),
+               'Other_Shd': dict(tex=('dodge-challenger-muscle-car-low-poly', 'textures', 'Other_Shd_albedo.jpeg'),
+                                 emitTex=('dodge-challenger-muscle-car-low-poly', 'textures', 'Other_Shd_emissive.jpeg'),
+                                 glassTex=('dodge-challenger-muscle-car-low-poly', 'textures', 'Other_Shd_opacity.jpeg')),
+               'Tyres_Shd': dict(tex=('dodge-challenger-muscle-car-low-poly', 'textures', 'Tyres_Shd_albedo.jpeg'), darkRubber=True)}),
+    dict(name='datsun', file=('130', 'source', '130_fbx6.obj'), preRot=('X', -90), rotZ=0, length=4.6, tris=2600, lod=480, ultra=8000,
+         drop=['color'],
+         mats={'body_ncl1_2': dict(flag=PAINT), 'body2': dict(flag=PAINT), 'window': dict(color=GLASSC, flag=GLASS),
+               'glass': dict(color=GLASSC, flag=GLASS), 'lens': dict(color=(1, .95, .82), flag=EMIT),
+               'chrome': dict(color=(.78, .78, .8), flag=METAL), 'w_chrome': dict(color=(.8, .8, .82), flag=METAL),
+               'w_gold': dict(color=(.85, .68, .25), flag=METAL), 'tire': dict(color=(.05, .05, .05), flag=RUBBER),
+               'bk': dict(color=(.03, .03, .03)), 'bkg': dict(color=(.14, .14, .14)), 'interior': dict(color=(.12, .08, .06)),
+               'line': dict(color=(.05, .05, .05)), 'logo': dict(color=(.8, .8, .8), flag=METAL), 'number': dict(color=(.95, .95, .9)),
+               'duct': dict(color=(.1, .1, .1)), 'doorknob': dict(color=(.75, .75, .78), flag=METAL), 'b_pillar': dict(color=(.05, .05, .05))}),
+    dict(name='copter', file=('helicopter', 'source', 'inner', 'Copter_2.obj'), rotZ=90, length=11.5, tris=2800, lod=700, ultra=9000,
+         tex=('helicopter', 'textures', '1001_albedo.jpg'), emitTex=('helicopter', 'textures', '1001_emissive.jpg'), rotor=0.84),
+]
+
+PROPS = [
+    dict(name='glock', file=('glock-49', 'source', 'Glock__.fbx'), rotZ=-90, length=0.2, tris=500, ultra=2400,
+         tex=('glock-49', 'textures', 'Material.001_baseColor.png')),
+    dict(name='sg553', file=('sg553-assault-rifle', 'source', 'sg553.fbx'), rotZ=180, length=0.95, tris=800, ultra=3200,
+         tex=('sg553-assault-rifle', 'textures', 'sg553_BaseColor.tga.png')),
+]
+
+# joints given in the ORIGINAL file's coordinates (Blender space after import)
+CHARS = [
+    dict(name='male', file=('ready-player-me-male-avatar-vrchatgame', 'source', 'Wolf3D_readyplayerme_male_01.fbx'),
+         rotZ=0, height=1.84, tris=3200, rig=True,
+         tex=('ready-player-me-male-avatar-vrchatgame', 'textures', 'Wolf3D_Avatar_DIFFUSE.jpeg')),
+    dict(name='female', file=('ready-player-me-female-avatar-vrchatgame', 'source', 'Wolf3D_readyplayerme_male_01.fbx'),
+         rotZ=0, height=1.72, tris=3200, rig=True,
+         tex=('ready-player-me-female-avatar-vrchatgame', 'textures', 'Wolf3D_Avatar_DIFFUSE.jpeg')),
+    dict(name='cop', file=('police', 'source', 'inner', 'policeman.obj'), rotZ=0, height=1.85, tris=2200, rig=False,
+         joints=dict(shoulderL=(0.573, 0, 2.905), shoulderR=(-0.254, 0, 2.905), elbowL=(0.695, 0, 2.29),
+                     elbowR=(-0.377, 0, 2.29), wristL=(0.665, 0, 1.6), wristR=(-0.407, 0, 1.62),
+                     hipL=(0.32, 0, 1.894), hipR=(-0.05, 0, 1.894), kneeL=(0.328, 0, 0.975),
+                     kneeR=(-0.132, 0, 0.975), ankleL=(0.236, 0, 0.12), ankleR=(-0.193, 0, 0.12),
+                     neck=(0.15, 0, 3.15), head=(0.15, 0, 3.6))),
+    dict(name='swat', file=('police-02', 'source', 'police_2.obj'), rotZ=-90, height=1.86, tris=2200, rig=False,
+         tex=('police-02', 'textures', 'police_2.tga.png'),
+         # this one faces +X: the character's left hand is on +Y
+         joints=dict(shoulderL=(0, 15.4, 150), shoulderR=(0, -18.6, 150), elbowL=(0, 38.4, 124),
+                     elbowR=(0, -41.6, 124), wristL=(0, 57.4, 99), wristR=(0, -60.6, 99),
+                     hipL=(0, 10.4, 95), hipR=(0, -13.6, 95), kneeL=(0, 17.4, 52), kneeR=(0, -20.6, 52),
+                     ankleL=(0, 21.4, 10), ankleR=(0, -24.6, 10), neck=(0, -1.6, 160), head=(0, -1.6, 178))),
+]
+
+PARTS = ['torso', 'uarmL', 'farmL', 'uarmR', 'farmR', 'thighL', 'shinL', 'thighR', 'shinR']
+PARENT = {'torso': -1, 'uarmL': 0, 'farmL': 1, 'uarmR': 0, 'farmR': 3, 'thighL': -1, 'shinL': 5, 'thighR': -1, 'shinR': 7}
+BONE2PART = {}
+for b in ['Hips', 'Spine', 'Spine1', 'Spine2', 'Neck', 'Head', 'HeadTop_End', 'LeftEye', 'RightEye',
+          'LeftShoulder', 'RightShoulder']:
+    BONE2PART[b] = 'torso'
+for side, s in (('Left', 'L'), ('Right', 'R')):
+    BONE2PART[side + 'Arm'] = 'uarm' + s
+    BONE2PART[side + 'ForeArm'] = 'farm' + s
+    BONE2PART[side + 'UpLeg'] = 'thigh' + s
+    for b in ['Leg', 'Foot', 'ToeBase', 'Toe_End']:
+        BONE2PART[side + b] = 'shin' + s
+
+
+# ---------------------------------------------------------------- helpers
+def srgb(c):
+    return tuple((12.92 * x if x <= 0.0031308 else 1.055 * (x ** (1 / 2.4)) - 0.055) for x in c[:3])
+
+
+def reset():
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+
+
+def import_file(path):
+    low = path.lower()
+    if low.endswith('.fbx'):
+        bpy.ops.import_scene.fbx(filepath=path)
+    elif low.endswith('.dae'):
+        bpy.ops.wm.collada_import(filepath=path)
+    else:
+        bpy.ops.import_scene.obj(filepath=path)
+
+
+class Tex:
+    def __init__(self, path, maxdim=256):
+        img = bpy.data.images.load(path)
+        w, h = img.size
+        a = np.empty(w * h * 4, dtype=np.float32)
+        img.pixels.foreach_get(a)
+        a = a.reshape(h, w, 4)[:, :, :3]
+        f = max(1, max(w, h) // maxdim)
+        if f > 1:  # box filter downscale = cheap blur, avoids noisy vertex colours
+            h2, w2 = h // f, w // f
+            a = a[:h2 * f, :w2 * f].reshape(h2, f, w2, f, 3).mean(axis=(1, 3))
+        self.a = a
+        self.h, self.w = a.shape[:2]
+
+    def sample(self, u, v):
+        x = int((u % 1.0) * self.w) % self.w
+        y = int((v % 1.0) * self.h) % self.h
+        return tuple(float(c) for c in self.a[y, x])
+
+
+_TEX = {}
+def tex(path):
+    if path and path not in _TEX:
+        _TEX[path] = Tex(path)
+    return _TEX.get(path)
+
+
+def material_texture(mat):
+    """the colour map of a material (skips normal/roughness/metal/AO maps)"""
+    if not mat or not mat.node_tree:
+        return None
+    best, score = None, -1
+    for n in mat.node_tree.nodes:
+        if n.type == 'TEX_IMAGE' and n.image:
+            nm = (n.image.name + n.image.filepath).lower()
+            if any(k in nm for k in ('normal', 'rough', 'metal', '_ao', 'opacity', 'emissive', 'occlusion')):
+                continue
+            p = bpy.path.abspath(n.image.filepath)
+            if not os.path.exists(p):
+                continue
+            sc = 2 if any(k in nm for k in ('albedo', 'basecolor', 'diffuse', 'color')) else 1
+            if sc > score:
+                best, score = p, sc
+    return best
+
+
+def material_color(mat):
+    if mat and mat.node_tree:
+        for n in mat.node_tree.nodes:
+            if n.type == 'BSDF_PRINCIPLED':
+                return srgb(n.inputs['Base Color'].default_value)
+    if mat:
+        return srgb(mat.diffuse_color)
+    return (.7, .7, .7)
+
+
+def decimate(obj, target):
+    me = obj.data
+    tris = sum(len(p.vertices) - 2 for p in me.polygons)
+    if tris > target:
+        mod = obj.modifiers.new('dec', 'DECIMATE')
+        mod.ratio = target / tris
+        mod.use_collapse_triangulate = True
+        bpy.context.view_layer.objects.active = obj
+        bpy.ops.object.modifier_apply(modifier=mod.name)
+
+
+def lum(c):
+    return 0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2]
+
+
+def dominant_color(cols):
+    """most common saturated colour (the body paint of a textured car)"""
+    hist = {}
+    for c in cols:
+        h, l, s = colorsys.rgb_to_hls(*c)
+        if s < 0.25 or l < 0.12 or l > 0.92:
+            continue
+        k = (int(h * 24), int(l * 6))
+        hist.setdefault(k, []).append(c)
+    if not hist:
+        return None
+    best = max(hist.values(), key=len)
+    return tuple(sum(x[i] for x in best) / len(best) for i in range(3))
+
+
+def corner_data(obj, mat_cfg_fn, tex_override, smooth_angle, model_cfg=None):
+    """returns list of (pos(3), normal(3), color(4)) per triangle corner, in Blender world space"""
+    model_cfg = model_cfg or {}
+    me = obj.data
+    me.use_auto_smooth = True
+    me.auto_smooth_angle = math.radians(smooth_angle)
+    me.calc_normals_split()
+    me.calc_loop_triangles()
+    uv = me.uv_layers.active.data if me.uv_layers.active else None
+    mw = obj.matrix_world
+    nm = mw.to_3x3().inverted().transposed()
+    out = []
+    dom_cache = {}
+    for t in me.loop_triangles:
+        mat = me.materials[t.material_index] if t.material_index < len(me.materials) else None
+        cfg = mat_cfg_fn(mat, t.material_index)
+        flag = cfg.get('flag', NORMAL)
+        tx = None
+        if 'color' not in cfg and flag != PAINT:
+            tp = (P(*cfg['tex']) if cfg.get('tex') else None) or tex_override or material_texture(mat)
+            tx = tex(tp)
+        etx = tex(P(*(cfg.get('emitTex') or model_cfg.get('emitTex')))) if (cfg.get('emitTex') or model_cfg.get('emitTex')) else None
+        gtx = tex(P(*cfg['glassTex'])) if cfg.get('glassTex') else None
+        dom = None
+        if cfg.get('paintDominant') and tx and uv:
+            key = t.material_index
+            if key not in dom_cache:
+                cols = [tx.sample(*uv[li].uv) for tt in me.loop_triangles if tt.material_index == key for li in tt.loops[:1]]
+                dom_cache[key] = dominant_color(cols)
+            dom = dom_cache[key]
+        base = cfg.get('color') or material_color(mat)
+        for li in t.loops:
+            vi = me.loops[li].vertex_index
+            p = mw @ me.vertices[vi].co
+            n = (nm @ me.loops[li].normal).normalized()
+            f = flag
+            if flag == PAINT:
+                c = (1, 1, 1)
+            elif tx and uv:
+                c = tx.sample(*uv[li].uv)
+            else:
+                c = base
+            if tx and uv:
+                u_, v_ = uv[li].uv
+                if gtx and lum(gtx.sample(u_, v_)) < 0.6:
+                    c, f = GLASSC, GLASS
+                elif etx and lum(etx.sample(u_, v_)) > 0.35:
+                    e = etx.sample(u_, v_)
+                    c, f = tuple(max(a, b) for a, b in zip(c, e)), EMIT
+                elif dom:
+                    h1, l1, s1 = colorsys.rgb_to_hls(*c)
+                    h2, l2, s2 = colorsys.rgb_to_hls(*dom)
+                    dh = min(abs(h1 - h2), 1 - abs(h1 - h2))
+                    if dh < 0.06 and s1 > 0.2:
+                        g = max(0.05, min(1.0, l1 / max(l2, 1e-3) * 0.85))
+                        c, f = (g, g, g), PAINT
+                if cfg.get('darkRubber') and lum(c) < 0.12:
+                    f = RUBBER
+            if model_cfg.get('darkGlass') and f == NORMAL and lum(c) < 0.09 and abs(c[0] - c[2]) < 0.05:
+                f = GLASS
+            out.append((tuple(p), tuple(n), (c[0], c[1], c[2], f / 255)))
+    return out
+
+
+def to_three(p):
+    return (p[0], p[2], -p[1])
+
+
+def selected_meshes():
+    return [o for o in bpy.context.scene.objects if o.type == 'MESH' and len(o.data.polygons)]
+
+
+def join_meshes(objs):
+    bpy.ops.object.select_all(action='DESELECT')
+    for o in objs:
+        o.select_set(True)
+    bpy.context.view_layer.objects.active = objs[0]
+    if len(objs) > 1:
+        bpy.ops.object.join()
+    return bpy.context.view_layer.objects.active
+
+
+def auto_align(obj):
+    pts = np.array([tuple(v.co) for v in obj.data.vertices])
+
+    def area(a, b, ang):
+        c, s = math.cos(ang), math.sin(ang)
+        u = pts[:, a] * c - pts[:, b] * s
+        w = pts[:, a] * s + pts[:, b] * c
+        return (u.max() - u.min()) * (w.max() - w.min())
+
+    for axis, a, b in (('Z', 0, 1), ('Y', 2, 0), ('X', 1, 2)):
+        best = min((area(a, b, math.radians(d / 4)), d / 4) for d in range(-160, 161))
+        R = Matrix.Rotation(math.radians(best[1]), 4, axis)
+        obj.data.transform(R)
+        pts = np.array([tuple(v.co) for v in obj.data.vertices])
+
+
+def load_and_normalise(cfg):
+    reset()
+    import_file(P(*cfg['file']))
+    # unparent (keeping world transforms) so armatures/empties don't leave hidden transforms behind
+    for o in list(bpy.context.scene.objects):
+        if o.type == 'MESH':
+            mw = o.matrix_world.copy(); o.parent = None; o.matrix_world = mw
+            for mod in list(o.modifiers): o.modifiers.remove(mod)
+    for o in list(bpy.context.scene.objects):
+        if o.type != 'MESH' or o.name in cfg.get('drop', []) or not len(o.data.polygons):
+            bpy.data.objects.remove(o)
+    obj = join_meshes(selected_meshes())
+    bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+    if cfg.get('autoAlign'):
+        auto_align(obj)
+    if cfg.get('preRot'):
+        ax, deg = cfg['preRot']
+        obj.data.transform(Matrix.Rotation(math.radians(deg), 4, ax))
+    obj.data.transform(Matrix.Rotation(math.radians(cfg['rotZ']), 4, 'Z'))
+    vs = [v.co for v in obj.data.vertices]
+    mn = Vector([min(v[i] for v in vs) for i in range(3)])
+    mx = Vector([max(v[i] for v in vs) for i in range(3)])
+    s = cfg['length'] / (mx.y - mn.y)
+    obj.data.transform(Matrix.Scale(s, 4) @ Matrix.Translation(Vector((-(mn.x + mx.x) / 2, -(mn.y + mx.y) / 2, -mn.z))))
+    return obj
+
+
+def matcfg_for(cfg):
+    def matcfg(mat, idx):
+        if 'mats_by_index' in cfg:
+            return cfg['mats_by_index'].get(idx, {})
+        return cfg.get('mats', {}).get(mat.name if mat else '', {})
+    return matcfg
+
+
+def split_top(obj, frac):
+    """split faces above frac*height into a new object (helicopter main rotor)"""
+    me = obj.data
+    zs = [v.co.z for v in me.vertices]
+    zmax = max(zs)
+    cut = zmax * frac
+    bm = bmesh.new(); bm.from_mesh(me)
+    top = [f for f in bm.faces if f.calc_center_median().z > cut]
+    bm2 = bm.copy()
+    bmesh.ops.delete(bm, geom=top, context='FACES')
+    keep = [f for f in bm2.faces if f.calc_center_median().z <= cut]
+    bmesh.ops.delete(bm2, geom=keep, context='FACES')
+    bm.to_mesh(me); bm.free()
+    m2 = bpy.data.meshes.new('rotor'); bm2.to_mesh(m2); bm2.free()
+    for mat in me.materials:
+        m2.materials.append(mat)
+    o2 = bpy.data.objects.new('rotor', m2); o2.matrix_world = obj.matrix_world
+    bpy.context.scene.collection.objects.link(o2)
+    return o2
+
+
+def copy_obj(obj):
+    o = obj.copy(); o.data = obj.data.copy(); bpy.context.scene.collection.objects.link(o)
+    return o
+
+
+# ---------------------------------------------------------------- cars
+def convert_car(cfg):
+    obj = load_and_normalise(cfg)
+    matcfg = matcfg_for(cfg)
+    tx = P(*cfg['tex']) if cfg.get('tex') else None
+    rotor = split_top(obj, cfg['rotor']) if cfg.get('rotor') else None
+    conv = lambda cs: [(to_three(p), to_three(n), c) for p, n, c in cs]
+    variants = {}
+    for key, budget in (('body', cfg['tris']), ('lod', cfg['lod']), ('ultra', cfg.get('ultra', cfg['tris']))):
+        o = copy_obj(obj)
+        decimate(o, budget)
+        variants[key] = conv(corner_data(o, matcfg, tx, 30, cfg))
+    parts = [dict(name='body', pivot=(0, 0, 0), parent=-1, corners=variants['body']),
+             dict(name='lod', pivot=(0, 0, 0), parent=-1, corners=variants['lod'])]
+    ultra_parts = [dict(name='body', pivot=(0, 0, 0), parent=-1, corners=variants['ultra'])]
+    if rotor:
+        vs = [rotor.matrix_world @ v.co for v in rotor.data.vertices]
+        # hub = centre of the rotor's lowest vertices
+        zmin = min(v.z for v in vs)
+        hub = [v for v in vs if v.z < zmin + 0.4]
+        piv = Vector((sum(v.x for v in hub) / len(hub), sum(v.y for v in hub) / len(hub), zmin))
+        ro = copy_obj(rotor); decimate(ro, 600)
+        rc = [(tuple(Vector(p) - piv), n, c) for p, n, c in corner_data(ro, matcfg, tx, 30, cfg)]
+        rc = conv(rc)
+        pv = to_three(piv)
+        parts.append(dict(name='rotor', pivot=pv, parent=-1, corners=[(tuple(a + b for a, b in zip(p, pv)), n, c) for p, n, c in rc]))
+        ultra_parts.append(parts[-1])
+    allp = [c[0] for c in variants['body']]
+    dims = [max(p[i] for p in allp) - min(p[i] for p in allp) for i in range(3)]
+    print(cfg['name'], 'tris', len(variants['body']) // 3, 'lod', len(variants['lod']) // 3, 'ultra', len(variants['ultra']) // 3, 'dims', [round(d, 2) for d in dims])
+    return dict(kind='car', dims=dims, parts=parts), dict(kind='car', dims=dims, parts=ultra_parts)
+
+
+def convert_prop(cfg):
+    obj = load_and_normalise(cfg)
+    tx = P(*cfg['tex']) if cfg.get('tex') else None
+    # centre vertically too (props hang off a hand, not sit on the ground)
+    zs = [v.co.z for v in obj.data.vertices]
+    obj.data.transform(Matrix.Translation(Vector((0, 0, -(min(zs) + max(zs)) / 2))))
+    conv = lambda cs: [(to_three(p), to_three(n), c) for p, n, c in cs]
+    out = {}
+    for key, budget in (('body', cfg['tris']), ('ultra', cfg['ultra'])):
+        o = copy_obj(obj); decimate(o, budget)
+        out[key] = conv(corner_data(o, lambda m, i: {}, tx, 40, cfg))
+    allp = [c[0] for c in out['body']]
+    dims = [max(p[i] for p in allp) - min(p[i] for p in allp) for i in range(3)]
+    print(cfg['name'], 'tris', len(out['body']) // 3, 'ultra', len(out['ultra']) // 3, 'dims', [round(d, 3) for d in dims])
+    return (dict(kind='prop', dims=dims, parts=[dict(name='body', pivot=(0, 0, 0), parent=-1, corners=out['body'])]),
+            dict(kind='prop', dims=dims, parts=[dict(name='body', pivot=(0, 0, 0), parent=-1, corners=out['ultra'])]))
+
+
+# ---------------------------------------------------------------- characters
+def seg_dist(p, a, b):
+    ab = b - a
+    t = max(0.0, min(1.0, (p - a).dot(ab) / max(ab.length_squared, 1e-9)))
+    return (a + ab * t - p).length
+
+
+def convert_char(cfg):
+    reset()
+    import_file(P(*cfg['file']))
+    arm = next((o for o in bpy.context.scene.objects if o.type == 'ARMATURE'), None)
+    meshes = selected_meshes()
+    for m in meshes:
+        for mod in list(m.modifiers):
+            m.modifiers.remove(mod)  # use bind pose
+        m.parent = None if not arm else m.parent
+    # ------------------------------------------------ joints (Blender world space)
+    J = {}
+    if cfg['rig']:
+        mw = arm.matrix_world
+        bh = lambda n: mw @ arm.data.bones[n].head_local
+        for side, s in (('Left', 'L'), ('Right', 'R')):
+            J['shoulder' + s] = bh(side + 'Arm')
+            J['elbow' + s] = bh(side + 'ForeArm')
+            J['wrist' + s] = bh(side + 'Hand')
+            J['hip' + s] = bh(side + 'UpLeg')
+            J['knee' + s] = bh(side + 'Leg')
+            J['ankle' + s] = bh(side + 'Foot')
+        J['neck'] = bh('Neck'); J['head'] = bh('HeadTop_End')
+    else:
+        for k, v in cfg['joints'].items():
+            J[k] = Vector(v)
+    # ------------------------------------------------ assign faces to parts
+    obj = join_meshes(meshes)
+    bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+    if not cfg['rig']:
+        # build a simple armature from the hand-placed joints and let Blender's bone-heat
+        # auto-weighting decide which faces belong to which limb
+        pelvis0 = (J['hipL'] + J['hipR']) / 2
+        bpy.ops.object.armature_add(location=(0, 0, 0))
+        ao = bpy.context.object
+        bpy.ops.object.mode_set(mode='EDIT')
+        eb = ao.data.edit_bones
+        for b in list(eb):
+            eb.remove(b)
+
+        def bone(name, h, t, parent=None):
+            b = eb.new(name); b.head = h; b.tail = t
+            if parent: b.parent = eb[parent]
+            return b
+        bone('Hips', pelvis0, (pelvis0 + J['neck']) / 2)
+        bone('Spine', (pelvis0 + J['neck']) / 2, J['neck'], 'Hips')
+        bone('Head', J['neck'], J['head'], 'Spine')
+        for side, s in (('Left', 'L'), ('Right', 'R')):
+            bone(side + 'Arm', J['shoulder' + s], J['elbow' + s], 'Spine')
+            bone(side + 'ForeArm', J['elbow' + s], J['wrist' + s], side + 'Arm')
+            bone(side + 'Hand', J['wrist' + s], J['wrist' + s] + (J['wrist' + s] - J['elbow' + s]) * 0.4, side + 'ForeArm')
+            bone(side + 'UpLeg', J['hip' + s], J['knee' + s], 'Hips')
+            bone(side + 'Leg', J['knee' + s], J['ankle' + s], side + 'UpLeg')
+        bpy.ops.object.mode_set(mode='OBJECT')
+        bpy.ops.object.select_all(action='DESELECT')
+        obj.select_set(True); ao.select_set(True)
+        bpy.context.view_layer.objects.active = ao
+        bpy.ops.object.parent_set(type='ARMATURE_AUTO')
+        cfg = dict(cfg, rig=True, _fallback=True)
+        for mod in list(obj.modifiers):
+            obj.modifiers.remove(mod)
+    tmp_world = obj.matrix_world.copy()
+    me = obj.data
+    bm = bmesh.new(); bm.from_mesh(me)
+    bm.faces.ensure_lookup_table()
+    part_of_face = []
+    if cfg['rig']:
+        gname = {g.index: g.name for g in obj.vertex_groups}
+        dl = bm.verts.layers.deform.active
+        pelvis = (J['hipL'] + J['hipR']) / 2
+        for f in bm.faces:
+            score = {}
+            if dl is not None:
+                for v in f.verts:
+                    for gi, w in v[dl].items():
+                        pn = BONE2PART.get(gname.get(gi, ''), None)
+                        if pn is None:
+                            nm = gname.get(gi, '')
+                            if 'LeftHand' in nm: pn = 'farmL'
+                            elif 'RightHand' in nm: pn = 'farmR'
+                            else: pn = 'torso'
+                        score[pn] = score.get(pn, 0) + w
+            if not score:
+                # no weights (bone heat failed on this island): nearest joint segment
+                c = tmp_world @ f.calc_center_median()
+                segs = [('torso', pelvis, J['head'])]
+                for s in 'LR':
+                    segs += [('uarm' + s, J['shoulder' + s], J['elbow' + s]), ('farm' + s, J['elbow' + s], J['wrist' + s]),
+                             ('thigh' + s, J['hip' + s], J['knee' + s]), ('shin' + s, J['knee' + s], J['ankle' + s])]
+                part_of_face.append(min(segs, key=lambda sg: seg_dist(c, sg[1], sg[2]))[0])
+            else:
+                part_of_face.append(max(score, key=score.get))
+    else:
+        pelvis = (J['hipL'] + J['hipR']) / 2
+        H = J['head'].z
+        caps = [('torso', pelvis + Vector((0, 0, -0.02 * H)), J['neck'], 0.13 * H),
+                ('torso', J['neck'], J['head'], 0.06 * H)]
+        for s in 'LR':
+            caps += [('uarm' + s, J['shoulder' + s], J['elbow' + s], 0.035 * H),
+                     ('farm' + s, J['elbow' + s], J['wrist' + s] + (J['wrist' + s] - J['elbow' + s]) * 0.45, 0.03 * H),
+                     ('thigh' + s, J['hip' + s], J['knee' + s], 0.06 * H),
+                     ('shin' + s, J['knee' + s], J['ankle' + s] + Vector((0, 0, -0.08 * H)), 0.05 * H)]
+        for f in bm.faces:
+            c = tmp_world @ f.calc_center_median()
+            best, bd = 'torso', 1e9
+            for name, a, b, r in caps:
+                d = seg_dist(c, a, b) - r
+                if d < bd:
+                    best, bd = name, d
+            part_of_face.append(best)
+    # ------------------------------------------------ split into one object per part
+    objs = {}
+    for pn in PARTS:
+        bm2 = bm.copy()
+        bm2.faces.ensure_lookup_table()
+        kill = [f for i, f in enumerate(bm2.faces) if part_of_face[i] != pn]
+        bmesh.ops.delete(bm2, geom=kill, context='FACES')
+        m2 = bpy.data.meshes.new(pn)
+        bm2.to_mesh(m2); bm2.free()
+        for mat in me.materials:
+            m2.materials.append(mat)
+        o2 = bpy.data.objects.new(pn, m2)
+        o2.matrix_world = tmp_world
+        bpy.context.scene.collection.objects.link(o2)
+        objs[pn] = o2
+    bm.free()
+    total = sum(len(o.data.polygons) for o in objs.values())
+    ratio = min(1.0, cfg['tris'] / max(1, total))
+    tex = P(*cfg['tex']) if cfg.get('tex') else None
+    corners = {}
+    for pn, o in objs.items():
+        if len(o.data.polygons) == 0:
+            corners[pn] = []
+            continue
+        bpy.context.view_layer.objects.active = o
+        if ratio < 1:
+            mod = o.modifiers.new('dec', 'DECIMATE'); mod.ratio = ratio; mod.use_collapse_triangulate = True
+            bpy.ops.object.select_all(action='DESELECT'); o.select_set(True)
+            bpy.ops.object.modifier_apply(modifier=mod.name)
+        corners[pn] = corner_data(o, lambda m, i: {}, tex, 70, cfg)
+    # ------------------------------------------------ canonical pose: arms hang down (slightly out)
+    rz = Matrix.Rotation(math.radians(cfg['rotZ']), 3, 'Z')
+    for k in J:
+        J[k] = rz @ J[k]
+    for pn in corners:
+        corners[pn] = [(tuple(rz @ Vector(p)), tuple(rz @ Vector(n)), c) for p, n, c in corners[pn]]
+    for s, sign in (('L', 1), ('R', -1)):
+        sh = J['shoulder' + s]
+        cur = (J['elbow' + s] - sh).normalized()
+        want = Vector((sign * math.sin(math.radians(7)), 0, -math.cos(math.radians(7))))
+        q = cur.rotation_difference(want)
+        R = q.to_matrix()
+        for pn in ('uarm' + s, 'farm' + s):
+            corners[pn] = [(tuple(R @ (Vector(p) - sh) + sh), tuple(R @ Vector(n)), c) for p, n, c in corners[pn]]
+        J['elbow' + s] = R @ (J['elbow' + s] - sh) + sh
+        J['wrist' + s] = R @ (J['wrist' + s] - sh) + sh
+    # ------------------------------------------------ normalise height, feet at 0, pelvis centred
+    allz = [p[2] for cs in corners.values() for p, _, _ in cs]
+    zmin, zmax = min(allz), max(allz)
+    pelvis = (J['hipL'] + J['hipR']) / 2
+    s = cfg['height'] / (zmax - zmin)
+    T = lambda v: Vector(((v[0] - pelvis.x) * s, (v[1] - pelvis.y) * s, (v[2] - zmin) * s))
+    for pn in corners:
+        corners[pn] = [(tuple(T(p)), n, c) for p, n, c in corners[pn]]
+    for k in J:
+        J[k] = T(J[k])
+    pelvis = (J['hipL'] + J['hipR']) / 2
+    piv = {'torso': pelvis, 'uarmL': J['shoulderL'], 'farmL': J['elbowL'], 'uarmR': J['shoulderR'],
+           'farmR': J['elbowR'], 'thighL': J['hipL'], 'shinL': J['kneeL'], 'thighR': J['hipR'], 'shinR': J['kneeR']}
+    parts = []
+    for pn in PARTS:
+        cs = [(to_three(p), to_three(n), c) for p, n, c in corners[pn]]
+        parts.append(dict(name=pn, pivot=to_three(piv[pn]), parent=PARENT[pn], corners=cs))
+    print(cfg['name'], 'tris', sum(len(p['corners']) for p in parts) // 3,
+          {p['name']: len(p['corners']) // 3 for p in parts})
+    return dict(kind='char', height=cfg['height'], hipY=to_three(pelvis)[1],
+                wrist=[to_three(J['wristL']), to_three(J['wristR'])], parts=parts)
+
+
+# ---------------------------------------------------------------- write
+def write(models, path):
+    header = {'version': 2, 'models': {}}
+    blobs = []
+    off = 0
+
+    def push(b):
+        nonlocal off
+        pad = (-len(b)) % 4
+        b = b + b'\0' * pad
+        blobs.append(b)
+        o = off
+        off += len(b)
+        return o
+
+    for name, m in models.items():
+        qs = 0.0
+        for p in m['parts']:
+            pv = p['pivot']
+            for c in p['corners']:
+                for i in range(3):
+                    qs = max(qs, abs(c[0][i] - pv[i]))
+        qs = qs * 1.0001 + 1e-6
+        mh = {k: v for k, v in m.items() if k != 'parts'}
+        mh['qs'] = qs
+        mh['parts'] = []
+        for p in m['parts']:
+            cs = p['corners']
+            n = len(cs)
+            pv = p['pivot']
+            pos = np.array([[c[0][i] - pv[i] for i in range(3)] for c in cs], dtype=np.float64).reshape(-1)
+            nor = np.array([c[1] for c in cs], dtype=np.float64).reshape(-1)
+            col = np.array([c[2] for c in cs], dtype=np.float64).reshape(-1)
+            pq = np.clip(np.round(pos / qs * 32767), -32767, 32767).astype('<i2').tobytes()
+            nq = np.clip(np.round(nor * 127), -127, 127).astype('i1').tobytes()
+            cq = np.clip(np.round(col * 255), 0, 255).astype('u1').tobytes()
+            mh['parts'].append(dict(name=p['name'], pivot=[round(x, 4) for x in pv], parent=p['parent'], count=n,
+                                    p=push(pq), n=push(nq), c=push(cq)))
+        header['models'][name] = mh
+    hj = json.dumps(header, separators=(',', ':')).encode()
+    hj += b' ' * ((-len(hj)) % 4)
+    with open(path, 'wb') as f:
+        f.write(b'MTM1')
+        f.write(struct.pack('<I', len(hj)))
+        f.write(hj)
+        for b in blobs:
+            f.write(b)
+    print('wrote', path, os.path.getsize(path), 'bytes')
+
+
+def main():
+    extract_all()
+    models, ultra = {}, {}
+    for c in CARS:
+        models[c['name']], ultra[c['name']] = convert_car(c)
+    for c in PROPS:
+        models[c['name']], ultra[c['name']] = convert_prop(c)
+    for c in CHARS:
+        models[c['name']] = convert_char(c)
+    write(models, OUT)
+    write(ultra, OUT_ULTRA)
+
+
+main()

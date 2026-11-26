@@ -1,0 +1,587 @@
+// The player: on-foot controller, driving, camera, weapons, tricks, death.
+import * as THREE from './three.js';
+import { G, clamp, lerp, smooth, angWrap, angDiff, bus, fmtMoney, rand } from './game.js';
+import { Character } from './characters.js';
+import { WEAPONS } from './weapons.js';
+import { VEH } from './vehicles.js';
+
+const _v = new THREE.Vector3(), _d = new THREE.Vector3(), _hand = new THREE.Vector3();
+
+export class Player {
+  constructor(look) {
+    this.char = new Character(look.model || 'male', 0, 0, 0);
+    this.char.isPlayer = true;
+    this.applyLook(look);
+    this.camYaw = 0; this.camPitch = 0.12; this.camDist = 4.6;
+    this.lookIdle = 0;
+    this.camPos = new THREE.Vector3();
+    this.camLook = new THREE.Vector3();
+    this.equipped = 'fist';
+    this.fireCd = 0; this.reloadT = 0;
+    this.aiming = false;
+    this.aimDir = new THREE.Vector3(0, 0, 1);
+    this.aimTarget = null;
+    this.trick = null;        // { kind, t, money }
+    this.regenT = 0;
+    this.state = 'alive';     // alive | wasted | busted
+    this.stateT = 0;
+    this.nearVehicle = null;
+    this.camMode = 0;
+    this.interior = null;     // garage interior etc.
+    this.activity = null;     // { type, t, dur, onDone, progress, label } workouts, sleeping, dancing, drinks
+    this.buzz = 0;            // drinks at the bar make the camera sway
+  }
+  // fitness from the gyms: stamina adds health + sprint speed, strength adds punch damage
+  fit() { return G.save.data.fitness || { str: 0, sta: 0 }; }
+  maxHealth() { return 100 + Math.floor(this.fit().sta / 2); }
+
+  applyLook(look) {
+    const c = this.char;
+    c.setModel(look.model || 'male');
+    c.paint = look.shirt || [1, 0.3, 0.55]; c.paint2 = look.pants || [0.2, 0.3, 0.55]; c.skin = look.skin || [0.93, 0.74, 0.58];
+  }
+
+  get vehicle() { return this.char.vehicle; }
+  get x() { return this.char.x; } get z() { return this.char.z; }
+
+  spawnAt(x, z, yaw = 0) {
+    const c = this.char;
+    c.x = x; c.z = z; c.y = Math.max(0, G.map.groundY(x, z)); c.yaw = yaw; c.vx = c.vz = c.vy = 0;
+    if (c.dead || this.state !== 'alive' || c.health <= 0) c.health = this.maxHealth(); // respawns heal, walking through doors doesn't
+    c.dead = false; c.pose.state = 'stand'; c.pose.fall = 0; c.hidden = false;
+    c.floorRef = null; this.activity = null; c.pose.activity = null;
+    this.camYaw = yaw; this.camPitch = 0.12;
+    this.state = 'alive';
+  }
+
+  // ------------------------------------------------------------ inventory helpers
+  inv() { return G.save.data.inv; }
+  hasWeapon(id) { return id === 'fist' || !!this.inv().weapons[id]; }
+  equip(id) {
+    if (id === 'drill' ? !this.inv().drill : !this.hasWeapon(id)) return;
+    this.equipped = id; this.reloadT = 0;
+    bus.emit('invChanged');
+  }
+  cycleWeapon(dir) {
+    const order = ['fist', 'pistol', 'smg', 'shotgun', 'rifle', 'rpg', 'drill'].filter((w) => (w === 'drill' ? this.inv().drill : this.hasWeapon(w)));
+    let i = order.indexOf(this.equipped);
+    i = (i + dir + order.length) % order.length;
+    this.equip(order[i]);
+  }
+  isGun() { const w = WEAPONS[this.equipped]; return !!w && !w.melee; }
+
+  useMedkit() {
+    const inv = this.inv();
+    if (inv.medkits <= 0) { G.ui.toast('No medkits. Order some on Zamazama 📱'); return; }
+    if (this.char.health >= this.maxHealth()) { G.ui.toast('Already at full health'); return; }
+    inv.medkits--; this.char.health = Math.min(this.maxHealth(), this.char.health + 65);
+    G.ui.toast('🩹 Medkit used'); bus.emit('sound', 'heal'); bus.emit('invChanged'); G.save.dirty();
+  }
+  useArmor() {
+    const inv = this.inv();
+    if (inv.armor <= 0) return;
+    if (this.char.armor >= 100) { G.ui.toast('Armor already full'); return; }
+    inv.armor--; this.char.armor = 100; G.ui.toast('🦺 Body armor on'); bus.emit('invChanged'); G.save.dirty();
+  }
+  useSnack() {
+    const inv = this.inv();
+    if (inv.snacks <= 0) return;
+    inv.snacks--; this.char.health = Math.min(this.maxHealth(), this.char.health + 20); G.ui.toast('🌮 Delicious. +20 HP'); bus.emit('invChanged'); G.save.dirty();
+  }
+
+  // ------------------------------------------------------------ update
+  update(dt, input) {
+    const c = this.char;
+    this._look = input.consumeLook();
+    if (this.state !== 'alive') { this.updateDead(dt); return; }
+    if (G.cutscene && G.cutscene.active) { c.animate(dt); return; } // the cutscene drives us
+    if (this.trans) { this.updateTransition(dt); this.char.weapon = null; return; }
+    if (this.activity && !c.vehicle) { this.updateActivity(dt, input); return; }
+    if (input.pressed.camera) this.camMode = (this.camMode + 1) % 3;
+    if (input.pressed.nextWeapon && !this.vehicle) this.cycleWeapon(1);
+    if (input.pressed.prevWeapon && !this.vehicle) this.cycleWeapon(-1);
+    if (c.vehicle) this.updateDriving(dt, input);
+    else this.updateFoot(dt, input);
+    this.updateTricks(dt);
+    // slow regen to 50 when not hurt for a while
+    this.regenT += dt;
+    if (this.regenT > 8 && c.health < 50 && !c.dead) c.health = Math.min(50, c.health + dt * 3);
+    if (c.health <= 0 && this.state === 'alive') this.wasted();
+  }
+
+  // after vehicles have moved: seat the driver and place the camera (no one-frame lag)
+  lateUpdate(dt, input) {
+    const c = this.char, v = c.vehicle;
+    if (v && this.state === 'alive') { v.placeDriver(c); c.pose.state = v.kind === 'bike' ? 'bike' : 'sit'; }
+    this.updateCamera(dt, this._look || { x: 0, y: 0 }, input);
+  }
+
+  updateFoot(dt, input) {
+    const c = this.char;
+    const P = c.pose;
+    // recovering from a knock-down
+    if (P.state === 'ragdoll') {
+      c.knockT -= dt;
+      c.physics(dt, c.vx * 0.9, c.vz * 0.9, 2);
+      c.animate(dt);
+      if (c.knockT <= 0 && !c.dead) { P.state = 'stand'; P.fall = 0; }
+      return;
+    }
+    const mv = input.move;
+    const yaw = this.camYaw;
+    // camera-relative movement (camera looks along +Z rotated by camYaw)
+    const fx = Math.sin(yaw), fz = Math.cos(yaw);
+    const rx = -Math.cos(yaw), rz = Math.sin(yaw);
+    let wx = fx * mv.y + rx * mv.x, wz = fz * mv.y + rz * mv.x;
+    const mag = Math.min(1, Math.hypot(wx, wz));
+    const wantAim = (input.aimHeld || input.fireHeld) && this.equipped !== 'drill' && !c.swimming;
+    this.aiming = wantAim && this.isGun();
+    const sprint = input.held.sprint && !this.aiming;
+    const speed = c.swimming ? 2.2 : this.aiming ? 2.4 : sprint ? 7.2 + this.fit().sta * 0.012 : 4.6;
+    if (mag > 0.01) { wx /= Math.max(mag, 1e-3); wz /= Math.max(mag, 1e-3); }
+    const tv = speed * mag;
+    c.physics(dt, wx * tv, wz * tv, c.grounded ? 14 : 2);
+    // facing
+    if (this.aiming || (wantAim && this.equipped === 'fist')) c.yaw += angDiff(this.camYaw, c.yaw) * Math.min(1, dt * 18);
+    else if (mag > 0.1) c.yaw += angDiff(Math.atan2(wx, wz), c.yaw) * Math.min(1, dt * 12);
+    // jump
+    if (input.pressed.jump && c.grounded && !c.swimming) { c.vy = 6.2; c.grounded = false; }
+    P.jumpY = 0;
+    // fall damage
+    if (c.grounded && (this.lastVy || 0) < -13) { this.hurt((-this.lastVy - 13) * 9, null); }
+    this.lastVy = c.vy;
+    // weapons
+    P.aim = this.aiming; P.twoHand = !!(WEAPONS[this.equipped] && WEAPONS[this.equipped].twoHand);
+    c.weapon = this.equipped === 'fist' || c.swimming ? null : this.equipped;
+    P.drill = this.equipped === 'drill' && input.held.use;
+    this.updateAimDir();
+    P.aimPitch = clamp(-this.camPitch * 0.9, -1.0, 1.0);
+    this.fireCd -= dt;
+    if (this.reloadT > 0) { this.reloadT -= dt; if (this.reloadT <= 0) this.finishReload(); }
+    if (input.pressed.reload) this.startReload();
+    const w = WEAPONS[this.equipped];
+    if (w && !c.swimming) {
+      const wantFire = w.auto ? input.fireHeld : input.firePressed || (input.fireHeld && w.melee);
+      if (wantFire && this.fireCd <= 0) this.shoot(w);
+    }
+    // interactions
+    this.nearVehicle = this.findVehicle();
+    if (input.pressed.enter && this.nearVehicle) this.beginEnter(this.nearVehicle);
+    if (input.slot >= 0) G.ui.useSlot(input.slot);
+    c.animate(dt);
+  }
+
+  // workouts, sleeping, dancing, drinking: stand still and play the animation; move/jump/F to stop
+  updateActivity(dt, input) {
+    const a = this.activity, c = this.char, P = c.pose;
+    a.t += dt;
+    if (P.activity !== a.type) { P.activity = a.type; P.actT = 0; }
+    P.style = a.style || 0;
+    c.vx = c.vz = 0; c.weapon = null; P.aim = false; this.aiming = false;
+    const mv = input.move;
+    if ((Math.hypot(mv.x, mv.y) > 0.5 && a.t > 0.35) || input.pressed.jump || input.pressed.enter) { this.endActivity(false); return; }
+    if (input.slot >= 0) G.ui.useSlot(input.slot);
+    if (a.t >= a.dur) { this.endActivity(true); return; }
+    c.animate(dt);
+  }
+  endActivity(done) {
+    const a = this.activity, c = this.char;
+    this.activity = null;
+    c.pose.activity = null; c.pose.rootPitch = 0; c.pose.rootY = 0;
+    if (a && a.lift) { c.y -= a.lift; c.vy = 0; } // off the bench / out of bed
+    if (a && a.from) { c.x = a.from[0]; c.z = a.from[1]; }
+    if (done && a && a.onDone) a.onDone();
+  }
+
+  updateAimDir() {
+    // aim along the camera ray, converging on whatever the crosshair is over
+    const cam = G.camera;
+    cam.getWorldDirection(_d);
+    const c = this.char;
+    let tx = cam.position.x + _d.x * 80, ty = cam.position.y + _d.y * 80, tz = cam.position.z + _d.z * 80;
+    // aim assist on touch / gamepad: snap to the closest target near the crosshair
+    this.aimTarget = null;
+    if (this.aiming && (G.isTouch || G.save.data.settings.aimAssist)) {
+      let best = null, bestS = 0.2;
+      const list = G.allChars();
+      for (const o of list) {
+        if (o === c || o.dead || o.hidden || o.friendly) continue;
+        const dx = o.x - cam.position.x, dy = o.y + 1.2 - cam.position.y, dz = o.z - cam.position.z;
+        const dl = Math.hypot(dx, dy, dz);
+        if (dl > 55 || dl < 1) continue;
+        const dot = (dx * _d.x + dy * _d.y + dz * _d.z) / dl;
+        const s = (1 - dot) * (1 + dl / 60);
+        if (dot > 0.965 && s < bestS && (o.hostile || o.isCop || o.cashier || o.remote || o.target)) { bestS = s; best = o; }
+      }
+      if (best) { tx = best.x; ty = best.y + 1.25; tz = best.z; this.aimTarget = best; }
+    }
+    if (!this.aimTarget) {
+      const hit = G.city.raycast(cam.position.x, cam.position.y, cam.position.z, _d.x, _d.y, _d.z, 80);
+      if (hit < 80) { tx = cam.position.x + _d.x * hit; ty = cam.position.y + _d.y * hit; tz = cam.position.z + _d.z * hit; }
+    }
+    const ox = c.x, oy = c.y + 1.45, oz = c.z;
+    _v.set(tx - ox, ty - oy, tz - oz).normalize();
+    this.aimDir.copy(_v);
+    this.aimOrigin = [ox, oy, oz];
+  }
+
+  shoot(w) {
+    const inv = this.inv();
+    const c = this.char;
+    if (w.melee) {
+      this.fireCd = 1 / w.rate;
+      c.pose.punch = 1;
+      // punch whoever is in front
+      const fx = Math.sin(c.yaw), fz = Math.cos(c.yaw);
+      for (const o of G.allChars()) {
+        if (o === c || o.dead) continue;
+        const dx = o.x - c.x, dz = o.z - c.z;
+        const d = Math.hypot(dx, dz);
+        if (d < 1.6 && (dx * fx + dz * fz) / (d || 1) > 0.5 && Math.abs(o.y - c.y) < 1.5) { bus.emit('hitChar', o, w.dmg * (1 + this.fit().str / 100), c, 'fist', fx, fz); bus.emit('sound', 'punch', c.x, c.z); break; }
+      }
+      bus.emit('gunshot', c, c.x, c.z, 'fist');
+      return;
+    }
+    const ws = inv.weapons[w.id];
+    if (!ws) return;
+    if (this.reloadT > 0) return;
+    if (ws.mag <= 0) { if (ws.reserve > 0) this.startReload(); else { G.ui.toast('Out of ammo — buy more at AmmoStation on Zamazama'); this.fireCd = 0.5; bus.emit('sound', 'click'); } return; }
+    ws.mag--;
+    this.fireCd = 1 / w.rate;
+    G.renderers.chars.handPos(c, _hand);
+    const o = this.aimOrigin;
+    const hx = _hand.x, hy = _hand.y, hz = _hand.z;
+    G.weapons.fire(c, w.id, hx, hy, hz, this.aimDir.x, this.aimDir.y, this.aimDir.z, { team: 'player', spreadMul: this.aimTarget ? 0.6 : 1 });
+    if (G.net) G.net.sendShot(w.id, hx, hy, hz, this.aimDir.x, this.aimDir.y, this.aimDir.z);
+    if (ws.mag === 0 && ws.reserve > 0) this.startReload();
+    bus.emit('invChanged');
+  }
+  startReload() {
+    const w = WEAPONS[this.equipped];
+    const ws = this.inv().weapons[this.equipped];
+    if (!w || w.melee || !ws || ws.reserve <= 0 || ws.mag >= w.mag || this.reloadT > 0) return;
+    this.reloadT = w.reload; bus.emit('sound', 'reload');
+  }
+  finishReload() {
+    const w = WEAPONS[this.equipped];
+    const ws = this.inv().weapons[this.equipped];
+    if (!w || !ws) return;
+    const need = w.mag - ws.mag, take = Math.min(need, ws.reserve);
+    ws.mag += take; ws.reserve -= take; bus.emit('invChanged'); G.save.dirty();
+  }
+
+  findVehicle() {
+    const c = this.char;
+    let best = null, bd = 3.2;
+    for (const v of G.vehicles.list) {
+      if ((v.static && !v.npcProxy) || v.destroyed || v.kind === 'heli' || v.noEnter) continue;
+      const dx = c.x - v.x, dz = c.z - v.z;
+      const cs = Math.cos(v.yaw), sn = Math.sin(v.yaw);
+      const lx = dx * cs - dz * sn, lz = dx * sn + dz * cs;
+      const ex = Math.max(0, Math.abs(lx) - v.def.wid / 2), ez = Math.max(0, Math.abs(lz) - v.def.len / 2);
+      const d = Math.hypot(ex, ez);
+      if (d < bd && Math.abs(c.y - v.y) < 2.5) { bd = d; best = v; }
+    }
+    return best;
+  }
+
+  // ------------------------------------------------------------ animated enter / exit
+  beginEnter(v) {
+    if (v.driver && v.driver.remote) { G.ui.toast("That's another player's ride!"); return; }
+    if (v.npcProxy) { if (v.remote) return; v = G.net.takeVehicle(v); } // Ultra shared world: ask the host for it
+    this.trans = { type: 'enter', v, t: 0, phase: 'walk' };
+    this.aiming = false; this.char.pose.aim = false;
+  }
+  beginExit() {
+    const c = this.char, v = c.vehicle;
+    if (!v) return;
+    v.driver = null; c.vehicle = null;
+    v.ctrl.throttle = 0; v.ctrl.steer = 0; v.ctrl.handbrake = true; v.ctrl.wheelie = false; v.ctrl.stoppie = false;
+    v.siren = false;
+    if (v.kind === 'bike' && v.fallen <= 0) v.roll = 0;
+    const seat = { x: c.x, y: c.y, z: c.z, yaw: c.yaw, pitch: c.pose.rootPitch, roll: c.pose.rootRoll };
+    const door = this.freeDoor(v);
+    this.trans = { type: 'exit', v, t: 0, seat, door };
+    c.hidden = false;
+    bus.emit('exitVehicle', v);
+    bus.emit('invChanged');
+  }
+  freeDoor(v) {
+    const tryPos = [v.doorPos(1), v.doorPos(-1), [v.x - Math.sin(v.yaw) * (v.def.len / 2 + 1), v.z - Math.cos(v.yaw) * (v.def.len / 2 + 1)]];
+    for (const [x, z] of tryPos) {
+      const out = { x: 0, z: 0, nx: 0, nz: 0, hit: 0 };
+      if (!G.city.collideCircle(x, z, 0.4, v.y, out)) return { x, z };
+    }
+    return { x: tryPos[0][0], z: tryPos[0][1] };
+  }
+  updateTransition(dt) {
+    const tr = this.trans, c = this.char, v = tr.v, P = c.pose;
+    tr.t += dt;
+    const ease = (k) => k * k * (3 - 2 * k);
+    if (v.destroyed || v.removed) { this.trans = null; P.state = 'stand'; P.sitBlend = 1; c.hidden = false; return; }
+    if (tr.type === 'enter') {
+      const [dx, dz] = v.doorPos(1);
+      if (tr.phase === 'walk') {
+        const ex = dx - c.x, ez = dz - c.z, d = Math.hypot(ex, ez);
+        if (d > 9) { this.trans = null; return; } // it drove off
+        if (d < 0.35 || tr.t > 1.6) { tr.phase = v.driver ? 'jack' : 'open'; tr.t = 0; c.x = dx; c.z = dz; c.vx = c.vz = 0; }
+        else { c.physics(dt, ex / d * 4, ez / d * 4, 16); c.yaw += angDiff(Math.atan2(ex, ez), c.yaw) * Math.min(1, dt * 12); }
+        c.animate(dt);
+        return;
+      }
+      // face the car while opening the door / pulling the driver out
+      c.yaw += angDiff(Math.atan2(v.x - c.x, v.z - c.z), c.yaw) * Math.min(1, dt * 14);
+      c.x = dx; c.z = dz; c.vx = c.vz = 0;
+      if (tr.phase === 'jack' || tr.phase === 'open') {
+        P.reach = Math.min(1, tr.t / 0.4);
+        if (tr.phase === 'jack' && tr.t > 0.3 && v.driver) {
+          const drv = v.driver;
+          bus.emit('carjack', v, drv);
+          v.driver = null; drv.vehicle = null;
+        }
+        const dur = v.kind === 'bike' ? 0.15 : 0.4;
+        if (tr.t >= dur) { tr.phase = 'in'; tr.t = 0; P.reach = 0; tr.from = { x: c.x, y: c.y, z: c.z, yaw: c.yaw }; if (v.kind === 'bike' && v.fallen > 0) { v.fallen = 0; v.roll = 0; } }
+        c.animate(dt);
+        return;
+      }
+      // sliding into the seat / swinging a leg over
+      const dur = v.kind === 'bike' ? 0.5 : 0.6;
+      const k = Math.min(1, tr.t / dur), e = ease(k);
+      v.placeDriver(c); // where the seat is
+      const f = tr.from;
+      c.x = f.x + (c.x - f.x) * e; c.y = f.y + (c.y - f.y) * e; c.z = f.z + (c.z - f.z) * e;
+      c.yaw = f.yaw + angDiff(c.yaw, f.yaw) * e;
+      P.rootPitch *= e; P.rootRoll *= e;
+      P.sitBlend = e; P.mount = v.kind === 'bike' ? k : 0;
+      c.hidden = false;
+      if (k >= 1) { this.trans = null; P.sitBlend = 1; P.mount = 0; this.enterVehicle(v); }
+      return;
+    }
+    // exit
+    const dur = v.kind === 'bike' ? 0.45 : 0.55;
+    const k = Math.min(1, tr.t / dur), e = ease(k);
+    const S = tr.seat, D = tr.door;
+    const gy = Math.max(G.map.groundY(D.x, D.z), v.y);
+    c.x = S.x + (D.x - S.x) * e; c.z = S.z + (D.z - S.z) * e;
+    c.y = S.y + (gy - S.y) * e;
+    P.state = v.kind === 'bike' ? 'bike' : 'sit';
+    P.sitBlend = 1 - e; P.mount = v.kind === 'bike' ? 1 - k : 0;
+    P.rootPitch = S.pitch * (1 - e); P.rootRoll = S.roll * (1 - e);
+    c.yaw = S.yaw;
+    if (k >= 1) {
+      this.trans = null;
+      P.state = 'stand'; P.sitBlend = 1; P.mount = 0; P.rootPitch = 0; P.rootRoll = 0; P.rootY = 0;
+      c.x = D.x; c.z = D.z; c.y = gy; c.vx = c.vz = 0;
+      if (v.kind === 'bike' && Math.abs(v.speed) < 3 && v.fallen <= 0) { v.roll = 0.25; }
+    }
+  }
+
+  enterVehicle(v) {
+    const c = this.char;
+    if (v.driver && v.driver !== c) {
+      const drv = v.driver;
+      if (drv.remote) { G.ui.toast("That's another player's ride!"); return; }
+      bus.emit('carjack', v, drv);
+      v.driver = null; drv.vehicle = null;
+    }
+    if (v.kind === 'bike' && v.fallen > 0) { v.fallen = 0; v.roll = 0; }
+    c.vehicle = v; v.driver = c;
+    c.pose.aim = false;
+    this.aiming = false;
+    this.camYaw = v.yaw;
+    bus.emit('enterVehicle', v);
+    bus.emit('invChanged');
+  }
+
+  exitVehicle(bail) {
+    const c = this.char, v = c.vehicle;
+    if (!v) return;
+    v.driver = null; c.vehicle = null;
+    v.ctrl.throttle = 0; v.ctrl.steer = 0; v.ctrl.handbrake = true; v.ctrl.wheelie = false; v.ctrl.stoppie = false;
+    v.siren = false;
+    c.hidden = false;
+    c.pose.state = 'stand'; c.pose.rootPitch = 0; c.pose.rootRoll = 0; c.pose.rootY = 0; c.pose.sitBlend = 1; c.pose.mount = 0;
+    this.trans = null;
+    // driver door first, then passenger side, then on top of the roof as a last resort
+    const tryPos = [v.doorPos(1), v.doorPos(-1), [v.x - Math.sin(v.yaw) * (v.def.len / 2 + 1), v.z - Math.cos(v.yaw) * (v.def.len / 2 + 1)]];
+    let placed = false;
+    for (const [x, z] of tryPos) {
+      const out = { x: 0, z: 0, nx: 0, nz: 0, hit: 0 };
+      if (!G.city.collideCircle(x, z, 0.4, v.y, out)) { c.x = x; c.z = z; placed = true; break; }
+    }
+    if (!placed) { c.x = tryPos[0][0]; c.z = tryPos[0][1]; }
+    c.y = Math.max(G.map.groundY(c.x, c.z), v.y);
+    c.yaw = v.yaw;
+    if (v.kind === 'bike') { if (Math.abs(v.speed) < 3 && v.fallen <= 0) { v.fallen = 0; v.roll = 0.25; v.static = false; } }
+    if (bail) { c.knock(v.vx * 0.8, v.vz * 0.8, 1.4); this.hurt(Math.min(40, Math.abs(v.speed) * 1.5), null); }
+    else { c.vx = v.vx * 0.3; c.vz = v.vz * 0.3; }
+    bus.emit('exitVehicle', v);
+    bus.emit('invChanged');
+  }
+
+  updateDriving(dt, input) {
+    const c = this.char, v = c.vehicle;
+    if (v.destroyed || v.removed) { this.exitVehicle(false); return; }
+    const mv = input.move;
+    v.ctrl.throttle = mv.y;
+    v.ctrl.steer = mv.x;
+    v.ctrl.handbrake = v.kind !== 'bike' && !!input.held.jump;
+    v.ctrl.wheelie = v.kind === 'bike' && input.wheelieHeld;
+    v.ctrl.stoppie = v.kind === 'bike' && input.stoppieHeld;
+    if (input.pressed.horn) { v.horn = 0.4; bus.emit('horn', v); }
+    if (v.police && input.pressed.horn) v.siren = !v.siren;
+    if (input.pressed.enter) {
+      if (Math.abs(v.speed) > 9) this.exitVehicle(true);
+      else if (Math.abs(v.speed) > 3) this.exitVehicle(false);
+      else this.beginExit();
+      return;
+    }
+    if (input.slot >= 0) G.ui.useSlot(input.slot);
+    this.aiming = false; c.pose.aim = false;
+  }
+
+  // ------------------------------------------------------------ tricks: wheelies pay the bills
+  updateTricks(dt) {
+    const v = this.vehicle;
+    let kind = null;
+    if (v && !v.destroyed && v.fallen <= 0) {
+      if (v.kind === 'bike' && v.grounded && Math.abs(v.speed) > 2.5) {
+        if (v.wheelie > 0.18) kind = 'WHEELIE';
+        else if (v.wheelie < -0.15) kind = 'STOPPIE';
+      }
+      if (!v.grounded && v.airT > 0.35 && v.y > -0.5) kind = 'AIR';
+    }
+    const t = this.trick;
+    if (kind) {
+      if (!t || t.kind !== kind) { if (t) this.endTrick(); this.trick = { kind, t: 0, money: 0, acc: 0 }; }
+      const tr = this.trick;
+      tr.t += dt;
+      const base = v.kind === 'bike' ? v.def.trick : 8;
+      const mult = 1 + Math.min(tr.t / 3, 3);
+      const rate = base * (kind === 'STOPPIE' ? 1.5 : kind === 'AIR' ? 2 : 1) * mult;
+      tr.acc += rate * dt;
+      if (tr.acc >= 1) { const whole = Math.floor(tr.acc); tr.acc -= whole; tr.money += whole; G.save.addMoney(whole, true); }
+      tr.rate = rate;
+    } else if (t) this.endTrick();
+  }
+  endTrick() {
+    const t = this.trick;
+    this.trick = null;
+    if (t && t.money > 0) G.ui.trickDone(t);
+    if (t) bus.emit('trickDone', t);
+  }
+
+  // ------------------------------------------------------------ damage / death
+  hurt(amount, from) {
+    if (this.state !== 'alive' || amount <= 0) return;
+    if (G.save.data.settings.god) return;
+    this.char.damage(amount, from);
+    this.regenT = 0;
+    G.ui.hurtFlash(amount);
+  }
+  wasted() {
+    if (this.vehicle) this.exitVehicle(false);
+    this.char.die(); this.state = 'wasted'; this.stateT = 0;
+    if (G.cutscene && G.cutscene.enabled) G.cutscene.wasted();
+    this.endTrick();
+    bus.emit('playerWasted');
+    G.ui.bigText('WASTED', '#ff3b3b');
+    bus.emit('sound', 'wasted');
+  }
+  busted() {
+    if (this.state !== 'alive') return;
+    if (this.vehicle) this.exitVehicle(false);
+    this.state = 'busted'; this.stateT = 0;
+    this.char.pose.handsUp = true; this.char.vx = this.char.vz = 0;
+    // Ultra: get cuffed and driven off (the respawn waits for the cutscene)
+    if (G.cutscene && G.cutscene.enabled && G.cutscene.busted(() => { this.waitCut = false; this.stateT = 99; })) this.waitCut = true;
+    this.endTrick();
+    bus.emit('playerBusted');
+    G.ui.bigText('BUSTED', '#4da3ff');
+    bus.emit('sound', 'busted');
+  }
+  updateDead(dt) {
+    const c = this.char;
+    if (this.waitCut) { c.animate(dt); return; }
+    this.stateT += dt;
+    if (this.state === 'busted') { c.pose.handsUp = true; c.pose.walk = 0; }
+    c.animate(dt);
+    if (this.stateT > 4.5) {
+      const busted = this.state === 'busted';
+      const pois = G.map.pois.filter((p) => p.type === (busted ? 'police' : 'hospital'));
+      let best = pois[0], bd = 1e18;
+      for (const p of pois) { const d = (p.doorX - c.x) ** 2 + (p.doorZ - c.z) ** 2; if (d < bd) { bd = d; best = p; } }
+      const fee = busted ? Math.min(Math.floor(G.save.data.money * 0.1), 5000) : Math.min(G.save.data.money, 250);
+      G.save.addMoney(-fee);
+      G.ui.toast(busted ? `👮 Released from custody. Bail: ${fmtMoney(fee)}` : `🏥 Patched up at ${best.name}. Bill: ${fmtMoney(fee)}`);
+      c.pose.handsUp = false;
+      this.spawnAt(best.doorX + Math.sin(best.yaw) * 3, best.doorZ + Math.cos(best.yaw) * 3, best.yaw);
+      bus.emit('playerRespawn', busted);
+    }
+  }
+
+  // ------------------------------------------------------------ camera
+  updateCamera(dt, look, input) {
+    if (this.cinematic) return; // a cutscene / auto-park owns the camera
+    const c = this.char, v = c.vehicle;
+    const cam = G.camera;
+    const sensY = G.save.data.settings.invertY ? -1 : 1;
+    if (Math.abs(look.x) + Math.abs(look.y) > 0) this.lookIdle = 0; else this.lookIdle += dt;
+    this.camYaw -= look.x;
+    this.camPitch = clamp(this.camPitch + look.y * sensY, -0.9, 1.2);
+    let tx, ty, tz, dist, height;
+    if (v) {
+      // chase cam swings back behind the car when you stop looking around
+      const sp = Math.hypot(v.vx, v.vz);
+      if (this.lookIdle > 1.2 && (sp > 3 || this.lookIdle > 3)) {
+        const behind = v.speed < -2 ? v.yaw + Math.PI : v.yaw;
+        this.camYaw += angDiff(behind, this.camYaw) * Math.min(1, dt * 2.4);
+        this.camPitch = smooth(this.camPitch, 0.18, 1.5, dt);
+      }
+      const big = v.def.len;
+      dist = [big * 0.75 + 3.6, big * 0.5 + 2.2, big * 1.2 + 6][this.camMode] + Math.min(sp * 0.05, 2);
+      height = 1.3 + big * 0.12;
+      tx = v.x; ty = v.y + height; tz = v.z;
+      if (input.held.lookBack) { this.camYaw = v.yaw + Math.PI; }
+    } else {
+      const aim = this.aiming;
+      dist = aim ? 2.1 : [4.4, 3.0, 7.0][this.camMode];
+      height = 1.62;
+      const P = c.pose;
+      const lying = P.state === 'ragdoll' || P.state === 'dead';
+      tx = c.x; ty = c.y + (lying ? 0.6 : height); tz = c.z;
+      if (aim) { // over the right shoulder
+        tx += -Math.cos(this.camYaw) * 0.65; tz += Math.sin(this.camYaw) * 0.65;
+      }
+    }
+    if (this.interior) dist = Math.min(dist, 3.2);
+    const fl = c.floorRef;
+    if (fl && !fl.open) dist = Math.min(dist, 2.9);
+    if (this.buzz > 0) { // tipsy
+      this.buzz = Math.max(0, this.buzz - dt * 0.9);
+      const b = Math.min(1, this.buzz / 60), T = G.t || 0;
+      tx += Math.sin(T * 0.83) * 0.35 * b; ty += Math.sin(T * 1.31) * 0.12 * b; tz += Math.cos(T * 0.71) * 0.35 * b;
+      this.camYaw += Math.sin(T * 0.6) * 0.004 * b;
+    }
+    this.camDist = smooth(this.camDist, dist, 8, dt);
+    const cp = Math.cos(this.camPitch), sp = Math.sin(this.camPitch);
+    let dx = -Math.sin(this.camYaw) * cp, dy = sp, dz = -Math.cos(this.camYaw) * cp;
+    // collide camera with buildings
+    let d = this.camDist;
+    const hit = G.city.raycast(tx, ty, tz, dx, dy, dz, d + 0.4);
+    if (hit < d + 0.4) d = Math.max(0.6, hit - 0.4);
+    let cx = tx + dx * d, cy = ty + dy * d, cz = tz + dz * d;
+    const g = fl ? fl.y : G.map.groundY(cx, cz);
+    if (cy < g + 0.4) cy = g + 0.4;
+    if (fl && !fl.open && cy > fl.y + 2.75) cy = fl.y + 2.75; // under the ceiling
+    // shake
+    const sh = G.weapons.shake;
+    if (sh > 0) { cx += rand(-1, 1) * sh * 0.3; cy += rand(-1, 1) * sh * 0.3; cz += rand(-1, 1) * sh * 0.3; }
+    cam.position.set(cx, cy, cz);
+    this.camLook.set(tx, ty + (v ? 0 : 0.05), tz);
+    cam.lookAt(this.camLook);
+    const fovT = v ? 66 + clamp(Math.abs(v.speed) * 0.25, 0, 14) : this.aiming ? 52 : 65;
+    if (Math.abs(cam.fov - fovT) > 0.2) { cam.fov = smooth(cam.fov, fovT, 4, dt); cam.updateProjectionMatrix(); }
+    cam.updateMatrixWorld();
+  }
+}

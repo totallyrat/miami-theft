@@ -1,0 +1,653 @@
+// Vehicles: definitions, arcade physics (cars + bikes with wheelie balance), damage and instanced rendering.
+import * as THREE from './three.js';
+import { G, clamp, lerp, smooth, angWrap, rand, pick, bus, SpatialHash } from './game.js';
+import { MODELS, vehicleGeo, bikeInfo, GeoBuilder, F } from './models.js';
+import { MAT } from './render.js';
+
+const C = (h) => h;
+const CAR_COLS = [0xd62828, 0xf77f00, 0xfcbf49, 0x2a9d8f, 0x264653, 0xe9edf2, 0x1d1d1f, 0x8d99ae, 0x3a86ff, 0xff006e, 0x8338ec, 0x06d6a0, 0xb5838d, 0x6d6875, 0xa3c4f3];
+const NEON = [0xff2fa0, 0x29f0ff, 0xb05cff, 0x3dff8b, 0xffe14d, 0xff7b3a, 0xffffff, 0x111111];
+
+// kind: car | bike | heli | tank.  speeds in m/s.  price 0 = not for sale
+export const VEH = {
+  hatch: { name: 'Brazuca Hatch', model: 'hatch', kind: 'car', cls: 'Economy', price: 3500, max: 33, acc: 8, grip: 7, steer: 0.62, len: 3.7, wid: 1.95, hp: 700, traffic: 9, cols: CAR_COLS, seat: [0.45, 0.6, 0.1] },
+  sedan: { name: 'Palmetto Sedan', model: 'sedan', kind: 'car', cls: 'Economy', price: 6000, max: 36, acc: 9, grip: 7, steer: 0.6, len: 4.5, wid: 1.85, hp: 800, traffic: 12, cols: CAR_COLS },
+  taxi: { name: 'Flamingo Cab', model: 'taxi', kind: 'car', cls: 'Economy', price: 7000, max: 37, acc: 9, grip: 7, steer: 0.6, len: 4.6, wid: 1.9, hp: 800, traffic: 6, cols: [0xffd23f, 0xff8fb8] },
+  van: { name: 'Sunshine Van', model: 'van', kind: 'car', cls: 'Utility', price: 9000, max: 32, acc: 7, grip: 6, steer: 0.55, len: 5.2, wid: 2.05, hp: 1000, traffic: 6, cols: [0xffffff, 0xf2e8cf, 0x7fb7be, 0xe76f51] },
+  pickup: { name: 'Everglades Pickup', model: 'pickup', kind: 'car', cls: 'Utility', price: 14000, max: 38, acc: 10, grip: 6.5, steer: 0.55, len: 5.1, wid: 2.0, hp: 1000, traffic: 6, cols: CAR_COLS },
+  suv: { name: 'Gator SUV', model: 'suv', kind: 'car', cls: 'Utility', price: 22000, max: 41, acc: 11, grip: 6.5, steer: 0.55, len: 4.8, wid: 2.0, hp: 1100, traffic: 6, cols: CAR_COLS },
+  coupe: { name: 'Vice Coupe', model: 'coupe', kind: 'car', cls: 'Sport', price: 12000, max: 43, acc: 12, grip: 8, steer: 0.62, len: 4.3, wid: 1.85, hp: 750, traffic: 5, cols: CAR_COLS },
+  muscle: { name: 'Bayside Stallion', model: 'muscle', kind: 'car', cls: 'Muscle', price: 18000, max: 47, acc: 14, grip: 6.5, steer: 0.58, len: 4.7, wid: 2.0, hp: 900, traffic: 4, cols: CAR_COLS },
+  muscle2: { name: 'Hurricane SS', model: 'muscle2', kind: 'car', cls: 'Muscle', price: 35000, max: 53, acc: 16, grip: 6.8, steer: 0.58, len: 4.8, wid: 1.95, hp: 950, traffic: 2, cols: CAR_COLS },
+  challenger: { name: 'Vigilante 392', model: 'challenger', kind: 'car', cls: 'Muscle', price: 48000, max: 57, acc: 17, grip: 7.2, steer: 0.56, len: 5.0, wid: 2.05, hp: 1050, traffic: 2, cols: CAR_COLS },
+  datsun: { name: 'Kyoto 130', model: 'datsun', kind: 'car', cls: 'Classic', price: 9500, max: 39, acc: 9, grip: 7, steer: 0.6, len: 4.6, wid: 1.9, hp: 800, traffic: 6, cols: [0x6b4cff, 0xd62828, 0xf2e8cf, 0x2a9d8f, 0xf77f00, 0x1d1d1f, 0x8d99ae, 0xb5838d] },
+  rotary: { name: 'Rotary RX', model: 'rotary', kind: 'car', cls: 'Sport', price: 26000, max: 51, acc: 15, grip: 9, steer: 0.62, len: 4.35, wid: 2.0, hp: 750, traffic: 2, cols: CAR_COLS },
+  supercar: { name: 'Neon Diablo', model: 'supercar', kind: 'car', cls: 'Super', price: 120000, max: 64, acc: 21, grip: 11, steer: 0.6, len: 4.5, wid: 2.0, hp: 700, traffic: 1, cols: NEON },
+  limo: { name: 'Ocean Drive Limo', model: 'limo', kind: 'car', cls: 'Luxury', price: 60000, max: 40, acc: 9, grip: 6.5, steer: 0.5, len: 7.0, wid: 1.95, hp: 1200, traffic: 1, cols: [0x111111, 0xffffff, 0xff8fb8] },
+  icecream: { name: 'Mr. Freezy', model: 'icecream', kind: 'car', cls: 'Fun', price: 15000, max: 29, acc: 7, grip: 6, steer: 0.55, len: 5.2, wid: 2.05, hp: 1000, traffic: 1, cols: [0x9ad9f5, 0xffc9de] },
+  buggy: { name: 'Dune Buggy', model: 'buggy', kind: 'car', cls: 'Fun', price: 11000, max: 41, acc: 14, grip: 6, steer: 0.65, len: 3.6, wid: 1.9, hp: 600, traffic: 1, cols: NEON, open: true, seat: [0.0, 0.5, -0.35] },
+  golfcart: { name: 'Golf Cart', model: 'golfcart', kind: 'car', cls: 'Fun', price: 2500, max: 14, acc: 5, grip: 7, steer: 0.7, len: 2.3, wid: 1.25, hp: 400, traffic: 0, cols: [0xffffff, 0x3dff8b, 0xff8fb8], open: true, seat: [0.28, 0.5, -0.35] },
+  monster: { name: 'Swamp Monster', model: 'monster', kind: 'car', cls: 'Fun', price: 85000, max: 41, acc: 13, grip: 7, steer: 0.5, len: 5.0, wid: 2.6, hp: 2000, traffic: 0, cols: CAR_COLS },
+  bus: { name: 'Metro Bus', model: 'bus', kind: 'car', cls: 'Utility', price: 40000, max: 26, acc: 5, grip: 6, steer: 0.45, len: 11, wid: 2.6, hp: 2500, traffic: 2, cols: [0xff7b3a, 0x2a9d8f, 0xffffff] },
+  police: { name: 'Police Cruiser', model: 'police', kind: 'car', cls: 'Emergency', price: 0, max: 50, acc: 14, grip: 8, steer: 0.6, len: 4.9, wid: 2.0, hp: 1100, traffic: 0, cols: [0xffffff], police: true },
+  swatvan: { name: 'SWAT Van', model: 'van', kind: 'car', cls: 'Emergency', price: 0, max: 40, acc: 11, grip: 7, steer: 0.55, len: 5.2, wid: 2.05, hp: 1800, traffic: 0, cols: [0x14161c], police: true },
+  tank: { name: 'Rhino Tank', model: 'tank', kind: 'tank', cls: 'Military', price: 2500000, max: 17, acc: 6, grip: 12, steer: 0.9, len: 6.8, wid: 3.2, hp: 9000, traffic: 0, cols: [0x4b5a32] },
+  heli: { name: 'Police Helicopter', model: 'heli', kind: 'heli', cls: 'Emergency', price: 0, max: 40, acc: 10, grip: 1, steer: 1, len: 11, wid: 3, hp: 2500, traffic: 0, cols: [0x16233d], police: true },
+  // ---------------------------------------------------- bikes ($/s = money per second on one wheel)
+  bmx: { name: 'BMX Bandit', model: 'bmx', kind: 'bike', cls: 'Bikes', price: 400, max: 13, acc: 4, grip: 9, steer: 0.75, len: 1.6, wid: 0.6, hp: 200, traffic: 0, cols: NEON, trick: 1, bal: 1.15, margin: 0.55, lift: 8, gk: 5, damp: 3.4 },
+  scooter: { name: 'Zoomer 50', model: 'scooter', kind: 'bike', cls: 'Bikes', price: 1200, max: 20, acc: 6, grip: 9, steer: 0.7, len: 1.8, wid: 0.7, hp: 300, traffic: 2, cols: [0xff8fb8, 0x9ad9f5, 0xfff3b0, 0xffffff], trick: 2, bal: 1.05, margin: 0.4, lift: 7, gk: 6, damp: 3 },
+  dirt: { name: 'Dirt Viper 250', model: 'dirt', kind: 'bike', cls: 'Bikes', price: 5500, max: 36, acc: 12, grip: 9, steer: 0.68, len: 2.1, wid: 0.8, hp: 400, traffic: 1, cols: [0xff7b3a, 0x3dff8b, 0x3a86ff, 0xffe14d], trick: 6, bal: 1.2, margin: 0.5, lift: 10, gk: 6, damp: 3.2 },
+  chopper: { name: 'Highway Hog', model: 'chopper', kind: 'bike', cls: 'Bikes', price: 14000, max: 43, acc: 11, grip: 8, steer: 0.55, len: 2.5, wid: 0.9, hp: 600, traffic: 1, cols: [0x111111, 0xd62828, 0x6d6875], trick: 5, bal: 1.0, margin: 0.28, lift: 9, gk: 7.5, damp: 2.4 },
+  naked: { name: 'Street Fighter 600', model: 'naked', kind: 'bike', cls: 'Bikes', price: 9000, max: 48, acc: 15, grip: 10, steer: 0.65, len: 2.1, wid: 0.8, hp: 450, traffic: 1, cols: CAR_COLS, trick: 8, bal: 1.18, margin: 0.4, lift: 11, gk: 6.5, damp: 2.8 },
+  sport: { name: 'Ninjette R', model: 'sport', kind: 'bike', cls: 'Bikes', price: 16000, max: 58, acc: 18, grip: 10.5, steer: 0.62, len: 2.1, wid: 0.8, hp: 450, traffic: 1, cols: [0x3dff8b, 0xff2fa0, 0x3a86ff, 0xd62828, 0x111111], trick: 12, bal: 1.15, margin: 0.33, lift: 12, gk: 7, damp: 2.4 },
+  superbike: { name: 'Hyperion R1', model: 'superbike', kind: 'bike', cls: 'Bikes', price: 42000, max: 70, acc: 24, grip: 11, steer: 0.6, len: 2.1, wid: 0.8, hp: 500, traffic: 0, cols: [0x111111, 0xffffff, 0x29f0ff, 0xff2fa0], trick: 20, bal: 1.15, margin: 0.28, lift: 14, gk: 7.5, damp: 2.2 },
+  policebike: { name: 'Police Bike', model: 'policebike', kind: 'bike', cls: 'Emergency', price: 0, max: 50, acc: 15, grip: 10, steer: 0.62, len: 2.1, wid: 0.8, hp: 500, traffic: 0, cols: [0xffffff], police: true, trick: 8, bal: 1.15, margin: 0.4, lift: 11, gk: 6.5, damp: 2.8 },
+};
+for (const k in VEH) { VEH[k].id = k; }
+export const TRAFFIC_TYPES = Object.keys(VEH).filter((k) => VEH[k].traffic > 0);
+const TRAFFIC_W = TRAFFIC_TYPES.reduce((a, k) => a + VEH[k].traffic, 0);
+export function randomTrafficType() {
+  let r = Math.random() * TRAFFIC_W;
+  for (const k of TRAFFIC_TYPES) { r -= VEH[k].traffic; if (r <= 0) return k; }
+  return 'sedan';
+}
+
+const _col = { x: 0, z: 0, nx: 0, nz: 0, hit: 0 };
+const _hip = new THREE.Vector3();
+const _m4 = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _v = new THREE.Vector3(), _one = new THREE.Vector3(1, 1, 1);
+let NEXT_ID = 1;
+
+export class Vehicle {
+  constructor(type, x, z, yaw = 0, paint) {
+    const d = VEH[type];
+    this.id = NEXT_ID++;
+    this.type = type; this.def = d;
+    this.kind = d.kind;
+    this.x = x; this.y = G.map ? Math.max(0, G.map.groundY(x, z)) : 0; this.z = z; this.yaw = yaw;
+    this.vx = 0; this.vz = 0; this.vy = 0; this.yawRate = 0;
+    this.speed = 0;
+    this.health = d.hp; this.maxHealth = d.hp;
+    this.paint = new THREE.Color(paint !== undefined ? paint : pick(d.cols));
+    this.ctrl = { throttle: 0, steer: 0, handbrake: false, wheelie: false, stoppie: false };
+    this.driver = null;
+    this.pitch = 0; this.roll = 0;
+    this.wheelie = 0; this.wv = 0; // bike balance angle (+ wheelie, - stoppie)
+    this.fallen = 0;
+    this.grounded = true;
+    this.destroyed = false; this.fireT = 0;
+    this.siren = false;
+    this.police = !!d.police;
+    this.wheelbase = d.len * 0.62;
+    this.turret = 0; // tank turret yaw (relative)
+    this.rotor = 0;
+    this.alt = 0; // heli altitude
+    this.static = false;
+    this.lastImpact = 0;
+    this.horn = 0;
+    // collision circles along the length
+    const r = d.kind === 'bike' ? 0.45 : d.wid / 2;
+    const n = d.kind === 'bike' ? 2 : Math.max(2, Math.round(d.len / d.wid));
+    this.circR = r;
+    this.circles = [];
+    for (let i = 0; i < n; i++) this.circles.push(n === 1 ? 0 : -d.len / 2 + r + (i / (n - 1)) * (d.len - 2 * r));
+    if (d.kind === 'bike') { this.bike = bikeInfo(d.model); this.circles = [-0.5, 0.5]; }
+  }
+
+  get forwardX() { return Math.sin(this.yaw); }
+  get forwardZ() { return Math.cos(this.yaw); }
+
+  update(dt) {
+    const d = this.def;
+    if (this.static) return;
+    if (this.kind === 'heli') return this.updateHeli(dt);
+    if (this.destroyed) {
+      this.vx *= Math.exp(-2 * dt); this.vz *= Math.exp(-2 * dt);
+      this.x += this.vx * dt; this.z += this.vz * dt;
+      this.fireT += dt;
+      if (this.fireT < 15 && Math.random() < dt * 8) G.weapons && G.weapons.smoke(this.x, this.y + 1.2, this.z, 1.2, true);
+      return;
+    }
+    const c = this.ctrl;
+    const fx = Math.sin(this.yaw), fz = Math.cos(this.yaw);
+    const rx = -Math.cos(this.yaw), rz = Math.sin(this.yaw); // driver's right
+    let vF = this.vx * fx + this.vz * fz, vR = this.vx * rx + this.vz * rz;
+    const thr = this.driver ? clamp(c.throttle, -1, 1) : 0;
+    const water = this.y < -0.8;
+    const bike = this.kind === 'bike';
+    const groundedish = this.grounded && !water && this.fallen <= 0;
+    if (groundedish && !bike && G.R.ultra && this.kind === 'car') {
+      // Ultra: tyre-slip model (see tirePhysics)
+      const res = this.tirePhysics(dt, thr, vF, vR);
+      vF = res.vF; vR = res.vR;
+    } else if (groundedish) {
+      const max = d.max * (this.health < d.hp * 0.25 ? 0.6 : 1);
+      if (thr > 0) {
+        if (vF < -0.5) vF += 20 * thr * dt;
+        else vF += d.acc * thr * dt * Math.max(0, 1 - (vF / max) * (vF / max));
+      } else if (thr < 0) {
+        if (vF > 0.5) vF += 22 * thr * dt;
+        else if (vF > -max * 0.35) vF += d.acc * 0.6 * thr * dt;
+      } else {
+        vF -= Math.sign(vF) * Math.min(Math.abs(vF), (1.2 + Math.abs(vF) * 0.06) * dt);
+      }
+      if (c.handbrake && !bike) vF -= Math.sign(vF) * Math.min(Math.abs(vF), 9 * dt);
+      // steering (bicycle model), less lock at speed
+      let steerMax = d.steer / (1 + Math.abs(vF) * (bike ? 0.035 : 0.045));
+      if (bike && Math.abs(this.wheelie) > 0.15) steerMax *= 0.35;
+      const sa = c.steer * steerMax;
+      const target = -(vF / this.wheelbase) * Math.tan(sa);
+      this.yawRate = smooth(this.yawRate, target, c.handbrake ? 6 : 12, dt);
+      // lateral grip (handbrake = drift)
+      const grip = c.handbrake && !bike ? d.grip * 0.18 : d.grip;
+      vR *= Math.exp(-grip * dt);
+      const sp = Math.abs(vF);
+      this.skid = !bike ? clamp(Math.max((Math.abs(vR) - 2.2) / 3, c.handbrake && sp > 5 ? 0.8 : 0, thr < -0.5 && vF > 12 ? 0.6 : 0, thr > 0.85 && sp < 7 && d.acc > 12 ? 0.7 : 0), 0, 1) : 0;
+    } else if (water) {
+      vF *= Math.exp(-2.5 * dt); vR *= Math.exp(-2.5 * dt); this.yawRate *= Math.exp(-3 * dt);
+    } else if (this.fallen > 0) {
+      vF *= Math.exp(-1.8 * dt); vR *= Math.exp(-1.8 * dt); this.yawRate *= Math.exp(-3 * dt);
+    }
+    this.yaw = angWrap(this.yaw + this.yawRate * dt);
+    const nfx = Math.sin(this.yaw), nfz = Math.cos(this.yaw), nrx = -Math.cos(this.yaw), nrz = Math.sin(this.yaw);
+    this.vx = nfx * vF + nrx * vR; this.vz = nfz * vF + nrz * vR;
+    this.speed = vF;
+    // integrate position
+    let nx = this.x + this.vx * dt, nz = this.z + this.vz * dt;
+    // ground + ramps + water
+    const gy = G.map.groundY(nx, nz);
+    this.vy -= 22 * dt;
+    let ny = this.y + this.vy * dt;
+    if (gy < -1) { // over water
+      if (ny < -1.9) { ny = -1.9; this.vy = 0; if (!this.sinking) { this.sinking = true; this.sinkT = 0; bus.emit('splash', this); } }
+      this.grounded = false;
+    } else if (ny <= gy + 0.02) {
+      if (!this.grounded && this.vy < -6) { this.damage(Math.max(0, -this.vy - 8) * 30, null); bus.emit('land', this, -this.vy); }
+      // ramps launch: keep vertical speed from the slope (curbs just snap)
+      const onRamp = G.map.rampAt(nx, nz);
+      const slopeVy = onRamp ? (gy - this.y) / Math.max(dt, 1e-3) : 0;
+      ny = gy; this.vy = Math.max(0, Math.min(slopeVy, 14)); this.grounded = true;
+    } else {
+      const prevG = this.grounded;
+      this.grounded = ny - gy < 0.25 && this.vy <= 0.5;
+      if (this.grounded) { ny = gy; this.vy = 0; }
+      if (prevG && !this.grounded) this.airT = 0;
+    }
+    if (!this.grounded && gy > -1) this.airT = (this.airT || 0) + dt; else if (this.grounded) { if (this.airT > 0.4) bus.emit('airtime', this, this.airT); this.airT = 0; }
+    if (this.sinking) { this.sinkT += dt; if (this.sinkT > 2.5 && !this.destroyed) { this.health = 0; this.destroyed = true; bus.emit('sunk', this); } }
+    // static collision (circles)
+    let impact = 0;
+    for (let i = 0; i < this.circles.length; i++) {
+      const off = this.circles[i];
+      const cx = nx + nfx * off, cz = nz + nfz * off;
+      if (G.city.collideCircle(cx, cz, this.circR, ny + 0.3, _col)) {
+        nx += _col.x - cx; nz += _col.z - cz;
+        const vn = this.vx * _col.nx + this.vz * _col.nz;
+        if (vn < 0) {
+          this.vx -= vn * 1.25 * _col.nx; this.vz -= vn * 1.25 * _col.nz;
+          impact = Math.max(impact, -vn);
+          // a glancing hit at the nose spins the car a bit
+          const side = _col.nx * nrx + _col.nz * nrz;
+          this.yawRate += side * Math.sign(off) * -vn * 0.08;
+          this.r = (this.r || 0) + side * Math.sign(off) * -vn * 0.08;
+        }
+      }
+    }
+    if (impact > 5) this.crash(impact, null);
+    this.x = nx; this.y = ny; this.z = nz;
+    // visuals: body pitch on accel/brake, roll in corners
+    const accel = (vF - (this.lastVF || 0)) / Math.max(dt, 1e-3);
+    this.lastVF = vF;
+    if (bike) {
+      this.updateWheelie(dt, thr, vF);
+      const lean = clamp(-this.yawRate * Math.abs(vF) * 0.075, -0.75, 0.75);
+      this.roll = this.fallen > 0 ? smooth(this.roll, 1.45 * Math.sign(this.roll || 1), 6, dt) : smooth(this.roll, lean, 8, dt);
+      if (this.fallen > 0 && this.driver === null && Math.abs(vF) < 0.5) {} // stays down until picked up
+    } else {
+      this.pitch = smooth(this.pitch, clamp(-accel * 0.004, -0.06, 0.06), 6, dt);
+      this.roll = smooth(this.roll, clamp(this.yawRate * vF * 0.012, -0.08, 0.08), 6, dt);
+      if (!this.grounded) this.pitch = smooth(this.pitch, clamp(-this.vy * 0.03, -0.35, 0.35), 3, dt);
+    }
+    if (this.health < this.maxHealth * 0.3 && Math.random() < dt * (this.health < this.maxHealth * 0.12 ? 10 : 3)) G.weapons && G.weapons.smoke(this.x + fx * this.def.len * 0.35, this.y + 1.0, this.z + fz * this.def.len * 0.35, 0.6, this.health < this.maxHealth * 0.12);
+    if (this.health <= 0 && !this.destroyed) { this.fireT += dt; if (this.fireT > 3.5) this.explode(); }
+    if (this.horn > 0) this.horn -= dt;
+    // tyre marks + smoke
+    if (G.skids && this.kind === 'car' && this.grounded && !water && (this.skid || 0) > 0.3 && Math.abs(vF) > 1) {
+      const lx = this.def.wid / 2 - 0.3, rz = -this.def.len * 0.3;
+      const cs = Math.cos(this.yaw), sn = Math.sin(this.yaw);
+      const wx1 = this.x + cs * lx + sn * rz, wz1 = this.z - sn * lx + cs * rz;
+      const wx2 = this.x - cs * lx + sn * rz, wz2 = this.z + sn * lx + cs * rz;
+      G.skids.add(this, wx1, wz1, wx2, wz2, this.y);
+      if (Math.random() < this.skid * dt * 14 && G.quality.name !== 'Low') G.weapons.emit(wx1, this.y + 0.3, wz1, (Math.random() - 0.5), 1, (Math.random() - 0.5), 1.4, 0.9, 0.85, 0.85, 0.85, 0.35, -0.3, 1.8);
+      if (this.driver && this.driver.isPlayer && Math.random() < dt * 4) bus.emit('sound', 'skid', this.x, this.z);
+    } else this.skidLast = null;
+  }
+
+  // ------------------------------------------------------------ Ultra car physics
+  // Two-axle "bicycle" model with slip angles, saturating tyres, weight transfer and yaw inertia.
+  // Handbrake drops rear grip (drifts), strong cars can kick the tail out, a light stability assist keeps it fun.
+  tirePhysics(dt, thr, vF, vR) {
+    const d = this.def, c = this.ctrl;
+    const L = this.wheelbase, a = L * 0.47, b = L * 0.53;
+    const mu = 0.95 + (d.grip - 7) * 0.09, g = 9.81;
+    const Cs = (mu * g) / 0.13;
+    const Iz = (a * a + b * b) * 0.55;
+    const max = d.max * (this.health < d.hp * 0.25 ? 0.6 : 1);
+    let vL = -vR, r = this.r || 0;
+    const steerMax = d.steer / (1 + Math.abs(vF) * 0.032);
+    const delta = -c.steer * steerMax;
+    const n = 4, h = dt / n;
+    let dyaw = 0, slip = 0, spin = 0;
+    for (let i = 0; i < n; i++) {
+      let ax;
+      if (thr > 0) ax = vF < -0.5 ? 20 * thr : d.acc * thr * Math.max(0, 1 - (vF / max) * (vF / max));
+      else if (thr < 0) ax = vF > 0.5 ? 24 * thr : vF > -max * 0.35 ? d.acc * 0.6 * thr : 0;
+      else ax = -Math.sign(vF) * Math.min(Math.abs(vF) / h, 1.2 + Math.abs(vF) * 0.06);
+      if (c.handbrake) ax -= Math.sign(vF) * Math.min(Math.abs(vF) / h, 6);
+      if (vF < 3) {
+        // parking speeds: plain kinematic steering
+        vF += ax * h;
+        const rk = (vF * Math.tan(delta)) / L;
+        r += (rk - r) * Math.min(1, 14 * h);
+        vL *= Math.exp(-10 * h);
+      } else {
+        const af = Math.atan2(vL + r * a, vF) - delta;
+        const ar = Math.atan2(vL - r * b, vF);
+        const wt = clamp(ax * 0.025, -0.14, 0.14);
+        const Nf = 0.5 - wt, Nr = 0.5 + wt;
+        const powerSlide = thr > 0.9 && vF < 14 && d.acc >= 14 ? 0.82 : 1;
+        const rearMu = c.handbrake ? 0.36 : powerSlide;
+        const Ff = clamp(-Cs * Nf * af, -mu * g * Nf, mu * g * Nf);
+        const Fr = clamp(-Cs * Nr * ar, -mu * g * Nr * rearMu, mu * g * Nr * rearMu);
+        const cd = Math.cos(delta), sd = Math.sin(delta);
+        vF += (ax - Ff * sd + r * vL) * h;
+        vL += (Ff * cd + Fr - r * vF) * h;
+        r += ((a * Ff * cd - b * Fr) / Iz) * h;
+        if (!c.handbrake) { // stability assist pulls the yaw rate toward what the wheels ask for
+          const lim = (mu * g) / Math.max(vF, 1);
+          const rk = clamp((vF * Math.tan(delta)) / L, -lim, lim);
+          r += (rk - r) * Math.min(1, 1.5 * h);
+        }
+        slip = Math.max(slip, Math.abs(ar), Math.abs(af) * 0.6);
+      }
+      dyaw += r * h;
+    }
+    if (thr > 0.85 && Math.abs(vF) < 7 && d.acc > 12) spin = 0.7; // burnout
+    this.r = r;
+    this.yawRate = dyaw / dt;
+    this.skid = clamp(Math.max((slip - 0.11) / 0.18, spin, c.handbrake && vF > 5 ? 0.8 : 0, thr < -0.5 && vF > 12 ? 0.6 : 0), 0, 1);
+    return { vF, vR: -vL };
+  }
+
+  // ------------------------------------------------------------ bike balance physics
+  updateWheelie(dt, thr, vF) {
+    const d = this.def, c = this.ctrl;
+    let th = this.wheelie, w = this.wv;
+    const T = Math.max(0, thr), B = Math.max(0, -thr);
+    const LB = c.wheelie && this.driver && this.grounded, LF = c.stoppie && this.driver && this.grounded;
+    let torque = 0;
+    if (this.fallen > 0 || !this.grounded) { this.wheelie = smooth(th, 0, 3, dt); this.wv = 0; return; }
+    if (th > 0 || (LB && vF > -0.5)) {
+      // inverted pendulum about the rear axle: balanced at d.bal
+      torque -= d.gk * Math.cos(th + (Math.PI / 2 - d.bal));
+      // tuned so the front rises over ~1 s: enough time to react on a touch screen
+      if (LB) torque += d.lift * (0.3 + 0.5 * T);
+      if (T > 0 && th > 0.05) torque += d.lift * 0.15 * T;
+      if (B > 0) torque -= 9 * B;
+      if (LF) torque -= d.lift * 0.6;
+      torque -= w * (d.damp + 1.2);
+      w += torque * dt; th += w * dt;
+      if (th <= 0) { th = 0; if (w < -2.5) bus.emit('bikeLand', this, -w); w = 0; }
+      if (th > d.bal + d.margin) { this.crashOff(-1); return; }
+    } else if (th < 0 || (LF && vF > 3)) {
+      // stoppie: pendulum about the front axle; needs speed
+      const balS = 0.95;
+      torque += 6.5 * Math.cos(-th + (Math.PI / 2 - balS));
+      if (LF) torque -= (d.lift * 0.9) * (0.4 + 0.6 * Math.min(1, B + 0.5)) * (vF > 1.5 ? 1 : 0.2);
+      if (T > 0) torque += 6 * T;
+      if (LB) torque += d.lift * 0.5;
+      torque -= w * d.damp;
+      w += torque * dt; th += w * dt;
+      if (LF && vF > 0) { const s = Math.min(vF, 7 * dt); this.vx -= Math.sin(this.yaw) * s; this.vz -= Math.cos(this.yaw) * s; }
+      if (th >= 0) { th = 0; w = 0; }
+      if (th < -(balS + 0.38)) { this.crashOff(1); return; }
+    }
+    this.wheelie = th; this.wv = w;
+  }
+
+  crashOff(dir) {
+    // rider goes flying, bike falls over
+    this.wheelie = 0; this.wv = 0;
+    this.fallen = 1;
+    this.roll = Math.random() < 0.5 ? 0.3 : -0.3;
+    const drv = this.driver;
+    if (drv) bus.emit('bikeCrash', this, drv, dir);
+  }
+
+  crash(impact, other) {
+    if (this.destroyed) return;
+    this.damage(Math.max(0, impact - 5) * 22, other && other.driver);
+    bus.emit('crash', this, impact, other);
+    if (this.kind === 'bike' && impact > 9 && this.driver) this.crashOff(1);
+  }
+
+  damage(amount, by) {
+    if (this.destroyed || amount <= 0) return;
+    this.health -= amount;
+    if (by) this.lastHitBy = by;
+    if (this.health <= 0) { this.health = 0; }
+  }
+
+  explode() {
+    if (this.destroyed) return;
+    this.destroyed = true; this.health = 0;
+    this.paint.setRGB(0.12, 0.11, 0.1);
+    this.vy = 6;
+    if (G.weapons) G.weapons.explode(this.x, this.y + 0.8, this.z, 8, 140, this.lastHitBy || null);
+    bus.emit('vehicleDestroyed', this);
+  }
+
+  // ------------------------------------------------------------ helicopter (AI only)
+  updateHeli(dt) {
+    this.rotor += dt * 30;
+    const c = this.ctrl;
+    if (this.destroyed) {
+      this.vy -= 15 * dt; this.y += this.vy * dt; this.yaw += dt * 4;
+      if (this.y < 0) { this.y = 0; if (!this.crashed) { this.crashed = true; G.weapons && G.weapons.explode(this.x, 1, this.z, 10, 160, null); } }
+      return;
+    }
+    // ctrl.target {x,y,z}
+    const t = c.target;
+    if (t) {
+      const dx = t.x - this.x, dz = t.z - this.z, dy = t.y - this.y;
+      const l = Math.hypot(dx, dz);
+      const sp = clamp(l * 0.6, 0, this.def.max);
+      this.vx = smooth(this.vx, (dx / (l || 1)) * sp, 1.2, dt);
+      this.vz = smooth(this.vz, (dz / (l || 1)) * sp, 1.2, dt);
+      this.vy = smooth(this.vy, clamp(dy, -6, 6), 1.5, dt);
+      const want = c.face !== undefined ? c.face : Math.atan2(this.vx, this.vz);
+      this.yaw += angWrap(want - this.yaw) * Math.min(1, dt * 1.5);
+    }
+    this.x += this.vx * dt; this.y += this.vy * dt; this.z += this.vz * dt;
+    const fwd = this.vx * Math.sin(this.yaw) + this.vz * Math.cos(this.yaw);
+    this.pitch = smooth(this.pitch, clamp(fwd * 0.012, -0.3, 0.3), 3, dt);
+    if (this.health <= 0) { this.destroyed = true; this.vy = 0; bus.emit('vehicleDestroyed', this); }
+  }
+
+  // seat transform for the driver
+  placeDriver(c) {
+    const d = this.def;
+    const P = c.pose;
+    if (this.kind === 'bike') {
+      const b = this.bike;
+      P.state = 'bike';
+      P.tuck = b.tuck ? 0.25 : 0; P.pedal = !!b.pedal;
+      P.steer = this.ctrl.steer;
+      if (P.pedal) P.phase += Math.abs(this.speed) * 0.016 * 3;
+      const M = this.bodyMatrix(_m4); // (bodyMatrix uses _v internally: build the matrix first)
+      _v.set(0, b.seatY, b.seatZ).applyMatrix4(M);
+      const pitch = -this.wheelie, roll = this.roll;
+      _e.set(pitch, this.yaw, roll, 'YXZ'); _q.setFromEuler(_e);
+      const hip = _hip.set(0, c.model_hipY, 0).applyQuaternion(_q);
+      c.x = _v.x - hip.x; c.y = _v.y - hip.y; c.z = _v.z - hip.z;
+      c.yaw = this.yaw; P.rootX = 0; P.rootY = 0; P.rootZ = 0; P.rootPitch = pitch; P.rootRoll = roll;
+      c.hidden = false;
+    } else {
+      P.state = 'sit'; P.steer = this.ctrl.steer; P.tuck = 0; P.pedal = false;
+      const s = d.seat || [0.45, 0.55, 0.1];
+      const M = this.bodyMatrix(_m4);
+      _v.set(s[0], s[1], s[2]).applyMatrix4(M);
+      c.x = _v.x; c.y = _v.y - c.model_hipY; c.z = _v.z; c.yaw = this.yaw;
+      P.rootX = 0; P.rootY = 0; P.rootZ = 0; P.rootPitch = this.pitch; P.rootRoll = this.roll;
+      c.hidden = !d.open; // closed cars hide their occupants (cheaper and the glass is opaque anyway)
+    }
+    c.vx = this.vx; c.vz = this.vz;
+  }
+
+  // full render transform including wheelie rotation about the rear (or front) axle
+  bodyMatrix(out) {
+    _e.set(this.pitch, this.yaw, this.roll, 'YXZ');
+    _q.setFromEuler(_e);
+    _v.set(this.x, this.y, this.z);
+    out.compose(_v, _q, _one);
+    if (this.kind === 'bike' && this.wheelie !== 0) {
+      const b = this.bike;
+      const az = this.wheelie > 0 ? b.rz : b.fz;
+      const piv = new THREE.Matrix4().makeTranslation(0, b.r, az);
+      const rot = new THREE.Matrix4().makeRotationX(-this.wheelie);
+      const back = new THREE.Matrix4().makeTranslation(0, -b.r, -az);
+      out.multiply(piv).multiply(rot).multiply(back);
+    }
+    return out;
+  }
+
+  // door position (driver side = local +X)
+  doorPos(side = 1) {
+    const d = this.def;
+    const ox = side * (d.wid / 2 + 0.7);
+    return [this.x + -Math.cos(this.yaw) * -ox, this.z + Math.sin(this.yaw) * -ox];
+  }
+}
+
+// =================================================================== renderer
+const CAPS = { sedan: 24, hatch: 24, taxi: 16, van: 14, pickup: 14, suv: 14, coupe: 12, muscle: 10, police: 16, policebike: 6, swatvan: 6 };
+export class VehicleRenderer {
+  constructor(scene) {
+    this.scene = scene;
+    this.meshes = {};
+    this.frustum = new THREE.Frustum(); this.pm = new THREE.Matrix4();
+    this.sph = new THREE.Sphere();
+    this.m = new THREE.Matrix4();
+    this.flash = 0;
+  }
+  mesh(key, geoFn, cap) {
+    let m = this.meshes[key];
+    if (!m) {
+      m = new THREE.InstancedMesh(geoFn(), MAT.inst, cap);
+      m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      m.setColorAt(0, new THREE.Color(1, 1, 1));
+      m.instanceColor.setUsage(THREE.DynamicDrawUsage);
+      m.frustumCulled = false;
+      m.castShadow = m.receiveShadow = !!G.R.ultra;
+      m.count = 0;
+      m.cap = cap;
+      this.scene.add(m);
+      this.meshes[key] = m;
+    }
+    return m;
+  }
+  modelGeo(model, lod) {
+    if (MODELS[model]) return MODELS[model].parts[lod && MODELS[model].parts[1] ? 1 : 0].geo;
+    return vehicleGeo(model);
+  }
+  begin(cam, dt) {
+    for (const k in this.meshes) this.meshes[k].count = 0;
+    this.pm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
+    this.frustum.setFromProjectionMatrix(this.pm);
+    this.cam = cam.position;
+    this.flash += dt;
+  }
+  pushRaw(key, geoFn, cap, matrix, color) {
+    const m = this.mesh(key, geoFn, cap);
+    if (m.count >= m.cap) return;
+    m.setMatrixAt(m.count, matrix);
+    m.setColorAt(m.count, color);
+    m.count++;
+  }
+  push(v) {
+    const d = v.def;
+    const dx = v.x - this.cam.x, dz = v.z - this.cam.z;
+    const d2 = dx * dx + dz * dz;
+    if (d2 > G.quality.draw * G.quality.draw) return;
+    this.sph.center.set(v.x, v.y + 1, v.z); this.sph.radius = d.len * 0.6 + 1;
+    if (!this.frustum.intersectsSphere(this.sph)) return;
+    const lod = d2 > G.quality.lodDist * G.quality.lodDist && !!MODELS[d.model];
+    const key = d.model + (lod ? '_lod' : '');
+    const cap = CAPS[v.type] || 8;
+    v.bodyMatrix(this.m);
+    if (v.kind === 'heli' && MODELS.copter) {
+      const cp = MODELS.copter.parts;
+      this.pushRaw('copter', () => cp[0].geo, 4, this.m, _white);
+      const rp = cp.find((p) => p.name === 'rotor');
+      if (rp) {
+        const r = new THREE.Matrix4().makeTranslation(rp.pivot[0], rp.pivot[1], rp.pivot[2]).multiply(new THREE.Matrix4().makeRotationY(v.rotor));
+        this.pushRaw('copterRotor', () => rp.geo, 4, this.m.clone().multiply(r), _white);
+      }
+      return;
+    }
+    if (v.kind === 'heli') {
+      this.pushRaw('heli', () => vehicleGeo('heli'), 4, this.m, v.paint);
+      const r = new THREE.Matrix4().makeTranslation(0, 2.35, -0.3).multiply(new THREE.Matrix4().makeRotationY(v.rotor));
+      this.pushRaw('rotor', () => vehicleGeo('rotor'), 4, this.m.clone().multiply(r), _white);
+      const t = new THREE.Matrix4().makeTranslation(0.2, 1.2, -6.3).multiply(new THREE.Matrix4().makeRotationX(v.rotor * 1.3)).multiply(new THREE.Matrix4().makeScale(0.13, 0.13, 0.13)).multiply(new THREE.Matrix4().makeRotationZ(Math.PI / 2));
+      this.pushRaw('rotor', () => vehicleGeo('rotor'), 4, this.m.clone().multiply(t), _white);
+      return;
+    }
+    this.pushRaw(key, () => this.modelGeo(d.model, lod), cap, this.m, v.paint);
+    if (v.kind === 'tank') {
+      const t = new THREE.Matrix4().makeTranslation(0, 1.4, -0.3).multiply(new THREE.Matrix4().makeRotationY(v.turret));
+      this.pushRaw('tankTurret', () => vehicleGeo('tankTurret'), 4, this.m.clone().multiply(t), v.paint);
+    }
+    // siren light bars
+    if (v.police && v.type !== 'heli' && v.type !== 'swatvan') {
+      const on = v.siren ? (Math.floor(this.flash * 6 + v.id) % 2) : -1;
+      const y = v.kind === 'bike' ? 1.22 : 1.6, z = v.kind === 'bike' ? 0.3 : -0.3;
+      for (const s of [1, -1]) {
+        const lm = this.m.clone().multiply(_tmp.makeTranslation(s * 0.28, y, z));
+        const col = on < 0 ? (s > 0 ? _dimR : _dimB) : ((on === 0) === (s > 0) ? (s > 0 ? _red : _blue) : (s > 0 ? _dimR : _dimB));
+        this.pushRaw('light', lightBox, 40, lm, col);
+      }
+    }
+    if (v.type === 'swatvan') {
+      const on = v.siren ? (Math.floor(this.flash * 6 + v.id) % 2) : -1;
+      for (const s of [1, -1]) {
+        const lm = this.m.clone().multiply(_tmp.makeTranslation(s * 0.5, 2.32, 2.2));
+        this.pushRaw('light', lightBox, 40, lm, on < 0 ? _dimB : (on === (s > 0 ? 1 : 0) ? _blue : _red));
+      }
+    }
+  }
+  end() {
+    for (const k in this.meshes) {
+      const m = this.meshes[k];
+      if (m.count) { m.instanceMatrix.needsUpdate = true; m.instanceColor.needsUpdate = true; }
+      m.visible = m.count > 0;
+    }
+  }
+}
+const _tmp = new THREE.Matrix4();
+const _white = new THREE.Color(1, 1, 1), _red = new THREE.Color(2.2, 0.15, 0.15), _blue = new THREE.Color(0.2, 0.4, 2.4), _dimR = new THREE.Color(0.45, 0.08, 0.08), _dimB = new THREE.Color(0.08, 0.12, 0.5);
+let _lb = null;
+function lightBox() {
+  if (_lb) return _lb;
+  const b = new GeoBuilder();
+  b.box(0, 0, 0, 0.5, 0.16, 0.24, 0xffffff, F.PAINT2);
+  return (_lb = b.build());
+}
+
+// =================================================================== manager
+export class Vehicles {
+  constructor(scene) {
+    this.list = [];
+    this.renderer = new VehicleRenderer(scene);
+    this.hash = new SpatialHash(12);
+    this.tmp = [];
+  }
+  spawn(type, x, z, yaw, paint) {
+    const v = new Vehicle(type, x, z, yaw, paint);
+    this.list.push(v);
+    return v;
+  }
+  remove(v) {
+    const i = this.list.indexOf(v);
+    if (i >= 0) this.list.splice(i, 1);
+    v.removed = true;
+    if (v.driver && v.driver !== G.player.char) { v.driver.vehicle = null; }
+  }
+  update(dt) {
+    const L = this.list;
+    for (let i = 0; i < L.length; i++) L[i].update(dt);
+    // vehicle vs vehicle
+    this.hash.clear();
+    for (const v of L) if (!v.static || true) this.hash.insert(v, v.x, v.z);
+    for (const a of L) {
+      if (a.kind === 'heli') continue;
+      const near = this.hash.query(a.x, a.z, 8, this.tmp);
+      for (const b of near) {
+        if (b.id <= a.id || b.kind === 'heli') continue;
+        if (Math.abs(a.y - b.y) > 2) continue;
+        collidePair(a, b);
+      }
+    }
+  }
+  render(cam, dt) {
+    const r = this.renderer;
+    r.begin(cam, dt);
+    for (const v of this.list) r.push(v);
+    if (G.net) G.net.renderVehicles(r);
+    if (G.drones) G.drones.render(r);
+    r.end();
+  }
+  near(x, z, rad, out) { return this.hash.query(x, z, rad, out || []); }
+}
+
+function collidePair(a, b) {
+  const afx = Math.sin(a.yaw), afz = Math.cos(a.yaw), bfx = Math.sin(b.yaw), bfz = Math.cos(b.yaw);
+  for (const oa of a.circles) for (const ob of b.circles) {
+    const ax = a.x + afx * oa, az = a.z + afz * oa, bx = b.x + bfx * ob, bz = b.z + bfz * ob;
+    const dx = bx - ax, dz = bz - az;
+    const R = a.circR + b.circR;
+    const d2 = dx * dx + dz * dz;
+    if (d2 >= R * R || d2 < 1e-6) continue;
+    const d = Math.sqrt(d2), nx = dx / d, nz = dz / d, pen = R - d;
+    const ma = a.static ? 1e9 : a.def.hp, mb = b.static ? 1e9 : b.def.hp;
+    const ta = mb / (ma + mb), tb = ma / (ma + mb);
+    if (!a.static) { a.x -= nx * pen * ta; a.z -= nz * pen * ta; }
+    if (!b.static) { b.x += nx * pen * tb; b.z += nz * pen * tb; }
+    const rv = (b.vx - a.vx) * nx + (b.vz - a.vz) * nz;
+    if (rv < 0) {
+      const j = -1.3 * rv;
+      if (!a.static) { a.vx -= nx * j * ta; a.vz -= nz * j * ta; }
+      if (!b.static) { b.vx += nx * j * tb; b.vz += nz * j * tb; }
+      if (-rv > 5) { a.crash(-rv * tb * 1.2, b); b.crash(-rv * ta * 1.2, a); bus.emit('vcollide', a, b, -rv); }
+    }
+  }
+}
+
+// =================================================================== skid marks (one draw call, ring buffer)
+const SKID_MAX = 700;
+export class SkidMarks {
+  constructor(scene) {
+    const g = new THREE.BufferGeometry();
+    this.pos = new Float32Array(SKID_MAX * 4 * 3);
+    const idx = new Uint16Array(SKID_MAX * 6);
+    for (let i = 0; i < SKID_MAX; i++) { const v = i * 4, k = i * 6; idx[k] = v; idx[k + 1] = v + 2; idx[k + 2] = v + 1; idx[k + 3] = v + 1; idx[k + 4] = v + 2; idx[k + 5] = v + 3; }
+    g.setAttribute('position', new THREE.BufferAttribute(this.pos, 3).setUsage(THREE.DynamicDrawUsage));
+    g.setIndex(new THREE.BufferAttribute(idx, 1));
+    g.setDrawRange(0, 0);
+    this.mesh = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0x0c0c0c, transparent: true, opacity: 0.5, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+    this.mesh.frustumCulled = false;
+    this.mesh.renderOrder = 3;
+    scene.add(this.mesh);
+    this.n = 0; this.head = 0; this.dirty = false;
+  }
+  quad(ax, az, bx, bz, y) {
+    const dx = bx - ax, dz = bz - az, l = Math.hypot(dx, dz);
+    if (l < 0.05 || l > 4) return;
+    const px = (-dz / l) * 0.13, pz = (dx / l) * 0.13;
+    const o = this.head * 12, P = this.pos;
+    P[o] = ax - px; P[o + 1] = y; P[o + 2] = az - pz; P[o + 3] = ax + px; P[o + 4] = y; P[o + 5] = az + pz;
+    P[o + 6] = bx - px; P[o + 7] = y; P[o + 8] = bz - pz; P[o + 9] = bx + px; P[o + 10] = y; P[o + 11] = bz + pz;
+    this.head = (this.head + 1) % SKID_MAX; this.n = Math.min(this.n + 1, SKID_MAX); this.dirty = true;
+  }
+  add(v, x1, z1, x2, z2, vy) {
+    const y = Math.max(G.map.groundY(x1, z1), vy) + 0.02;
+    const L = v.skidLast;
+    if (L) { this.quad(L[0], L[1], x1, z1, y); this.quad(L[2], L[3], x2, z2, y); }
+    v.skidLast = [x1, z1, x2, z2];
+  }
+  update() {
+    if (!this.dirty) return;
+    this.dirty = false;
+    this.mesh.geometry.attributes.position.needsUpdate = true;
+    this.mesh.geometry.setDrawRange(0, this.n * 6);
+  }
+}

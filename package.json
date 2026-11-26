@@ -1,0 +1,11 @@
+{
+  "name": "miami-theft",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Lightweight open-world crime game for old phones, laptops and iPads",
+  "type": "module",
+  "scripts": {
+    "server": "node server/server.js 8080"
+  },
+  "engines": { "node": ">=16" }
+}

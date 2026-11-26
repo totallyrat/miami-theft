@@ -1,0 +1,358 @@
+import * as THREE from './three.js';
+import { G, clamp, lerp } from './game.js';
+import { ultraLite, ultraChar, ultraSkyMaterial, ultraWaterMaterial, UltraFX } from './ultra.js';
+
+THREE.ColorManagement.enabled = false; // we work directly in display colours (cheaper + predictable)
+
+// ---------------------------------------------------------------- quality presets
+export const QUALITY = {
+  low: { name: 'Low', res: 0.6, maxDpr: 1, draw: 240, traffic: 9, peds: 10, palms: 0.45, aa: false, lodDist: 45, charDist: 70 },
+  medium: { name: 'Medium', res: 0.8, maxDpr: 1.5, draw: 360, traffic: 15, peds: 18, palms: 0.8, aa: false, lodDist: 70, charDist: 110 },
+  high: { name: 'High', res: 1, maxDpr: 2, draw: 520, traffic: 22, peds: 28, palms: 1, aa: true, lodDist: 110, charDist: 160 },
+  // Ultra: PBR + shadows + bloom + interior-mapped windows + hi-res models + cutscenes + smarter AI
+  // Ultra (Performance): the Ultra look on a Low/Medium budget: heavy fog, low res, half-rate small shadows, cheap bloom, FXAA
+  ultraperf: { name: 'Ultra (Performance)', res: 0.62, maxDpr: 1, draw: 260, traffic: 11, peds: 12, palms: 0.5, aa: false, lodDist: 50, charDist: 80, ultra: true, perf: true, details: false, fog: 0.12 },
+  ultra: { name: 'Ultra', res: 1, maxDpr: 2, draw: 680, traffic: 26, peds: 32, palms: 1, aa: false, lodDist: 150, charDist: 220, ultra: true, details: true },
+};
+
+export function autoQuality() {
+  const ua = navigator.userAgent;
+  const mobile = /iPhone|iPad|iPod|Android/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const cores = navigator.hardwareConcurrency || 4;
+  if (mobile && cores <= 4) return 'low';
+  if (mobile) return 'medium';
+  return cores >= 8 ? 'high' : 'medium';
+}
+
+// ---------------------------------------------------------------- shared uniforms
+// One set of objects shared by every material: changing the time of day is a handful of writes.
+export const U = {
+  uSunDir: { value: new THREE.Vector3(0.4, 0.8, 0.3).normalize() },
+  uSunCol: { value: new THREE.Color(1, 0.95, 0.85) },
+  uAmb: { value: new THREE.Color(0.45, 0.5, 0.6) },
+  uNight: { value: 0 },
+  uFogColor: { value: new THREE.Color(0.75, 0.8, 0.9) },
+  uFogNear: { value: 150 },
+  uFogFar: { value: 360 },
+  uTime: { value: 0 },
+};
+
+// flags stored in the colour alpha channel, decoded as floor(alpha*8+0.5) (see tools/convert_models.py):
+//   0 paint (tinted) · 2 tinted emissive (sirens) / pants on people · 3 rubber · 4 emissive · 5 metal
+//   6 windows (city) / skin (people) · 7 glass · 8 plain
+const VERT_COMMON = /* glsl */`
+attribute vec4 col;
+uniform vec3 uSunDir; uniform vec3 uSunCol; uniform vec3 uAmb; uniform float uNight;
+uniform float uFogNear; uniform float uFogFar;
+varying vec3 vColor; varying float vFog;
+vec3 shade(vec3 base, vec3 wn, float emissive) {
+  float diff = max(dot(wn, uSunDir), 0.0);
+  vec3 light = uAmb * (0.66 + 0.16 * wn.y) + uSunCol * diff * 0.62;
+  vec3 c = base * light;
+  if (emissive > 0.5) c = mix(c, base * 1.35, uNight * 0.85 + 0.15);
+  return c;
+}
+`;
+
+const FRAG_COMMON = /* glsl */`
+uniform vec3 uFogColor; uniform float uNight;
+varying vec3 vColor; varying float vFog;
+`;
+
+// Generic lit material for static + instanced meshes
+function makeLite({ windows = false, paint = null, instPaint = false, side = THREE.FrontSide } = {}) {
+  const defines = {};
+  if (windows) defines.WINDOWS = 1;
+  if (instPaint) defines.INST_PAINT = 1;
+  return new THREE.ShaderMaterial({
+    defines,
+    side,
+    uniforms: Object.assign({}, U, { uPaint: { value: paint || new THREE.Color(1, 1, 1) } }),
+    vertexShader: VERT_COMMON + /* glsl */`
+      uniform vec3 uPaint;
+      #ifdef INST_PAINT
+      attribute vec3 aPaint;
+      #endif
+      #ifdef WINDOWS
+      varying vec3 vWPos; varying vec3 vWN; varying float vFlag;
+      #endif
+      void main() {
+        vec4 p = vec4(position, 1.0);
+        vec3 n = normal;
+        #ifdef USE_INSTANCING
+          p = instanceMatrix * p;
+          n = mat3(instanceMatrix) * n;
+        #endif
+        vec4 wp = modelMatrix * p;
+        vec3 wn = normalize(mat3(modelMatrix) * n);
+        float flag = floor(col.a * 8.0 + 0.5);
+        vec3 base = col.rgb;
+        if (flag < 2.5) { // 0 = paint, 2 = tinted emissive (siren lights)
+          #ifdef USE_INSTANCING_COLOR
+            base *= instanceColor;
+          #elif defined(INST_PAINT)
+            base *= aPaint;
+          #else
+            base *= uPaint;
+          #endif
+        }
+        vColor = shade(base, wn, (flag > 1.5 && flag < 2.5) || (flag > 3.5 && flag < 4.5) ? 1.0 : 0.0);
+        #ifdef WINDOWS
+          vWPos = wp.xyz; vWN = wn; vFlag = flag;
+        #endif
+        vec4 mv = viewMatrix * wp;
+        gl_Position = projectionMatrix * mv;
+        vFog = smoothstep(uFogNear, uFogFar, -mv.z);
+      }`,
+    fragmentShader: FRAG_COMMON + /* glsl */`
+      #ifdef WINDOWS
+      varying vec3 vWPos; varying vec3 vWN; varying float vFlag;
+      float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+      #endif
+      void main() {
+        vec3 c = vColor;
+        #ifdef WINDOWS
+        if (vFlag > 5.5 && vFlag < 6.5 && abs(vWN.y) < 0.5) {
+          // procedural windows: no textures, no extra triangles
+          float u = abs(vWN.x) > 0.5 ? vWPos.z : vWPos.x;
+          vec2 cell = vec2(u / 3.2, (vWPos.y - 0.6) / 3.5);
+          vec2 f = fract(cell);
+          float win = step(0.16, f.x) * step(f.x, 0.84) * step(0.28, f.y) * step(f.y, 0.88) * step(1.0, cell.y);
+          float r = hash(floor(cell) + floor(vWPos.xz * 0.05) * 7.0);
+          vec3 glass = mix(vec3(0.16, 0.22, 0.3), vec3(0.45, 0.62, 0.75), (1.0 - uNight) * (0.4 + 0.4 * f.y));
+          vec3 lit = vec3(1.0, 0.82, 0.5) * (0.8 + 0.4 * r);
+          c = mix(c, mix(glass, lit, step(0.5, r) * uNight), win);
+        }
+        #endif
+        gl_FragColor = vec4(mix(c, uFogColor, vFog), 1.0);
+      }`,
+  });
+}
+
+// Character material: all body parts of all characters of one model in ONE draw call.
+// Part matrices live in a float texture ("rigid skinning"), looked up in the vertex shader.
+function makeCharMat(boneTex, w, h) {
+  return new THREE.ShaderMaterial({
+    uniforms: Object.assign({}, U, { uBones: { value: boneTex }, uBoneSize: { value: new THREE.Vector2(w, h) } }),
+    vertexShader: VERT_COMMON + /* glsl */`
+      attribute float aPart; attribute float aInst; attribute vec3 aPaint; attribute vec3 aPaint2; attribute vec3 aSkin;
+      uniform sampler2D uBones; uniform vec2 uBoneSize;
+      vec4 bfetch(float x, float y) { return texture2D(uBones, (vec2(x, y) + 0.5) / uBoneSize); }
+      void main() {
+        float x = aPart * 3.0;
+        vec4 r0 = bfetch(x, aInst), r1 = bfetch(x + 1.0, aInst), r2 = bfetch(x + 2.0, aInst);
+        mat4 m = mat4(r0.x, r1.x, r2.x, 0.0, r0.y, r1.y, r2.y, 0.0, r0.z, r1.z, r2.z, 0.0, r0.w, r1.w, r2.w, 1.0);
+        vec4 wp = m * vec4(position, 1.0);
+        vec3 wn = normalize(mat3(m) * normal);
+        float flag = floor(col.a * 8.0 + 0.5);
+        vec3 base = col.rgb;
+        if (flag < 0.5) base *= aPaint;
+        else if (flag < 2.5) base *= aPaint2;
+        else if (flag > 5.5 && flag < 6.5) base *= aSkin;
+        vColor = shade(base, wn, flag > 3.5 && flag < 4.5 ? 1.0 : 0.0);
+        vec4 mv = viewMatrix * wp;
+        gl_Position = projectionMatrix * mv;
+        vFog = smoothstep(uFogNear, uFogFar, -mv.z);
+      }`,
+    fragmentShader: FRAG_COMMON + `void main(){ gl_FragColor = vec4(mix(vColor, uFogColor, vFog), 1.0); }`,
+  });
+}
+
+function makeWater() {
+  return new THREE.ShaderMaterial({
+    uniforms: Object.assign({}, U),
+    vertexShader: /* glsl */`
+      uniform float uFogNear; uniform float uFogFar;
+      varying vec3 vW; varying float vFog;
+      void main() {
+        vec4 wp = modelMatrix * vec4(position, 1.0);
+        vW = wp.xyz;
+        vec4 mv = viewMatrix * wp;
+        gl_Position = projectionMatrix * mv;
+        vFog = smoothstep(uFogNear, uFogFar, -mv.z);
+      }`,
+    fragmentShader: /* glsl */`
+      uniform vec3 uFogColor; uniform float uNight; uniform float uTime; uniform vec3 uSunCol; uniform vec3 uAmb;
+      varying vec3 vW; varying float vFog;
+      void main() {
+        float w = sin(vW.x * 0.11 + uTime * 0.9) + sin(vW.z * 0.13 - uTime * 0.7) + sin((vW.x + vW.z) * 0.05 + uTime * 0.4);
+        vec3 deep = vec3(0.02, 0.32, 0.45); vec3 shallow = vec3(0.1, 0.62, 0.68);
+        vec3 c = mix(deep, shallow, 0.5 + 0.12 * w);
+        c *= (uAmb + uSunCol * 0.6);
+        c += vec3(0.9, 0.85, 0.7) * smoothstep(2.4, 2.9, w) * 0.25 * (1.0 - uNight);
+        gl_FragColor = vec4(mix(c, uFogColor, vFog), 1.0);
+      }`,
+  });
+}
+
+export const MAT = {};
+
+// ---------------------------------------------------------------- sky + time of day
+const SKY_KEYS = [
+  // hour, zenith, horizon, sun colour, ambient, night amount
+  [0, 0x0b0f2a, 0x2a1d4a, 0x223355, 0x262c48, 1],
+  [5, 0x101640, 0x3a2c5c, 0x332e55, 0x2a2e4c, 1],
+  [6.3, 0x3b4c9a, 0xff8a6a, 0xff9a70, 0x5a5070, 0.5],
+  [8, 0x4f8fdc, 0xffd2a8, 0xffe2c0, 0x7a8098, 0],
+  [12, 0x3d8be8, 0xbfe4ff, 0xfff4e0, 0x8e98ac, 0],
+  [17, 0x4a86d8, 0xffd8b0, 0xffe0b8, 0x8a8aa0, 0],
+  [19, 0x5a3f9a, 0xff6f61, 0xff7a50, 0x6a5078, 0.35],
+  [20.3, 0x1c1c55, 0xb04080, 0x5a3a70, 0x3c3a60, 0.85],
+  [22, 0x0e1236, 0x34225a, 0x263060, 0x2a2e50, 1],
+  [24, 0x0b0f2a, 0x2a1d4a, 0x223355, 0x262c48, 1],
+];
+const ca = new THREE.Color(), cb = new THREE.Color();
+function lerpHex(out, h1, h2, t) { ca.setHex(h1); cb.setHex(h2); out.copy(ca).lerp(cb, t); return out; }
+
+export class Renderer {
+  constructor(canvas, qualityKey) {
+    this.canvas = canvas;
+    this.setQuality(qualityKey, true);
+    const r = new THREE.WebGLRenderer({ canvas, antialias: this.q.aa, powerPreference: 'high-performance', stencil: false, alpha: false });
+    if (this.q.ultra && !r.capabilities.isWebGL2) { this.setQuality(this.q.perf ? 'medium' : 'high', true); this.ultraUnsupported = true; } // Ultra needs WebGL2
+    this.ultra = !!this.q.ultra;
+    r.outputColorSpace = THREE.LinearSRGBColorSpace;
+    r.sortObjects = true; // front-to-back for early-z; sky + water drawn last
+    this.r = r;
+    r.info.autoReset = false; // we reset once per frame so the FPS overlay shows every pass
+    G.renderer = r;
+    this.scene = new THREE.Scene();
+    this.scene.matrixWorldAutoUpdate = true;
+    this.camera = new THREE.PerspectiveCamera(65, 1, 0.3, this.q.draw);
+    this.dyn = 1;               // dynamic resolution multiplier
+    this.frameTimes = [];
+    this.hour = 18.2;           // start at golden hour, very Miami
+    this.daySpeed = 1 / 40;     // game hours per real second (1 hour = 40 s)
+    this.sunDisc = null;
+    if (this.ultra) {
+      MAT.city = ultraLite({ windows: true, ground: true });
+      MAT.lite = ultraLite();
+      MAT.liteDouble = ultraLite({ side: THREE.DoubleSide });
+      MAT.inst = ultraLite({ physical: true });
+      MAT.makeLite = ultraLite;
+      MAT.makeCharMat = ultraChar;
+    } else {
+      MAT.city = makeLite({ windows: true });
+      MAT.lite = makeLite();
+      MAT.liteDouble = makeLite({ side: THREE.DoubleSide });
+      MAT.inst = makeLite();
+      MAT.makeLite = makeLite;
+      MAT.makeCharMat = makeCharMat;
+    }
+    MAT.basicLite = makeLite; // cheap unlit-ish material (phone FaceTime scene etc.)
+    this.buildSky();
+    MAT.water = this.ultra ? ultraWaterMaterial(this.skyMat) : makeWater();
+    this.buildWater();
+    if (this.ultra) this.fx = new UltraFX(this);
+    this.resize();
+    window.addEventListener('resize', () => this.resize());
+    window.addEventListener('orientationchange', () => setTimeout(() => this.resize(), 300));
+  }
+
+  setQuality(key, initial) {
+    this.qKey = key;
+    this.q = QUALITY[key] || QUALITY.medium;
+    G.quality = this.q;
+    if (!initial) {
+      this.camera.far = this.q.draw;
+      this.camera.updateProjectionMatrix();
+      this.dyn = 1;
+      this.resize();
+    }
+    U.uFogFar.value = this.q.draw * 0.98;
+    U.uFogNear.value = this.q.draw * (this.q.fog !== undefined ? this.q.fog : 0.42);
+  }
+
+  pixelRatio() {
+    const dpr = Math.min(window.devicePixelRatio || 1, this.q.maxDpr);
+    return clamp(dpr * this.q.res * this.dyn, 0.35, 3);
+  }
+
+  resize() {
+    const w = window.innerWidth, h = window.innerHeight;
+    this.r.setPixelRatio(this.pixelRatio());
+    this.r.setSize(w, h, true);
+    this.camera.aspect = w / h;
+    this.camera.updateProjectionMatrix();
+    if (this.fx) this.fx.resize();
+  }
+
+  buildSky() {
+    const geo = new THREE.SphereGeometry(1, this.ultra ? 32 : 16, this.ultra ? 20 : 10);
+    this.skyMat = this.ultra ? ultraSkyMaterial() : new THREE.ShaderMaterial({
+      uniforms: { uZen: { value: new THREE.Color() }, uHor: { value: new THREE.Color() }, uSun: { value: new THREE.Vector3() }, uSunC: { value: new THREE.Color() } },
+      vertexShader: `varying vec3 vD; void main(){ vD = position; vec4 p = projectionMatrix * modelViewMatrix * vec4(position,1.0); gl_Position = p.xyww; }`,
+      fragmentShader: `uniform vec3 uZen; uniform vec3 uHor; uniform vec3 uSun; uniform vec3 uSunC; varying vec3 vD;
+        void main(){ vec3 d = normalize(vD); float h = max(d.y, 0.0);
+          vec3 c = mix(uHor, uZen, pow(h, 0.55));
+          float s = max(dot(d, uSun), 0.0);
+          c += uSunC * (pow(s, 600.0) * 1.5 + pow(s, 12.0) * 0.25);
+          if (d.y < 0.0) c = uHor * 0.9;
+          gl_FragColor = vec4(c, 1.0); }`,
+      side: THREE.BackSide, depthWrite: false,
+    });
+    this.sky = new THREE.Mesh(geo, this.skyMat);
+    this.sky.frustumCulled = false;
+    this.sky.renderOrder = 2;
+    this.sky.scale.setScalar(100);
+    this.scene.add(this.sky);
+  }
+
+  buildWater() {
+    const geo = new THREE.PlaneGeometry(1, 1);
+    geo.rotateX(-Math.PI / 2);
+    this.water = new THREE.Mesh(geo, MAT.water);
+    this.water.scale.set(this.q.draw * 2.6, 1, this.q.draw * 2.6);
+    this.water.position.y = -1.1;
+    this.water.frustumCulled = false;
+    this.water.renderOrder = 1;
+    this.scene.add(this.water);
+  }
+
+  updateTime(dt) {
+    this.hour = (this.hour + dt * this.daySpeed) % 24;
+    const h = this.hour;
+    let i = 0;
+    while (i < SKY_KEYS.length - 2 && SKY_KEYS[i + 1][0] <= h) i++;
+    const a = SKY_KEYS[i], b = SKY_KEYS[i + 1];
+    const t = clamp((h - a[0]) / (b[0] - a[0]), 0, 1);
+    const su = this.skyMat.uniforms;
+    lerpHex(su.uZen.value, a[1], b[1], t);
+    lerpHex(su.uHor.value, a[2], b[2], t);
+    lerpHex(U.uSunCol.value, a[3], b[3], t);
+    lerpHex(U.uAmb.value, a[4], b[4], t);
+    U.uNight.value = lerp(a[5], b[5], t);
+    U.uFogColor.value.copy(su.uHor.value).lerp(su.uZen.value, 0.25);
+    // sun arc: rises east (+x), sets west
+    const ang = ((h - 6) / 12) * Math.PI;
+    const sd = U.uSunDir.value.set(Math.cos(ang), Math.max(Math.sin(ang), 0.15), 0.35).normalize();
+    if (h < 5.5 || h > 20.5) sd.set(-0.3, 0.7, 0.4).normalize(); // moonlight
+    su.uSun.value.set(Math.cos(ang), Math.sin(ang), 0.35).normalize();
+    su.uSunC.value.copy(U.uSunCol.value).multiplyScalar(h > 6 && h < 19.8 ? 1 : 0);
+  }
+
+  // dynamic resolution: keeps the frame rate up on weak devices
+  adapt(frameMs) {
+    this.frameTimes.push(frameMs);
+    if (this.frameTimes.length < 90) return;
+    const avg = this.frameTimes.reduce((a, b) => a + b, 0) / this.frameTimes.length;
+    this.frameTimes.length = 0;
+    this.fps = 1000 / avg;
+    let nd = this.dyn;
+    if (avg > 24) nd = Math.max(0.5, this.dyn - 0.1);
+    else if (avg < 17.5) nd = Math.min(1, this.dyn + 0.05);
+    if (Math.abs(nd - this.dyn) > 0.001) { this.dyn = nd; this.r.setPixelRatio(this.pixelRatio()); }
+  }
+
+  render(dt) {
+    U.uTime.value += dt;
+    this.r.info.reset();
+    const cam = this.camera;
+    this.sky.position.copy(cam.position);
+    this.water.position.x = Math.round(cam.position.x / 20) * 20;
+    this.water.position.z = Math.round(cam.position.z / 20) * 20;
+    if (this.fx) { this.fx.update(dt); this.fx.render(this.scene, cam); }
+    else this.r.render(this.scene, cam);
+    if (this.overlay) this.overlay(this.r); // phone FaceTime etc. drawn straight onto the canvas
+  }
+}

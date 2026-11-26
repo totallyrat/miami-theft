@@ -1,0 +1,422 @@
+// The phone: the main UI. Opens on the right side of the screen. Every app has its own look.
+import { G, bus, fmtMoney, escapeHtml, dist, clamp } from './game.js';
+import { CONTACTS, MISSIONS } from './missions.js';
+import { ZSHOPS, itemOwned } from './drones.js';
+import { VEH } from './vehicles.js';
+import { WEAPONS } from './weapons.js';
+import { QUALITY } from './render.js';
+
+const APPS = [
+  { id: 'missions', name: 'Jobs', icon: '🎯', bg: 'linear-gradient(135deg,#ff5f6d,#c4161c)' },
+  { id: 'messages', name: 'Messages', icon: '💬', bg: 'linear-gradient(135deg,#5df27a,#1fb83f)' },
+  { id: 'gangs', name: 'Gangs', icon: '🦈', bg: 'linear-gradient(135deg,#b583ff,#5a1fd6)' },
+  { id: 'zama', name: 'Zamazama', icon: '<b class="zlogo">z<i>.</i></b>', bg: '#ffffff' },
+  { id: 'zcar', name: 'ZZ Car', icon: '🚁', bg: 'linear-gradient(135deg,#2b3a4a,#131a22)' },
+  { id: 'homes', name: 'Homes', icon: '🏙️', bg: 'linear-gradient(135deg,#ffe3a3,#c9a75a)' },
+  { id: 'map', name: 'Maps', icon: '🗺️', bg: 'linear-gradient(135deg,#7fe0ff,#1d8fd6)' },
+  { id: 'stats', name: 'Wallet', icon: '💳', bg: 'linear-gradient(135deg,#3ddc84,#0f7a3e)' },
+  { id: 'mp', name: 'Online', icon: '🌐', bg: 'linear-gradient(135deg,#4d8dff,#123fd1)' },
+  { id: 'settings', name: 'Settings', icon: '⚙️', bg: 'linear-gradient(135deg,#a3a3ab,#5c5c66)' },
+];
+const DOCK = ['messages', 'missions', 'zama', 'map'];
+const GANG_COLORS = ['#ff2fa0', '#29f0ff', '#3dff8b', '#ffe14d', '#ff7b3a', '#b05cff', '#ff3b3b', '#ffffff'];
+const TITLES = { missions: 'Jobs', messages: 'Messages', gangs: 'Gangs', zcar: 'Zamazama Car', stats: 'Wallet', mp: 'Online', settings: 'Settings', homes: 'Miami Homes' };
+const SIZE_NAME = { S: 'Studio', M: '1 bed', L: '2 bed', XL: 'Penthouse' };
+
+export class Phone {
+  constructor() {
+    this.root = document.getElementById('phone');
+    this.screen = this.root.querySelector('.screen');
+    this.open = false;
+    this.app = 'home';
+    this.thread = null;
+    this.threads = {};
+    this.zIntro = 0;
+    for (const id in CONTACTS) this.ensureThread(id, CONTACTS[id].name, CONTACTS[id].avatar, CONTACTS[id].color);
+    this.screen.addEventListener('click', (e) => this.onClick(e));
+    this.screen.addEventListener('input', (e) => this.onInput(e));
+    this.screen.addEventListener('change', (e) => this.onInput(e));
+    this.screen.addEventListener('touchstart', (e) => e.stopPropagation(), { passive: true });
+    this.tick = 0;
+    bus.on('garageChanged', () => this.open && this.app === 'zcar' && this.render());
+    bus.on('money', () => this.open && (this.app === 'stats' || this.app === 'home') && this.render());
+  }
+
+  ensureThread(id, name, avatar, color) {
+    if (!this.threads[id]) this.threads[id] = { id, name, avatar, color, msgs: [], unread: 0, last: 0 };
+    return this.threads[id];
+  }
+
+  toggle(force) {
+    const want = force === undefined ? !this.open : force;
+    if (want === this.open) return;
+    if (!want && this.app === 'welcome' && !G.save.data.named) return; // tell us your name first
+    if (!want && G.facetime && G.facetime.active) { G.facetime.decline(); }
+    this.open = want;
+    this.root.classList.toggle('open', this.open);
+    G.uiOpen = this.open || (G.minimap && G.minimap.isOpen);
+    if (this.open) { G.input.unlock(); if (this.app === 'zama') this.zIntro = 1; this.render(); bus.emit('sound', 'ui'); }
+    else G.input.blockKeys = false;
+    if (G.player) G.player.char.phoneOut = this.open;
+    G.ui.buildInv();
+  }
+  go(app, extra) {
+    if (app === 'map') { this.app = 'home'; this.toggle(false); G.minimap.openFull(); return; }
+    if (app === 'zama' && this.app !== 'zama') this.zIntro = 1;
+    this.app = app; if (extra !== undefined) this.thread = extra;
+    this.render(); bus.emit('sound', 'ui');
+  }
+
+  // incoming text from a contact or player. link = {x, z, label}
+  message(threadId, text, link, from) {
+    const th = this.threads[threadId] || this.ensureThread(threadId, from || threadId, '👤', '#888');
+    th.msgs.push({ from: from || 'them', text, link, t: Date.now() });
+    if (th.msgs.length > 60) th.msgs.shift();
+    th.last = Date.now();
+    const viewing = this.open && this.app === 'thread' && this.thread === threadId;
+    if (!viewing) {
+      th.unread++;
+      G.ui.toast(`📱 ${th.avatar} ${th.name}: ${text.length > 70 ? text.slice(0, 70) + '…' : text}`, 4200);
+      bus.emit('sound', 'ping');
+      this.root.classList.add('ring'); setTimeout(() => this.root.classList.remove('ring'), 900);
+    }
+    this.updateBadge();
+    if (this.open && this.app !== 'facetime') this.render();
+  }
+  myMessage(threadId, text, link) {
+    const th = this.threads[threadId];
+    th.msgs.push({ from: 'me', text, link, t: Date.now() });
+    th.last = Date.now();
+    if (this.open) this.render();
+  }
+  updateBadge() {
+    const n = Object.values(this.threads).reduce((a, t) => a + t.unread, 0);
+    document.body.classList.toggle('phone-unread', n > 0);
+  }
+
+  update(dt) {
+    if (!this.open) return;
+    this.tick -= dt;
+    if (this.tick <= 0) {
+      this.tick = this.app === 'track' ? 0.25 : 1;
+      if (['zama', 'zcar', 'home', 'mp', 'track'].includes(this.app)) this.renderLive();
+    }
+    if (this.app === 'facetime' && G.facetime) G.facetime.updateUI();
+  }
+  renderLive() { const a = document.activeElement; if (!this.screen.contains(a) || a === document.body || a.tagName === 'BUTTON') this.render(); }
+
+  // ------------------------------------------------------------ rendering
+  render() {
+    const fn = this['r_' + this.app] || this.r_home;
+    const h = G.R.hour, hh = Math.floor(h), mm = Math.floor((h - hh) * 60);
+    const dark = !['messages', 'thread', 'zama', 'settings', 'track'].includes(this.app);
+    this.screen.className = 'screen app-' + this.app + (dark ? ' dark' : ' light');
+    const title = TITLES[this.app];
+    const back = !['home', 'facetime', 'welcome'].includes(this.app);
+    this.screen.innerHTML = `<div class="island"></div><div class="status"><span>${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}</span><span>${G.net && G.net.connected ? '🌐 ' : ''}●●● 5G ▮</span></div>
+      ${back && title ? `<div class="appbar"><button data-a="back" aria-label="Back">‹</button><b>${title}</b></div>` : ''}
+      <div class="body">${fn.call(this)}</div><button class="homebar" data-a="home" aria-label="Home"></button>`;
+    const inp = this.screen.querySelector('input[type=text],input:not([type]),textarea');
+    if (inp) {
+      inp.addEventListener('focus', () => (G.input.blockKeys = true));
+      inp.addEventListener('blur', () => (G.input.blockKeys = false));
+      inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); const b = this.screen.querySelector('[data-a=send],[data-a=welcome],[data-a=rename]'); if (b) b.click(); } e.stopPropagation(); });
+    }
+    const body = this.screen.querySelector('.msgs');
+    if (body) body.scrollTop = body.scrollHeight;
+  }
+
+  r_home() {
+    const unread = (id) => (id === 'messages' ? Object.values(this.threads).reduce((a, t) => a + t.unread, 0) : 0);
+    const m = G.missions.active;
+    const icon = (a) => `<button class="app" data-a="app" data-v="${a.id}"><span class="ai" style="background:${a.bg}">${a.icon}${unread(a.id) ? `<i class="badge">${unread(a.id)}</i>` : ''}</span><span class="al">${a.name}</span></button>`;
+    const h = G.R.hour, hh = Math.floor(h), mm = Math.floor((h - hh) * 60);
+    return `<div class="wall"></div><div class="homeclock">${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}<small>${G.map.districtAt(G.player.char.x, G.player.char.z)} · ${fmtMoney(G.save.data.money)}</small></div>
+      ${m ? `<div class="widget" data-a="app" data-v="missions"><span class="wt">CURRENT JOB</span><b>${escapeHtml(m.def.title)}</b><small>${escapeHtml(m.def.steps[m.step] ? m.def.steps[m.step].text : '')}</small></div>` : ''}
+      ${G.drones.orders.length ? `<div class="widget zw" data-a="track"><span class="wt">ZAMAZAMA</span>${G.drones.orders.map((o) => `${o.icon} ${escapeHtml(o.label)} — ${o.t >= o.eta ? 'delivered' : Math.max(0, Math.ceil(o.eta - o.t)) + 's'}`).join('<br>')}</div>` : ''}
+      <div class="apps">${APPS.filter((a) => !DOCK.includes(a.id)).map(icon).join('')}</div>
+      <div class="dock">${DOCK.map((id) => icon(APPS.find((a) => a.id === id))).join('')}</div>`;
+  }
+
+  r_missions() {
+    const a = G.missions.active;
+    let h = '';
+    if (a) h += `<div class="jcard active"><div class="jtag">${a.def.story ? 'MAIN STORY' : 'ACTIVE'}</div><div class="jt">${CONTACTS[a.def.contact].avatar} ${escapeHtml(a.def.title)}</div><p>${escapeHtml(a.def.steps[a.step] ? a.def.steps[a.step].text : 'Talking to ' + CONTACTS[a.def.contact].name + '…')}</p>
+      <div class="row">${a.loc ? `<button class="jb" data-a="route" data-x="${a.loc.x}" data-z="${a.loc.z}" data-l="${escapeHtml(a.loc.label || '')}">📍 Route</button>` : ''}<button class="jb danger" data-a="abandon">Abandon</button></div></div>`;
+    for (const cid in CONTACTS) {
+      if (cid === 'tony') continue; // the Main Story: find the pink T on the map
+      const c = CONTACTS[cid];
+      h += `<div class="contact"><div class="ch"><span class="av" style="background:${c.color}">${c.avatar}</span><div><b>${escapeHtml(c.name)}</b><small>${escapeHtml(c.bio)}</small></div></div>`;
+      if (cid === 'zz') {
+        if (!this.zzOffer) this.zzOffer = G.missions.makeZZ();
+        h += `<div class="mrow"><div><b>${escapeHtml(this.zzOffer.title)}</b> <span class="pay">${fmtMoney(this.zzOffer.pay)}</span><small>${escapeHtml(this.zzOffer.desc)}</small></div><button class="jb" data-a="startzz" ${a ? 'disabled' : ''}>Take it</button></div>`;
+        h += `<small class="muted">Completed gigs: ${G.save.data.missions.zz}</small>`;
+      } else {
+        for (const { m, done, locked } of G.missions.contactMissions(cid)) {
+          h += `<div class="mrow${done ? ' done' : ''}${locked ? ' locked' : ''}"><div><b>${escapeHtml(m.title)}</b> <span class="pay">${fmtMoney(m.pay)}</span><small>${locked ? '🔒 Finish the previous job first' : escapeHtml(m.desc)}</small></div>
+            ${done ? '<span class="tick">✓</span>' : locked ? '' : `<button class="jb" data-a="start" data-v="${m.id}" ${a ? 'disabled' : ''}>Sign up</button>`}</div>`;
+        }
+      }
+      h += `</div>`;
+    }
+    return h;
+  }
+
+  r_messages() {
+    if (G.net && G.net.connected) {
+      this.ensureThread('all', 'Everyone (server)', '🌐', '#1e6bff');
+      if (G.net.myGang()) this.ensureThread('gang', 'Gang chat', '🦈', G.net.myGang().color);
+    }
+    const items = Object.values(this.threads).filter((t) => t.msgs.length || t.id === 'all' || t.id === 'gang' || t.id.startsWith('p:')).sort((a, b) => b.last - a.last);
+    let h = `<div class="ios-title">Messages</div><div class="ilist">` + items.map((t) => `<button class="thread" data-a="thread" data-v="${t.id}"><span class="av" style="background:${t.color}">${t.avatar}</span><div><b>${escapeHtml(t.name)}</b><small>${escapeHtml(t.msgs.length ? t.msgs[t.msgs.length - 1].text.slice(0, 50) : 'Say hi 👋')}</small></div>${t.unread ? `<i class="dot"></i>` : ''}</button>`).join('') + '</div>';
+    if (G.net && G.net.connected) {
+      const others = G.net.remoteList();
+      if (others.length) h += `<div class="ios-sub">PLAYERS ONLINE</div><div class="ilist">` + others.map((p) => `<button class="thread" data-a="dm" data-v="${p.id}"><span class="av" style="background:${p.gangColor || '#8e8e93'}">👤</span><div><b>${escapeHtml(p.name)}</b><small>${p.gang ? escapeHtml(p.gang) : 'No gang'}</small></div></button>`).join('') + '</div>';
+    }
+    return items.length ? h : '<div class="ios-title">Messages</div><p class="muted center">No messages yet. Sign up for a job!</p>';
+  }
+
+  r_thread() {
+    const t = this.threads[this.thread];
+    if (!t) return '';
+    t.unread = 0; this.updateBadge();
+    const canSend = t.id === 'all' || t.id === 'gang' || t.id.startsWith('p:');
+    const bubbles = t.msgs.map((m) => `<div class="bubble ${m.from === 'me' ? 'me' : ''}">${m.from !== 'me' && m.from !== 'them' ? `<b>${escapeHtml(m.from)}</b>` : ''}${escapeHtml(m.text)}${m.link ? `<button class="loc" data-a="route" data-x="${m.link.x}" data-z="${m.link.z}" data-l="${escapeHtml(m.link.label || '')}"><span class="pin">📍</span><span><b>${escapeHtml(m.link.label || 'Location')}</b><small>Tap to route</small></span></button>` : ''}</div>`).join('');
+    return `<div class="thead"><span class="av" style="background:${t.color}">${t.avatar}</span><b>${escapeHtml(t.name)}</b>${CONTACTS[t.id] ? `<button class="ft" data-a="callback" data-v="${t.id}" title="FaceTime">📹</button>` : ''}</div>
+      <div class="msgs">${bubbles || '<p class="muted center">No messages yet</p>'}</div>
+      ${canSend ? `<div class="composer"><button data-a="shareloc" title="Share location">📍</button><input id="chatin" type="text" maxlength="200" placeholder="iMessage"><button data-a="send" class="send">↑</button></div>` : ''}`;
+  }
+
+  r_gangs() {
+    if (!G.net || !G.net.connected) return `<div class="gcard"><div class="gt">🦈 Gangs are multiplayer</div><p>Host a game or join your friends in the <b>Online</b> app, then start a gang together. Gang members can't hurt each other, share a chat and see each other on the map.</p><button class="gb" data-a="app" data-v="mp">Go online</button></div>`;
+    const g = G.net.myGang();
+    const inv = G.net.myInvites();
+    let h = '';
+    if (inv.length) h += inv.map((i) => `<div class="gcard"><div class="gt">📨 Invite from ${escapeHtml(i.name)}</div><div class="row"><button class="gb" data-a="gaccept" data-v="${i.gangId}">Join</button><button class="gb ghost" data-a="gdecline" data-v="${i.gangId}">Decline</button></div></div>`).join('');
+    if (!g) {
+      h += `<div class="gcard"><div class="gt">Start a gang</div><input id="gname" type="text" maxlength="20" placeholder="Gang name (e.g. Biscayne Sharks)"><div class="colors">${GANG_COLORS.map((c) => `<i data-a="gcol" data-v="${c}" class="${(this.gcol || GANG_COLORS[0]) === c ? 'on' : ''}" style="background:${c}"></i>`).join('')}</div><button class="gb" data-a="gcreate">Create gang</button></div>`;
+      h += `<div class="gsub">Gangs on this server</div>` + (G.net.gangs().map((x) => `<div class="mrow"><div><b style="color:${x.color}">${escapeHtml(x.name)}</b><small>${x.members.length} members</small></div></div>`).join('') || '<p class="muted">No gangs yet.</p>');
+      return h;
+    }
+    const players = G.net.remoteList().filter((p) => !p.gangId);
+    h += `<div class="gcard" style="--gc:${g.color}"><div class="gt" style="color:${g.color}">🦈 ${escapeHtml(g.name)}</div><small>${g.members.length} member(s)</small>
+      <ul class="members">${g.members.map((m) => `<li>${escapeHtml(G.net.nameOf(m))}${m === g.leader ? ' 👑' : ''}</li>`).join('')}</ul>
+      <div class="row"><button class="gb" data-a="thread" data-v="gang">💬 Gang chat</button><button class="gb ghost" data-a="gleave">Leave</button></div></div>`;
+    h += `<div class="gsub">Invite players</div>` + (players.map((p) => `<div class="mrow"><div><b>${escapeHtml(p.name)}</b></div><button class="gb" data-a="ginvite" data-v="${p.id}">Invite</button></div>`).join('') || '<p class="muted">Everyone online is already in a gang.</p>');
+    return h;
+  }
+
+  // ------------------------------------------------------------ Zamazama
+  r_zama() {
+    const intro = this.zIntro;
+    this.zIntro = 0;
+    let h = `<div class="zhead${intro ? ' intro' : ''}"><div class="zl">zamazama<span class="zdot">.</span></div><div class="zsearch">🔍 Search Zamazama</div></div>`;
+    if (G.drones.orders.length) h += `<button class="ztrackbar" data-a="track">🚁 ${G.drones.orders.length} order${G.drones.orders.length > 1 ? 's' : ''} on the way — track</button>`;
+    const sel = this.zshop;
+    if (!sel) {
+      h += `<div class="zsec">Shops</div>` + ZSHOPS.map((s) => `<button class="zshop" data-a="zshop" data-v="${s.id}"><span class="zsi" style="background:${s.color}">${s.icon}</span><span class="zsn"><b>${escapeHtml(s.name)}</b><small>${s.items.length} items · 10 sec drone delivery</small></span><span class="zch">›</span></button>`).join('');
+      h += `<div class="zpromo">⚡ <b>Prime Air</b> — every order arrives by drone in 10 seconds. Anywhere in Miami.</div>`;
+      return h;
+    }
+    const s = ZSHOPS.find((x) => x.id === sel);
+    const inv = G.save.data.inv;
+    h += `<button class="zback" data-a="zshop" data-v="">‹ All shops</button><div class="zsec">${s.icon} ${escapeHtml(s.name)}</div><div class="zgrid">`;
+    h += s.items.map((it) => {
+      const owned = (it.weapon && inv.weapons[it.weapon]) || itemOwned(it);
+      const blocked = it.ammo && !inv.weapons[it.ammo];
+      return `<div class="zitem"><div class="zpic">${it.icon || s.icon}</div><b>${escapeHtml(it.name)}</b><small>${escapeHtml(it.desc)}</small><div class="zprice">${fmtMoney(it.price)}</div>${owned ? '<span class="zowned">Owned ✓</span>' : `<button class="zbuy" data-a="buy" data-s="${s.id}" data-v="${it.id}" ${blocked ? 'disabled' : ''}>${blocked ? 'Need the gun' : 'Buy now'}</button>`}</div>`;
+    }).join('');
+    return h + '</div>';
+  }
+
+  r_track() {
+    const o = this.trackOrder && G.drones.orders.includes(this.trackOrder) ? this.trackOrder : G.drones.orders[G.drones.orders.length - 1] || this.trackOrder;
+    if (!o) return `<div class="zhead"><div class="zl">zamazama<span class="zdot">.</span></div></div><p class="muted center">No active orders.</p><button class="zback" data-a="app" data-v="zama">‹ Shop</button>`;
+    const left = Math.max(0, o.eta - o.t), prog = clamp(o.t / o.eta, 0, 1);
+    const stage = prog >= 1 ? 3 : prog > 0.75 ? 2 : prog > 0.1 ? 1 : 0;
+    const steps = ['Order placed', o.car ? 'Car lifted from your garage' : 'Drone dispatched', 'Arriving', 'Delivered'];
+    return `<div class="zhead small"><div class="zl">zamazama<span class="zdot">.</span></div></div>
+      <div class="tcard"><div class="tt">${o.icon} ${escapeHtml(o.label)}</div>
+        <div class="tbig">${prog >= 1 ? 'Delivered!' : `Arriving in <b>${Math.ceil(left)}s</b>`}</div>
+        <div class="tpath"><span class="tw">${o.car ? '🅿️' : '🏭'}</span><div class="tline"><i style="width:${prog * 100}%"></i><span class="tdrone" style="left:${prog * 100}%">🚁</span></div><span class="tw">📍</span></div>
+        <ol class="tsteps">${steps.map((t, i) => `<li class="${i <= stage ? 'on' : ''}">${t}</li>`).join('')}</ol>
+        <small class="muted">${o.car ? 'Heavy-lift drone · $100' : 'Prime Air drone · leave it at the door'}</small>
+      </div>
+      ${G.drones.orders.length > 1 ? `<div class="zsec">Other orders</div>` + G.drones.orders.filter((x) => x !== o).map((x) => `<button class="zshop" data-a="trackthis" data-v="${G.drones.orders.indexOf(x)}"><span class="zsi" style="background:#ff9900">${x.icon}</span><span class="zsn"><b>${escapeHtml(x.label)}</b><small>${Math.max(0, Math.ceil(x.eta - x.t))}s</small></span></button>`).join('') : ''}
+      <button class="zback" data-a="app" data-v="${o.car ? 'zcar' : 'zama'}">‹ Keep shopping</button>`;
+  }
+
+  r_zcar() {
+    const recs = G.save.data.garage.slice().sort((a, b) => a.floor * 10 + a.spot - (b.floor * 10 + b.spot));
+    const g = G.places.myGarage();
+    let h = `<div class="zcbanner"><div class="zl">zamazama<span class="zdot">.</span><em>car</em></div><small>Your garage, anywhere. $100 · lands in 5 seconds</small></div>
+      <div class="zcg">🅿️ <b>${escapeHtml(g.name)}</b> <button class="link" data-a="route" data-x="${g.doorX}" data-z="${g.doorZ}" data-l="${escapeHtml(g.name)}">route ›</button></div>`;
+    if (!recs.length) return h + '<p class="muted">No cars yet. Buy one at Sunset Motors or Wheelie World, or drive any car into your garage.</p>';
+    h += recs.map((r) => {
+      const d = VEH[r.type];
+      const H = r.loc && G.map.homes.find((x) => 'apt:' + x.id === r.loc);
+      return `<div class="zcard"><i class="sw" style="background:#${(r.paint >>> 0).toString(16).padStart(6, '0')}"></i><div><b>${escapeHtml(d.name)}</b><small>${H ? `🏙️ ${escapeHtml(H.name)} · bay ${r.spot + 1}` : `Floor ${r.floor + 1} · Spot ${r.spot + 1}`}${d.kind === 'bike' ? ` · wheelies $${d.trick}/s` : ''}</small></div>${r.out ? '<span class="tick">Out</span>' : `<button class="zbuy" data-a="deliver" data-v="${r.id}">Deliver</button>`}</div>`;
+    }).join('');
+    return h;
+  }
+
+  r_stats() {
+    const s = G.save.data.stats, d = G.save.data;
+    return `<div class="bankcard"><span>MIAMI CREDIT UNION</span><b>${fmtMoney(d.money)}</b><small>${escapeHtml(d.name).toUpperCase()} · •••• 3305</small></div>
+      <div class="wl"><div class="ws">Career</div>
+      <div class="wrow">Total earned <b>${fmtMoney(s.earned)}</b></div><div class="wrow">Stores robbed <b>${s.robberies}</b></div><div class="wrow">Vaults cracked <b>${s.vaults}</b></div>
+      <div class="wrow">Longest wheelie <b>${s.bestWheelie || 0}s</b></div><div class="wrow">Jobs done <b>${s.missions}</b></div><div class="wrow">Cars owned <b>${d.garage.length}</b></div>
+      <div class="wrow">Main story <b>${Math.min(d.story || 0, 8)}/8</b></div><div class="wrow">Homes <b>${d.homes.owned.length}</b></div></div>
+      <div class="wl"><div class="ws">Fitness</div><div class="wrow">💪 Strength <b>${d.fitness.str}/100</b></div><div class="wrow">🏃 Stamina <b>${d.fitness.sta}/100</b></div><div class="wrow">❤️ Max health <b>${G.player.maxHealth()}</b></div></div>`;
+  }
+
+  r_mp() {
+    const n = G.net;
+    if (n && n.connected) {
+      const players = [{ name: G.save.data.name + ' (you)', id: n.myId }, ...n.remoteList()];
+      return `<div class="ocard"><div class="ot">🌐 Online ${n.isHost ? '— you are the host' : ''}</div>
+        ${n.code ? `<p>Room code<br><b class="code">${escapeHtml(n.code)}</b><br><small>Friends join with this code from the main menu or this app.</small></p>` : `<p><small>${escapeHtml(n.serverUrl || '')}</small></p>`}
+        <p>Your garage: <b>#${n.garageIndex + 1}</b>${n.ultraSync ? '<br>⚡ Ultra world sync is on (traffic + police shared)' : ''}</p>
+        <div class="osub">Players (${players.length}/10)</div><ul class="members">${players.map((p) => `<li>${escapeHtml(p.name)}</li>`).join('')}</ul>
+        <button class="ob danger" data-a="leave">Leave session</button></div>`;
+    }
+    return `<div class="ocard"><div class="ot">Host a game</div><p><small>Your device becomes the server (works on an iPad!). Up to 10 players. Share the code.</small></p><button class="ob" data-a="host">Host</button></div>
+      <div class="ocard"><div class="ot">Join with code</div><input id="joincode" type="text" maxlength="8" placeholder="e.g. 4KX9" style="text-transform:uppercase"><button class="ob" data-a="join">Join</button></div>
+      <div class="ocard"><div class="ot">Dedicated server</div><input id="serverurl" type="text" placeholder="ws://192.168.1.20:8080" value="${escapeHtml(G.save.data.settings.server || '')}"><button class="ob" data-a="joinserver">Connect</button></div>`;
+  }
+
+  // settings live inside the phone now (no more popping back into the pause menu)
+  r_settings() {
+    const s = G.save.data.settings;
+    const sel = (k, opts) => `<select data-k="${k}">${opts.map(([v, l]) => `<option value="${v}"${String(s[k]) === String(v) ? ' selected' : ''}>${l}</option>`).join('')}</select>`;
+    const tog = (k) => `<label class="sw2"><input type="checkbox" data-k="${k}"${s[k] ? ' checked' : ''}><i></i></label>`;
+    const rng = (k, a, b, st) => `<input type="range" data-k="${k}" min="${a}" max="${b}" step="${st}" value="${s[k]}">`;
+    return `<div class="ios-title">Settings</div>
+      <div class="sgroup"><div class="srow"><span>🖥️ Graphics</span>${sel('quality', [['auto', 'Auto'], ...Object.keys(QUALITY).map((k) => [k, QUALITY[k].name])])}</div>
+      <div class="srow"><span>🔋 Frame cap</span>${sel('fpsCap', [[30, '30'], [60, '60']])}</div>
+      <div class="srow"><span>📈 Show FPS</span>${tog('showFps')}</div></div>
+      <div class="snote">Ultra: realistic lighting, shadows, cutscenes, FaceTime faces in HD and smarter cops & traffic. Needs a strong device.</div>
+      <div class="sgroup"><div class="srow"><span>🔊 Sound</span>${rng('volume', 0, 1, 0.05)}</div>
+      <div class="srow"><span>📻 Radio</span>${rng('music', 0, 1, 0.05)}</div></div>
+      <div class="sgroup"><div class="srow"><span>🎮 Look speed</span>${rng('sens', 0.3, 2.5, 0.1)}</div>
+      <div class="srow"><span>🔃 Invert look</span>${tog('invertY')}</div>
+      <div class="srow"><span>🎯 Aim assist</span>${tog('aimAssist')}</div></div>
+      <div class="sgroup"><div class="srow"><span>👤 Name</span><span class="sname"><input id="pname" type="text" maxlength="16" value="${escapeHtml(G.save.data.name)}"><button data-a="rename">Save</button></span></div></div>
+      <div class="snote">Want a new look? Buy an apartment (Homes app) and use the wardrobe.</div>
+      <div class="sgroup"><button class="srow sbtn" data-a="help"><span>❓ Controls</span><span>›</span></button>
+      <button class="srow sbtn" data-a="pause"><span>⏸️ Pause menu</span><span>›</span></button></div>
+      <div class="sgroup"><button class="srow sbtn danger" data-a="reset"><span>${this.resetArm ? '⚠️ Tap again to erase everything' : '🗑️ Start over (erase save)'}</span><span>›</span></button></div>`;
+  }
+
+  // first launch: who are you?
+  r_welcome() {
+    const n = G.save.data.name;
+    return `<div class="wel"><div class="wsun"></div><div class="wtitle">Welcome to<br><b>Miami</b></div>
+      <p>New in town? Everybody here needs a name.</p>
+      <input id="wname" type="text" maxlength="16" placeholder="Your name" value="${/^Player\d+$/.test(n) ? '' : escapeHtml(n)}" autocomplete="off">
+      <button class="wgo" data-a="welcome">Let's go 🌴</button>
+      <small>You can change your look later: buy an apartment and open the wardrobe.</small></div>`;
+  }
+
+  // real estate: every apartment building, its units, perks and your keys
+  r_homes() {
+    const d = G.save.data, H = G.homes;
+    const own = (u) => d.homes.owned.includes(u.id);
+    const mine = G.map.homes.flatMap((h) => h.units.filter(own).map((u) => ({ h, u })));
+    let out = `<div class="hhero"><b>Miami Homes</b><small>${mine.length ? `You own ${mine.length} home${mine.length > 1 ? 's' : ''}` : 'Buy at the lobby desk of any building below'}</small></div>`;
+    if (mine.length) out += `<div class="hsec">Your keys</div>` + mine.map(({ h, u }) => `<div class="hcard mine"><div><b>${escapeHtml(u.name)}</b><small>${escapeHtml(h.name)} · ${SIZE_NAME[u.size]}${h.garage ? ' · 🅿️ garage' : ''}</small></div><button class="hb" data-a="route" data-x="${h.doorX}" data-z="${h.doorZ}" data-l="${escapeHtml(h.name)}">Go</button></div>`).join('');
+    out += `<div class="hsec">For sale</div>`;
+    const tiers = { high: '★★★', mid: '★★', low: '★' };
+    for (const h of G.map.homes) {
+      const perks = [h.garage && '🅿️ garage', h.gym && '💪 gym', h.roof === 'pool' && '🏊 rooftop pool', h.roof && '🍸 rooftop bar'].filter(Boolean).join(' · ');
+      out += `<div class="hcard"><div class="hhead"><b>${escapeHtml(h.name)}</b><span class="tier ${h.tier}">${tiers[h.tier]}</span></div>
+        <small>${escapeHtml(G.map.districtAt(h.cx, h.cz))}${perks ? ' · ' + perks : ''}</small>
+        <div class="units">${h.units.map((u) => `<span class="unit${own(u) ? ' own' : ''}">${escapeHtml(u.name)} · ${SIZE_NAME[u.size]} · ${own(u) ? 'yours ✓' : fmtMoney(u.price)}</span>`).join('')}</div>
+        ${h.gym ? `<small class="gymrow">Gym membership ${H && H.member(h) ? '✓' : '$2,500'}</small>` : ''}
+        <button class="hb" data-a="route" data-x="${h.doorX}" data-z="${h.doorZ}" data-l="${escapeHtml(h.name)}">📍 Route to lobby</button></div>`;
+    }
+    return out;
+  }
+
+  r_facetime() { return G.facetime ? G.facetime.html() : ''; }
+
+  // ------------------------------------------------------------ input
+  onInput(e) {
+    const inp = e.target.closest('[data-k]');
+    if (!inp) return;
+    const s = G.save.data.settings, k = inp.dataset.k;
+    s[k] = inp.type === 'checkbox' ? inp.checked : inp.type === 'range' ? +inp.value : k === 'fpsCap' ? +inp.value : inp.value;
+    G.save.dirty();
+    if (k === 'quality' && e.type === 'change') { G.save.write(); G.applyQuality(); }
+    if (k === 'volume' || k === 'music') G.audio.setVolume();
+    if (k === 'sens') G.input.sens = s.sens;
+  }
+
+  onClick(e) {
+    const b = e.target.closest('[data-a]');
+    if (!b) return;
+    const a = b.dataset.a, v = b.dataset.v;
+    switch (a) {
+      case 'home': if (this.app === 'welcome') break; if (this.app === 'home') this.toggle(false); else if (this.app !== 'facetime') this.go('home'); break;
+      case 'welcome': {
+        const nm = (this.screen.querySelector('#wname').value || '').replace(/[<>]/g, '').trim().slice(0, 16);
+        if (!nm) { G.ui.toast('Type a name first 🙂'); break; }
+        G.save.data.name = nm; this.app = 'home'; G.finishWelcome();
+        if (G.net && G.net.connected && G.net.rename) G.net.rename(nm);
+        break;
+      }
+      case 'rename': {
+        const nm = (this.screen.querySelector('#pname').value || '').replace(/[<>]/g, '').trim().slice(0, 16);
+        if (!nm) break;
+        G.save.data.name = nm; G.save.dirty(); G.ui.toast(`👤 You're ${nm} now`);
+        if (G.net && G.net.connected && G.net.rename) G.net.rename(nm);
+        break;
+      }
+      case 'reset':
+        if (!this.resetArm) { this.resetArm = true; this.render(); setTimeout(() => { this.resetArm = false; }, 4000); break; }
+        G.started = false; G.save.reset(); location.reload();
+        break;
+      case 'back': this.go(this.app === 'thread' ? 'messages' : this.app === 'track' ? 'zama' : 'home'); break;
+      case 'app': this.zshop = null; this.go(v); break;
+      case 'track': this.trackOrder = null; this.go('track'); break;
+      case 'trackthis': this.trackOrder = G.drones.orders[+v]; this.render(); break;
+      case 'start': { const m = MISSIONS.find((x) => x.id === v); G.missions.start(m); break; }
+      case 'startzz': { const m = this.zzOffer; this.zzOffer = null; G.missions.start(m); break; }
+      case 'abandon': G.missions.abandon(); this.render(); break;
+      case 'route': G.minimap.setRoute(+b.dataset.x, +b.dataset.z, b.dataset.l, true); break;
+      case 'thread': this.go('thread', v); break;
+      case 'callback': G.facetime && G.facetime.callFrom(v); break;
+      case 'dm': { const p = G.net.remoteList().find((x) => x.id === v); if (p) { this.ensureThread('p:' + v, p.name, '👤', p.gangColor || '#555'); this.go('thread', 'p:' + v); } break; }
+      case 'send': case 'shareloc': {
+        const inp = this.screen.querySelector('#chatin');
+        const c = G.player.char;
+        const link = a === 'shareloc' ? { x: Math.round(c.x), z: Math.round(c.z), label: G.save.data.name + ' @ ' + G.map.districtAt(c.x, c.z) } : null;
+        const text = a === 'shareloc' ? '📍 Here I am' : (inp && inp.value.trim());
+        if (!text) break;
+        if (G.net && G.net.connected) G.net.chat(this.thread, text, link);
+        this.myMessage(this.thread, text, link);
+        if (inp) inp.value = '';
+        break;
+      }
+      case 'zshop': this.zshop = v || null; this.render(); break;
+      case 'buy': { const s = ZSHOPS.find((x) => x.id === b.dataset.s); const it = s.items.find((x) => x.id === v); const o = G.drones.order(s, it); if (o) { this.trackOrder = o; this.go('track'); } break; }
+      case 'deliver': { const rec = G.save.data.garage.find((r) => r.id === +v); const o = rec && G.drones.orderCar(rec); if (o) { this.trackOrder = o; this.go('track'); } break; }
+      case 'gcol': this.gcol = v; this.render(); break;
+      case 'gcreate': { const nm = this.screen.querySelector('#gname').value.trim(); if (!nm) { G.ui.toast('Name your gang'); break; } G.net.gangCreate(nm, this.gcol || GANG_COLORS[0]); break; }
+      case 'ginvite': G.net.gangInvite(v); G.ui.toast('Invite sent'); break;
+      case 'gaccept': G.net.gangAccept(v); break;
+      case 'gdecline': G.net.gangDecline(v); this.render(); break;
+      case 'gleave': G.net.gangLeave(); break;
+      case 'host': G.netStart({ mode: 'host' }); break;
+      case 'join': { const code = this.screen.querySelector('#joincode').value.trim().toUpperCase(); if (code) G.netStart({ mode: 'join', code }); break; }
+      case 'joinserver': { const url = this.screen.querySelector('#serverurl').value.trim(); if (url) { G.save.data.settings.server = url; G.save.dirty(); G.netStart({ mode: 'server', url }); } break; }
+      case 'leave': G.net.leave(); this.render(); break;
+      case 'help': this.toggle(false); G.ui.openHelp(); break;
+      case 'pause': this.toggle(false); G.ui.openPause(); break;
+      case 'ftaccept': G.facetime.accept(); break;
+      case 'ftdecline': G.facetime.decline(); break;
+      case 'ftend': G.facetime.hangup(); break;
+      case 'ftnext': G.facetime.skipLine(); break;
+    }
+  }
+}

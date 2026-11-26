@@ -1,0 +1,486 @@
+// Characters: pose + movement + instanced rendering.
+// All characters of one model are drawn in ONE draw call. Each body part's matrix is written into a
+// small float texture and the vertex shader picks it up ("rigid skinning"). No skeletons, no skinning cost.
+import * as THREE from './three.js';
+import { G, clamp, lerp, angWrap, smooth } from './game.js';
+import { MODELS, GeoBuilder, F } from './models.js';
+import { MAT } from './render.js';
+
+const CAP = { male: 12, female: 12, cop: 40, swat: 24, pedA: 40, pedB: 40, pedC: 40, pedD: 40 };
+const _m = new THREE.Matrix4(), _r = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _p = new THREE.Vector3(), _s = new THREE.Vector3(1, 1, 1);
+const _sph = new THREE.Sphere();
+const _d = new THREE.Vector3();
+// muzzle distance from the hand along the barrel
+const WEAPON_LEN = { pistol: 0.16, smg: 0.3, shotgun: 0.75, rifle: 0.62, rpg: 0.7 };
+
+// ---------------------------------------------------------------- guns, drills, phones in hands
+function weaponGeo(id) {
+  const b = new GeoBuilder();
+  const M = (name, ox, oy, oz) => { const m = MODELS[name]; if (!m) return false; const g = m.parts[0].geo.clone(); g.translate(ox, oy, oz); return g; };
+  switch (id) {
+    case 'pistol': { const g = M('glock', 0, 0.035, 0.045); if (g) return g; b.box(0, 0, 0.04, 0.03, 0.04, 0.17, 0x1a1a1a, F.METAL); b.box(0, -0.06, 0, 0.028, 0.08, 0.035, 0x222222); break; }
+    case 'rifle': { const g = M('sg553', 0, 0.06, 0.12); if (g) return g; b.box(0, 0, 0.2, 0.04, 0.06, 0.8, 0x222222, F.METAL); break; }
+    case 'smg':
+      b.box(0, 0, 0.06, 0.04, 0.07, 0.26, 0x1c1c1c, F.METAL); b.box(0, -0.08, 0.0, 0.03, 0.1, 0.035, 0x111111); b.box(0, -0.09, 0.09, 0.025, 0.12, 0.03, 0x111111);
+      b.cyl(0, 0.01, 0.19, 0.012, 0.08, 6, 0x0a0a0a, F.METAL, 'z'); break;
+    case 'shotgun':
+      b.box(0, 0.0, 0.25, 0.045, 0.06, 0.6, 0x1a1a1a, F.METAL); b.cyl(0, 0.015, 0.4, 0.016, 0.42, 6, 0x111111, F.METAL, 'z');
+      b.box(0, -0.035, 0.38, 0.05, 0.04, 0.16, 0x6b4423); b.box(0, -0.03, -0.12, 0.04, 0.09, 0.26, 0x6b4423); b.box(0, -0.07, 0.0, 0.03, 0.08, 0.04, 0x222222); break;
+    case 'rpg':
+      b.cyl(0, 0.04, -0.4, 0.05, 1.05, 8, 0x3c4728, 255, 'z'); b.cyl(0, 0.04, 0.65, 0.06, 0.08, 8, 0x5a5f3a, 255, 'z'); b.cyl(0, 0.04, 0.73, 0.06, 0.16, 8, 0x8a8f6a, 255, 'z', 0.01);
+      b.box(0, -0.05, 0.0, 0.03, 0.1, 0.04, 0x222222); break;
+    case 'drill':
+      b.box(0, 0.02, 0.05, 0.06, 0.09, 0.2, 0xffb300); b.box(0, -0.06, 0.0, 0.04, 0.1, 0.05, 0x222222);
+      b.cyl(0, 0.02, 0.15, 0.03, 0.04, 6, 0x333333, 255, 'z'); b.cyl(0, 0.02, 0.19, 0.008, 0.12, 6, 0xc0c0c0, F.METAL, 'z', 0.002); break;
+    case 'phone':
+      b.box(0, 0.02, 0.0, 0.075, 0.15, 0.01, 0x111111); b.box(0, 0.02, 0.0055, 0.065, 0.135, 0.002, 0x3aa0ff, F.EMIT); break;
+  }
+  return b.build();
+}
+const _wm = new THREE.Matrix4(), _wr = new THREE.Matrix4().makeRotationX(Math.PI / 2), _wt = new THREE.Matrix4(), _wPhone = new THREE.Matrix4().makeRotationX(Math.PI * 0.35);
+class WeaponRenderer {
+  constructor(scene) { this.scene = scene; this.meshes = {}; }
+  mesh(id) {
+    let m = this.meshes[id];
+    if (!m) {
+      m = new THREE.InstancedMesh(weaponGeo(id), MAT.inst, 24);
+      m.frustumCulled = false; m.count = 0;
+      m.castShadow = !!(G.R && G.R.ultra);
+      m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      this.scene.add(m); this.meshes[id] = m;
+    }
+    return m;
+  }
+  begin() { for (const k in this.meshes) this.meshes[k].count = 0; }
+  push(id, forearm, handY) {
+    const m = this.mesh(id);
+    if (m.count >= 24) return;
+    _wt.makeTranslation(0, handY, id === 'phone' ? 0.06 : 0.03);
+    _wm.multiplyMatrices(forearm, _wt).multiply(id === 'phone' ? _wPhone : _wr);
+    m.setMatrixAt(m.count++, _wm);
+  }
+  end() { for (const k in this.meshes) { const m = this.meshes[k]; m.visible = m.count > 0; if (m.count) m.instanceMatrix.needsUpdate = true; } }
+}
+
+class Batch {
+  constructor(name, scene) {
+    const model = MODELS[name];
+    this.model = model;
+    this.cap = CAP[name] || 24;
+    const parts = model.parts;
+    // merge all parts into one geometry with a part index per vertex
+    let n = 0;
+    for (const p of parts) n += p.geo.attributes.position.count;
+    const pos = new Float32Array(n * 3), nor = new Int8Array(n * 3), col = new Uint8Array(n * 4), part = new Uint8Array(n);
+    let o = 0;
+    parts.forEach((p, i) => {
+      const g = p.geo, c = g.attributes.position.count;
+      pos.set(g.attributes.position.array, o * 3);
+      const na = g.attributes.normal.array;
+      if (na instanceof Int8Array) nor.set(na, o * 3); else for (let k = 0; k < c * 3; k++) nor[o * 3 + k] = Math.round(na[k] * 127);
+      col.set(g.attributes.col.array, o * 4);
+      part.fill(i, o, o + c);
+      o += c;
+    });
+    const geo = new THREE.InstancedBufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3, true));
+    geo.setAttribute('col', new THREE.BufferAttribute(col, 4, true));
+    geo.setAttribute('aPart', new THREE.BufferAttribute(part, 1, false));
+    const inst = new Float32Array(this.cap);
+    for (let i = 0; i < this.cap; i++) inst[i] = i;
+    geo.setAttribute('aInst', new THREE.InstancedBufferAttribute(inst, 1));
+    this.paint = new THREE.InstancedBufferAttribute(new Float32Array(this.cap * 3).fill(1), 3);
+    this.paint2 = new THREE.InstancedBufferAttribute(new Float32Array(this.cap * 3).fill(1), 3);
+    this.skin = new THREE.InstancedBufferAttribute(new Float32Array(this.cap * 3).fill(1), 3);
+    this.paint.setUsage(THREE.DynamicDrawUsage); this.paint2.setUsage(THREE.DynamicDrawUsage); this.skin.setUsage(THREE.DynamicDrawUsage);
+    geo.setAttribute('aPaint', this.paint); geo.setAttribute('aPaint2', this.paint2); geo.setAttribute('aSkin', this.skin);
+    geo.instanceCount = 0;
+    this.W = parts.length * 3;
+    this.data = new Float32Array(this.W * this.cap * 4);
+    this.tex = new THREE.DataTexture(this.data, this.W, this.cap, THREE.RGBAFormat, THREE.FloatType);
+    this.tex.magFilter = this.tex.minFilter = THREE.NearestFilter;
+    this.tex.generateMipmaps = false;
+    this.tex.needsUpdate = true;
+    this.mesh = new THREE.Mesh(geo, MAT.makeCharMat(this.tex, this.W, this.cap));
+    this.mesh.frustumCulled = false;
+    if (this.mesh.material.userData.depth) { // Ultra: characters cast real shadows
+      this.mesh.customDepthMaterial = this.mesh.material.userData.depth;
+      this.mesh.castShadow = this.mesh.receiveShadow = true;
+    }
+    this.geo = geo;
+    this.count = 0;
+    // part offsets relative to parent pivot
+    this.offsets = parts.map((p) => {
+      const par = p.parent >= 0 ? parts[p.parent].pivot : [0, 0, 0];
+      return new THREE.Vector3(p.pivot[0] - par[0], p.pivot[1] - par[1], p.pivot[2] - par[2]);
+    });
+    this.parents = parts.map((p) => p.parent);
+    { // where the hand grips: ~85% down the right forearm part
+      const pa = parts[4].geo.attributes.position.array;
+      let minY = 0; for (let k = 1; k < pa.length; k += 3) minY = Math.min(minY, pa[k]);
+      this.handY = minY * 0.84;
+    }
+    this.world = parts.map(() => new THREE.Matrix4());
+    scene.add(this.mesh);
+  }
+}
+
+export class CharRenderer {
+  constructor(scene) { this.scene = scene; this.batches = {}; this.frustum = new THREE.Frustum(); this.pm = new THREE.Matrix4(); }
+  batch(name) { return this.batches[name] || (this.batches[name] = new Batch(name, this.scene)); }
+  begin(camera) {
+    for (const k in this.batches) this.batches[k].count = 0;
+    if (!this.weapons) this.weapons = new WeaponRenderer(this.scene);
+    this.weapons.begin();
+    this.pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+    this.frustum.setFromProjectionMatrix(this.pm);
+    this.cam = camera.position;
+  }
+  push(c) {
+    if (c.hidden) return;
+    const dx = c.x - this.cam.x, dz = c.z - this.cam.z;
+    const md = G.quality.charDist;
+    if (dx * dx + dz * dz > md * md) return;
+    _sph.center.set(c.x, c.y + 0.9, c.z); _sph.radius = 1.4;
+    if (!this.frustum.intersectsSphere(_sph)) return;
+    const b = this.batch(c.model);
+    if (b.count >= b.cap) return;
+    const i = b.count++;
+    writePose(b, c, i);
+    // whatever is in their hands
+    const wid = c._wShown || null;
+    if (wid && this.weapons && !c.vehicle) this.weapons.push(wid, b.world[4], b.handY);
+    if (c.pose.phoneOut && this.weapons && !c.vehicle) this.weapons.push('phone', b.world[2], b.handY);
+    const p = c.paint, p2 = c.paint2, sk = c.skin;
+    if (p) { b.paint.array[i * 3] = p[0]; b.paint.array[i * 3 + 1] = p[1]; b.paint.array[i * 3 + 2] = p[2]; }
+    if (p2) { b.paint2.array[i * 3] = p2[0]; b.paint2.array[i * 3 + 1] = p2[1]; b.paint2.array[i * 3 + 2] = p2[2]; }
+    if (sk) { b.skin.array[i * 3] = sk[0]; b.skin.array[i * 3 + 1] = sk[1]; b.skin.array[i * 3 + 2] = sk[2]; }
+  }
+  end() {
+    if (this.weapons) this.weapons.end();
+    for (const k in this.batches) {
+      const b = this.batches[k];
+      b.geo.instanceCount = b.count;
+      b.mesh.visible = b.count > 0;
+      if (b.count) {
+        b.tex.needsUpdate = true;
+        b.paint.needsUpdate = true; b.paint2.needsUpdate = true; b.skin.needsUpdate = true;
+      }
+    }
+  }
+  // world position of a hand (for muzzle flashes)
+  handPos(c, out) {
+    const b = this.batch(c.model);
+    writePose(b, c, -1);
+    out.set(0, b.handY, 0.05).applyMatrix4(b.world[4]);
+    if (c._wShown && WEAPON_LEN[c._wShown]) { _d.set(0, -1, 0).transformDirection(b.world[4]); out.addScaledVector(_d, WEAPON_LEN[c._wShown]); }
+    return out;
+  }
+}
+
+// ---------------------------------------------------------------- pose -> matrices
+const POSE = new Float32Array(9 * 3);
+function writePose(b, c, row) {
+  // root transform
+  const pose = c.pose;
+  _e.set(pose.rootPitch, c.yaw, pose.rootRoll, 'YXZ');
+  _q.setFromEuler(_e);
+  _p.set(c.x + pose.rootX, c.y + pose.rootY, c.z + pose.rootZ);
+  _m.compose(_p, _q, _s);
+  computeAngles(c, pose);
+  for (let i = 0; i < b.parents.length; i++) {
+    const par = b.parents[i];
+    _e.set(POSE[i * 3], POSE[i * 3 + 1], POSE[i * 3 + 2], 'YXZ');
+    _r.makeRotationFromEuler(_e);
+    const o = b.offsets[i];
+    _r.elements[12] = o.x; _r.elements[13] = o.y; _r.elements[14] = o.z;
+    b.world[i].multiplyMatrices(par >= 0 ? b.world[par] : _m, _r);
+    if (row >= 0) {
+      const e = b.world[i].elements, d = b.data, base = (row * b.W + i * 3) * 4;
+      d[base] = e[0]; d[base + 1] = e[4]; d[base + 2] = e[8]; d[base + 3] = e[12];
+      d[base + 4] = e[1]; d[base + 5] = e[5]; d[base + 6] = e[9]; d[base + 7] = e[13];
+      d[base + 8] = e[2]; d[base + 9] = e[6]; d[base + 10] = e[10]; d[base + 11] = e[14];
+    }
+  }
+}
+
+// angles: [x, y, z] per part. Arms hang down in the rest pose. Negative x swings limbs forward.
+const SITP = new Float32Array(9 * 3);
+function setA(A, i, x, y, z) { A[i * 3] = x; A[i * 3 + 1] = y; A[i * 3 + 2] = z; }
+function mixA(i, x, y, z, t) { POSE[i * 3] += (x - POSE[i * 3]) * t; POSE[i * 3 + 1] += (y - POSE[i * 3 + 1]) * t; POSE[i * 3 + 2] += (z - POSE[i * 3 + 2]) * t; }
+
+// seated pose (car or bike) into SITP
+function sitAngles(P) {
+  SITP.fill(0);
+  const set = (i, x, y, z) => setA(SITP, i, x, y, z);
+  const bike = P.state === 'bike';
+  const ph = P.phase;
+  set(0, bike ? 0.35 + (P.tuck || 0) : 0.05, 0, 0);
+  set(5, bike ? -1.25 : -1.45, 0, bike ? 0.25 : 0.12); set(7, bike ? -1.25 : -1.45, 0, bike ? -0.25 : -0.12);
+  set(6, bike ? 1.55 : 1.4, 0, 0); set(8, bike ? 1.55 : 1.4, 0, 0);
+  const arm = bike ? -1.05 - (P.tuck || 0) * 0.5 : -1.0;
+  const steer = P.steer || 0;
+  set(1, arm + steer * 0.25, 0, 0.18); set(3, arm - steer * 0.25, 0, -0.18);
+  set(2, -0.45, 0, 0); set(4, -0.45, 0, 0);
+  if (P.aim) { set(3, -1.5 - P.aimPitch, 0, -0.1); set(4, 0, 0, 0); set(0, 0.1, P.aimTwist || 0, 0); }
+  if (P.pedal) { set(5, -1.1 + Math.sin(ph) * 0.35, 0, 0.1); set(7, -1.1 - Math.sin(ph) * 0.35, 0, -0.1); set(6, 1.3 + Math.cos(ph) * 0.3, 0, 0); set(8, 1.3 - Math.cos(ph) * 0.3, 0, 0); }
+  // swinging a leg over the bike while mounting
+  if (bike && P.mount > 0 && P.mount < 1) { const k = Math.sin(P.mount * Math.PI); SITP[7 * 3] -= k * 0.6; SITP[7 * 3 + 2] -= k * 0.9; SITP[8 * 3] -= k * 0.8; }
+}
+
+function computeAngles(c, P) {
+  POSE.fill(0);
+  const set = (i, x, y, z) => { POSE[i * 3] = x; POSE[i * 3 + 1] = y; POSE[i * 3 + 2] = z; };
+  const ph = P.phase, w = P.walk, run = P.run;
+  const seated = P.state === 'sit' || P.state === 'bike';
+  if (!seated) { // vehicles (and the enter/exit animation) place seated riders themselves
+    P.rootX = 0; P.rootZ = 0;
+    P.rootY = 0; P.rootPitch = 0; P.rootRoll = 0;
+  }
+  if (P.state === 'dead' || P.state === 'ragdoll') {
+    const f = P.fall; // 0..1
+    P.rootPitch = -1.5 * f * P.fallDir;
+    P.rootY = 0.15 * f;
+    P.rootRoll = P.spin || 0;
+    set(1, -0.4 * f, 0, 1.2 * f); set(3, -0.2 * f, 0, -1.3 * f);
+    set(2, -0.3 * f, 0, 0); set(4, -0.6 * f, 0, 0);
+    set(5, -0.3 * f, 0, 0.2 * f); set(7, 0.1 * f, 0, -0.25 * f); set(6, 0.4 * f, 0, 0); set(8, 0.2 * f, 0, 0);
+    return;
+  }
+  if (P.state === 'swim') {
+    P.rootPitch = 1.3; P.rootY = 0.55;
+    set(1, -2.5 + Math.sin(ph) * 1.2, 0, 0.3); set(3, -2.5 - Math.sin(ph) * 1.2, 0, -0.3);
+    set(5, Math.sin(ph * 2) * 0.35, 0, 0); set(7, -Math.sin(ph * 2) * 0.35, 0, 0);
+    return;
+  }
+  const sb = seated ? (P.sitBlend === undefined ? 1 : P.sitBlend) : 0;
+  if (sb < 1) {
+    // standing / walking
+    const s = Math.sin(ph), cph = Math.cos(ph);
+    const amp = (0.45 + run * 0.45) * w;
+    set(5, -s * amp - run * 0.15 * w, 0, 0.03);
+    set(7, s * amp - run * 0.15 * w, 0, -0.03);
+    set(6, (Math.max(0, cph) * (0.6 + run * 0.9)) * w + 0.05, 0, 0);
+    set(8, (Math.max(0, -cph) * (0.6 + run * 0.9)) * w + 0.05, 0, 0);
+    set(1, s * amp * 0.9, 0, 0.06); set(3, -s * amp * 0.9, 0, -0.06);
+    set(2, -0.15 - run * 0.9 * w, 0, 0); set(4, -0.15 - run * 0.9 * w, 0, 0);
+    set(0, run * 0.22 * w, 0, 0);
+    if (!seated) P.rootY = -Math.abs(cph) * 0.05 * w + (P.jumpY || 0);
+    if (w < 0.05) { const br = Math.sin(P.idleT * 2) * 0.02; set(1, br, 0, 0.08); set(3, -br, 0, -0.08); }
+    // holding a weapon at the side ("low ready")
+    const hold = P.holdT || 0;
+    if (hold > 0) {
+      mixA(3, -0.45 - s * amp * 0.25, 0, -0.08, hold); mixA(4, -0.75, 0, 0, hold);
+      if (P.twoHand) { mixA(1, -0.6, 0, -0.35, hold); mixA(2, -0.9, 0, 0, hold); }
+    }
+    // drawing / holstering swing
+    if (P.drawT > 0) { const k = Math.sin(P.drawT * Math.PI); mixA(3, 0.35, 0, -0.35, k); mixA(4, -0.9, 0, 0, k); }
+    if (P.handsUp) { set(1, -2.9, 0, 0.35); set(3, -2.9, 0, -0.35); set(2, -0.4, 0, 0); set(4, -0.4, 0, 0); }
+    if (P.cuffed) { set(1, 0.5, 0.3, 0.2); set(3, 0.5, -0.3, -0.2); set(2, -0.7, 0.6, 0); set(4, -0.7, -0.6, 0); }
+    // aiming blends in over ~0.2s
+    const at = P.aimT || 0;
+    if (at > 0.001) {
+      const ap = P.aimPitch || 0;
+      POSE[1] += ((P.aimTwist || 0) - POSE[1]) * at;
+      mixA(3, -1.57 - ap, 0, -0.05, at); mixA(4, 0, 0, 0, at);
+      if (P.twoHand) { mixA(1, -1.35 - ap, 0, -0.55, at); mixA(2, -0.5, 0, 0, at); }
+    }
+    if (P.phoneOut && !P.handsUp && !P.cuffed) { mixA(1, -0.55, 0.2, -0.15, 1); mixA(2, -1.85, 0, 0, 1); }
+    if (P.punch > 0) { const k = Math.sin(P.punch * Math.PI); set(3, -1.5 * k, 0, -0.1); set(4, -0.2 * (1 - k), 0, 0); }
+    if (P.drill) { set(3, -1.3, 0, -0.1); set(4, -0.3, 0, 0); set(1, -1.2, 0, 0.3); set(2, -0.6, 0, 0); }
+    if (P.reach > 0) { const k = Math.sin(P.reach * Math.PI); mixA(1, -1.3, 0, 0.5, k); mixA(2, -0.3, 0, 0, k); } // opening a car door
+    if (P.activity) activityPose(P, set);
+  }
+  if (sb > 0) {
+    sitAngles(P);
+    for (let i = 0; i < 27; i++) POSE[i] += (SITP[i] - POSE[i]) * sb;
+  }
+}
+
+// dancing, workouts, sleeping, drinking, DJing (P.actT = seconds into it)
+function activityPose(P, set) {
+  const t = P.actT !== undefined ? P.actT : P.idleT, s = Math.sin, c = Math.cos;
+  switch (P.activity) {
+    case 'dance': {
+      const b = t * 2 * Math.PI * (124 / 60) / 2; // 124 bpm, a move every 2 beats
+      const st = P.style || 0;
+      P.rootY = -Math.abs(s(b)) * 0.07;
+      set(0, 0.08 + s(b) * 0.06, s(b * 0.5) * 0.35, 0);
+      set(5, -0.15 - Math.max(0, s(b)) * 0.3, 0, 0.08); set(6, 0.2 + Math.max(0, s(b)) * 0.4, 0, 0);
+      set(7, -0.15 - Math.max(0, -s(b)) * 0.3, 0, -0.08); set(8, 0.2 + Math.max(0, -s(b)) * 0.4, 0, 0);
+      if (st === 0) { set(1, -2.6 + s(b) * 0.4, 0, 0.3); set(3, -2.6 - s(b) * 0.4, 0, -0.3); set(2, -0.3, 0, 0); set(4, -0.3, 0, 0); }            // hands up
+      else if (st === 1) { set(1, -1.2 + s(b * 2) * 0.5, 0, 0.5); set(3, -1.2 - s(b * 2) * 0.5, 0, -0.5); set(2, -1.6, 0, 0); set(4, -1.6, 0, 0); } // pumping
+      else if (st === 2) { set(1, -0.5, s(b) * 0.6, 0.9 + s(b) * 0.4); set(3, -0.5, -s(b) * 0.6, -0.9 + s(b) * 0.4); set(2, -1.2, 0, 0); set(4, -1.2, 0, 0); } // wavy
+      else { set(1, s(b) * 0.4, 0, 0.15); set(3, -2.8 + Math.max(0, s(b * 2)) * 0.6, 0, -0.2); set(4, -0.2, 0, 0); P.rootY -= 0.04; } // fist pump
+      break;
+    }
+    case 'run': break; // treadmill: the normal run cycle (animate() drives walk/run)
+    case 'bench': {
+      const k = 0.5 + 0.5 * s(t * 2.4);
+      P.rootPitch = -1.5; P.rootY = 0.12;
+      set(1, -1.6 + (1 - k) * 0.5, 0, 0.55); set(3, -1.6 + (1 - k) * 0.5, 0, -0.55);
+      set(2, -(1 - k) * 1.6, 0, 0); set(4, -(1 - k) * 1.6, 0, 0);
+      set(5, -1.2, 0, 0.25); set(7, -1.2, 0, -0.25); set(6, 1.4, 0, 0); set(8, 1.4, 0, 0);
+      break;
+    }
+    case 'curl': {
+      const a = 0.5 + 0.5 * s(t * 3), b2 = 0.5 + 0.5 * s(t * 3 + Math.PI);
+      set(1, -0.05, 0, 0.12); set(3, -0.05, 0, -0.12); set(2, -0.25 - a * 1.9, 0, 0); set(4, -0.25 - b2 * 1.9, 0, 0);
+      set(0, 0.04, 0, 0);
+      break;
+    }
+    case 'punch': {
+      const ph = (t * 3.2) % 2, left = ph < 1, k = Math.sin((ph % 1) * Math.PI);
+      set(0, 0.18, (left ? 0.25 : -0.25) * k, 0);
+      set(1, -1.25 - (left ? k * 0.4 : 0), 0, 0.25); set(2, left ? -1.7 + k * 1.6 : -1.8, 0, 0);
+      set(3, -1.25 - (!left ? k * 0.4 : 0), 0, -0.25); set(4, !left ? -1.7 + k * 1.6 : -1.8, 0, 0);
+      set(5, -0.25, 0, 0.1); set(6, 0.3, 0, 0); set(7, 0.1, 0, -0.1); set(8, 0.2, 0, 0);
+      P.rootY = -0.05 - Math.abs(s(t * 6)) * 0.02;
+      break;
+    }
+    case 'squat': {
+      const k = 0.5 - 0.5 * c(t * 2.2);
+      P.rootY = -0.5 * k;
+      set(0, 0.55 * k, 0, 0); set(5, -1.5 * k, 0, 0.12); set(7, -1.5 * k, 0, -0.12); set(6, 1.7 * k, 0, 0); set(8, 1.7 * k, 0, 0);
+      set(1, -1.5, 0, 0.1); set(3, -1.5, 0, -0.1);
+      break;
+    }
+    case 'sleep': {
+      P.rootPitch = -1.52; P.rootY = 0.1;
+      const br = s(t * 1.4) * 0.03;
+      set(0, br, 0, 0); set(1, 0.05, 0, 0.15); set(3, 0.05, 0, -0.15); set(5, -0.05, 0, 0.05); set(7, -0.05, 0, -0.05);
+      break;
+    }
+    case 'drink': {
+      const k = Math.min(1, t * 3) * Math.min(1, Math.max(0, (1.6 - t) * 3));
+      set(3, -0.55 * k, 0, -0.25 * k); set(4, -2.3 * k, 0, 0); set(0, -0.12 * k, 0, 0);
+      break;
+    }
+    case 'dj': {
+      const b = t * 2 * Math.PI * (124 / 60);
+      set(0, 0.25 + Math.abs(s(b * 0.5)) * 0.12, 0, 0);
+      set(1, -1.0, 0, 0.2); set(2, -0.8 + s(b) * 0.15, 0, 0);
+      set(3, -1.0 + Math.max(0, s(b * 0.25)) * -1.6, 0, -0.2); set(4, -0.8, 0, 0);
+      P.rootY = -Math.abs(s(b * 0.5)) * 0.04;
+      break;
+    }
+  }
+}
+
+// ---------------------------------------------------------------- Character entity
+let CID = 0;
+export class Character {
+  constructor(model, x, z, yaw = 0) {
+    this.id = ++CID;
+    this.model = model;
+    const m = MODELS[model];
+    this.model_hipY = m ? (m.hipY || 0.95) : 0.95;
+    this.x = x; this.y = 0; this.z = z; this.yaw = yaw;
+    this.vx = 0; this.vz = 0; this.vy = 0;
+    this.health = 100; this.armor = 0; this.dead = false;
+    this.radius = 0.35;
+    this.grounded = true;
+    this.vehicle = null;
+    this.hidden = false;
+    this.paint = null; this.paint2 = null; this.skin = null;
+    this.pose = { state: 'stand', phase: 0, walk: 0, run: 0, aim: false, aimPitch: 0, aimTwist: 0, handsUp: false, punch: 0, fall: 0, fallDir: 1, seatY: 0.5, idleT: 0, drawT: 0, holdT: 0, aimT: 0, rootX: 0, rootY: 0, rootZ: 0, rootPitch: 0, rootRoll: 0 };
+    this.deadT = 0;
+  }
+  setModel(model) { this.model = model; const m = MODELS[model]; this.model_hipY = m ? (m.hipY || 0.95) : 0.95; }
+
+  // move with desired horizontal velocity, collide with the world
+  physics(dt, wantVx, wantVz, accel = 12) {
+    const k = 1 - Math.exp(-accel * dt);
+    if (this.grounded) { this.vx += (wantVx - this.vx) * k; this.vz += (wantVz - this.vz) * k; }
+    else { this.vx += (wantVx - this.vx) * k * 0.15; this.vz += (wantVz - this.vz) * k * 0.15; }
+    let nx = this.x + this.vx * dt, nz = this.z + this.vz * dt;
+    const map = G.map;
+    // gravity / ground
+    this.vy -= 24 * dt;
+    let ny = this.y + this.vy * dt;
+    let gy = map.groundY(nx, nz);
+    let water = gy < -1, swimY = -1.3;
+    // upper floors of apartment towers, gyms, rooftops (+ the rooftop pools)
+    const fr = this.floorRef;
+    if (fr) { if (fr.swim) { water = true; swimY = fr.y; } else { gy = fr.y; water = false; } }
+    if (water) { this.swimming = true; if (ny < swimY) { ny = swimY; this.vy = 0; } this.grounded = true; }
+    else {
+      this.swimming = false;
+      if (ny <= gy) { ny = gy; this.vy = 0; this.grounded = true; }
+      else if (ny - gy < 0.35 && this.vy <= 0) { ny = gy; this.vy = 0; this.grounded = true; }
+      else this.grounded = false;
+    }
+    // static collision
+    const out = _col;
+    if (G.city.collideCircle(nx, nz, this.radius, ny, out)) {
+      nx = out.x; nz = out.z;
+      const vn = this.vx * out.nx + this.vz * out.nz;
+      if (vn < 0) { this.vx -= vn * out.nx; this.vz -= vn * out.nz; }
+    }
+    this.x = nx; this.y = ny; this.z = nz;
+  }
+
+  animate(dt) {
+    const P = this.pose;
+    const sp = Math.hypot(this.vx, this.vz);
+    P.idleT += dt;
+    if (this.dead || P.state === 'ragdoll') { P.fall = Math.min(1, P.fall + dt * 3); return; }
+    if (this.swimming && !this.vehicle) { P.state = 'swim'; P.phase += dt * (2 + sp); return; }
+    if (P.state === 'swim') P.state = 'stand';
+    P.aimT = smooth(P.aimT || 0, P.aim ? 1 : 0, 14, dt);
+    P.holdT = smooth(P.holdT || 0, this.weapon && this.weapon !== 'drill' && !P.aim ? 1 : 0, 8, dt);
+    if (P.drawT > 0) P.drawT = Math.max(0, P.drawT - dt * 3);
+    if (P.reach > 0 && !this.isPlayer) P.reach = Math.max(0, P.reach - dt * 0.8);
+    P.phoneOut = !!this.phoneOut;
+    // swap what's in the hand halfway through the draw / holster swing (drawT starts undefined on new characters,
+    // so test with !(> 0): "undefined <= 0" is false and used to leave the old gun stuck in the hand forever)
+    const wantW = this.weapon || null;
+    if (wantW !== (this._wShown || null)) {
+      if (!(P.drawT > 0)) P.drawT = 1;
+      if (P.drawT < 0.5 || !this._wShown) this._wShown = wantW;
+    }
+    if (P.activity) P.actT = (P.actT || 0) + dt; else P.actT = 0;
+    if (P.state === 'stand' && P.activity === 'run') { P.walk = 1; P.run = 0.75; P.phase += dt * 10.5; return; }
+    if (P.state === 'stand') {
+      P.walk = smooth(P.walk, clamp(sp / 1.6, 0, 1), 10, dt);
+      P.run = smooth(P.run, clamp((sp - 2.2) / 3, 0, 1), 8, dt);
+      P.phase += dt * (sp > 0.1 ? 3.2 + sp * 1.25 : 0);
+      if (P.punch > 0) P.punch = Math.max(0, P.punch - dt * 3.5);
+    }
+  }
+
+  damage(amount, from, kind) {
+    if (this.dead) return 0;
+    if (this.armor > 0) { const a = Math.min(this.armor, amount * 0.7); this.armor -= a; amount -= a; }
+    this.health -= amount;
+    this.lastHitBy = from;
+    if (this.health <= 0) { this.health = 0; this.die(from, kind); }
+    return amount;
+  }
+
+  die(from, kind) {
+    this.dead = true;
+    this.pose.state = 'dead';
+    this.pose.fall = 0;
+    this.pose.fallDir = Math.random() < 0.5 ? 1 : -1;
+    this.pose.aim = false; this.pose.handsUp = false;
+    this.deadT = 0;
+  }
+
+  // knocked over (hit by a car, fell off a bike). recovers after t seconds unless dead
+  knock(vx, vz, t = 1.6) {
+    this.pose.state = 'ragdoll'; this.pose.fall = 0; this.pose.fallDir = Math.random() < 0.5 ? 1 : -1;
+    this.vx = vx; this.vz = vz; this.vy = 4; this.grounded = false;
+    this.knockT = t;
+  }
+}
+const _col = { x: 0, z: 0, nx: 0, nz: 0, hit: 0 };
+
+export function randomPedLook() {
+  const shirts = [[1, 0.3, 0.55], [0.2, 0.75, 0.9], [1, 0.85, 0.2], [0.95, 0.95, 0.95], [0.2, 0.2, 0.25], [0.55, 0.35, 0.9], [1, 0.5, 0.2], [0.3, 0.8, 0.45], [0.95, 0.6, 0.75]];
+  const pants = [[0.2, 0.3, 0.55], [0.15, 0.15, 0.17], [0.75, 0.68, 0.5], [0.9, 0.9, 0.88], [0.4, 0.25, 0.15], [0.95, 0.45, 0.6]];
+  const skins = [[1, 0.86, 0.72], [0.93, 0.74, 0.58], [0.78, 0.56, 0.4], [0.55, 0.37, 0.25], [0.4, 0.27, 0.18]];
+  const P = (a) => a[(Math.random() * a.length) | 0];
+  return { paint: P(shirts), paint2: P(pants), skin: P(skins), model: P(['pedA', 'pedB', 'pedC', 'pedD']) };
+}

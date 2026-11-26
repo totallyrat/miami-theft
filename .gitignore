@@ -1,0 +1,7 @@
+# source models (167 MB): the game only loads the baked assets/*.bin
+Models/
+# local tooling / OS junk
+.claude/
+.DS_Store
+node_modules/
+*.blend1
