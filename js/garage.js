@@ -79,7 +79,7 @@ export class Garages {
       if (near > 9 || P.trans) continue;
       const fx = Math.sin(d.g.yaw), fz = Math.cos(d.g.yaw);
       if (v) {
-        if (v.def.police || v.kind === 'heli' || v.kind === 'tank') { G.places.setPrompt("Cops won't let you park that here", null); continue; }
+        if (v.def.police || v.kind === 'heli' || v.kind === 'tank' || v.kind === 'plane') { G.places.setPrompt("Cops won't let you park that here", null); continue; }
         const toward = -(v.vx * fx + v.vz * fz);
         if (d.open > 0.8 && near < 5.5 && (toward > 0.8 || Math.abs(v.speed) < 1)) {
           const same = v.ownedRec && (v.ownedRec.loc || null) === (d.g.loc || null);

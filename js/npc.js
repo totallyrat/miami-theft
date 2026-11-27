@@ -382,6 +382,12 @@ export class NPCs {
         const dx = c.x - v.x, dz = c.z - v.z;
         const lf = dx * fx + dz * fz, ll = dx * -fz + dz * fx;
         if (Math.abs(lf) < v.def.len / 2 + 0.3 && Math.abs(ll) < v.def.wid / 2 + 0.3) {
+          if (c.isPlayer && v.driver && v.driver.isCop && G.police.stars < 4) { // cops don't run you over under 4 stars
+            const push = Math.sign(ll || 1) * (v.def.wid / 2 + 0.4 - Math.abs(ll));
+            c.x += -fz * push; c.z += fx * push; v.vx *= 0.5; v.vz *= 0.5;
+            continue;
+          }
+          if (sp > 6 && c.isPlayer) { G.player.runOver(v, sp); v.vx *= 0.9; v.vz *= 0.9; continue; } // never fatal for you
           if (sp > 6) {
             const dmg = (sp - 5) * 7;
             bus.emit('hitChar', c, dmg, v.driver || null, 'car', v.vx / sp, v.vz / sp);

@@ -1,6 +1,7 @@
 // Minimap (top-left, rotates with the camera) + fullscreen map with tap-to-route.
 import { G, clamp, dist, bus, angDiff } from './game.js';
-import { WORLD } from './map.js';
+import { WORLD, RAIL, AIRPORT } from './map.js';
+import { railPath } from './metro.js';
 
 const S = 0.5; // pixels per metre on the pre-rendered map
 const ICONS = { shop: '$', bank: '🏦', garage: 'P', dealer: '🚗', bikeshop: '🏍', hospital: '✚', police: '👮', spray: '🎨', landmark: '★', casino: '🎰', pgarage: 'P' };
@@ -48,8 +49,27 @@ export class Minimap {
     for (const b of m.blocks) rect({ x0: b.x0 - 3, z0: b.z0 - 3, x1: b.x1 + 3, z1: b.z1 + 3 }, b.park ? '#2f6b3f' : '#3a3e47');
     for (const b of m.buildings) rect(b, b.kind === 'tower' ? '#565d6b' : '#4a4f5a');
     for (const p of m.pois) rect(p.rect, '#5a5468');
+    // MIA: grass airfield, aprons, taxiway, runways, terminal and hangars
+    { const A = AIRPORT;
+      rect({ x0: A.land.x0, z0: A.land.z0, x1: A.land.x1, z1: A.fenceZ }, '#2f5a33');
+      rect({ x0: A.apron.x0, z0: A.taxiway.z1, x1: A.apron.x1, z1: A.fenceZ }, '#5d6068');
+      rect(A.taxiway, '#4a4d55');
+      for (const lx of A.links) rect({ x0: lx - 11, z0: A.runways[1].z - 29, x1: lx + 11, z1: A.taxiway.z1 }, '#4a4d55');
+      for (const r of A.runways) rect({ x0: r.x0, z0: r.z - r.w / 2, x1: r.x1, z1: r.z + r.w / 2 }, '#9aa0aa');
+      rect(A.terminal, '#7d8796');
+      for (const h of A.hangars) rect({ x0: h.x - h.w / 2, z0: h.z - h.d / 2, x1: h.x + h.w / 2, z1: h.z + h.d / 2 }, '#6f7884');
+      x.strokeStyle = '#c9ced6'; x.lineWidth = Math.max(1, S * 1.5); x.setLineDash([4, 3]);
+      x.beginPath(); x.moveTo(X(A.land.x0), Z(A.fenceZ)); x.lineTo(X(A.land.x1), Z(A.fenceZ)); x.lineTo(X(A.land.x1), Z(A.land.z0)); x.stroke(); x.setLineDash([]);
+      x.fillStyle = '#ffffff'; x.font = `bold ${Math.max(9, 26 * S)}px sans-serif`; x.textAlign = 'center';
+      x.fillText('✈ MIA', X((A.terminal.x0 + A.terminal.x1) / 2), Z(A.terminal.z1 + 40)); x.textAlign = 'left'; }
     for (const r of m.roadRects) rect(r, r.road.w >= 18 ? '#c7ccd4' : '#8f96a1');
     for (const r of m.bridges) rect(r, '#d8dce2');
+    // Metrorail line + stations
+    const rp = railPath();
+    x.strokeStyle = '#ff8a2a'; x.lineWidth = Math.max(2, 3 * S); x.setLineDash([6 * S + 2, 3 * S + 1]);
+    x.beginPath(); rp.pts.forEach(([px, pz], i) => (i ? x.lineTo(X(px), Z(pz)) : x.moveTo(X(px), Z(pz)))); x.stroke(); x.setLineDash([]);
+    x.fillStyle = '#ffffff';
+    for (const st of rp.stations) { const p = rp.at(st.s); x.beginPath(); x.arc(X(p.x), Z(p.z), Math.max(2.5, 5 * S), 0, Math.PI * 2); x.fill(); }
     this.img = c;
     this.W = W; this.H = H;
   }

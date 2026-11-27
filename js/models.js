@@ -4,12 +4,21 @@ import * as THREE from './three.js';
 // Collects flat-shaded, vertex-coloured triangles. Colour alpha = material flag:
 // 0 paint, 64 paint2, 128 emissive, 192 windows/skin, 255 plain.
 // colour-alpha material flags (decoded as alpha*8 in the shaders)
-export const F = { PAINT: 0, PAINT2: 64, TINT: 64, RUBBER: 96, EMIT: 128, METAL: 160, WIN: 192, SKIN: 192, GLASS: 224, PLAIN: 255 };
+export const F = { PAINT: 0, CURTAIN: 32, PAINT2: 64, TINT: 64, RUBBER: 96, EMIT: 128, METAL: 160, WIN: 192, SKIN: 192, GLASS: 224, PLAIN: 255 };
 const _v = new THREE.Vector3(), _n = new THREE.Vector3(), _e1 = new THREE.Vector3(), _e2 = new THREE.Vector3();
 
 export class GeoBuilder {
-  constructor() { this.pos = []; this.nor = []; this.col = []; this.mat = null; this.stack = []; }
-  get count() { return this.pos.length / 3; }
+  // vertex data lives in growable typed arrays (a JS number array costs 8 bytes per value; the whole
+  // city is millions of triangles, so this keeps the build from eating gigabytes)
+  constructor() { this.n = 0; this.cap = 0; this.P = null; this.N = null; this.C = null; this.mat = null; this.stack = []; }
+  get count() { return this.n; }
+  _grow(need) {
+    if (this.n + need <= this.cap) return;
+    const cap = Math.max(768, this.cap * 2, this.n + need);
+    const P = new Float32Array(cap * 3), N = new Int8Array(cap * 3), C = new Uint8Array(cap * 4);
+    if (this.P) { P.set(this.P.subarray(0, this.n * 3)); N.set(this.N.subarray(0, this.n * 3)); C.set(this.C.subarray(0, this.n * 4)); }
+    this.P = P; this.N = N; this.C = C; this.cap = cap;
+  }
   push(m) { this.stack.push(this.mat); const nm = new THREE.Matrix4(); if (this.mat) nm.copy(this.mat).multiply(m); else nm.copy(m); this.mat = nm; return this; }
   pop() { this.mat = this.stack.pop() || null; return this; }
   translate(x, y, z) { return this.push(new THREE.Matrix4().makeTranslation(x, y, z)); }
@@ -29,10 +38,14 @@ export class GeoBuilder {
     if (_n.lengthSq() < 1e-12) return;
     _n.normalize();
     const c3 = this._c(color);
+    this._grow(3);
+    const nx = Math.round(_n.x * 127), ny = Math.round(_n.y * 127), nz = Math.round(_n.z * 127);
     for (let i = 0; i < 3; i++) {
-      this.pos.push(pts[i][0], pts[i][1], pts[i][2]);
-      this.nor.push(_n.x, _n.y, _n.z);
-      this.col.push(c3[0], c3[1], c3[2], flag);
+      const k = this.n * 3, kc = this.n * 4;
+      this.P[k] = pts[i][0]; this.P[k + 1] = pts[i][1]; this.P[k + 2] = pts[i][2];
+      this.N[k] = nx; this.N[k + 1] = ny; this.N[k + 2] = nz;
+      this.C[kc] = c3[0]; this.C[kc + 1] = c3[1]; this.C[kc + 2] = c3[2]; this.C[kc + 3] = flag;
+      this.n++;
     }
   }
   quad(a, b, c, d, color, flag) { this.tri(a, b, c, color, flag); this.tri(a, c, d, color, flag); }
@@ -94,14 +107,18 @@ export class GeoBuilder {
       this.tri(a, b, c, color, flag); this.tri(a, c, d, color, flag);
     }
   }
-  merge(other) { this.pos.push(...other.pos); this.nor.push(...other.nor); this.col.push(...other.col); }
+  merge(other) {
+    if (!other.n) return;
+    this._grow(other.n);
+    this.P.set(other.P.subarray(0, other.n * 3), this.n * 3); this.N.set(other.N.subarray(0, other.n * 3), this.n * 3); this.C.set(other.C.subarray(0, other.n * 4), this.n * 4);
+    this.n += other.n;
+  }
   build() {
     const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(this.pos), 3));
-    const n = new Int8Array(this.nor.length);
-    for (let i = 0; i < n.length; i++) n[i] = Math.round(this.nor[i] * 127);
-    g.setAttribute('normal', new THREE.BufferAttribute(n, 3, true));
-    g.setAttribute('col', new THREE.BufferAttribute(new Uint8Array(this.col), 4, true));
+    const n = this.n;
+    g.setAttribute('position', new THREE.BufferAttribute(this.P ? this.P.slice(0, n * 3) : new Float32Array(0), 3));
+    g.setAttribute('normal', new THREE.BufferAttribute(this.N ? this.N.slice(0, n * 3) : new Int8Array(0), 3, true));
+    g.setAttribute('col', new THREE.BufferAttribute(this.C ? this.C.slice(0, n * 4) : new Uint8Array(0), 4, true));
     g.computeBoundingSphere();
     return g;
   }
@@ -192,6 +209,120 @@ function carShape(b, o) {
   for (const s of [1, -1]) b.box(s * (W / 2 + 0.06), yb, o.cabF - 0.1, 0.14, 0.1, 0.12, 0xffffff, F.PAINT);
   wheels4(b, L, W, o.wheelR || 0.34, o.wheelW || 0.26, L / 2 - (o.axleF || 0.78), -L / 2 + (o.axleR || 0.8), o.wheelSides || 8);
 }
+
+// ---------------------------------------------------------------- aircraft (+z = nose, y = 0 on the wheels)
+const W_ = 0xf4f4f2;
+function fuselage(b, secs, col, flag = F.PAINT) {
+  // secs: [z, halfWidth, yBottom, yTop] from tail to nose; lofted as 4-sided hull segments
+  for (let i = 0; i < secs.length - 1; i++) {
+    const [za, wa, ba, ta] = secs[i], [zb, wb, bb, tb] = secs[i + 1];
+    b.hexa([[-wa, ba, za], [wa, ba, za], [wb, bb, zb], [-wb, bb, zb], [-wa, ta, za], [wa, ta, za], [wb, tb, zb], [-wb, tb, zb]], col, flag, { bottom: true, front: i === secs.length - 2, back: i === 0 });
+  }
+}
+function wing(b, z, y, span, root, tip, sweep, col, flag = F.PAINT, t = 0.18, dihedral = 0) {
+  // two tapered panels meeting at x = 0
+  for (const s of [1, -1]) {
+    const xr = 0, xt = s * span / 2, yt = y + dihedral;
+    const P = [[xr, y, z - root / 2], [xt, yt, z - sweep - tip / 2], [xt, yt, z - sweep + tip / 2], [xr, y, z + root / 2]];
+    const v = s > 0 ? [P[0], P[1], P[2], P[3]] : [P[1], P[0], P[3], P[2]];
+    b.hexa([[v[0][0], v[0][1], v[0][2]], [v[1][0], v[1][1], v[1][2]], [v[2][0], v[2][1], v[2][2]], [v[3][0], v[3][1], v[3][2]],
+      [v[0][0], v[0][1] + t, v[0][2]], [v[1][0], v[1][1] + t * 0.6, v[1][2]], [v[2][0], v[2][1] + t * 0.6, v[2][2]], [v[3][0], v[3][1] + t, v[3][2]]], col, flag, { bottom: true });
+  }
+}
+function finV(b, z0, z1, y0, h, sweep, col, flag = F.PAINT, t = 0.12) {
+  b.hexa([[-t, y0, z0], [t, y0, z0], [t, y0, z1], [-t, y0, z1], [-t * 0.6, y0 + h, z0 - sweep], [t * 0.6, y0 + h, z0 - sweep], [t * 0.6, y0 + h, z0 - sweep + (z1 - z0) * 0.5], [-t * 0.6, y0 + h, z0 - sweep + (z1 - z0) * 0.5]], col, flag);
+}
+function strut(b, a, c, t, col) {
+  const y = new THREE.Vector3(c[0] - a[0], c[1] - a[1], c[2] - a[2]), L = y.length();
+  y.multiplyScalar(1 / L);
+  const x = new THREE.Vector3(0, 0, 1).cross(y).normalize(), z = new THREE.Vector3().crossVectors(x, y);
+  b.push(new THREE.Matrix4().makeBasis(x, y, z).setPosition(a[0], a[1], a[2]));
+  b.box(0, 0, 0, t, L, t, col);
+  b.pop();
+}
+function gear(b, x, z, r, h, w = 0.18) {
+  b.box(x, r, z, 0.08, h - r, 0.08, 0x2a2a2a, F.METAL);
+  b.cyl(x - w / 2, r, z, r, w, 8, DARK, F.RUBBER, 'x');
+}
+const PLANES = {
+  cessna(b) {
+    fuselage(b, [[-4.6, 0.12, 1.7, 2.15], [-1.6, 0.45, 1.15, 2.25], [0.2, 0.6, 0.85, 2.4], [2.6, 0.6, 0.85, 2.15], [3.5, 0.45, 1.05, 1.9]], W_, 255);
+    // cabin glass + stripes
+    for (const s of [1, -1]) {
+      const x = s * 0.61;
+      const q = (z0, z1, ya, yb, col, fl = 255) => s > 0 ? b.quad([x, ya, z1], [x, ya, z0], [x, yb, z0], [x, yb, z1], col, fl) : b.quad([x, ya, z0], [x, ya, z1], [x, yb, z1], [x, yb, z0], col, fl);
+      q(0.4, 2.3, 1.6, 2.25, GLASS); q(-1.6, 3.4, 1.15, 1.35, 0xffffff, F.PAINT);
+    }
+    b.hexa([[-0.55, 2.15, 2.6], [0.55, 2.15, 2.6], [0.45, 1.85, 3.35], [-0.45, 1.85, 3.35], [-0.55, 2.4, 2.25], [0.55, 2.4, 2.25], [0.45, 2.15, 2.55], [-0.45, 2.15, 2.55]], GLASS);
+    b.cyl(0, 1.5, 3.5, 0.32, 0.45, 8, 0x333333, F.METAL, 'z', 0.08);
+    wing(b, 1.4, 2.4, 11, 1.6, 1.2, 0.15, W_, 255, 0.16);
+    for (const s of [1, -1]) { b.box(s * 5.3, 2.42, 1.3, 0.25, 0.14, 1.2, 0xffffff, F.PAINT); b.box(s * 5.45, 2.45, 1.3, 0.1, 0.1, 0.2, s > 0 ? 0xff2020 : 0x20ff40, F.EMIT); }
+    for (const s of [1, -1]) strut(b, [s * 0.6, 1.05, 1.5], [s * 2.6, 2.4, 1.4], 0.08, W_);
+    wing(b, -4.0, 1.95, 3.6, 1.0, 0.7, 0.2, W_, 255, 0.1);
+    finV(b, -4.6, -3.2, 2.1, 1.5, 0.5, 0xffffff, F.PAINT);
+    b.box(0, 3.15, -4.75, 0.1, 0.25, 0.25, 0xff2020, F.EMIT);
+    gear(b, 1.15, 0.7, 0.32, 1.0); gear(b, -1.15, 0.7, 0.32, 1.0); gear(b, 0, 3.0, 0.26, 1.0, 0.14);
+  },
+  stunt(b) {
+    fuselage(b, [[-3.6, 0.1, 1.2, 1.55], [-1.2, 0.42, 0.75, 1.65], [0.6, 0.5, 0.6, 1.7], [2.2, 0.5, 0.65, 1.55], [3.1, 0.38, 0.85, 1.4]], 0xffffff);
+    b.hexa([[-0.38, 1.6, -0.8], [0.38, 1.6, -0.8], [0.38, 1.6, 0.9], [-0.38, 1.6, 0.9], [-0.2, 2.05, -0.5], [0.2, 2.05, -0.5], [0.22, 1.95, 0.6], [-0.22, 1.95, 0.6]], GLASS);
+    b.cyl(0, 1.1, 3.1, 0.3, 0.4, 8, 0xd8d8d8, F.METAL, 'z', 0.06);
+    wing(b, 0.9, 0.7, 8, 1.8, 1.0, 0.3, 0xffffff, F.PAINT, 0.16);
+    for (const s of [1, -1]) for (let k = 0; k < 3; k++) b.box(s * (1.2 + k * 1.1), 0.88, 0.9, 0.45, 0.02, 1.4, 0xffffff); // sunburst stripes
+    wing(b, -3.1, 1.25, 3.0, 0.9, 0.6, 0.2, 0xffffff, F.PAINT, 0.08);
+    finV(b, -3.6, -2.4, 1.5, 1.2, 0.4, 0x222222, 255);
+    gear(b, 0.9, 1.2, 0.28, 0.8); gear(b, -0.9, 1.2, 0.28, 0.8); b.cyl(0, 1.05, -3.4, 0.1, 0.06, 6, DARK, F.RUBBER, 'x');
+  },
+  jet(b) {
+    fuselage(b, [[-7.4, 0.25, 2.1, 2.6], [-4.5, 0.8, 1.2, 2.9], [3.5, 0.85, 1.15, 2.95], [5.8, 0.65, 1.3, 2.55], [7.4, 0.12, 1.85, 2.0]], 0xffffff, 255);
+    for (const s of [1, -1]) {
+      const x = s * 0.86;
+      const q = (z0, z1, ya, yb, col, fl = 255) => s > 0 ? b.quad([x, ya, z1], [x, ya, z0], [x, yb, z0], [x, yb, z1], col, fl) : b.quad([x, ya, z0], [x, ya, z1], [x, yb, z1], [x, yb, z0], col, fl);
+      for (let z = -3; z < 3.2; z += 1.1) q(z, z + 0.55, 2.1, 2.5, GLASS);
+      q(-7, 6.5, 1.55, 1.75, 0xffffff, F.PAINT);
+    }
+    b.hexa([[-0.6, 2.35, 5.1], [0.6, 2.35, 5.1], [0.35, 2.0, 6.4], [-0.35, 2.0, 6.4], [-0.62, 2.8, 4.8], [0.62, 2.8, 4.8], [0.4, 2.3, 6.1], [-0.4, 2.3, 6.1]], GLASS);
+    wing(b, 0.2, 1.25, 13.5, 3.2, 1.2, 2.3, 0xe8e8e8, 255, 0.22, 0.35);
+    for (const s of [1, -1]) { b.cyl(s * 1.6, 2.5, -4.4, 0.55, 3.0, 10, 0xe8e8e8, F.METAL, 'z'); b.cyl(s * 1.6, 2.5, -4.42, 0.42, 0.04, 10, 0x222222, 255, 'z'); b.box(s * 1.15, 2.4, -3.3, 0.6, 0.2, 1.2, 0xffffff); }
+    finV(b, -7.4, -5.0, 2.7, 3.0, 1.6, 0xffffff, F.PAINT, 0.14);
+    wing(b, -8.4, 5.6, 5.0, 1.4, 0.8, 0.7, 0xffffff, 255, 0.1);
+    b.box(0, 5.6, -8.6, 0.12, 0.12, 0.3, 0xff2020, F.EMIT);
+    gear(b, 1.4, 0.4, 0.38, 1.2, 0.25); gear(b, -1.4, 0.4, 0.38, 1.2, 0.25); gear(b, 0, 5.2, 0.3, 1.25, 0.18);
+  },
+  airliner(b) {
+    // round-ish fuselage: octagonal hull lofted along z
+    const R = 2.0, yc = 3.6, L0 = -17, L1 = 16;
+    const ring = (z, r, y) => { const p = []; for (let i = 0; i < 10; i++) { const a = i / 10 * Math.PI * 2; p.push([Math.cos(a) * r, y + Math.sin(a) * r * 1.05, z]); } return p; };
+    const secs = [[L0 - 4, 0.35, yc + 1.2], [L0, 1.4, yc + 0.5], [L0 + 4, R, yc], [L1 - 3, R, yc], [L1, 1.5, yc - 0.15], [L1 + 2.2, 0.35, yc - 0.4]];
+    for (let i = 0; i < secs.length - 1; i++) {
+      const A = ring(...secs[i]), B = ring(...secs[i + 1]);
+      for (let k = 0; k < 10; k++) { const k2 = (k + 1) % 10; b.quad(A[k], A[k2], B[k2], B[k], W_); }
+    }
+    { const A = ring(...secs[0]), E = ring(...secs[secs.length - 1]); for (let k = 1; k < 9; k++) { b.tri(A[0], A[k + 1], A[k], W_); b.tri(E[0], E[k], E[k + 1], W_); } }
+    // windows + cheat line + cockpit
+    for (const s of [1, -1]) {
+      const x = s * (R + 0.02);
+      const q = (z0, z1, ya, yb, col, fl = 255) => s > 0 ? b.quad([x, ya, z1], [x, ya, z0], [x, yb, z0], [x, yb, z1], col, fl) : b.quad([x, ya, z0], [x, ya, z1], [x, yb, z1], [x, yb, z0], col, fl);
+      q(L0 + 4, L1 - 3, yc + 0.25, yc + 0.75, 0xffffff, F.PAINT);
+      for (let z = L0 + 5; z < L1 - 4; z += 2.2) q(z, z + 1.3, yc + 0.9, yc + 1.35, GLASS, F.EMIT);
+      q(L1 - 5.5, L1 - 4.4, yc - 0.9, yc + 1.2, 0xd8d8d8, F.METAL); // door
+    }
+    b.hexa([[-1.0, yc + 0.6, L1 - 0.2], [1.0, yc + 0.6, L1 - 0.2], [0.6, yc + 0.6, L1 + 1.0], [-0.6, yc + 0.6, L1 + 1.0], [-1.1, yc + 1.4, L1 - 0.6], [1.1, yc + 1.4, L1 - 0.6], [0.6, yc + 0.95, L1 + 0.8], [-0.6, yc + 0.95, L1 + 0.8]], GLASS);
+    wing(b, 0, 2.4, 34, 7.0, 2.0, 7.5, 0xdcdfe3, F.METAL, 0.45, 1.4);
+    for (const s of [1, -1]) {
+      b.cyl(s * 6.2, 1.6, -0.6, 1.25, 4.2, 12, 0xc8ccd2, F.METAL, 'z'); b.cyl(s * 6.2, 1.6, 3.58, 1.0, 0.04, 12, 0x2a2a2a, 255, 'z');
+      b.box(s * 6.2, 2.4, 0.6, 0.35, 0.6, 3.0, 0xdcdfe3, F.METAL);
+      b.box(s * 16.8, 3.85, -7.6, 0.25, 0.25, 0.4, s > 0 ? 0xff2020 : 0x20ff40, F.EMIT);
+    }
+    finV(b, L0 - 4, L0 + 2, yc + 1.0, 7.5, 4.5, W_, F.PAINT, 0.22);
+    wing(b, L0 - 2, yc + 0.8, 12, 3.6, 1.4, 3.2, 0xdcdfe3, F.METAL, 0.18, 0.5);
+    gear(b, 3.0, -1.0, 0.65, 2.4, 0.5); gear(b, -3.0, -1.0, 0.65, 2.4, 0.5); gear(b, 0, L1 - 2, 0.45, 2.2, 0.35);
+  },
+  prop(b) {
+    b.box(0, -1.0, 0, 0.16, 2.0, 0.05, 0x2a2a2a);
+    b.box(0, 0.85, 0.01, 0.17, 0.15, 0.05, 0xffd23f); b.box(0, -1.0, 0.01, 0.17, 0.15, 0.05, 0xffd23f);
+  },
+};
 
 const BUILDERS = {
   // Fuera Streets lowrider: long, low, candy paint, chrome everything, whitewalls + wire wheels
@@ -435,7 +566,8 @@ const BIKE_INFO = {};
 export function vehicleGeo(name) {
   if (GEO[name]) return GEO[name];
   const b = new GeoBuilder();
-  if (BUILDERS[name]) BUILDERS[name](b);
+  if (PLANES[name]) PLANES[name](b);
+  else if (BUILDERS[name]) BUILDERS[name](b);
   else if (BIKES[name]) BIKE_INFO[name] = BIKES[name](b);
   else throw new Error('no model ' + name);
   GEO[name] = b.build();

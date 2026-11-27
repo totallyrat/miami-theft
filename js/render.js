@@ -127,6 +127,17 @@ function makeLite({ windows = false, paint = null, instPaint = false, side = THR
           vec3 lit = vec3(1.0, 0.82, 0.5) * (0.8 + 0.4 * r);
           c = mix(c, mix(glass, lit, step(0.5, r) * uNight), win);
         }
+        else if (vFlag > 0.5 && vFlag < 1.5 && abs(vWN.y) < 0.5) {
+          // curtain wall: full-height glass panels, thin mullions and a spandrel at every floor slab
+          float u = dot(vWPos.xz, normalize(vec2(-vWN.z, vWN.x)));
+          vec2 cell = vec2(u / 1.6, (vWPos.y - 0.6) / 3.5);
+          vec2 f = fract(cell);
+          float frame = clamp(step(f.x, 0.05) + step(0.95, f.x) + step(f.y, 0.2) * step(1.0, cell.y), 0.0, 1.0);
+          float r = hash(vec2(floor(cell.y), floor(u / 9.6)) + floor(vWPos.xz * 0.02) * 3.0);
+          vec3 sky = mix(c * 0.5, vec3(0.6, 0.76, 0.9) * (0.45 + 0.55 * c), 0.35 + 0.45 * f.y) * (1.0 - uNight * 0.8);
+          vec3 office = vec3(0.98, 0.92, 0.78) * (0.75 + 0.3 * f.y);
+          c = mix(mix(sky, office, step(0.55, r) * uNight), c * 0.55, frame);
+        }
         #endif
         gl_FragColor = vec4(mix(c, uFogColor, vFog), 1.0);
       }`,

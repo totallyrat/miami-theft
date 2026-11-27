@@ -12,6 +12,7 @@ export class Player {
     this.char = new Character(look.model || 'male', 0, 0, 0);
     this.char.isPlayer = true;
     this.applyLook(look);
+    this.char.health = this.maxHealth();
     this.camYaw = 0; this.camPitch = 0.12; this.camDist = 4.6;
     this.lookIdle = 0;
     this.camPos = new THREE.Vector3();
@@ -33,7 +34,7 @@ export class Player {
   }
   // fitness from the gyms: stamina adds health + sprint speed, strength adds punch damage
   fit() { return G.save.data.fitness || { str: 0, sta: 0 }; }
-  maxHealth() { return 100 + Math.floor(this.fit().sta / 2); }
+  maxHealth() { return 150 + Math.floor(this.fit().sta / 2); } // 150 base: tougher than the old 100
 
   applyLook(look) {
     const c = this.char;
@@ -76,7 +77,7 @@ export class Player {
     const inv = this.inv();
     if (inv.medkits <= 0) { G.ui.toast('No medkits. Order some on Zamazama 📱'); return; }
     if (this.char.health >= this.maxHealth()) { G.ui.toast('Already at full health'); return; }
-    inv.medkits--; this.char.health = Math.min(this.maxHealth(), this.char.health + 65);
+    inv.medkits--; this.char.health = Math.min(this.maxHealth(), this.char.health + 90);
     G.ui.toast('🩹 Medkit used'); bus.emit('sound', 'heal'); bus.emit('invChanged'); G.save.dirty();
   }
   useArmor() {
@@ -107,7 +108,8 @@ export class Player {
     this.updateTricks(dt);
     // slow regen to 50 when not hurt for a while
     this.regenT += dt;
-    if (this.regenT > 8 && c.health < 50 && !c.dead) c.health = Math.min(50, c.health + dt * 3);
+    const floor = this.maxHealth() * 0.4;
+    if (this.regenT > 8 && c.health < floor && !c.dead) c.health = Math.min(floor, c.health + dt * 4);
     if (c.health <= 0 && this.state === 'alive') this.wasted();
   }
 
@@ -434,8 +436,8 @@ export class Player {
     v.ctrl.throttle = mv.y;
     v.ctrl.steer = mv.x;
     v.ctrl.handbrake = v.kind !== 'bike' && !!input.held.jump;
-    v.ctrl.wheelie = (v.kind === 'bike' || !!v.def.hop) && input.wheelieHeld;
-    v.ctrl.stoppie = (v.kind === 'bike' || !!v.def.hop) && input.stoppieHeld;
+    v.ctrl.wheelie = (v.kind === 'bike' || v.kind === 'plane' || !!v.def.hop) && input.wheelieHeld;
+    v.ctrl.stoppie = (v.kind === 'bike' || v.kind === 'plane' || !!v.def.hop) && input.stoppieHeld;
     if (input.pressed.horn) { v.horn = 0.4; bus.emit('horn', v); }
     if (v.police && input.pressed.horn) v.siren = !v.siren;
     if (input.pressed.enter) {
@@ -480,6 +482,18 @@ export class Player {
   }
 
   // ------------------------------------------------------------ damage / death
+  // hit by a car: thrown + ragdoll, back up with half your health, never killed by it
+  runOver(v, sp) {
+    const c = this.char;
+    if (this.state !== 'alive' || c.vehicle || G.t - (this._roT || -9) < 1.5) return;
+    this._roT = G.t;
+    if (!G.save.data.settings.god) c.health = Math.max(Math.min(c.health, this.maxHealth()) * 0.5, 8);
+    this.regenT = 0;
+    G.ui.hurtFlash(35);
+    c.lastDir = [v.vx / (sp || 1), v.vz / (sp || 1)]; c.lastKind = 'car';
+    c.knock(v.vx * 0.7, v.vz * 0.7, 2.2);
+    bus.emit('sound', 'punch', c.x, c.z);
+  }
   hurt(amount, from) {
     if (this.state !== 'alive' || amount <= 0) return;
     if (G.save.data.settings.god) return;

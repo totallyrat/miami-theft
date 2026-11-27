@@ -5,6 +5,8 @@ import { ZSHOPS, itemOwned } from './drones.js';
 import { VEH } from './vehicles.js';
 import { WEAPONS } from './weapons.js';
 import { QUALITY } from './render.js';
+import { AIRPORT } from './map.js';
+import { GYM_PRICE } from './buildings.js';
 
 const APPS = [
   { id: 'missions', name: 'Jobs', icon: '🎯', bg: 'linear-gradient(135deg,#ff5f6d,#c4161c)' },
@@ -12,7 +14,7 @@ const APPS = [
   { id: 'gangs', name: 'Gangs', icon: '🦈', bg: 'linear-gradient(135deg,#b583ff,#5a1fd6)' },
   { id: 'zama', name: 'Zamazama', icon: '<b class="zlogo">z<i>.</i></b>', bg: '#ffffff' },
   { id: 'zcar', name: 'ZZ Car', icon: '🚁', bg: 'linear-gradient(135deg,#2b3a4a,#131a22)' },
-  { id: 'homes', name: 'Homes', icon: '🏙️', bg: 'linear-gradient(135deg,#ffe3a3,#c9a75a)' },
+  { id: 'homes', name: 'Estates', icon: '<b class="zlogo est">z<i>.</i><u>🏠</u></b>', bg: '#232f3e' },
   { id: 'map', name: 'Maps', icon: '🗺️', bg: 'linear-gradient(135deg,#7fe0ff,#1d8fd6)' },
   { id: 'stats', name: 'Wallet', icon: '💳', bg: 'linear-gradient(135deg,#3ddc84,#0f7a3e)' },
   { id: 'mp', name: 'Online', icon: '🌐', bg: 'linear-gradient(135deg,#4d8dff,#123fd1)' },
@@ -20,7 +22,7 @@ const APPS = [
 ];
 const DOCK = ['messages', 'missions', 'zama', 'map'];
 const GANG_COLORS = ['#ff2fa0', '#29f0ff', '#3dff8b', '#ffe14d', '#ff7b3a', '#b05cff', '#ff3b3b', '#ffffff'];
-const TITLES = { missions: 'Jobs', messages: 'Messages', gangs: 'Gangs', zcar: 'Zamazama Car', stats: 'Wallet', mp: 'Online', settings: 'Settings', homes: 'Miami Homes' };
+const TITLES = { missions: 'Jobs', messages: 'Messages', gangs: 'Gangs', zcar: 'Zamazama Car', stats: 'Wallet', mp: 'Online', settings: 'Settings', homes: 'Zamazama Estates' };
 const SIZE_NAME = { S: 'Studio', M: '1 bed', L: '2 bed', XL: 'Penthouse' };
 
 export class Phone {
@@ -99,7 +101,8 @@ export class Phone {
     this.tick -= dt;
     if (this.tick <= 0) {
       this.tick = this.app === 'track' ? 0.25 : 1;
-      if (['zama', 'zcar', 'home', 'mp', 'track'].includes(this.app)) this.renderLive();
+      const live = this.app === 'zama' || this.app === 'zcar' ? G.drones.orders.length > 0 : ['home', 'mp', 'track'].includes(this.app);
+      if (live) this.renderLive();
     }
     if (this.app === 'facetime' && G.facetime) G.facetime.updateUI();
   }
@@ -107,9 +110,13 @@ export class Phone {
 
   // ------------------------------------------------------------ rendering
   render() {
+    // keep the scroll position when the same page re-renders (live updates used to jump you back to the top)
+    const ob = this.screen.querySelector('.body'), key = this.app + ':' + (this.zshop || '') + ':' + (this.thread || '');
+    if (ob && this._scrollKey === key) this._scroll = ob.scrollTop; else this._scroll = 0;
+    this._scrollKey = key;
     const fn = this['r_' + this.app] || this.r_home;
     const h = G.R.hour, hh = Math.floor(h), mm = Math.floor((h - hh) * 60);
-    const dark = !['messages', 'thread', 'zama', 'settings', 'track'].includes(this.app);
+    const dark = !['messages', 'thread', 'zama', 'settings', 'track', 'homes'].includes(this.app);
     this.screen.className = 'screen app-' + this.app + (dark ? ' dark' : ' light');
     const title = TITLES[this.app];
     const back = !['home', 'facetime', 'welcome'].includes(this.app);
@@ -124,6 +131,8 @@ export class Phone {
     }
     const body = this.screen.querySelector('.msgs');
     if (body) body.scrollTop = body.scrollHeight;
+    const nb = this.screen.querySelector('.body');
+    if (nb && this._scroll) nb.scrollTop = this._scroll;
   }
 
   r_home() {
@@ -266,7 +275,7 @@ export class Phone {
       <div class="wl"><div class="ws">Career</div>
       <div class="wrow">Total earned <b>${fmtMoney(s.earned)}</b></div><div class="wrow">Stores robbed <b>${s.robberies}</b></div><div class="wrow">Vaults cracked <b>${s.vaults}</b></div>
       <div class="wrow">Longest wheelie <b>${s.bestWheelie || 0}s</b></div><div class="wrow">Jobs done <b>${s.missions}</b></div><div class="wrow">Cars owned <b>${d.garage.length}</b></div>
-      <div class="wrow">🦩 Tony <b>${Math.min(d.story || 0, 8)}/8</b></div><div class="wrow">🟢 San Fuerarara <b>${Math.min(d.gangStory || 0, 7)}/7</b></div><div class="wrow">💎 Reba <b>${Math.min(d.rebaStory || 0, 6)}/6</b></div><div class="wrow">Homes <b>${d.homes.owned.length}</b></div></div>
+      <div class="wrow">🦩 Tony <b>${Math.min(d.story || 0, 8)}/8</b></div><div class="wrow">🟢 San Fuerarara <b>${Math.min(d.gangStory || 0, 7)}/7</b></div><div class="wrow">💎 Reba <b>${Math.min(d.rebaStory || 0, 6)}/6</b></div><div class="wrow">Homes <b>${d.homes.owned.length}</b></div><div class="wrow">Hangars <b>${(d.hangars || []).length}</b></div></div>
       <div class="wl"><div class="ws">Fitness</div><div class="wrow">💪 Strength <b>${d.fitness.str}/100</b></div><div class="wrow">🏃 Stamina <b>${d.fitness.sta}/100</b></div><div class="wrow">❤️ Max health <b>${G.player.maxHealth()}</b></div></div>`;
   }
 
@@ -302,7 +311,7 @@ export class Phone {
       <div class="srow"><span>🔃 Invert look</span>${tog('invertY')}</div>
       <div class="srow"><span>🎯 Aim assist</span>${tog('aimAssist')}</div></div>
       <div class="sgroup"><div class="srow"><span>👤 Name</span><span class="sname"><input id="pname" type="text" maxlength="16" value="${escapeHtml(G.save.data.name)}"><button data-a="rename">Save</button></span></div></div>
-      <div class="snote">Want a new look? Buy an apartment (Homes app) and use the wardrobe.</div>
+      <div class="snote">Want a new look? Buy an apartment (Zamazama Estates) and use the wardrobe.</div>
       <div class="sgroup"><button class="srow sbtn" data-a="help"><span>❓ Controls</span><span>›</span></button>
       <button class="srow sbtn" data-a="pause"><span>⏸️ Pause menu</span><span>›</span></button></div>
       <div class="sgroup"><button class="srow sbtn danger" data-a="reset"><span>${this.resetArm ? '⚠️ Tap again to erase everything' : '🗑️ Start over (erase save)'}</span><span>›</span></button></div>`;
@@ -318,24 +327,55 @@ export class Phone {
       <small>You can change your look later: buy an apartment and open the wardrobe.</small></div>`;
   }
 
-  // real estate: every apartment building, its units, perks and your keys
+  // Zamazama Estates: apartments, gym memberships and airport hangars, bought right in the app
   r_homes() {
-    const d = G.save.data, H = G.homes;
+    const d = G.save.data, H = G.homes, tab = this.etab || 'homes';
     const own = (u) => d.homes.owned.includes(u.id);
+    const hang = d.hangars || [];
+    const conf = (key, price) => this.econfirm === key ? 'Tap again to buy' : fmtMoney(price);
     const mine = G.map.homes.flatMap((h) => h.units.filter(own).map((u) => ({ h, u })));
-    let out = `<div class="hhero"><b>Miami Homes</b><small>${mine.length ? `You own ${mine.length} home${mine.length > 1 ? 's' : ''}` : 'Buy at the lobby desk of any building below'}</small></div>`;
-    if (mine.length) out += `<div class="hsec">Your keys</div>` + mine.map(({ h, u }) => `<div class="hcard mine"><div><b>${escapeHtml(u.name)}</b><small>${escapeHtml(h.name)} · ${SIZE_NAME[u.size]}${h.garage ? ' · 🅿️ garage' : ''}</small></div><button class="hb" data-a="route" data-x="${h.doorX}" data-z="${h.doorZ}" data-l="${escapeHtml(h.name)}">Go</button></div>`).join('');
-    out += `<div class="hsec">For sale</div>`;
-    const tiers = { high: '★★★', mid: '★★', low: '★' };
-    for (const h of G.map.homes) {
-      const perks = [h.garage && '🅿️ garage', h.gym && '💪 gym', h.roof === 'pool' && '🏊 rooftop pool', h.roof && '🍸 rooftop bar'].filter(Boolean).join(' · ');
-      out += `<div class="hcard"><div class="hhead"><b>${escapeHtml(h.name)}</b><span class="tier ${h.tier}">${tiers[h.tier]}</span></div>
-        <small>${escapeHtml(G.map.districtAt(h.cx, h.cz))}${perks ? ' · ' + perks : ''}</small>
-        <div class="units">${h.units.map((u) => `<span class="unit${own(u) ? ' own' : ''}">${escapeHtml(u.name)} · ${SIZE_NAME[u.size]} · ${own(u) ? 'yours ✓' : fmtMoney(u.price)}</span>`).join('')}</div>
-        ${h.gym ? `<small class="gymrow">Gym membership ${H && H.member(h) ? '✓' : '$2,500'}</small>` : ''}
-        <button class="hb" data-a="route" data-x="${h.doorX}" data-z="${h.doorZ}" data-l="${escapeHtml(h.name)}">📍 Route to lobby</button></div>`;
+    let out = `<div class="zehead"><div class="zl">zamazama<span class="zdot">.</span><em>estates</em></div><small>Homes · gyms · hangars — buy right here, keys land instantly</small></div>
+      <div class="ztabs">${[['homes', '🏙️ Homes'], ['gyms', '💪 Gyms'], ['hangars', '🛩️ Hangars']].map(([k, l]) => `<button class="ztab${k === tab ? ' on' : ''}" data-a="etab" data-v="${k}">${l}</button>`).join('')}</div>
+      <div class="zbal">Balance <b>${fmtMoney(d.money)}</b></div>`;
+    if (tab === 'homes') {
+      if (mine.length) out += `<div class="hsec">Your keys</div>` + mine.map(({ h, u }) => `<div class="ecard mine"><div><b>${escapeHtml(u.name)}</b><small>${escapeHtml(h.name)} · ${SIZE_NAME[u.size]}${h.garage ? ' · 🅿️ garage' : ''}</small></div><button class="eb ghost" data-a="route" data-x="${h.doorX}" data-z="${h.doorZ}" data-l="${escapeHtml(h.name)}">Go</button></div>`).join('');
+      out += `<div class="hsec">For sale</div>`;
+      const tiers = { high: '★★★', mid: '★★', low: '★' };
+      for (const h of G.map.homes) {
+        const perks = [h.garage && '🅿️ garage', h.gym && '💪 gym', h.roof === 'pool' && '🏊 rooftop pool', h.roof && '🍸 rooftop bar'].filter(Boolean).join(' · ');
+        out += `<div class="ecard"><div class="hhead"><b>${escapeHtml(h.name)}</b><span class="etier">${tiers[h.tier]}</span></div>
+          <small>${escapeHtml(G.map.districtAt(h.cx, h.cz))}${perks ? ' · ' + perks : ''}</small>
+          ${h.units.map((u) => `<div class="erow"><span>${escapeHtml(u.name)} · ${SIZE_NAME[u.size]}</span>${own(u) ? '<span class="eown">Yours ✓</span>' : `<button class="eb${this.econfirm === 'u:' + u.id ? ' arm' : ''}" data-a="ebuy" data-h="${h.id}" data-v="${u.id}">${conf('u:' + u.id, u.price)}</button>`}</div>`).join('')}
+          <button class="eb ghost" data-a="route" data-x="${h.doorX}" data-z="${h.doorZ}" data-l="${escapeHtml(h.name)}">📍 Route to lobby</button></div>`;
+      }
+    } else if (tab === 'gyms') {
+      out += `<div class="hsec">Resident gyms · open to members</div>`;
+      for (const h of G.map.homes.filter((x) => x.gym)) {
+        const m = H && H.member(h);
+        out += `<div class="ecard"><div class="hhead"><b>${escapeHtml(h.name)}</b><span class="etier">💪</span></div>
+          <small>${escapeHtml(G.map.districtAt(h.cx, h.cz))} · treadmills, weights, bags — training raises strength and stamina</small>
+          <div class="erow"><span>Membership</span>${m ? '<span class="eown">Member ✓</span>' : `<button class="eb${this.econfirm === 'g:' + h.id ? ' arm' : ''}" data-a="egym" data-h="${h.id}">${conf('g:' + h.id, GYM_PRICE)}</button>`}</div>
+          <button class="eb ghost" data-a="route" data-x="${h.doorX}" data-z="${h.doorZ}" data-l="${escapeHtml(h.name)}">📍 Route</button></div>`;
+      }
+    } else {
+      out += `<div class="ehero"><b>Miami International · private hangars</b><small>Owning any hangar opens the airfield gates for you (no more trespassing) and parks a plane inside, ready to fly.</small></div>`;
+      for (const h of AIRPORT.hangars) {
+        const mineH = hang.includes(h.id), pl = VEH[h.plane];
+        out += `<div class="ecard${mineH ? ' mine' : ''}"><div class="hhead"><b>${escapeHtml(h.name)}</b><span class="etier">${h.w}×${h.d} m</span></div>
+          <small>Comes with a ${escapeHtml(pl ? pl.name : h.plane)} · top speed ${pl ? Math.round(pl.max * 3.6) : '?'} km/h</small>
+          <div class="erow"><span>${mineH ? 'Your hangar' : 'Price'}</span>${mineH ? '<span class="eown">Owned ✓</span>' : `<button class="eb${this.econfirm === 'h:' + h.id ? ' arm' : ''}" data-a="ehangar" data-v="${h.id}">${conf('h:' + h.id, h.price)}</button>`}</div>
+          <button class="eb ghost" data-a="route" data-x="${AIRPORT.gates[0].x}" data-z="${AIRPORT.gates[0].z + 12}" data-l="MIA airfield gate">📍 Route to the airfield gate</button></div>`;
+      }
     }
     return out;
+  }
+  // big purchases need a second tap
+  estateConfirm(key) {
+    if (this.econfirm === key) { this.econfirm = null; clearTimeout(this.econfirmT); return true; }
+    this.econfirm = key; clearTimeout(this.econfirmT);
+    this.econfirmT = setTimeout(() => { this.econfirm = null; if (this.open && this.app === 'homes') this.render(); }, 4000);
+    this.render();
+    return false;
   }
 
   r_facetime() { return G.facetime ? G.facetime.html() : ''; }
@@ -399,6 +439,20 @@ export class Phone {
         break;
       }
       case 'zshop': this.zshop = v || null; this.render(); break;
+      case 'etab': this.etab = v; this.econfirm = null; this.render(); break;
+      case 'ebuy': { const h = G.map.homes.find((x) => x.id === b.dataset.h); if (!h || !this.estateConfirm('u:' + v)) break; G.homes.buyUnit(h, v); this.render(); break; }
+      case 'egym': { const h = G.map.homes.find((x) => x.id === b.dataset.h); if (!h || !this.estateConfirm('g:' + h.id)) break; G.homes.buyGym(h); this.render(); break; }
+      case 'ehangar': {
+        const h = AIRPORT.hangars.find((x) => x.id === v), d = G.save.data;
+        d.hangars = d.hangars || [];
+        if (!h || d.hangars.includes(v) || !this.estateConfirm('h:' + v)) break;
+        if (!G.save.spend(h.price)) { G.ui.toast(`You need ${fmtMoney(h.price)}`); this.render(); break; }
+        d.hangars.push(v); G.save.dirty();
+        G.ui.bigText('HANGAR BOUGHT', '#7fd4ff', h.name);
+        bus.emit('sound', 'cash'); bus.emit('hangarBought', v);
+        this.render();
+        break;
+      }
       case 'buy': { const s = ZSHOPS.find((x) => x.id === b.dataset.s); const it = s.items.find((x) => x.id === v); const o = G.drones.order(s, it); if (o) { this.trackOrder = o; this.go('track'); } break; }
       case 'deliver': { const rec = G.save.data.garage.find((r) => r.id === +v); const o = rec && G.drones.orderCar(rec); if (o) { this.trackOrder = o; this.go('track'); } break; }
       case 'gcol': this.gcol = v; this.render(); break;

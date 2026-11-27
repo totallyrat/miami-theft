@@ -3,12 +3,13 @@ import * as THREE from './three.js';
 import { G, clamp, lerp, smooth, angWrap, rand, pick, bus, SpatialHash } from './game.js';
 import { MODELS, vehicleGeo, bikeInfo, GeoBuilder, F } from './models.js';
 import { MAT } from './render.js';
+import { WORLD } from './map.js';
 
 const C = (h) => h;
 const CAR_COLS = [0xd62828, 0xf77f00, 0xfcbf49, 0x2a9d8f, 0x264653, 0xe9edf2, 0x1d1d1f, 0x8d99ae, 0x3a86ff, 0xff006e, 0x8338ec, 0x06d6a0, 0xb5838d, 0x6d6875, 0xa3c4f3];
 const NEON = [0xff2fa0, 0x29f0ff, 0xb05cff, 0x3dff8b, 0xffe14d, 0xff7b3a, 0xffffff, 0x111111];
 
-// kind: car | bike | heli | tank.  speeds in m/s.  price 0 = not for sale
+// kind: car | bike | heli | tank | plane.  speeds in m/s.  price 0 = not for sale
 export const VEH = {
   hatch: { name: 'Brazuca Hatch', model: 'hatch', kind: 'car', cls: 'Economy', price: 3500, max: 33, acc: 8, grip: 7, steer: 0.62, len: 3.7, wid: 1.95, hp: 700, traffic: 9, cols: CAR_COLS, seat: [0.45, 0.6, 0.1] },
   sedan: { name: 'Palmetto Sedan', model: 'sedan', kind: 'car', cls: 'Economy', price: 6000, max: 36, acc: 9, grip: 7, steer: 0.6, len: 4.5, wid: 1.85, hp: 800, traffic: 12, cols: CAR_COLS },
@@ -34,6 +35,11 @@ export const VEH = {
   swatvan: { name: 'SWAT Van', model: 'van', kind: 'car', cls: 'Emergency', price: 0, max: 40, acc: 11, grip: 7, steer: 0.55, len: 5.2, wid: 2.05, hp: 1800, traffic: 0, cols: [0x14161c], police: true },
   tank: { name: 'Rhino Tank', model: 'tank', kind: 'tank', cls: 'Military', price: 2500000, max: 17, acc: 6, grip: 12, steer: 0.9, len: 6.8, wid: 3.2, hp: 9000, traffic: 0, cols: [0x4b5a32] },
   heli: { name: 'Police Helicopter', model: 'heli', kind: 'heli', cls: 'Emergency', price: 0, max: 40, acc: 10, grip: 1, steer: 1, len: 11, wid: 3, hp: 2500, traffic: 0, cols: [0x16233d], police: true },
+  // ---------------------------------------------------- aircraft (hangars at MIA; stall = take-off speed, roll = bank rate)
+  cessna: { name: 'Skyhawk 172', model: 'cessna', kind: 'plane', cls: 'Aircraft', price: 0, max: 62, acc: 7, grip: 2, steer: 0.7, len: 8.3, wid: 1.3, span: 11, hp: 900, traffic: 0, cols: [0x1d4fd8, 0xd62828, 0x1e6b52, 0xff8a00, 0x6b2d8a], stall: 24, roll: 1.8, climb: 0.8, prop: [0, 1.5, 3.98], seat: [0.3, 1.4, 1.3] },
+  stunt: { name: 'Corkscrew 300', model: 'stunt', kind: 'plane', cls: 'Aircraft', price: 0, max: 86, acc: 13, grip: 2, steer: 0.75, len: 7.0, wid: 1.0, span: 8, hp: 800, traffic: 0, cols: [0xff2fa0, 0xffd23f, 0x29a3ff, 0xd62828, 0x3dff8b], stall: 26, roll: 3.4, climb: 1.5, prop: [0, 1.12, 3.52], seat: [0, 1.0, 0.0] },
+  jet: { name: 'Vice Jet 650', model: 'jet', kind: 'plane', cls: 'Aircraft', price: 0, max: 140, acc: 16, grip: 2, steer: 0.5, len: 15, wid: 1.8, span: 13.5, hp: 1600, traffic: 0, cols: [0x1d3f8a, 0xd4af37, 0x111111, 0xd62828, 0x2a9d8f], stall: 45, roll: 2.0, climb: 0.9, seat: [0.35, 1.7, 5.2] },
+  airliner: { name: 'Sunjet 737', model: 'airliner', kind: 'plane', cls: 'Aircraft', price: 0, max: 125, acc: 6.5, grip: 2, steer: 0.35, len: 38, wid: 4.0, span: 34, hp: 4000, traffic: 0, cols: [0x1d6fd8, 0xff7b1a, 0x2bb24c, 0xd62828, 0x6b2d8a], stall: 55, roll: 0.9, climb: 0.5, seat: [0.6, 3.6, 15] },
   // ---------------------------------------------------- bikes ($/s = money per second on one wheel)
   bmx: { name: 'BMX Bandit', model: 'bmx', kind: 'bike', cls: 'Bikes', price: 400, max: 13, acc: 4, grip: 9, steer: 0.75, len: 1.6, wid: 0.6, hp: 200, traffic: 0, cols: NEON, trick: 1, bal: 1.15, margin: 0.55, lift: 8, gk: 5, damp: 3.4 },
   scooter: { name: 'Zoomer 50', model: 'scooter', kind: 'bike', cls: 'Bikes', price: 1200, max: 20, acc: 6, grip: 9, steer: 0.7, len: 1.8, wid: 0.7, hp: 300, traffic: 2, cols: [0xff8fb8, 0x9ad9f5, 0xfff3b0, 0xffffff], trick: 2, bal: 1.05, margin: 0.4, lift: 7, gk: 6, damp: 3 },
@@ -102,6 +108,7 @@ export class Vehicle {
     const d = this.def;
     if (this.static) return;
     if (this.kind === 'heli') return this.updateHeli(dt);
+    if (this.kind === 'plane') return this.updatePlane(dt);
     if (this.destroyed) {
       this.vx *= Math.exp(-2 * dt); this.vz *= Math.exp(-2 * dt);
       this.x += this.vx * dt; this.z += this.vz * dt;
@@ -356,6 +363,107 @@ export class Vehicle {
     bus.emit('vehicleDestroyed', this);
   }
 
+  // ------------------------------------------------------------ aeroplanes (arcade flight model)
+  // W/S throttle, A/D bank (nose wheel on the ground), Shift pulls the nose up, Space pushes it down / brakes.
+  updatePlane(dt) {
+    const d = this.def, c = this.ctrl;
+    if (this.thr === undefined) { this.thr = 0; this.ap = 0; }
+    if (this.destroyed) {
+      if (!this.grounded) {
+        this.vy -= 16 * dt; this.x += this.vx * dt; this.y += this.vy * dt; this.z += this.vz * dt;
+        this.roll += dt * 1.4; this.ap = Math.max(-1.2, this.ap - dt * 0.7); this.pitch = -this.ap;
+        const gy = Math.max(-1.6, G.map.groundY(this.x, this.z));
+        if (this.y <= gy) { this.y = gy; this.grounded = true; this.vx = this.vz = this.vy = 0; if (G.weapons) G.weapons.explode(this.x, this.y + 1, this.z, 10, 160, null); }
+      }
+      this.fireT += dt;
+      if (this.fireT < 25 && Math.random() < dt * 8 && G.weapons) G.weapons.smoke(this.x, this.y + 1.5, this.z, 1.8, true);
+      return;
+    }
+    const drv = !!this.driver;
+    if (drv) this.thr = clamp(this.thr + c.throttle * dt * 0.55, 0, 1);
+    else this.thr = Math.max(0, this.thr - dt * 0.5);
+    this.rotor += dt * (5 + this.thr * 55);
+    const pin = drv ? (c.wheelie ? 1 : 0) - (c.stoppie ? 1 : 0) : 0;
+    const gyRaw = G.map.groundY(this.x, this.z), water = gyRaw < -1, gy = water ? -1.2 : gyRaw;
+    let v = this.speed;
+    const thrust = this.thr * d.acc, drag = d.acc * (v / d.max) * (v / d.max);
+    const lift = clamp((v - d.stall * 0.65) / (d.stall * 0.35), 0, 1);
+    if (this.grounded) {
+      // taxi + take-off roll (no reverse gear; Space / S at idle are the brakes)
+      v += (thrust - drag) * dt;
+      const brake = drv && this.thr < 0.05 && (c.stoppie || c.throttle < 0) ? 7 : 0;
+      v -= Math.min(v, (0.45 + v * 0.01 + brake) * dt);
+      v = Math.max(0, v);
+      this.yawRate = -(drv ? c.steer : 0) * d.steer * Math.min(1, v / 3 + 0.25) / (1 + v * 0.05);
+      this.yaw = angWrap(this.yaw + this.yawRate * dt);
+      this.roll = smooth(this.roll, 0, 6, dt);
+      this.ap = smooth(this.ap, pin > 0 && v > d.stall * 0.85 ? 0.17 : 0, 2.5, dt);
+      this.vx = Math.sin(this.yaw) * v; this.vz = Math.cos(this.yaw) * v; this.vy = 0;
+      if (this.ap > 0.08 && v > d.stall) { this.grounded = false; this.airT = 0; this.vy = Math.sin(this.ap) * v * 0.5; }
+    } else {
+      this.roll += ((drv ? c.steer * 1.15 : 0) - this.roll) * Math.min(1, dt * d.roll);
+      this.ap += pin * d.climb * dt * (0.35 + lift * 0.65);
+      if (!pin) this.ap -= this.ap * Math.min(1, dt * 0.25);
+      this.ap -= (1 - lift) * 0.9 * dt; // stalling: the nose drops
+      this.ap = clamp(this.ap, -1.35, 1.35);
+      v += (thrust - drag - 9.8 * Math.sin(this.ap) * 0.9) * dt;
+      v = Math.max(0, v);
+      this.yawRate = -9.8 * Math.tan(clamp(this.roll, -1.3, 1.3)) / Math.max(v, 18) * 1.25;
+      this.yaw = angWrap(this.yaw + this.yawRate * dt);
+      const cp = Math.cos(this.ap);
+      this.vx = Math.sin(this.yaw) * cp * v; this.vz = Math.cos(this.yaw) * cp * v;
+      this.vy = Math.sin(this.ap) * v * (0.3 + 0.7 * lift) - (1 - lift) * 9;
+      this.airT = (this.airT || 0) + dt;
+    }
+    this.speed = v;
+    let nx = this.x + this.vx * dt, nz = this.z + this.vz * dt, ny = Math.min(this.y + this.vy * dt, 900);
+    // stay inside the map: gently turn back at the edge
+    const m = 40;
+    if (nx < WORLD.minX + m || nx > WORLD.maxX - m || nz < WORLD.minZ + m || nz > WORLD.maxZ - m) {
+      nx = clamp(nx, WORLD.minX + m, WORLD.maxX - m); nz = clamp(nz, WORLD.minZ + m, WORLD.maxZ - m);
+      const home = Math.atan2(-nx, -nz);
+      this.yaw += angWrap(home - this.yaw) * Math.min(1, dt * 1.5);
+    }
+    if (!this.grounded && ny <= gy + 0.02 && this.vy >= 0) ny = gy + 0.02; // lifting off
+    else if (!this.grounded && ny <= gy + 0.02) {
+      const hard = -this.vy, ok = !water && hard < 7.5 && Math.abs(this.roll) < 0.5 && this.ap > -0.3 && this.ap < 0.5;
+      if (ok) { ny = gy; this.grounded = true; this.vy = 0; bus.emit('land', this, hard); if (hard > 4) this.damage((hard - 4) * 40, null); }
+      else { this.x = nx; this.y = Math.max(gy, ny); this.z = nz; this.crashPlane(water); return; }
+    }
+    if (this.grounded) {
+      ny = gy;
+      if (water) { this.x = nx; this.y = ny; this.z = nz; this.crashPlane(true); return; }
+    }
+    // buildings, poles, the guideway: a flying plane does not bounce
+    const fx = Math.sin(this.yaw), fz = Math.cos(this.yaw), rx = -Math.cos(this.yaw), rz = Math.sin(this.yaw);
+    const tips = this.grounded ? 0 : (d.span || 0) * 0.45;
+    for (let i = -2; i < this.circles.length; i++) {
+      const off = i < 0 ? 0 : this.circles[i], side = i === -2 ? tips : i === -1 ? -tips : 0;
+      if (i < 0 && !tips) continue;
+      const cx = nx + fx * off + rx * side, cz = nz + fz * off + rz * side;
+      if (!G.city.collideCircle(cx, cz, this.circR, ny + 1.0, _col)) continue;
+      if (!this.grounded && v > 12) { this.x = nx; this.y = ny; this.z = nz; this.crashPlane(false); return; }
+      nx += _col.x - cx; nz += _col.z - cz;
+      const vn = this.vx * _col.nx + this.vz * _col.nz;
+      if (vn < 0) { this.vx -= vn * 1.2 * _col.nx; this.vz -= vn * 1.2 * _col.nz; this.speed = Math.max(0, this.speed + vn * 0.8); if (-vn > 5) this.damage(-vn * 25, null); }
+    }
+    this.x = nx; this.y = ny; this.z = nz;
+    this.pitch = -this.ap;
+    if (this.health <= 0) this.crashPlane(false);
+    else if (this.health < this.maxHealth * 0.3 && Math.random() < dt * 4 && G.weapons) G.weapons.smoke(this.x, this.y + 1.5, this.z, 0.8, this.health < this.maxHealth * 0.12);
+  }
+  crashPlane(water) {
+    if (this.destroyed) return;
+    this.destroyed = true; this.health = 0; this.fireT = 0; this.thr = 0;
+    this.paint.setRGB(0.12, 0.11, 0.1);
+    const gy = G.map.groundY(this.x, this.z);
+    this.grounded = this.y <= Math.max(gy, -1.2) + 1;
+    if (water) { this.vx *= 0.2; this.vz *= 0.2; bus.emit('splash', this); }
+    if (G.weapons && !water) G.weapons.explode(this.x, this.y + 1.2, this.z, Math.min(16, 7 + this.def.len * 0.2), 200, this.lastHitBy || null);
+    if (this.grounded) { this.vx = this.vz = this.vy = 0; }
+    bus.emit('vehicleDestroyed', this);
+  }
+
   // ------------------------------------------------------------ helicopter (AI only)
   updateHeli(dt) {
     this.rotor += dt * 30;
@@ -526,6 +634,10 @@ export class VehicleRenderer {
       return;
     }
     this.pushRaw(key, () => this.modelGeo(d.model, lod), cap, this.m, v.paint);
+    if (d.prop) {
+      const pm = this.m.clone().multiply(_tmp.makeTranslation(d.prop[0], d.prop[1], d.prop[2])).multiply(_tmp2.makeRotationZ(v.rotor));
+      this.pushRaw('prop', () => vehicleGeo('prop'), 16, pm, _white);
+    }
     if (v.kind === 'tank') {
       const t = new THREE.Matrix4().makeTranslation(0, 1.4, -0.3).multiply(new THREE.Matrix4().makeRotationY(v.turret));
       this.pushRaw('tankTurret', () => vehicleGeo('tankTurret'), 4, this.m.clone().multiply(t), v.paint);
@@ -556,7 +668,7 @@ export class VehicleRenderer {
     }
   }
 }
-const _tmp = new THREE.Matrix4();
+const _tmp = new THREE.Matrix4(), _tmp2 = new THREE.Matrix4();
 const _white = new THREE.Color(1, 1, 1), _red = new THREE.Color(2.2, 0.15, 0.15), _blue = new THREE.Color(0.2, 0.4, 2.4), _dimR = new THREE.Color(0.45, 0.08, 0.08), _dimB = new THREE.Color(0.08, 0.12, 0.5);
 let _lb = null;
 function lightBox() {

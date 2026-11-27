@@ -2,7 +2,33 @@
 // The layout is generated from a fixed seed: every player in a multiplayer session gets the same city.
 import { Rng } from './game.js';
 
-export const WORLD = { minX: -1760, maxX: 1180, minZ: -940, maxZ: 940 };
+export const WORLD = { minX: -1760, maxX: 1180, minZ: -1760, maxZ: 940 };
+// Miami International Airport: landside (terminal drive, parking) south of the fence, airside (aprons, taxiway,
+// runways, hangars) north of it. Entering airside is trespassing unless you own a hangar.
+// Metrorail: elevated guideway from the airport down Le Jeune Road, along 36th Street, down Brickell Avenue
+export const RAIL = {
+  pts: [[-710, -992], [-710, -440], [-160, -440], [-160, 600]], y: 9, turn: 14,
+  stations: [{ name: 'MIA AIRPORT', x: -710, z: -962 }, { name: 'ALLAPATTAH', x: -710, z: -605 }, { name: 'WYNWOOD', x: -325, z: -440 },
+    { name: 'GOVT CENTER', x: -160, z: 55 }, { name: 'BRICKELL', x: -160, z: 495 }],
+};
+
+export const AIRPORT = {
+  land: { x0: -1740, z0: -1720, x1: -320, z1: -900 },
+  fenceZ: -1066,
+  terminal: { x0: -860, x1: -560, z0: -1062, z1: -1000 },
+  gates: [{ id: 'west', x: -930, z: -1066 }, { id: 'east', x: -490, z: -1066 }],
+  apron: { x0: -1700, x1: -350, z0: -1200, z1: -1066 },
+  taxiway: { x0: -1690, x1: -390, z0: -1240, z1: -1214 },
+  runways: [{ name: '09/27', x0: -1680, x1: -380, z: -1300, w: 46 }, { name: '08/26', x0: -1600, x1: -450, z: -1560, w: 46 }],
+  links: [-1640, -1000, -440],                   // N-S taxiways joining the runways
+  hangars: [
+    { id: 'h1', name: 'Hangar 1 (small)', price: 150000, plane: 'cessna', x: -1640, z: -1105, w: 30, d: 26 },
+    { id: 'h2', name: 'Hangar 2 (small)', price: 220000, plane: 'cessna', x: -1590, z: -1105, w: 30, d: 26 },
+    { id: 'h3', name: 'Hangar 3 (medium)', price: 400000, plane: 'stunt', x: -1530, z: -1108, w: 38, d: 32 },
+    { id: 'h4', name: 'Hangar 4 (large)', price: 750000, plane: 'jet', x: -1450, z: -1112, w: 50, d: 40 },
+    { id: 'h5', name: 'Hangar 5 (jumbo)', price: 1500000, plane: 'airliner', x: -1355, z: -1115, w: 62, d: 46 },
+  ],
+};
 export const FUERA = { x0: -1740, z0: -600, x1: -1200, z1: 600 }; // the sketchy west side
 // Reba's hideout: a warehouse on the Port of Miami docks
 export const HIDEOUT = { x0: 452, z0: 326, x1: 478, z1: 350, door: [465, 350] }; // 26 x 24 m
@@ -41,6 +67,7 @@ const LAND = [
   { name: 'ven2', x0: 400, z0: -292, x1: 480, z1: -208 },
   { name: 'ven3', x0: 545, z0: -292, x1: 610, z1: -208 },
   { name: 'fuera', x0: -1740, z0: -600, x1: -1200, z1: 600 },
+  { name: 'airport', x0: -1740, z0: -1720, x1: -320, z1: -900 },
 ];
 const SAND = { x0: 1030, z0: -900, x1: 1120, z1: 900 };
 
@@ -72,10 +99,16 @@ function buildRoads() {
   // Fuera Streets: narrow, potholed avenues west of Red Road (appended last so nothing else moves)
   const fx = { '-1260': 'Calle Fuera', '-1370': 'Lowrider Lane', '-1480': 'Avenida Santo', '-1590': 'Cuervo Street', '-1700': 'Rail Yard Road' };
   for (const x of [-1260, -1370, -1480, -1590, -1700]) add('NS', x, -550, 550, x === -1480 ? 14 : 12, fx[x]);
+  // the airport (appended last): terminal drive, two gate roads
+  add('NS', -710, -985, -880, 18, 'Le Jeune Road');
+  add('NS', -490, -1060, -880, 16, 'Airport Expressway');
+  add('EW', -985, -930, -490, 16, 'Central Terminal Drive');
+  add('NS', -930, -1060, -985, 12, 'West Gate Road');
   return R;
 }
 
 export function district(x, z) {
+  if (z < -900) return 'airport';
   if (x < -1200) return 'fuera';
   if (x > 650) return 'beach';
   if (x > 245 && z > 255 && z < 480) return 'port';
@@ -93,7 +126,7 @@ export function district(x, z) {
 export const DISTRICT_NAMES = {
   beach: 'Miami Beach', port: 'Port of Miami', star: 'Star Island', island: 'Venetian Islands', downtown: 'Downtown',
   brickell: 'Brickell', grove: 'Coconut Grove', wynwood: 'Wynwood', industrial: 'Allapattah Docks', midtown: 'Midtown', havana: 'Little Havana',
-  fuera: 'Fuera Streets',
+  fuera: 'Fuera Streets', airport: 'Miami International Airport',
 };
 
 // points of interest: type, target position (snapped to a block edge facing a road), size W x D
@@ -300,24 +333,29 @@ export function buildMap() {
   for (const b of blocks) {
     const st = STYLE[b.district] || STYLE.midtown;
     if (b.land === 'fuera') { fueraBlock(rngF, b, st, buildings, parks, overlaps); continue; }
-    const isPark = !b.reserved.length && (rng.chance(b.district === 'grove' ? 0.18 : b.district === 'downtown' ? 0.1 : 0.06) ||
+    const isPark = !b.reserved.length && (rng.chance(b.district === 'grove' ? 0.16 : b.district === 'downtown' ? 0.08 : 0.05) ||
       (b.district === 'downtown' && b.x1 > 90 && b.cz > -100 && b.cz < 150));
     if (isPark) { b.park = true; parks.push(b); continue; }
-    const nx = st.nx, nz = st.nz;
-    const lw = (b.x1 - b.x0) / nx, ld = (b.z1 - b.z0) / nz;
-    for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) {
-      const lot = { x0: b.x0 + i * lw, x1: b.x0 + (i + 1) * lw, z0: b.z0 + j * ld, z1: b.z0 + (j + 1) * ld };
+    // every block is cut into lots of different widths (sometimes one lot = the whole block)
+    const L = LOTS[b.district] || LOTS.midtown;
+    const lots = (L.mega && !b.reserved.length && rng.chance(L.mega)) ? [{ x0: b.x0, x1: b.x1, z0: b.z0, z1: b.z1, mega: true }] : splitLots(rng, { x0: b.x0, x1: b.x1, z0: b.z0, z1: b.z1 }, L.min, L.max);
+    b.plazas = [];
+    for (const lot of lots) {
       if (b.reserved.some((r) => overlaps(lot, r, 2))) continue;
-      if (rng.chance(0.06)) continue; // empty lot / parking
-      const g = st.gap / 2;
+      if (rng.chance(L.plaza)) { b.plazas.push(lot); continue; } // plaza / pocket park / parking lot
+      const g = st.gap / 2 + rng.range(0, L.setback);
       const fp = { x0: lot.x0 + g, x1: lot.x1 - g, z0: lot.z0 + g, z1: lot.z1 - g };
       if (fp.x1 - fp.x0 < 6 || fp.z1 - fp.z0 < 6) continue;
-      buildings.push(makeBuilding(rng, b.district, fp, b));
+      const bd = makeBuilding(rng, b.district, fp, b, lot);
+      // which sides face a street (storefronts, murals, signs)
+      bd.bk = [b.x0, b.z0, b.x1, b.z1];
+      bd.front = { S: b.roadS && lot.z1 >= b.z1 - 0.5, N: b.roadN && lot.z0 <= b.z0 + 0.5, E: b.roadE && lot.x1 >= b.x1 - 0.5, W: b.roadW && lot.x0 <= b.x0 + 0.5 };
+      buildings.push(bd);
     }
   }
   // Venetian + Star island mansions, port containers
   for (const land of LAND.slice(2)) {
-    if (land.name === 'port' || land.name === 'fuera') continue;
+    if (land.name === 'port' || land.name === 'fuera' || land.name === 'airport') continue;
     const roadZ = land.name === 'star' ? 70 : -250;
     for (let x = land.x0 + 12; x < land.x1 - 12; x += 26) {
       for (const side of [-1, 1]) {
@@ -370,6 +408,8 @@ export function buildMap() {
     homes.push(home);
   }
 
+  const spans = makeSpans(rng, buildings, roads);
+
   // ramps for bike stunts + jumps
   const ramps = [
     { x: 1075, z: -300, yaw: 0, w: 5, len: 9, h: 2.4 }, { x: 1075, z: 250, yaw: Math.PI, w: 5, len: 9, h: 2.4 },
@@ -378,7 +418,7 @@ export function buildMap() {
   ];
 
   const map = {
-    roads, nodes, edges, blocks, buildings, pois, parks, bridges, ramps, land: LAND, sand: SAND, roadRects, homes,
+    roads, nodes, edges, blocks, buildings, pois, parks, bridges, ramps, land: LAND, sand: SAND, roadRects, homes, spans,
     onLandRect, inRect,
   };
   // ------------------------------------------------ queries
@@ -422,6 +462,44 @@ export function buildMap() {
   return map;
 }
 
+// lot sizes per district: min/max lot side, chance of an open plaza, extra setback, chance of one huge building per block
+const LOTS = {
+  downtown: { min: 22, max: 52, plaza: 0.06, setback: 2, mega: 0.14 }, brickell: { min: 24, max: 56, plaza: 0.05, setback: 3, mega: 0.12 },
+  midtown: { min: 20, max: 42, plaza: 0.06, setback: 1.5, mega: 0.06 }, wynwood: { min: 16, max: 36, plaza: 0.05, setback: 0.5, mega: 0.05 },
+  industrial: { min: 24, max: 54, plaza: 0.08, setback: 2, mega: 0.1 }, havana: { min: 15, max: 28, plaza: 0.05, setback: 1, mega: 0 },
+  grove: { min: 17, max: 28, plaza: 0.08, setback: 2, mega: 0 }, beach: { min: 17, max: 36, plaza: 0.05, setback: 0.5, mega: 0.08 },
+};
+function splitLots(rng, r, min, max, depth = 0) {
+  const w = r.x1 - r.x0, d = r.z1 - r.z0;
+  const small = w <= max && d <= max;
+  if ((small && (rng.chance(0.7) || depth > 4)) || (w < min * 2 && d < min * 2)) return [r];
+  const alongX = w >= d ? w >= min * 2 : d < min * 2;
+  const len = alongX ? w : d, t = rng.range(0.3, 0.7);
+  const cut = Math.max(min, Math.min(len - min, len * t));
+  const a = alongX ? { x0: r.x0, x1: r.x0 + cut, z0: r.z0, z1: r.z1 } : { x0: r.x0, x1: r.x1, z0: r.z0, z1: r.z0 + cut };
+  const b = alongX ? { x0: r.x0 + cut, x1: r.x1, z0: r.z0, z1: r.z1 } : { x0: r.x0, x1: r.x1, z0: r.z0 + cut, z1: r.z1 };
+  return [...splitLots(rng, a, min, max, depth + 1), ...splitLots(rng, b, min, max, depth + 1)];
+}
+// two towers on facing blocks joined by a bridge over the street (the building "takes two blocks")
+function makeSpans(rng, buildings, roads) {
+  const spans = [];
+  for (const r of roads) {
+    if (r.dir !== 'EW' || r.w > 14 || r.from > -900) continue;
+    const south = buildings.filter((b) => !b.home && b.h >= 20 && b.h < 400 && Math.abs(b.z0 - (r.at + r.w / 2)) < 9 && ['downtown', 'brickell', 'midtown'].includes(b.style));
+    const north = buildings.filter((b) => !b.home && b.h >= 20 && Math.abs(b.z1 - (r.at - r.w / 2)) < 9 && ['downtown', 'brickell', 'midtown'].includes(b.style));
+    for (const a of north) for (const c of south) {
+      const x0 = Math.max(a.x0, c.x0) + 2, x1 = Math.min(a.x1, c.x1) - 2;
+      if (x1 - x0 < 12 || a.span || c.span || !rng.chance(0.5)) continue;
+      const y0 = 13.6, y1 = Math.min(a.h - 1, c.h - 1, y0 + rng.int(2, 3) * 3.5);
+      if (y1 - y0 < 6) continue;
+      const bw = rng.range(8, 13), mx = (x0 + x1) / 2 + rng.range(-1, 1) * Math.max(0, (x1 - x0 - bw) / 2);
+      const sp = { x0: Math.max(x0, mx - bw / 2), x1: Math.min(x1, mx + bw / 2), z0: a.z1, z1: c.z0, y0, y1, col: a.col, a, c };
+      a.span = c.span = sp; spans.push(sp);
+    }
+  }
+  return spans;
+}
+
 // Fuera Streets: small run-down houses with fenced yards, a few corner stores, empty lots with burnt-out cars
 function fueraBlock(rng, b, st, buildings, parks, overlaps) {
   if (!b.reserved.length && rng.chance(0.12)) { b.park = true; b.court = true; parks.push(b); return; } // basketball court / dirt lot
@@ -439,34 +517,61 @@ function fueraBlock(rng, b, st, buildings, parks, overlaps) {
   }
 }
 
-function makeBuilding(rng, d, fp, block) {
-  const w = fp.x1 - fp.x0, dd = fp.z1 - fp.z0;
+// every building gets an architectural type (arch) for its look, and a family (kind) the apartment system uses
+const ARCH = {
+  downtown: [['glass', 5], ['tiered', 3], ['round', 1.5], ['twist', 1], ['podium', 3], ['slab', 2], ['garage', 1], ['midrise', 1.5]],
+  brickell: [['glass', 4], ['tiered', 3], ['round', 1.5], ['twist', 1.2], ['podium', 2], ['slab', 2.5], ['midrise', 1]],
+  midtown: [['midrise', 5], ['shops', 3], ['garage', 1.2], ['slab', 2], ['loft', 1.5], ['podium', 1]],
+  wynwood: [['loft', 4], ['shops', 3], ['warehouse', 2], ['midrise', 1]],
+  industrial: [['warehouse', 6], ['loft', 1.5], ['garage', 0.8], ['shops', 0.8]],
+  havana: [['house', 5], ['shops', 4], ['midrise', 1.2], ['church', 0.25]],
+  grove: [['house', 8], ['shops', 1], ['midrise', 0.5]],
+  beach: [['deco', 6], ['hotel', 2.5], ['shops', 1.5], ['glass', 0.6]],
+};
+const PAL = {
+  glass: [0x7fa6bd, 0x9fb8c8, 0x5f8fa8, 0x88b4b0, 0xa7b8d0, 0x6c7f96, 0xb9c9d6, 0x4f6f86, 0xc2d3c9],
+  stone: [0xe8dcc8, 0xd9c8b0, 0xc4b59c, 0xb7c4c9, 0xe2d6c3, 0xf1ebdf, 0xd8cfc0, 0xcfc3b0],
+  brick: [0x9a4a3a, 0xa85a44, 0x8a3f30, 0xb06a4f, 0x7a4636],
+  stucco: [0xf6c6a8, 0xf9e2a6, 0xb8e0d2, 0xf4b6c2, 0xd8c3f0, 0xfff0c9, 0xa8d8ea, 0xffd6a5, 0xcaffbf],
+  deco: [0xffb3c7, 0xa8e6cf, 0xffd3b6, 0xd5c6ff, 0xfff3b0, 0x9ad9f5, 0xffc9de, 0xc2f0e0],
+  ind: [0xa9a9a0, 0x8d9aa3, 0xc2b8a3, 0x9aa38f, 0xb5a58d, 0x7f8c8d],
+  accent: [0x29f0ff, 0xff2fa0, 0xb05cff, 0x3dff8b, 0xffe14d, 0xff7b3a, 0xffffff],
+};
+function pickW(rng, list) { let t = 0; for (const [, w] of list) t += w; let r = rng.next() * t; for (const [k, w] of list) { r -= w; if (r <= 0) return k; } return list[0][0]; }
+function makeBuilding(rng, d, fp, block, lot) {
+  const w = fp.x1 - fp.x0, dd = fp.z1 - fp.z0, small = Math.min(w, dd);
   const b = { x0: fp.x0, x1: fp.x1, z0: fp.z0, z1: fp.z1, style: d, seed: rng.next() };
   const P = (arr) => rng.pick(arr);
-  switch (d) {
-    case 'downtown': {
-      const centre = Math.max(0, 1 - Math.hypot(b.x0 + w / 2 + 60, b.z0 + dd / 2) / 420);
-      b.h = 30 + rng.range(10, 70) + centre * rng.range(40, 130);
-      b.col = P([0x9fb8c8, 0x7fa6bd, 0xc9d6df, 0x6f8fa3, 0xb9c4cc, 0x8fb0b8, 0xdfe6ea]);
-      b.kind = 'tower'; break;
-    }
-    case 'fuera': b.h = rng.chance(0.2) ? rng.range(8, 12) : rng.range(4.2, 6.5); b.col = P([0xd9a7a0, 0x9fc4b8, 0xe0c98f, 0xc9b6d9, 0xb8b0a0, 0xe8b48c, 0x8fb0c4, 0xcfc6b8]); b.kind = 'fuera'; break;
-    case 'brickell': b.h = 25 + rng.range(10, 110); b.col = P([0xf4f1ea, 0xe7efe9, 0xdfe9f0, 0xf3e3d3, 0xcfe3e6]); b.kind = 'tower'; break;
-    case 'midtown': b.h = rng.range(10, 38); b.col = P([0xd9c8b0, 0xc4b59c, 0xe2d6c3, 0xb7c4c9, 0xe8dcc8]); b.kind = 'block'; break;
-    case 'wynwood': b.h = rng.range(6, 13); b.col = P([0xff4f8b, 0x2ec4b6, 0xffbf3c, 0x7b5cff, 0xff6b35, 0x23a6f0, 0x9be564, 0xf15bb5]); b.kind = 'mural'; break;
-    case 'industrial': b.h = rng.range(7, 15); b.col = P([0xa9a9a0, 0x8d9aa3, 0xc2b8a3, 0x9aa38f, 0xb5a58d]); b.kind = 'warehouse'; break;
-    case 'havana': b.h = rng.chance(0.25) ? rng.range(7, 12) : rng.range(4, 6.5); b.col = P([0xf6c6a8, 0xf9e2a6, 0xb8e0d2, 0xf4b6c2, 0xd8c3f0, 0xfff0c9, 0xa8d8ea]); b.kind = 'house'; break;
-    case 'grove': b.h = rng.range(4, 7); b.col = P([0xfff5e1, 0xe9f5db, 0xf7e1d7, 0xdde5f0]); b.kind = 'house'; b.trees = true; break;
-    case 'beach': {
-      const north = (b.z0 + dd / 2) < -300;
-      b.h = north && rng.chance(0.45) ? rng.range(28, 60) : rng.range(8, 22);
-      b.col = P([0xffb3c7, 0xa8e6cf, 0xffd3b6, 0xd5c6ff, 0xfff3b0, 0x9ad9f5, 0xffc9de, 0xc2f0e0]);
-      b.neon = P([0xff2fa0, 0x29f0ff, 0xb05cff, 0xffe14d, 0x3dff8b]);
-      b.kind = 'deco'; break;
-    }
-    case 'mansion': b.h = rng.range(6, 10); b.col = P([0xffffff, 0xf6efe6, 0xfde8e8]); b.kind = 'mansion'; break;
-    default: b.h = rng.range(8, 20); b.col = 0xcccccc; b.kind = 'block';
+  if (d === 'fuera') { b.h = rng.chance(0.2) ? rng.range(8, 12) : rng.range(4.2, 6.5); b.col = P([0xd9a7a0, 0x9fc4b8, 0xe0c98f, 0xc9b6d9, 0xb8b0a0, 0xe8b48c, 0x8fb0c4, 0xcfc6b8]); b.kind = 'fuera'; return b; }
+  if (d === 'mansion') { b.h = rng.range(6, 10); b.col = P([0xffffff, 0xf6efe6, 0xfde8e8]); b.kind = 'mansion'; return b; }
+  let arch = pickW(rng, ARCH[d] || ARCH.midtown);
+  if (lot && lot.mega) arch = d === 'industrial' ? 'warehouse' : (d === 'downtown' || d === 'brickell') ? 'podium' : 'slab';
+  if (['round', 'twist'].includes(arch) && small < 20) arch = 'glass';
+  if (['glass', 'tiered', 'podium'].includes(arch) && small < 14) arch = 'midrise';
+  const centre = Math.max(0, 1 - Math.hypot(fp.x0 + w / 2 + 60, fp.z0 + dd / 2) / 420);
+  const tall = d === 'downtown' ? 1 + centre * 1.6 : d === 'brickell' ? 1.3 : d === 'beach' ? ((fp.z0 + dd / 2) < -300 ? 1 : 0.5) : 0.6;
+  b.arch = arch; b.accent = P(PAL.accent); b.mega = !!(lot && lot.mega);
+  switch (arch) {
+    case 'glass': b.h = (35 + rng.range(0, 60)) * tall; b.col = P(PAL.glass); b.kind = 'tower'; b.tiers = rng.chance(0.45) ? rng.int(1, 2) : 0; b.spire = rng.chance(0.25); break;
+    case 'tiered': b.h = (45 + rng.range(0, 50)) * tall; b.col = P(PAL.stone); b.kind = 'tower'; b.tiers = rng.int(3, 5); break;
+    case 'round': b.h = (40 + rng.range(0, 60)) * tall; b.col = P(PAL.glass); b.kind = 'tower'; break;
+    case 'twist': b.h = (60 + rng.range(0, 70)) * tall; b.col = P(PAL.glass); b.kind = 'tower'; b.twist = rng.range(0.6, 1.4) * (rng.chance(0.5) ? 1 : -1); break;
+    case 'podium': b.h = (40 + rng.range(0, 55)) * tall; b.col = P(PAL.glass); b.podCol = P(PAL.stone); b.kind = 'tower'; b.podH = rng.range(10, 16); break;
+    case 'slab': b.h = rng.range(22, 55) * Math.max(0.7, tall * 0.8); b.col = P(rng.chance(0.5) ? PAL.stone : PAL.stucco); b.kind = b.h > 32 ? 'tower' : 'block'; b.balconies = rng.chance(0.7); break;
+    case 'garage': b.h = rng.int(4, 7) * 3.1; b.col = 0xb9b5ac; b.kind = 'block'; break;
+    case 'midrise': b.h = rng.range(13, 30); b.col = P(rng.chance(0.3) ? PAL.brick : PAL.stone); b.kind = 'block'; b.shops = rng.chance(0.65); break;
+    case 'shops': b.h = rng.chance(0.4) ? rng.range(7.5, 10) : rng.range(4.5, 6); b.col = P(d === 'havana' || d === 'beach' ? PAL.stucco : PAL.stone); b.kind = 'block'; b.shops = true; break;
+    case 'loft': b.h = rng.range(9, 18); b.col = P(PAL.brick); b.kind = d === 'wynwood' ? 'mural' : 'block'; b.tank = rng.chance(0.45); break;
+    case 'warehouse': b.h = rng.range(7, 14); b.col = P(PAL.ind); b.kind = 'warehouse'; b.saw = rng.chance(0.5); break;
+    case 'house': b.h = rng.chance(0.25) ? rng.range(7, 10) : rng.range(4, 6.5); b.col = P(PAL.stucco); b.kind = 'house'; b.trees = d === 'grove'; b.porch = rng.chance(0.5); break;
+    case 'church': b.h = rng.range(9, 12); b.col = P([0xfff5e1, 0xf9e2a6, 0xffffff]); b.kind = 'house'; break;
+    case 'deco': b.h = rng.range(8, 22) * (tall > 0.8 ? 1.4 : 1); b.col = P(PAL.deco); b.neon = P(PAL.accent); b.kind = 'deco'; b.round = rng.chance(0.35); break;
+    case 'hotel': b.h = rng.range(26, 60) * tall; b.col = P([0xffffff, 0xf4f1ea, ...PAL.deco]); b.neon = P(PAL.accent); b.kind = 'deco'; break;
   }
+  b.h = Math.max(4, b.h);
+  // murals on blank side walls (Wynwood is covered in them)
+  b.mural = b.h < 20 && rng.chance(d === 'wynwood' ? 0.9 : d === 'havana' || d === 'industrial' ? 0.2 : 0.1);
+  b.muralSeed = rng.next();
   return b;
 }
 

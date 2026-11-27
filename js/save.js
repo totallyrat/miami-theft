@@ -26,6 +26,7 @@ function defaults() {
     tutorial: true,
     named: false,
     homes: { owned: [], gyms: [] },   // apartment unit ids, gym membership building ids
+    hangars: [],                       // MIA hangar ids (Zamazama Estates)
     fitness: { str: 0, sta: 0 },
     story: 0,                          // Tony main story chapter
     gangStory: 0,                      // San Fuerarara chapter

@@ -157,6 +157,9 @@ class CopDriverBrain {
         if (dist(n.x, n.z, v.x, v.z) < 10) this.path.shift(); else { tx = n.x; tz = n.z; break; }
       }
     }
+    // under 4 stars they follow and box you in, they don't ram: aim for a spot ~10 m short of you
+    const gentle = wanted < 4;
+    if (gentle && d < 45 && this.sees) { tx = tg.x - (dx / d) * 10; tz = tg.z - (dz / d) * 10; }
     // on-foot suspect nearby: pull over and get out
     const pspeed = pc.vehicle ? Math.abs(pc.vehicle.speed) : Math.hypot(pc.vx, pc.vz);
     if (d < 18 && (pspeed < 3 || !pc.vehicle) && Math.abs(v.speed) < 6 && this.unit) {
@@ -174,6 +177,7 @@ class CopDriverBrain {
     v.ctrl.steer = clamp(-ad * 2.4, -1, 1);
     let thr = Math.abs(ad) > 1.6 && d < 30 ? 0.4 : 1;
     if (d < 14 && pspeed < 4) thr = Math.abs(v.speed) > 4 ? -1 : 0.2;
+    if (gentle && d < 16) thr = Math.abs(v.speed) > 2 ? -1 : 0; // brake well before reaching you
     v.ctrl.throttle = thr;
     v.ctrl.handbrake = Math.abs(ad) > 1.2 && Math.abs(v.speed) > 14;
     if (Math.abs(v.speed) < 1.2 && thr > 0.3) { this.stuck += dt; if (this.stuck > 1.6) { this.stuck = 0; this.reverse = 1.3; this.revSteer = ad > 0 ? 1 : -1; } }
@@ -333,6 +337,7 @@ export class Police {
       case 'robVault': this.atLeast(4); break;
       case 'robBigVault': this.atLeast(5); break;
       case 'explode': this.atLeast(2); break;
+      case 'trespass': this.atLeast(2); break;
       case 'mission': break;
     }
     if (this.heat >= 6 && this.stars > 0 && this.stars < 6) { this.heat = 0; this.add(1); }

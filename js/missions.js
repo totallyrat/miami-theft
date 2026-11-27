@@ -91,7 +91,7 @@ export const MISSIONS = [
 
 // ---------------------------------------------------------------- hostile gang member
 class HostileBrain {
-  constructor(c) { this.char = c; this.fireCd = rand(0.5, 1.5); this.alert = false; }
+  constructor(c) { this.char = c; this.fireCd = rand(0.8, 1.8); this.alert = false; }
   onHurt() { this.alert = true; }
   update(dt) {
     const c = this.char, pc = G.player.char;
@@ -106,11 +106,11 @@ class HostileBrain {
     c.physics(dt, dx / d * want * 4, dz / d * want * 4);
     this.fireCd -= dt;
     if (this.fireCd <= 0 && d < 50) {
-      this.fireCd = rand(0.5, 1.2);
+      this.fireCd = rand(0.75, 1.5);
       const ox = c.x, oy = c.y + 1.45, oz = c.z;
-      const ex = pc.x + rand(-1.5, 1.5), ey = pc.y + 1.1, ez = pc.z + rand(-1.5, 1.5);
+      const ex = pc.x + rand(-2, 2), ey = pc.y + 1.1, ez = pc.z + rand(-2, 2);
       const l = Math.hypot(ex - ox, ey - oy, ez - oz);
-      G.weapons.fire(c, c.gun || 'pistol', ox + (ex - ox) / l * 0.6, oy, oz + (ez - oz) / l * 0.6, (ex - ox) / l, (ey - oy) / l, (ez - oz) / l, { dmgMul: 0.4 });
+      G.weapons.fire(c, c.gun || 'pistol', ox + (ex - ox) / l * 0.6, oy, oz + (ez - oz) / l * 0.6, (ex - ox) / l, (ey - oy) / l, (ez - oz) / l, { dmgMul: 0.3 });
     }
   }
 }
@@ -206,28 +206,12 @@ export class Missions {
       G.minimap.setRoute(x, z, loc.label);
     }
     if (s.type === 'kill') {
-      a.stepData.enemies = [];
-      for (let i = 0; i < s.count; i++) {
-        const ad = i === 0 && s.adopt && a.sceneActors[s.adopt];
-        if (ad && !ad.dead) { // the person from the last scene turns on you
-          Object.assign(ad, { hostile: true, friendly: false, invulnerable: false, mission: true, keep: true, target: false });
-          ad.health = (s.boss && s.boss.hp) || 80; ad.bossName = s.boss && s.boss.name; ad.brain = new HostileBrain(ad); ad.brain.alert = true;
-          a.stepData.enemies.push(ad); a.spawned.push(ad); if (s.boss) a.stepData.boss = ad;
-          continue;
-        }
-        const c = new Character(s.model || 'gangster', loc.x + rand(-14, 14), loc.z + rand(-10, 10), rand(0, 6.28));
-        c.paint = [0.85, 0.1, 0.12]; c.paint2 = [0.1, 0.1, 0.1]; c.skin = pick([[0.78, 0.56, 0.4], [0.55, 0.37, 0.25], [0.93, 0.74, 0.58]]);
-        c.hostile = true; c.mission = true; c.keep = true; c.health = 80;
-        if (s.boss && i === 0) { // the named target: tougher, different clothes, maybe a bigger gun
-          c.health = s.boss.hp || 150; c.gun = s.boss.weapon || null; c.bossName = s.boss.name; a.stepData.boss = c;
-          if (s.boss.model) c.setModel(s.boss.model);
-          c.x = loc.x + rand(-4, 4); c.z = loc.z + rand(-4, 4);
-        }
-        c.y = Math.max(0, G.map.groundY(c.x, c.z));
-        c.brain = new HostileBrain(c);
-        G.npc.add(c);
-        a.stepData.enemies.push(c); a.spawned.push(c);
-      }
+      // enemies come in waves (max 4 at a time), the named boss in the last one
+      a.stepData.enemies = []; a.stepData.queue = []; a.stepData.wave = 0;
+      for (let i = 0; i < s.count; i++) a.stepData.queue.push({ boss: !!(s.boss && i === 0), adopt: i === 0 && s.adopt });
+      if (a.stepData.queue[0] && a.stepData.queue[0].boss && !a.stepData.queue[0].adopt) a.stepData.queue.push(a.stepData.queue.shift()); // boss last
+      a.stepData.waves = Math.ceil(s.count / 4);
+      this.killWave(a, s, loc, true);
     }
     if (s.type === 'passenger') a.stepData.need = true;
     if (s.type === 'destroy') { // park the targets along the nearest road
@@ -324,10 +308,12 @@ export class Missions {
       case 'stars': if (G.police.stars >= s.n) this.next(); else G.ui.objective(`${s.text} (${G.police.stars}/${s.n})`); break;
       case 'lose': if (!G.police.stars && a.t > 1) this.next(); break;
       case 'kill': {
-        const left = a.stepData.enemies.filter((c) => !c.dead).length;
+        const left = a.stepData.enemies.filter((c) => !c.dead).length, queued = a.stepData.queue ? a.stepData.queue.length : 0;
         const boss = a.stepData.boss;
-        G.ui.objective(`${s.text} (${s.count - left}/${s.count})${boss && !boss.dead ? ` · ${boss.bossName} ❤ ${Math.ceil(boss.health)}` : ''}`);
-        if (!left) this.next();
+        if (queued && left <= 1) { a.stepData.gap = (a.stepData.gap || 0) + dt; if (a.stepData.gap > 2.5) { a.stepData.gap = 0; this.killWave(a, s, a.loc || { x: pc.x, z: pc.z }, false); } }
+        const done = s.count - left - queued;
+        G.ui.objective(`${s.text} (${done}/${s.count})${a.stepData.waves > 1 ? ` · wave ${a.stepData.wave}/${a.stepData.waves}` : ''}${boss && !boss.dead ? ` · ${boss.bossName} ❤ ${Math.ceil(boss.health)}` : ''}`);
+        if (!left && !queued) this.next();
         break;
       }
       case 'scene':
@@ -483,6 +469,33 @@ export class Missions {
     bus.emit('sound', 'failed');
   }
   abandon() { if (this.active) this.fail('Abandoned.'); }
+  killWave(a, s, loc, first) {
+    const n = Math.min(4, a.stepData.queue.length);
+    if (!n) return;
+    a.stepData.wave++;
+    if (!first) G.ui.bigText(`WAVE ${a.stepData.wave}`, '#ff3b3b', a.stepData.queue.length <= 4 && s.boss ? `${s.boss.name} is here` : 'More of them!');
+    for (const spec of a.stepData.queue.splice(0, n)) {
+      const ad = spec.adopt && a.sceneActors[spec.adopt];
+      if (ad && !ad.dead) { // the person from the last scene turns on you
+        Object.assign(ad, { hostile: true, friendly: false, invulnerable: false, mission: true, keep: true, target: false });
+        ad.health = (s.boss && s.boss.hp) || 80; ad.bossName = s.boss && s.boss.name; ad.brain = new HostileBrain(ad); ad.brain.alert = true;
+        a.stepData.enemies.push(ad); a.spawned.push(ad); if (s.boss) a.stepData.boss = ad;
+        continue;
+      }
+      // later waves run in from further out
+      const ang = rand(0, Math.PI * 2), r = first ? rand(0, 12) : rand(26, 38);
+      const c = new Character(s.model || 'gangster', loc.x + Math.cos(ang) * r, loc.z + Math.sin(ang) * r, rand(0, 6.28));
+      c.hostile = true; c.mission = true; c.keep = true; c.health = 70;
+      if (spec.boss) {
+        c.health = s.boss.hp || 150; c.gun = s.boss.weapon || null; c.bossName = s.boss.name; a.stepData.boss = c;
+        if (s.boss.model) c.setModel(s.boss.model);
+      }
+      c.y = Math.max(0, G.map.groundY(c.x, c.z));
+      c.brain = new HostileBrain(c); if (!first) c.brain.alert = true;
+      G.npc.add(c);
+      a.stepData.enemies.push(c); a.spawned.push(c);
+    }
+  }
 
   // ---------------------------------------------------------------- story step helpers
   startScene(a, s) {

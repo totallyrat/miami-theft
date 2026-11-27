@@ -7,6 +7,9 @@ import { Rng, G } from './game.js';
 import { SIDEWALK, poiToWorld, WORLD, HIDEOUT } from './map.js';
 import { buildFueraHouse, buildFueraBlock, buildFueraEdge, buildPatio, buildTaco, buildHopCity, buildHideout, buildReserve } from './fuera.js';
 import { buildHomeExterior, buildCasinoExterior } from './buildings.js';
+import { buildArch, buildPlaza, buildSpan } from './archi.js';
+import { buildMetro } from './metro.js';
+import { buildAirport } from './airport.js';
 
 const CHUNK = 200;
 const CELL = 20;
@@ -41,6 +44,13 @@ export class City {
   // small props live in a separate "detail" mesh per chunk that is switched off in the distance
   D(x, z) {
     const k = 'd' + Math.floor(x / CHUNK) + ',' + Math.floor(z / CHUNK);
+    let b = this.chunkB.get(k);
+    if (!b) { b = new GeoBuilder(); this.chunkB.set(k, b); }
+    return b;
+  }
+  // see-through glass (storefronts, lobbies, balcony rails) - Ultra only, one transparent mesh per chunk
+  Gl(x, z) {
+    const k = 'g' + Math.floor(x / CHUNK) + ',' + Math.floor(z / CHUNK);
     let b = this.chunkB.get(k);
     if (!b) { b = new GeoBuilder(); this.chunkB.set(k, b); }
     return b;
@@ -178,11 +188,14 @@ export class City {
     for (const b of m.blocks) this.block(b);
     // buildings
     for (const bd of m.buildings) this.building(bd);
+    for (const sp of m.spans || []) buildSpan(this, sp);
     // POIs
     for (const p of m.pois) this.poi(p);
     // roads: markings, bridges, furniture
     for (const e of m.edges) this.markings(e);
     for (const br of m.bridges) this.bridge(br);
+    buildMetro(this);
+    buildAirport(this);
     this.furniture();
     if (this.ultra) this.ultraStreets();
     this.port();
@@ -197,9 +210,20 @@ export class City {
     this.collider(W.x0, W.z1, W.x1, W.z1 + 10, 99, 'bound');
     // meshes
     let tris = 0;
+    const glassMat = new THREE.MeshStandardMaterial({ color: 0xcfe6f5, roughness: 0.05, metalness: 0.5, transparent: true, opacity: 0.22, depthWrite: false, side: THREE.DoubleSide });
     for (const [k, b] of this.chunkB) {
       if (!b.count) continue;
       const geo = b.build();
+      tris += b.count / 3;
+      b.P = b.N = b.C = null; // free the build buffers as we go
+      if (k[0] === 'g') {
+        const gm = new THREE.Mesh(geo, glassMat);
+        gm.matrixAutoUpdate = false; gm.updateMatrix(); gm.renderOrder = 3;
+        const [cx, cz] = k.slice(1).split(',').map(Number);
+        gm.userData.cx = (cx + 0.5) * CHUNK; gm.userData.cz = (cz + 0.5) * CHUNK;
+        this.scene.add(gm); this.meshes.push(gm); this.details.push(gm);
+        continue;
+      }
       const mesh = new THREE.Mesh(geo, MAT.city);
       mesh.matrixAutoUpdate = false;
       mesh.updateMatrix();
@@ -212,7 +236,6 @@ export class City {
         mesh.userData.cx = (cx + 0.5) * CHUNK; mesh.userData.cz = (cz + 0.5) * CHUNK;
         this.details.push(mesh);
       }
-      tris += b.count / 3;
     }
     this.chunkB.clear();
     this.tris = tris;
@@ -260,6 +283,7 @@ export class City {
     this.groundRect(bk.x0, bk.z0, bk.x1, bk.z1, y, gcol);
     if (bk.land === 'fuera') { buildFueraBlock(this, bk); return; } // courts, empty lots, burnt-out cars
     if (bk.park) this.park(bk);
+    if (bk.plazas) for (const lot of bk.plazas) buildPlaza(this, bk, lot);
   }
 
   park(bk) {
@@ -319,155 +343,24 @@ export class City {
   building(bd) {
     if (bd.home) { buildHomeExterior(this, bd); return; } // apartment towers have lobbies, floors, garages
     if (bd.kind === 'fuera') { buildFueraHouse(this, bd); return; }
+    if (bd.kind === 'mansion') { this.mansion(bd); return; }
+    buildArch(this, bd); // everything else: see archi.js
+  }
+
+  mansion(bd) {
     const b = this.B((bd.x0 + bd.x1) / 2, (bd.z0 + bd.z1) / 2);
     const { x0, x1, z0, z1 } = bd;
-    const w = x1 - x0, d = z1 - z0, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
-    const r = new Rng(Math.floor(bd.seed * 1e9));
-    const y0 = 0.15;
-    let h = bd.h;
-    switch (bd.kind) {
-      case 'tower': {
-        const podium = w > 26 && d > 26 && r.chance(0.7);
-        if (podium) {
-          b.boxMM(x0, y0, z0, x1, y0 + 9, z1, 0x5c6670, F.WIN, { topCol: ROOF, topFlag: 255 });
-          const ins = 4 + r.range(0, 3);
-          this.tower(b, r, x0 + ins, z0 + ins, x1 - ins, z1 - ins, y0 + 9, h, bd);
-        } else this.tower(b, r, x0, z0, x1, z1, y0, h, bd);
-        break;
-      }
-      case 'block':
-        b.boxMM(x0, y0, z0, x1, y0 + h, z1, bd.col, F.WIN, { topCol: ROOF, topFlag: 255 });
-        b.boxMM(x0, y0 + h, z0, x1, y0 + h + 0.8, z0 + 0.4, bd.col); b.boxMM(x0, y0 + h, z1 - 0.4, x1, y0 + h + 0.8, z1, bd.col);
-        if (r.chance(0.3)) { b.cyl(cx + w / 4, y0 + h, cz, 1.6, 3, 8, 0x7a5a3a); b.cyl(cx + w / 4, y0 + h + 3, cz, 1.8, 1.2, 8, 0x5a3a2a, 255, 'y', 0.2); }
-        break;
-      case 'mural': {
-        b.boxMM(x0, y0, z0, x1, y0 + h, z1, bd.col, 255, { topCol: 0x7d7d7d });
-        const cols = [0xff4f8b, 0x2ec4b6, 0xffbf3c, 0x7b5cff, 0xff6b35, 0x23a6f0, 0x9be564, 0xffffff, 0x111111];
-        // painted stripes on two faces (cheap murals)
-        for (let i = 0; i < 4; i++) {
-          const c = r.pick(cols), t0 = r.range(0, 0.7), t1 = t0 + r.range(0.1, 0.3), hh = r.range(1, h * 0.8);
-          b.quad([x0 + w * t0, y0 + 0.5, z1 + 0.03], [x0 + w * t1, y0 + 0.5, z1 + 0.03], [x0 + w * t1 + 2, y0 + hh, z1 + 0.03], [x0 + w * t0 + 2, y0 + hh, z1 + 0.03], c, r.chance(0.3) ? F.EMIT : 255);
-          const s0 = r.range(0, 0.7), s1 = s0 + r.range(0.1, 0.3);
-          b.quad([x1 + 0.03, y0 + 0.5, z1 - d * s0], [x1 + 0.03, y0 + 0.5, z1 - d * s1], [x1 + 0.03, y0 + hh, z1 - d * s1 - 2], [x1 + 0.03, y0 + hh, z1 - d * s0 - 2], r.pick(cols));
-        }
-        break;
-      }
-      case 'warehouse':
-        b.boxMM(x0, y0, z0, x1, y0 + h, z1, bd.col, 255, { top: false });
-        b.hexa([[x0 - 0.3, y0 + h, z0 - 0.3], [x1 + 0.3, y0 + h, z0 - 0.3], [x1 + 0.3, y0 + h, z1 + 0.3], [x0 - 0.3, y0 + h, z1 + 0.3],
-          [cx, y0 + h + 2.5, z0 - 0.3], [cx, y0 + h + 2.5, z0 - 0.3], [cx, y0 + h + 2.5, z1 + 0.3], [cx, y0 + h + 2.5, z1 + 0.3]], 0x8c9399, 255, { bottom: true });
-        b.boxMM(cx - 3, y0, z1, cx + 3, y0 + 4.5, z1 + 0.05, 0x4a4f55);
-        break;
-      case 'house': {
-        b.boxMM(x0, y0, z0, x1, y0 + h, z1, bd.col, 255, { top: h > 7 });
-        if (h <= 7) {
-          b.hexa([[x0 - 0.5, y0 + h, z0 - 0.5], [x1 + 0.5, y0 + h, z0 - 0.5], [x1 + 0.5, y0 + h, z1 + 0.5], [x0 - 0.5, y0 + h, z1 + 0.5],
-            [cx - w * 0.15, y0 + h + 2.2, cz - d * 0.15], [cx + w * 0.15, y0 + h + 2.2, cz - d * 0.15], [cx + w * 0.15, y0 + h + 2.2, cz + d * 0.15], [cx - w * 0.15, y0 + h + 2.2, cz + d * 0.15]],
-          r.pick([0xc4643a, 0xb5562f, 0xd77a4a, 0x8a6f5f]), 255, { bottom: true });
-        } else b.boxMM(x0, y0 + h, z0, x1, y0 + h + 0.6, z0 + 0.3, 0xffffff);
-        // door + windows on all sides (cheap quads)
-        const doorC = r.pick([0x6a3d22, 0x2d5a7a, 0xffffff]);
-        b.quad([cx - 0.7, y0, z1 + 0.02], [cx + 0.7, y0, z1 + 0.02], [cx + 0.7, y0 + 2.2, z1 + 0.02], [cx - 0.7, y0 + 2.2, z1 + 0.02], doorC);
-        for (const wx of [x0 + w * 0.22, x1 - w * 0.22]) {
-          b.quad([wx - 0.7, y0 + 1.1, z1 + 0.02], [wx + 0.7, y0 + 1.1, z1 + 0.02], [wx + 0.7, y0 + 2.3, z1 + 0.02], [wx - 0.7, y0 + 2.3, z1 + 0.02], 0x2b3d4f, F.EMIT);
-          b.quad([wx + 0.7, y0 + 1.1, z0 - 0.02], [wx - 0.7, y0 + 1.1, z0 - 0.02], [wx - 0.7, y0 + 2.3, z0 - 0.02], [wx + 0.7, y0 + 2.3, z0 - 0.02], 0x2b3d4f);
-        }
-        if (bd.trees && r.chance(0.7)) this.treeAt(x0 - 1.5, z1 + 1.5, r.range(5, 8));
-        else if (r.chance(0.3)) this.palmAt(x1 + 1.5, z1 + 1.5, r.range(5, 8));
-        break;
-      }
-      case 'deco': {
-        b.boxMM(x0, y0, z0, x1, y0 + h, z1, bd.col, F.WIN, { topCol: 0xe8e0d8, topFlag: 255 });
-        // ledges, neon trim and a vertical sign fin
-        for (let k = 1; k <= Math.min(3, Math.floor(h / 4)); k++) {
-          const yy = y0 + k * (h / (Math.min(3, Math.floor(h / 4)) + 1));
-          b.boxMM(x0 - 0.5, yy, z1, x1 + 0.5, yy + 0.25, z1 + 0.9, 0xffffff);
-        }
-        b.boxMM(x0 - 0.05, y0 + h - 0.6, z0 - 0.05, x1 + 0.05, y0 + h - 0.35, z1 + 0.05, bd.neon, F.EMIT, { top: false, bottom: false });
-        b.boxMM(x0 - 0.05, y0 + 3.0, z1, x1 + 0.05, y0 + 3.2, z1 + 0.06, bd.neon, F.EMIT, { top: false, bottom: false });
-        if (r.chance(0.55)) {
-          const fx = cx + r.range(-w / 4, w / 4);
-          b.boxMM(fx - 0.3, y0 + h * 0.35, z1, fx + 0.3, y0 + h + 3, z1 + 1.6, 0xffffff);
-          b.boxMM(fx - 0.33, y0 + h * 0.4, z1 + 0.2, fx + 0.33, y0 + h + 2.6, z1 + 1.4, bd.neon, F.EMIT, { top: false, bottom: false, front: false, back: false });
-        }
-        b.boxMM(x0 + 1, y0, z1 + 0.02, x1 - 1, y0 + 2.6, z1 + 0.05, 0x223344, F.EMIT, { top: false });
-        break;
-      }
-      case 'mansion': {
-        b.boxMM(x0, y0, z0, x1, y0 + h * 0.6, z1, bd.col, 255);
-        b.boxMM(x0 + 2, y0 + h * 0.6, z0 + 2, x1 - 4, y0 + h, z1 - 1, bd.col, 255);
-        b.boxMM(x0, y0 + h * 0.6, z1 - 0.2, x1, y0 + h * 0.6 + 0.15, z1 + 1.5, 0xffffff);
-        b.boxMM(x0 + 1, y0 + 0.5, z1 + 0.02, x1 - 1, y0 + h * 0.55, z1 + 0.04, 0x26415a, F.EMIT, { top: false });
-        const pz = z0 < 0 ? z0 - 5 : z1 + 3;
-        b.boxMM(cx - 4, 0.17, Math.min(pz, pz + 0), cx + 4, 0.2, pz + 3, 0x2ec8e8, F.EMIT, { bottom: false });
-        this.palmAt(x0 - 1.5, (z0 + z1) / 2, 8);
-        this.palmAt(x1 + 1.5, (z0 + z1) / 2, 7);
-        h = h;
-        break;
-      }
-    }
-    if (this.extra) this.ultraBuilding(bd, b, r, h, y0);
+    const cx = (x0 + x1) / 2;
+    const y0 = 0.15, h = bd.h;
+    b.boxMM(x0, y0, z0, x1, y0 + h * 0.6, z1, bd.col, 255);
+    b.boxMM(x0 + 2, y0 + h * 0.6, z0 + 2, x1 - 4, y0 + h, z1 - 1, bd.col, 255);
+    b.boxMM(x0, y0 + h * 0.6, z1 - 0.2, x1, y0 + h * 0.6 + 0.15, z1 + 1.5, 0xffffff);
+    b.boxMM(x0 + 1, y0 + 0.5, z1 + 0.02, x1 - 1, y0 + h * 0.55, z1 + 0.04, 0x26415a, F.EMIT, { top: false });
+    const pz = z0 < 0 ? z0 - 5 : z1 + 3;
+    b.boxMM(cx - 4, 0.17, Math.min(pz, pz + 0), cx + 4, 0.2, pz + 3, 0x2ec8e8, F.EMIT, { bottom: false });
+    this.palmAt(x0 - 1.5, (z0 + z1) / 2, 8);
+    this.palmAt(x1 + 1.5, (z0 + z1) / 2, 7);
     this.collider(x0, z0, x1, z1, y0 + h + 3, 'building');
-  }
-
-  // Ultra-only architectural detail (extra geometry the potato presets never build)
-  ultraBuilding(bd, b, r, h, y0) {
-    const { x0, x1, z0, z1 } = bd;
-    const w = x1 - x0, d = z1 - z0, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
-    const top = bd.kind === 'tower' ? h : y0 + h;
-    if (bd.kind === 'tower' && bd.style === 'downtown' && r.chance(0.55)) {
-      // vertical aluminium fins on the long faces
-      const fh = top - y0 - 10, base = y0 + 9.5;
-      for (let x = x0 + 1.6; x < x1 - 1; x += 3.2) { b.box(x, base, z1 + 0.15, 0.12, fh, 0.3, 0xc8ced6, 160); b.box(x, base, z0 - 0.15, 0.12, fh, 0.3, 0xc8ced6, 160); }
-    }
-    if (bd.kind === 'tower' && bd.style === 'brickell') {
-      // glass-railed balconies on the sea-facing sides
-      for (let y = y0 + 4; y < top - 3; y += 3.5) {
-        b.boxMM(x0 + 1, y, z1, x1 - 1, y + 0.18, z1 + 1.4, 0xf2f2f2);
-        b.boxMM(x0 + 1, y + 0.18, z1 + 1.33, x1 - 1, y + 1.1, z1 + 1.4, 0xbfe6ff, 224);
-        b.boxMM(x1, y, z0 + 1, x1 + 1.4, y + 0.18, z1 - 1, 0xf2f2f2);
-      }
-    }
-    if (bd.kind === 'tower' || bd.kind === 'block') {
-      // rooftop plant: AC units, a water tank, antennas, sometimes a helipad
-      const rx = bd.kind === 'tower' && h > 70 ? Math.min(w, d) * 0.18 : 0;
-      for (let i = 0; i < 4; i++) b.box(x0 + rx + 2 + r.range(0, Math.max(1, w - rx * 2 - 4)), top, z0 + rx + 2 + r.range(0, Math.max(1, d - rx * 2 - 4)), 1.8, 1.2, 1.4, 0x9aa0a6, 160);
-      if (r.chance(0.4)) { b.cyl(cx - w * 0.2, top, cz + d * 0.2, 1.4, 2.6, 10, 0x8a6a48); b.cyl(cx - w * 0.2, top + 2.6, cz + d * 0.2, 1.5, 1.0, 10, 0x5a3a2a, 255, 'y', 0.1); }
-      if (h > 120 && r.chance(0.5)) { b.cyl(cx, top, cz, Math.min(w, d) * 0.3, 0.3, 16, 0x3a3f46); b.box(cx, top + 0.31, cz, 1.2, 0.02, 4.2, 0xffffff); b.box(cx - 1.4, top + 0.31, cz, 0.4, 0.02, 4.2, 0xffffff); b.box(cx + 1.4, top + 0.31, cz, 0.4, 0.02, 4.2, 0xffffff); }
-      for (let i = 0; i < 2; i++) b.box(x0 + 1 + r.range(0, w - 2), top, z0 + 1 + r.range(0, d - 2), 0.12, r.range(3, 7), 0.12, 0xb0b0b0, 160);
-    }
-    if (bd.kind === 'deco') {
-      // eyebrow ledges over every floor's windows + porthole lights
-      for (let y = y0 + 3.8; y < top - 1; y += 3.5) b.boxMM(x0 - 0.3, y, z1, x1 + 0.3, y + 0.15, z1 + 0.6, 0xffffff);
-      for (let x = x0 + 2; x < x1 - 1; x += 4) b.cyl(x, top - 2.2, z1 + 0.02, 0.4, 0.05, 10, bd.neon, 128, 'z');
-    }
-    if (bd.kind === 'house') {
-      // window frames, AC unit, hedge
-      for (const wx of [x0 + w * 0.22, x1 - w * 0.22]) { b.boxMM(wx - 0.85, y0 + 0.95, z1, wx + 0.85, y0 + 1.1, z1 + 0.12, 0xffffff); b.boxMM(wx - 0.85, y0 + 2.3, z1, wx + 0.85, y0 + 2.45, z1 + 0.08, 0xffffff); }
-      b.box(x1 + 0.35, y0 + 1.2, cz, 0.7, 0.6, 0.9, 0xd9d9d9, 160);
-      if (r.chance(0.6)) b.boxMM(x0 - 1, y0, z1 + 1.8, x1 + 1, y0 + 0.9, z1 + 2.4, 0x3f7d36);
-    }
-    if (bd.kind === 'warehouse') {
-      for (let y = y0 + 0.4; y < y0 + 4.4; y += 0.35) b.boxMM(cx - 3, y, z1 + 0.05, cx + 3, y + 0.05, z1 + 0.1, 0x3a3f45);
-      for (let i = 0; i < 3; i++) b.cyl(x0 + w * (0.25 + i * 0.25), y0 + h + 1.4, cz, 0.45, 1.2, 8, 0x9aa0a6, 160);
-    }
-  }
-
-  tower(b, r, x0, z0, x1, z1, y0, h, bd) {
-    const w = x1 - x0, d = z1 - z0;
-    const crown = [0x29f0ff, 0xff2fa0, 0xb05cff, 0x3dff8b, 0xffe14d][Math.floor(r.next() * 5)];
-    if (h > 70 && r.chance(0.6)) {
-      const h1 = h * 0.62;
-      b.boxMM(x0, y0, z0, x1, h1, z1, bd.col, F.WIN, { topCol: ROOF, topFlag: 255 });
-      const i = Math.min(w, d) * 0.18;
-      b.boxMM(x0 + i, h1, z0 + i, x1 - i, h, z1 - i, bd.col, F.WIN, { topCol: ROOF, topFlag: 255 });
-      b.boxMM(x0 + i - 0.05, h - 1.2, z0 + i - 0.05, x1 - i + 0.05, h - 0.6, z1 - i + 0.05, crown, F.EMIT, { top: false, bottom: false });
-      if (r.chance(0.5)) { b.box((x0 + x1) / 2, h, (z0 + z1) / 2, 0.4, 14, 0.4, 0x999999); b.box((x0 + x1) / 2, h + 14, (z0 + z1) / 2, 0.7, 0.7, 0.7, 0xff2020, F.EMIT); }
-    } else {
-      b.boxMM(x0, y0, z0, x1, h, z1, bd.col, F.WIN, { topCol: ROOF, topFlag: 255 });
-      b.boxMM(x0 - 0.05, h - 1.0, z0 - 0.05, x1 + 0.05, h - 0.4, z1 + 0.05, crown, F.EMIT, { top: false, bottom: false });
-      if (r.chance(0.5)) b.box(x0 + w * 0.3, h, z0 + d * 0.3, w * 0.25, 2.5, d * 0.25, 0x8a8f96);
-    }
   }
 
   // ------------------------------------------------------------ roads

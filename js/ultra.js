@@ -52,6 +52,27 @@ const ULTRA_FRAG_SURFACE = /* glsl */`
   float myRough = 0.82, myMetal = 0.0, myCoat = 0.0;
   vec3 myEmis = vec3(0.0);
   if (flag < 0.5) { myAlb *= vPaint; myRough = 0.38; myMetal = 0.15; myCoat = 1.0; }
+  else if (flag < 1.5) {
+    #ifdef WINDOWS
+      // curtain wall: mirror glass with thin mullions + a spandrel at every slab; offices light up at night
+      vec3 N = normalize(vMyWN);
+      if (abs(N.y) < 0.5) {
+        float uu = dot(vMyWorld.xz, normalize(vec2(-N.z, N.x)));
+        vec2 cell = vec2(uu / 1.6, (vMyWorld.y - 0.6) / 3.5);
+        vec2 f = fract(cell);
+        float frame = clamp(step(f.x, 0.04) + step(0.96, f.x) + step(f.y, 0.18) * step(1.0, cell.y), 0.0, 1.0);
+        float r = uHash(vec2(floor(cell.y), floor(uu / 9.6)) + floor(vMyWorld.xz * 0.02) * 3.0);
+        if (frame > 0.5) { myAlb *= 0.5; myRough = 0.35; myMetal = 0.8; }
+        else {
+          myAlb = myAlb * 0.3; myRough = 0.04; myMetal = 0.75;
+          float lit = step(0.55, r);
+          myEmis = mix(vec3(1.0, 0.9, 0.74), vec3(0.8, 0.9, 1.0), step(0.85, r)) * lit * uNight * (0.9 + 0.5 * f.y);
+        }
+      } else { myRough = 0.7; }
+    #else
+      myAlb *= vPaint; myEmis = myAlb * 4.0;
+    #endif
+  }
   else if (flag < 2.5) { myAlb *= vPaint; myEmis = myAlb * 4.0; }
   else if (flag < 3.5) { myRough = 0.95; }
   else if (flag < 4.5) { myEmis = myAlb * mix(0.9, 5.0, uNight); }

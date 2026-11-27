@@ -23,7 +23,7 @@ export const LOOKS = [
 export const SHIRTS = [[1, 0.3, 0.55], [0.2, 0.75, 0.9], [1, 0.85, 0.2], [0.95, 0.95, 0.95], [0.15, 0.15, 0.18], [0.55, 0.35, 0.9], [1, 0.5, 0.2], [0.3, 0.8, 0.45], [0.85, 0.1, 0.12], [0.1, 0.25, 0.5]];
 export const PANTS = [[0.2, 0.3, 0.55], [0.15, 0.15, 0.17], [0.75, 0.68, 0.5], [0.9, 0.9, 0.88], [0.4, 0.25, 0.15], [0.95, 0.45, 0.6]];
 export const SKINS = [[1, 0.86, 0.72], [0.93, 0.74, 0.58], [0.78, 0.56, 0.4], [0.55, 0.37, 0.25], [0.4, 0.27, 0.18]];
-const GYM_PRICE = 2500;
+export const GYM_PRICE = 2500;
 const DRINKS = [
   { id: 'water', name: 'Sparkling water', icon: '💧', price: 3, hp: 5 },
   { id: 'cafe', name: 'Cafecito', icon: '☕', price: 4, hp: 8 },
@@ -369,21 +369,29 @@ export class Homes {
     const gym = H.gym ? `<div class="vcard"><div class="vhead"><b>Gym membership</b><span class="cls">💪 open to all</span></div><div class="stats">Treadmills, weights, bags. Training raises your strength and stamina.</div>
       ${this.member(H) ? '<button class="buy" disabled>Member ✓</button>' : `<button class="buy" data-gym="1">${fmtMoney(GYM_PRICE)}</button>`}</div>` : '';
     G.ui.dialog(`<h2>🏙️ ${escapeHtml(H.name)}</h2><p class="muted">${perks || 'A great place to live.'}</p><div class="dealer">${units}${gym}</div><p class="muted">You have ${fmtMoney(d.money)}.</p>`, (root) => {
-      root.querySelectorAll('[data-buy]').forEach((b) => b.addEventListener('click', () => {
-        const u = H.units.find((x) => x.id === b.dataset.buy);
-        if (!G.save.spend(u.price)) { G.ui.toast(`You need ${fmtMoney(u.price)}`); return; }
-        d.homes.owned.push(u.id); G.save.dirty();
-        G.ui.closeDialog();
-        G.ui.bigText('NEW HOME', '#ffd27a', `${u.name}, ${H.name}`);
-        G.ui.toast(`🔑 Take the elevator up to ${u.name}. ${H.garage ? 'Your private garage (P) is now open too.' : ''}`);
-        bus.emit('sound', 'cash');
-      }));
+      root.querySelectorAll('[data-buy]').forEach((b) => b.addEventListener('click', () => { if (this.buyUnit(H, b.dataset.buy)) G.ui.closeDialog(); }));
       const g = root.querySelector('[data-gym]');
-      if (g) g.addEventListener('click', () => {
-        if (!G.save.spend(GYM_PRICE)) { G.ui.toast(`You need ${fmtMoney(GYM_PRICE)}`); return; }
-        d.homes.gyms.push(H.id); G.save.dirty(); G.ui.closeDialog(); G.ui.toast(`💪 Welcome to the ${H.name} gym. Elevator → Gym.`); bus.emit('sound', 'cash');
-      });
+      if (g) g.addEventListener('click', () => { if (this.buyGym(H)) G.ui.closeDialog(); });
     }, true);
+  }
+
+  // shared by the lobby desk and the Zamazama Estates app
+  buyUnit(H, id) {
+    const d = G.save.data, u = H.units.find((x) => x.id === id);
+    if (!u || this.owned(u.id)) return false;
+    if (!G.save.spend(u.price)) { G.ui.toast(`You need ${fmtMoney(u.price)}`); return false; }
+    d.homes.owned.push(u.id); G.save.dirty();
+    G.ui.bigText('NEW HOME', '#ffd27a', `${u.name}, ${H.name}`);
+    G.ui.toast(`🔑 Take the elevator up to ${u.name}. ${H.garage ? 'Your private garage (P) is now open too.' : ''}`);
+    bus.emit('sound', 'cash');
+    return true;
+  }
+  buyGym(H) {
+    const d = G.save.data;
+    if (!H.gym || this.member(H)) return false;
+    if (!G.save.spend(GYM_PRICE)) { G.ui.toast(`You need ${fmtMoney(GYM_PRICE)}`); return false; }
+    d.homes.gyms.push(H.id); G.save.dirty(); G.ui.toast(`💪 Welcome to the ${H.name} gym. Elevator → Gym.`); bus.emit('sound', 'cash');
+    return true;
   }
 
   floorNumber(H, u) { return Math.round((this.unitY(H, u) - 0.15 - LOBBY_H) / FLOOR_H) + 2; }
