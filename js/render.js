@@ -141,6 +141,7 @@ function makeCharMat(boneTex, w, h) {
     vertexShader: VERT_COMMON + /* glsl */`
       attribute float aPart; attribute float aInst; attribute vec3 aPaint; attribute vec3 aPaint2; attribute vec3 aSkin;
       attribute vec2 aUv; varying vec2 vUv; varying vec3 vLight;
+      attribute float aPart2; attribute float aW; attribute vec3 aPos2;
       uniform sampler2D uBones; uniform vec2 uBoneSize;
       vec4 bfetch(float x, float y) { return texture2D(uBones, (vec2(x, y) + 0.5) / uBoneSize); }
       void main() {
@@ -149,6 +150,13 @@ function makeCharMat(boneTex, w, h) {
         mat4 m = mat4(r0.x, r1.x, r2.x, 0.0, r0.y, r1.y, r2.y, 0.0, r0.z, r1.z, r2.z, 0.0, r0.w, r1.w, r2.w, 1.0);
         vec4 wp = m * vec4(position, 1.0);
         vec3 wn = normalize(mat3(m) * normal);
+        if (aW > 0.001) { // stretch the skin across the joint: also follow the neighbouring body part
+          float x2 = aPart2 * 3.0;
+          vec4 s0 = bfetch(x2, aInst), s1 = bfetch(x2 + 1.0, aInst), s2 = bfetch(x2 + 2.0, aInst);
+          mat4 m2 = mat4(s0.x, s1.x, s2.x, 0.0, s0.y, s1.y, s2.y, 0.0, s0.z, s1.z, s2.z, 0.0, s0.w, s1.w, s2.w, 1.0);
+          wp = mix(wp, m2 * vec4(aPos2, 1.0), aW);
+          wn = normalize(mix(wn, normalize(mat3(m2) * normal), aW));
+        }
         float flag = floor(col.a * 8.0 + 0.5);
         vec3 base = col.rgb;
         if (flag < 0.5) base *= aPaint;

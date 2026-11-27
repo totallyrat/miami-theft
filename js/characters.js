@@ -100,6 +100,12 @@ class Batch {
     geo.setAttribute('col', new THREE.BufferAttribute(col, 4, true));
     geo.setAttribute('aPart', new THREE.BufferAttribute(part, 1, false));
     if (uvs) geo.setAttribute('aUv', new THREE.BufferAttribute(uvs, 2, true));
+    // skin stretching across joints: vertices near an elbow / knee / shoulder / hip also follow the neighbouring
+    // part (50/50 right at the joint, fading out over ~10 cm), so seams stay closed instead of opening into gaps
+    const { part2, w, pos2 } = jointBlend(model, pos, part, n);
+    geo.setAttribute('aPart2', new THREE.BufferAttribute(part2, 1, false));
+    geo.setAttribute('aW', new THREE.BufferAttribute(w, 1, false));
+    geo.setAttribute('aPos2', new THREE.BufferAttribute(pos2, 3));
     const inst = new Float32Array(this.cap);
     for (let i = 0; i < this.cap; i++) inst[i] = i;
     geo.setAttribute('aInst', new THREE.InstancedBufferAttribute(inst, 1));
@@ -147,6 +153,79 @@ class Batch {
     this.world = parts.map(() => new THREE.Matrix4());
     scene.add(this.mesh);
   }
+}
+
+// ---------------------------------------------------------------- joint blending (fake skinning at the seams)
+export function jointBlend(model, pos, part, n) {
+  const part2 = new Uint8Array(n), w = new Float32Array(n), pos2 = new Float32Array(n * 3);
+  part2.set(part); pos2.set(pos);
+  const ps = model.parts;
+  if (ps.length < 9) return { part2, w, pos2 };
+  const V = (a) => new THREE.Vector3(a[0], a[1], a[2]);
+  const piv = ps.map((p) => V(p.pivot));
+  const dir = (a, b) => b.clone().sub(a).normalize();
+  const hand = (s, e) => (model.wrist ? V(model.wrist[s === 1 ? 0 : 1]) : piv[e].clone().add(dir(piv[s], piv[e]).multiplyScalar(0.25)));
+  const down = new THREE.Vector3(0, -1, 0);
+  // [parent part, child part, joint, direction towards the child's end, blend half-length L, limb radius R]
+  const J = [
+    [0, 1, piv[1], dir(piv[1], piv[2]), 0.2, 0.22], [1, 2, piv[2], dir(piv[2], hand(1, 2)), 0.1, 0.15],
+    [0, 3, piv[3], dir(piv[3], piv[4]), 0.2, 0.22], [3, 4, piv[4], dir(piv[4], hand(3, 4)), 0.1, 0.15],
+    [0, 5, piv[5], dir(piv[5], piv[6]), 0.18, 0.24], [5, 6, piv[6], down, 0.11, 0.18],
+    [0, 7, piv[7], dir(piv[7], piv[8]), 0.18, 0.24], [7, 8, piv[8], down, 0.11, 0.18],
+  ];
+  // one smooth weight field per joint, shared by both parts: c(t) = how much the child's motion applies at
+  // distance t along the limb. Both copies of a seam point then end up in exactly the same place.
+  const ss = (a, b, x) => { const k = Math.min(1, Math.max(0, (x - a) / (b - a))); return k * k * (3 - 2 * k); };
+  const r = new THREE.Vector3(), q = new THREE.Vector3();
+  // where does each joint's seam really run on this model? (outfits move it: coats, skirts, baggy jeans)
+  // -> stretch each joint's blend zone to cover its whole seam
+  const seen = new Map(), keys = new Array(n), partsAt = new Map();
+  for (let i = 0; i < n; i++) {
+    const x = pos[i * 3] + piv[part[i]].x, y = pos[i * 3 + 1] + piv[part[i]].y, z = pos[i * 3 + 2] + piv[part[i]].z;
+    const k = keys[i] = Math.round(x * 500) + ',' + Math.round(y * 500) + ',' + Math.round(z * 500);
+    (partsAt.get(k) || partsAt.set(k, new Set()).get(k)).add(part[i]);
+    const e = seen.get(k);
+    if (!e) seen.set(k, [part[i], x, y, z]);
+    else if (e[0] !== part[i]) {
+      for (const jt of J) {
+        if (!((jt[0] === e[0] && jt[1] === part[i]) || (jt[1] === e[0] && jt[0] === part[i]))) continue;
+        q.set(x, y, z).sub(jt[2]);
+        const t = q.dot(jt[3]), rad = q.addScaledVector(jt[3], -t).length();
+        if (rad > 0.4) continue;
+        jt[6] = Math.min(jt[6] === undefined ? -jt[4] : jt[6], t - 0.04); jt[7] = Math.max(jt[7] === undefined ? jt[4] : jt[7], t + 0.04);
+        jt[8] = Math.max(jt[8] || 0, rad + 0.03);
+      }
+    }
+  }
+  for (let i = 0; i < n; i++) {
+    const p = part[i];
+    r.set(pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]).add(piv[p]); // rest position in model space
+    let best = 0, other = p, near = Infinity;
+    const at = partsAt.get(keys[i]); // a seam point: it must use the joint between exactly these two parts
+    const forced = at && at.size > 1 ? J.find((jt) => (jt[0] === p && at.has(jt[1])) || (jt[1] === p && at.has(jt[0]))) : null;
+    for (const jt of J) {
+      const [pa, ch, jp, d, L, R, t0 = -L, t1 = L, rs = R * 0.65] = jt;
+      if (p !== pa && p !== ch) continue;
+      if (forced && jt !== forced) continue;
+      q.copy(r).sub(jp);
+      const t = q.dot(d), radial = q.addScaledVector(d, -t).length();
+      const rIn = Math.max(R * 0.65, rs), rOut = rIn + 0.07;
+      if (radial >= rOut) continue;
+      const c = ss(t0, t1, t), fade = 1 - ss(rIn, rOut, radial);
+      // beyond the blend zone the influence dies off again (keeps e.g. the chest from following a raised arm)
+      const span = Math.max(0.08, (t1 - t0) * 0.5);
+      const k = p === ch ? (1 - c) * (t < t0 ? 1 - ss(0, span, t0 - t) : 1) : c * (t > t1 ? 1 - ss(0, span, t - t1) : 1);
+      const wgt = k * fade;
+      // a vertex near two joints (short thighs: hip and knee zones overlap) follows the seam it's closest to
+      const cl = Math.abs(t - (t0 + t1) / 2) / Math.max(0.05, (t1 - t0) / 2);
+      if (wgt > 0.002 && cl < near) { near = cl; best = wgt; other = p === ch ? pa : ch; }
+    }
+    if (best > 0.002) {
+      w[i] = best; part2[i] = other;
+      pos2[i * 3] = r.x - piv[other].x; pos2[i * 3 + 1] = r.y - piv[other].y; pos2[i * 3 + 2] = r.z - piv[other].z;
+    }
+  }
+  return { part2, w, pos2 };
 }
 
 export class CharRenderer {

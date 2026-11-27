@@ -118,8 +118,8 @@ function patchStandard(mat, { windows = false, ground = false, char = false, key
     vs = vs.replace('#include <common>', '#include <common>\n' + ULTRA_VERT_PARS + (char ? CHAR_PARS : ''));
     vs = vs.replace('#include <color_vertex>', '#include <color_vertex>\n' + ULTRA_VERT_COLOR + (char ? CHAR_COLOR : ''));
     if (char) {
-      vs = vs.replace('#include <beginnormal_vertex>', CHAR_BONE + '\nvec3 objectNormal = mat3(boneM) * normal;\n#ifdef USE_TANGENT\nvec3 objectTangent = vec3( tangent.xyz );\n#endif');
-      vs = vs.replace('#include <begin_vertex>', 'vec3 transformed = (boneM * vec4(position, 1.0)).xyz;');
+      vs = vs.replace('#include <beginnormal_vertex>', CHAR_BONE + '\nvec3 objectNormal = normalize(mix(mat3(boneM) * normal, mat3(boneM2) * normal, aW));\n#ifdef USE_TANGENT\nvec3 objectTangent = vec3( tangent.xyz );\n#endif');
+      vs = vs.replace('#include <begin_vertex>', CHAR_POS);
     }
     vs = vs.replace('#include <project_vertex>', '#include <project_vertex>\n' + ULTRA_VERT_WORLD);
     shader.vertexShader = vs;
@@ -141,6 +141,7 @@ function patchStandard(mat, { windows = false, ground = false, char = false, key
 const CHAR_PARS = /* glsl */`
 attribute float aPart; attribute float aInst; attribute vec3 aPaint; attribute vec3 aPaint2; attribute vec3 aSkin;
 attribute vec2 aUv; varying vec2 vCUv;
+attribute float aPart2; attribute float aW; attribute vec3 aPos2;
 uniform sampler2D uBones; uniform vec2 uBoneSize;
 vec4 bfetch(float x, float y) { return texture2D(uBones, (vec2(x, y) + 0.5) / uBoneSize); }
 `;
@@ -158,7 +159,12 @@ const CHAR_BONE = /* glsl */`
   float bx = aPart * 3.0;
   vec4 r0 = bfetch(bx, aInst), r1 = bfetch(bx + 1.0, aInst), r2 = bfetch(bx + 2.0, aInst);
   mat4 boneM = mat4(r0.x, r1.x, r2.x, 0.0, r0.y, r1.y, r2.y, 0.0, r0.z, r1.z, r2.z, 0.0, r0.w, r1.w, r2.w, 1.0);
+  float bx2 = aPart2 * 3.0;
+  vec4 q0 = bfetch(bx2, aInst), q1 = bfetch(bx2 + 1.0, aInst), q2 = bfetch(bx2 + 2.0, aInst);
+  mat4 boneM2 = mat4(q0.x, q1.x, q2.x, 0.0, q0.y, q1.y, q2.y, 0.0, q0.z, q1.z, q2.z, 0.0, q0.w, q1.w, q2.w, 1.0);
 `;
+// skin stretched across joints (see jointBlend in characters.js)
+const CHAR_POS = 'vec3 transformed = mix((boneM * vec4(position, 1.0)).xyz, (boneM2 * vec4(aPos2, 1.0)).xyz, aW);';
 
 export function ultraLite({ windows = false, paint = null, side = THREE.FrontSide, physical = false, ground = false } = {}) {
   const m = physical
@@ -183,7 +189,7 @@ export function ultraChar(boneTex, w, h) {
   d.onBeforeCompile = (shader) => {
     shader.uniforms.uBones = m.userData.uBones; shader.uniforms.uBoneSize = m.userData.uBoneSize;
     shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\n' + CHAR_PARS)
-      .replace('#include <begin_vertex>', CHAR_BONE + '\nvec3 transformed = (boneM * vec4(position, 1.0)).xyz;');
+      .replace('#include <begin_vertex>', CHAR_BONE + '\n' + CHAR_POS);
   };
   d.customProgramCacheKey = () => 'ultra-char-depth';
   m.userData.depth = d;
