@@ -7,6 +7,7 @@ import { WEAPONS } from './weapons.js';
 import { QUALITY } from './render.js';
 import { AIRPORT } from './map.js';
 import { GYM_PRICE } from './buildings.js';
+import { isRaceEligible, UPGRADES, RACE_CARS, piClass, tuneValue } from './tuning.js';
 
 const APPS = [
   { id: 'missions', name: 'Jobs', icon: '🎯', bg: 'linear-gradient(135deg,#ff5f6d,#c4161c)' },
@@ -14,6 +15,7 @@ const APPS = [
   { id: 'gangs', name: 'Gangs', icon: '🦈', bg: 'linear-gradient(135deg,#b583ff,#5a1fd6)' },
   { id: 'zama', name: 'Zamazama', icon: '<b class="zlogo">z<i>.</i></b>', bg: '#ffffff' },
   { id: 'zcar', name: 'ZZ Car', icon: '🚁', bg: 'linear-gradient(135deg,#2b3a4a,#131a22)' },
+  { id: 'vinfo', name: 'Vehicle Info', icon: '🏎️', bg: 'linear-gradient(135deg,#ff4d4d,#1a1a1a)' },
   { id: 'homes', name: 'Estates', icon: '<b class="zlogo est">z<i>.</i><u>🏠</u></b>', bg: '#232f3e' },
   { id: 'map', name: 'Maps', icon: '🗺️', bg: 'linear-gradient(135deg,#7fe0ff,#1d8fd6)' },
   { id: 'stats', name: 'Wallet', icon: '💳', bg: 'linear-gradient(135deg,#3ddc84,#0f7a3e)' },
@@ -22,7 +24,7 @@ const APPS = [
 ];
 const DOCK = ['messages', 'missions', 'zama', 'map'];
 const GANG_COLORS = ['#ff2fa0', '#29f0ff', '#3dff8b', '#ffe14d', '#ff7b3a', '#b05cff', '#ff3b3b', '#ffffff'];
-const TITLES = { missions: 'Jobs', messages: 'Messages', gangs: 'Gangs', zcar: 'Zamazama Car', stats: 'Wallet', mp: 'Online', settings: 'Settings', homes: 'Zamazama Estates' };
+const TITLES = { missions: 'Jobs', messages: 'Messages', gangs: 'Gangs', zcar: 'Zamazama Car', stats: 'Wallet', mp: 'Online', settings: 'Settings', homes: 'Zamazama Estates', vinfo: 'Vehicle Info' };
 const SIZE_NAME = { S: 'Studio', M: '1 bed', L: '2 bed', XL: 'Penthouse' };
 
 export class Phone {
@@ -101,7 +103,7 @@ export class Phone {
     this.tick -= dt;
     if (this.tick <= 0) {
       this.tick = this.app === 'track' ? 0.25 : 1;
-      const live = this.app === 'zama' || this.app === 'zcar' ? G.drones.orders.length > 0 : ['home', 'mp', 'track'].includes(this.app);
+      const live = this.app === 'zama' || this.app === 'zcar' ? G.drones.orders.length > 0 : ['home', 'mp', 'track', 'vinfo'].includes(this.app);
       if (live) this.renderLive();
     }
     if (this.app === 'facetime' && G.facetime) G.facetime.updateUI();
@@ -376,6 +378,49 @@ export class Phone {
     this.econfirmT = setTimeout(() => { this.econfirm = null; if (this.open && this.app === 'homes') this.render(); }, 4000);
     this.render();
     return false;
+  }
+
+  // Vehicle Info: stats of the car you're in or standing next to
+  infoVehicle() {
+    const P = G.player, c = P.char;
+    if (c.vehicle) return c.vehicle;
+    let best = null, bd = 9;
+    for (const v of G.vehicles.near(c.x, c.z, 9, [])) {
+      if (v.destroyed || v.kind !== 'car' || v.noEnter) continue;
+      const d = dist(v.x, v.z, c.x, c.z);
+      if (d < bd) { bd = d; best = v; }
+    }
+    return best;
+  }
+  r_vinfo() {
+    const v = this.infoVehicle();
+    if (!v) return `<div class="vi"><div class="vi-empty">🔎<b>No car nearby</b><small>Walk up to a car, or get in one, to see its stats. Only <b>Race Eligible</b> cars can enter races and be tuned.</small></div>
+      <div class="vi-sec">Race Eligible cars</div>${Object.keys(RACE_CARS).map((k) => `<div class="vi-row"><span>${escapeHtml(VEH[k].name)}</span><small>${VEH[k].price ? fmtMoney(VEH[k].price) : ''}</small></div>`).join('')}</div>`;
+    const d = v.def, sp = v.spec, race = isRaceEligible(v.type), mine = !!v.ownedRec;
+    const bar = (k) => `<span class="vi-bar"><i style="width:${Math.round(Math.max(0.04, Math.min(1, k)) * 100)}%"></i></span>`;
+    let h = `<div class="vi"><div class="vi-head"><div><b>${escapeHtml(d.name)}</b><small>${escapeHtml(d.cls)}${mine ? ' · yours' : ''}</small></div>`;
+    if (!race) return h + `<span class="vi-no">Not Race Eligible</span></div><p class="vi-note">Races only use real 3D-modelled cars: ${Object.keys(RACE_CARS).map((k) => escapeHtml(VEH[k].name)).join(', ')}.</p>
+      <div class="vi-stat"><span>Top speed</span>${bar(sp.vmax / 85)}<b>${Math.round(sp.vmax * 3.6)} km/h</b></div></div>`;
+    const pc = piClass(sp.pi);
+    h += `<span class="vi-pi" style="--c:${pc.color}"><i>${pc.letter}</i>${sp.pi}</span></div><div class="vi-badge">🏁 RACE ELIGIBLE</div>
+      <div class="vi-stat"><span>Top speed</span>${bar((sp.vmax - 30) / 55)}<b>${Math.round(sp.vmax * 3.6)} km/h</b></div>
+      <div class="vi-stat"><span>0-100 km/h</span>${bar((12 - sp.t100) / 9)}<b>${sp.t100.toFixed(1)} s</b></div>
+      <div class="vi-stat"><span>Power</span>${bar(sp.hp / 600)}<b>${sp.hp} hp</b></div>
+      <div class="vi-stat"><span>Weight</span>${bar(1 - (sp.mass - 800) / 1400)}<b>${Math.round(sp.mass)} kg</b></div>
+      <div class="vi-stat"><span>Grip</span>${bar((sp.grip - 0.8) / 0.55)}<b>${sp.grip.toFixed(2)} g</b></div>
+      <div class="vi-stat"><span>Braking</span>${bar((55 - sp.stop100) / 30)}<b>${Math.round(sp.stop100)} m</b></div>
+      <div class="vi-grid"><span>Drive<b>${sp.drive}</b></span><span>Gears<b>${sp.gears}</b></span><span>Redline<b>${sp.redline}</b></span><span>${sp.turbo ? 'Boost' : 'Aspiration'}<b>${sp.turbo === 2 ? 'Twin turbo' : sp.turbo ? 'Turbo' : 'Natural'}</b></span></div>`;
+    h += `<div class="vi-sec">Upgrades</div>`;
+    const tune = mine ? v.ownedRec.tune || {} : {};
+    h += UPGRADES.map((u) => { const lv = tune[u.id] | 0; return `<div class="vi-row"><span>${u.icon} ${u.name}</span><small class="${lv ? 'on' : ''}">${escapeHtml(u.levels[lv][0])}</small></div>`; }).join('');
+    if (mine) {
+      const shops = G.map.pois.filter((p) => p.type === 'autoshop');
+      const c = G.player.char;
+      const near = shops.sort((a, b) => dist(a.doorX, a.doorZ, c.x, c.z) - dist(b.doorX, b.doorZ, c.x, c.z))[0];
+      h += `<p class="vi-note">Parts fitted: ${fmtMoney(tuneValue(v.ownedRec.tune))}. Drive into an Auto Shop to tune it.</p>`;
+      if (near) h += `<button class="vi-btn" data-a="route" data-x="${near.doorX}" data-z="${near.doorZ}" data-l="${escapeHtml(near.name)}">🔧 Route to ${escapeHtml(near.name)}</button>`;
+    } else h += `<p class="vi-note">${d.price ? `Buy one at Sunset Motors (${fmtMoney(d.price)}) to tune it at an Auto Shop.` : 'You can only tune cars you own.'}</p>`;
+    return h + '</div>';
   }
 
   r_facetime() { return G.facetime ? G.facetime.html() : ''; }

@@ -145,6 +145,7 @@ export class Places {
         if (Math.abs(v.speed) < 4) this.setPrompt(`Respray + repair ($500)${G.police.stars ? ' — loses the cops' : ''}`, () => this.respray(v));
       }
     }
+    if (G.autoshops) G.autoshops.update();
     // the bank vault drill
     for (const s of this.shops) if (s.bank) this.updateVault(s, dt);
   }

@@ -38,6 +38,7 @@ Shared between players: positions, vehicles, wheelies, shooting/damage, chat, lo
 | Use, interact, drill (hold) | E | 👆 or tap the prompt | X |
 | Jump / handbrake | Space | ⤒ / 🅿 | A |
 | Wheelie / stoppie (bikes) | Shift / Space | WHEELIE / STOPPIE | LB / RB |
+| Join a race | E at the 🏁 pin | 👆 | X |
 | Fly a plane | W/S throttle · A/D bank · Shift pull up · Space dive / brake | joystick + PULL UP / DIVE | stick + LB / RB |
 | Phone · map · pause | Tab · M · Esc | 📱 in the bar · tap minimap | Start · Back |
 
@@ -55,6 +56,10 @@ drifts, skid marks and tyre smoke, cutscenes, and smarter traffic and police. Sw
 
 ## What's in it
 
+- **Street racing.** Watch the **Miami Race** group chat in Messages: when a race is about to be held they drop a 🏁 pin on the map and you have **5 minutes** to get there in a **Race Eligible** car (the real 3D-modelled ones: Brazuca Hatch, Kyoto 130, Bayside Stallion, Rotary RX, Vigilante 392). Press E at the pin to line up on the grid against five AI drivers in cars matched to yours. Side streets are barricaded, chevron boards and a floating arrow show every turn, and the minimap shows the next checkpoint as a yellow dot (no GPS during a race). Six races (sprints and 2-lap circuits) around Brickell, Downtown, Little Havana, Wynwood, the MacArthur Causeway and Ocean Drive. Top 3 win cash.
+- **Vehicle Info app:** walk up to any car (or sit in it) to see whether it's Race Eligible, its performance index and class (D/C/B/A/S), top speed, 0-100 km/h, power, weight, grip, braking distance, drivetrain and installed parts.
+- **Auto Shops** (Allapattah, Calle Ocho, South Beach): drive an owned Race Eligible car into a bay and fit engine builds, a turbo or twin turbo, a sequential gearbox, tyres up to race slicks, brakes, coilovers and weight reduction. Going back to stock is free (for lower-class races).
+- **New driving feel:** every car drives from real-ish stats (power, weight, grip, brakes) with an automatic gearbox that actually shifts, weight transfer, understeer at the limit and steering that turns at a human speed. Wheels spin with the road speed (and spin up in a burnout, lock on the handbrake) and the front ones steer. The engine sound follows the revs and gear, with a character per engine (inline-4, inline-6, V8 burble, V12, rotary, diesel), turbo whistle and blow-off, overrun pops and tyre squeal. The speedometer shows the gear and revs.
 - **A rebuilt city.** Every building is new. Blocks are cut into lots of different widths, so you get narrow shops next to buildings that take a whole block, and towers next to two-storey walk-ups. 15 building types: glass curtain-wall towers (some chamfered, some with a slanted top or a spire), wedding-cake stone towers, round towers, a twisting tower, podium towers (some twins on one podium with a pool deck), balcony slabs, open parking garages with cars on every level, brick lofts with water tanks and fire escapes, sawtooth warehouses with loading docks, Little Havana shop rows with Spanish parapets, houses with porches and hedges, churches with bell towers, Ocean Drive art deco (rounded corners, neon, sign fins) and big beach hotels with rooftop signs. Some towers on facing blocks are joined by a **sky bridge over the street**.
 - **Street level:** recessed shop fronts with signs (CAFECITO, BODEGA, FARMACIA...), awnings, café tables, **bike racks** (often with bikes), planters, bins, and little plazas, pocket parks, parking lots and basketball courts between buildings. **Murals** all over Wynwood (and some elsewhere): stripes, sunsets, faces, palms, Mondrian blocks, big lettering.
 - **Ultra detail:** see-through shop windows with **real interiors** (cafés, bars, galleries, boutiques, grocery aisles, salons, tower lobbies with reception desks and elevators), floor ledges, pilasters, glass balconies, fire escapes, AC units, rooftop plant, helipads and solar panels. Glass towers have their own curtain-wall glass with offices that light up at night.
@@ -114,7 +119,10 @@ js/metro.js                   Metrorail guideway, stations and trains
 js/airport.js                 Miami International Airport, gates, hangars, trespassing
 js/models.js                  binary model loader + procedural vehicles/people/props
 js/characters.js              poses, movement, instanced character rendering
-js/vehicles.js                vehicle data, car + bike (wheelie) + plane physics, rendering
+js/vehicles.js                vehicle data, car (gearbox, weight, grip) + bike + plane physics, spinning wheels, rendering
+js/tuning.js                  Race Eligible cars, car stats, performance index, Auto Shop parts
+js/races.js                   street races: group-chat pins, routes, barricades, arrows, AI racers
+js/autoshop.js                Auto Shop tuning menu
 js/player.js, js/input.js     player controller, camera, keyboard/touch/gamepad
 js/npc.js, js/police.js       traffic, pedestrians, wanted system
 js/places.js                  shops, banks, vaults, garages, dealerships, spray shops
@@ -134,7 +142,7 @@ server/server.js              optional dedicated server (Node, no dependencies)
 tools/convert_models.py       rebuilds assets/models.bin from Models/ (Blender 3.x)
 ```
 
-The characters come from `Models/NPCs` (zips, incl. RAR inside): the converter finds their joints (or uses Tony's skeleton), swings T-pose arms down, splits them into the 9 rigid body parts and packs each one's textures into an atlas. Rebuild only the people with `... -P tools/convert_models.py -- people`.
+The characters come from `Models/NPCs` (zips, incl. RAR inside): the converter finds their joints (or uses Tony's skeleton), swings T-pose arms down, splits them into the 9 rigid body parts and packs each one's textures into an atlas. Rebuild only the people with `... -P tools/convert_models.py -- people`, or only the cars/props with `-- cars`. Car wheels are found automatically (the biggest well-covered circle touching the ground at each corner) and exported as separate parts so they can spin; wheels too dense to decimate (wire wheels) are rebuilt as clean low-poly rims.
 
 To change or add models, edit `tools/convert_models.py` and run it (old FBX 6 files like the "130" car go through `tools/fbx6_to_obj.py` automatically):
 

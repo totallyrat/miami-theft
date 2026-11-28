@@ -433,6 +433,110 @@ def copy_obj(obj):
     return o
 
 
+# ---------------------------------------------------------------- wheels
+def find_wheels(obj):
+    """the 4 wheels: under each ground-contact patch, the largest circle tangent to the ground that the
+    vertices cover well (the tyre tread; rims are smaller, fenders aren't tangent to the ground)"""
+    V = np.array([tuple(v.co) for v in obj.data.vertices])
+    res = []
+    for sx in (1, -1):
+        for sy in (1, -1):
+            m = (V[:, 2] < 0.04) & (np.sign(V[:, 0]) == sx) & (np.sign(V[:, 1]) == sy)
+            C = V[m]
+            if len(C) < 3:
+                return None
+            xc = (C[:, 0].min() + C[:, 0].max()) / 2
+            ya = (C[:, 1].min() + C[:, 1].max()) / 2
+            near = V[(np.abs(V[:, 0] - xc) < 0.45) & (np.abs(V[:, 1] - ya) < 0.9)]
+            cand = []
+            for r in np.arange(0.18, 0.72, 0.003):
+                d = np.sqrt((near[:, 1] - ya) ** 2 + (near[:, 2] - r) ** 2)
+                on = np.abs(d - r) < max(0.012, r * 0.025)
+                if on.sum() < 6:
+                    continue
+                ang = np.arctan2(near[on, 2] - r, near[on, 1] - ya)
+                cand.append((len(set(np.floor((ang + np.pi) / (2 * np.pi) * 24).astype(int))), r, on))
+            if not cand:
+                return None
+            top = max(c[0] for c in cand)
+            bins, r, on = max((c for c in cand if c[0] >= top * 0.8), key=lambda c: c[1])
+            res.append(dict(cand=cand, near=near, y=float(ya), r=float(r), on=on))
+    # front and rear tyres are about the same size: refit any corner that came out much smaller
+    rmax = max(w['r'] for w in res)
+    for w in res:
+        if w['r'] < rmax * 0.9:
+            band = [c for c in w['cand'] if rmax * 0.9 <= c[1] <= rmax * 1.1]
+            if band:
+                top = max(c[0] for c in band)
+                _, w['r'], w['on'] = max((c for c in band if c[0] >= top * 0.8), key=lambda c: c[1])
+    out = []
+    for w in res:
+        tr = w['near'][w['on']]
+        x0, x1 = np.percentile(tr[:, 0], 3), np.percentile(tr[:, 0], 97)
+        out.append(dict(x=float((x0 + x1) / 2), y=w['y'], r=float(w['r']), x0=float(x0), x1=float(x1)))
+    return out
+
+
+def proc_wheel(w, tire, rim):
+    """a clean low-poly wheel (tyre, rim disc, 5 spokes) for wheels too dense to decimate nicely"""
+    out = []
+    xo = w['x1'] if w['x'] > 0 else w['x0']           # outer face
+    xi = w['x0'] if w['x'] > 0 else w['x1']
+    so = 1 if w['x'] > 0 else -1
+    cy, cz, R = w['y'], w['r'], w['r']
+    N = 18
+
+    def tri(a, b, c, col, flag):
+        n = (Vector(b) - Vector(a)).cross(Vector(c) - Vector(a))
+        if n.length < 1e-9:
+            return
+        n.normalize()
+        for p in (a, b, c):
+            out.append((tuple(p), tuple(n), (col[0], col[1], col[2], flag / 255)))
+
+    def quad(a, b, c, d, col, flag):
+        tri(a, b, c, col, flag); tri(a, c, d, col, flag)
+    P = lambda x, ang, r: (x, cy + math.cos(ang) * r, cz + math.sin(ang) * r)
+    for i in range(N):
+        a0, a1 = 2 * math.pi * i / N, 2 * math.pi * (i + 1) / N
+        # tread (faces out), outer + inner sidewalls (rings from the rim to the tread)
+        if so > 0: quad(P(xi, a0, R), P(xi, a1, R), P(xo, a1, R), P(xo, a0, R), tire, RUBBER)
+        else: quad(P(xo, a0, R), P(xo, a1, R), P(xi, a1, R), P(xi, a0, R), tire, RUBBER)
+        for x, s in ((xo, so), (xi, -so)):
+            A, B, C, D = P(x, a0, R * 0.66), P(x, a1, R * 0.66), P(x, a1, R), P(x, a0, R)
+            if s > 0: quad(A, D, C, B, tire, RUBBER)
+            else: quad(A, B, C, D, tire, RUBBER)
+        # rim dish
+        xr = xo - so * 0.03
+        if so > 0: tri((xr, cy, cz), P(xr, a0, R * 0.66), P(xr, a1, R * 0.66), rim, METAL)
+        else: tri((xr, cy, cz), P(xr, a1, R * 0.66), P(xr, a0, R * 0.66), rim, METAL)
+    # spokes: raised bars so you can see the wheel turn
+    dark = tuple(c * 0.45 for c in rim)
+    xs = xo - so * 0.012
+    for k in range(5):
+        ang = 2 * math.pi * k / 5
+        ca, sa = math.cos(ang), math.sin(ang)
+        pa, pb = R * 0.12, R * 0.64
+        wv = R * 0.07
+        A = (xs, cy + ca * pa - sa * wv, cz + sa * pa + ca * wv); B = (xs, cy + ca * pb - sa * wv, cz + sa * pb + ca * wv)
+        C = (xs, cy + ca * pb + sa * wv, cz + sa * pb - ca * wv); D = (xs, cy + ca * pa + sa * wv, cz + sa * pa - ca * wv)
+        if so > 0: quad(A, D, C, B, dark, METAL)
+        else: quad(A, B, C, D, dark, METAL)
+    return out
+
+
+def wheel_pred(w):
+    rr = (w['r'] * 1.04 + 0.01) ** 2
+    return lambda f: all(((v.co.y - w['y']) ** 2 + (v.co.z - w['r']) ** 2) <= rr and w['x0'] - 0.08 <= v.co.x <= w['x1'] + 0.08 for v in f.verts)
+
+
+def keep_faces(obj, pred):
+    bm = bmesh.new(); bm.from_mesh(obj.data)
+    dead = [f for f in bm.faces if not pred(f)]
+    bmesh.ops.delete(bm, geom=dead, context='FACES')
+    bm.to_mesh(obj.data); bm.free(); obj.data.update()
+
+
 # ---------------------------------------------------------------- cars
 def convert_car(cfg):
     obj = load_and_normalise(cfg)
@@ -440,10 +544,20 @@ def convert_car(cfg):
     tx = P(*cfg['tex']) if cfg.get('tex') else None
     rotor = split_top(obj, cfg['rotor']) if cfg.get('rotor') else None
     conv = lambda cs: [(to_three(p), to_three(n), c) for p, n, c in cs]
+    # wheels become their own parts so the game can spin and steer them (the far LOD keeps them baked in)
+    W = None if rotor else find_wheels(obj)
+    body = obj
+    wheel_objs = []
+    if W:
+        preds = [wheel_pred(w) for w in W]
+        body = copy_obj(obj); keep_faces(body, lambda f: not any(p(f) for p in preds))
+        for w, pr in zip(W, preds):
+            o = copy_obj(obj); keep_faces(o, pr); wheel_objs.append((w, o))
+    wk = 0.76 if W else 1.0
     variants = {}
-    for key, budget in (('body', cfg['tris']), ('lod', cfg['lod']), ('ultra', cfg.get('ultra', cfg['tris']))):
-        o = copy_obj(obj)
-        decimate(o, budget)
+    for key, budget, src in (('body', cfg['tris'] * wk, body), ('lod', cfg['lod'], obj), ('ultra', cfg.get('ultra', cfg['tris']) * wk, body)):
+        o = copy_obj(src)
+        decimate(o, int(budget))
         variants[key] = conv(corner_data(o, matcfg, tx, 30, cfg))
     parts = [dict(name='body', pivot=(0, 0, 0), parent=-1, corners=variants['body']),
              dict(name='lod', pivot=(0, 0, 0), parent=-1, corners=variants['lod'])]
@@ -460,7 +574,27 @@ def convert_car(cfg):
         pv = to_three(piv)
         parts.append(dict(name='rotor', pivot=pv, parent=-1, corners=[(tuple(a + b for a, b in zip(p, pv)), n, c) for p, n, c in rc]))
         ultra_parts.append(parts[-1])
-    allp = [c[0] for c in variants['body']]
+    for w, wo in wheel_objs:
+        front = w['y'] < 0   # three.js forward (+z) is Blender -y
+        name = 'wheel' + ('F' if front else 'R') + ('L' if w['x'] > 0 else 'R')
+        pv = to_three((w['x'], w['y'], w['r']))
+        nfaces = sum(len(p.vertices) - 2 for p in wo.data.polygons)
+        if nfaces > cfg.get('ultra', cfg['tris']) * 0.06 * 2.5:
+            # far too dense (wire wheels): rebuild it clean in the wheel's own colours
+            cs = corner_data(wo, matcfg, tx, 30, cfg)
+            avg = lambda sel: tuple(sum(c[2][i] for c in sel) / max(1, len(sel)) for i in range(3))
+            tire = avg([c for c in cs if abs(c[2][3] * 255 - RUBBER) < 1]) if any(abs(c[2][3] * 255 - RUBBER) < 1 for c in cs) else (0.05, 0.05, 0.05)
+            rims = [c for c in cs if abs(c[2][3] * 255 - METAL) < 1]
+            rim = avg(rims) if rims else (0.75, 0.75, 0.78)
+            pc = conv(proc_wheel(w, tire, rim))
+            parts.append(dict(name=name, pivot=pv, parent=-1, corners=pc)); ultra_parts.append(dict(name=name, pivot=pv, parent=-1, corners=pc))
+            continue
+        for lst, budget in ((parts, cfg['tris'] * 0.06), (ultra_parts, cfg.get('ultra', cfg['tris']) * 0.06)):
+            o = copy_obj(wo); decimate(o, max(60, int(budget)))
+            lst.append(dict(name=name, pivot=pv, parent=-1, corners=conv(corner_data(o, matcfg, tx, 30, cfg))))
+    if W:
+        print('  wheels', cfg['name'], ' '.join('%s r=%.2f' % ('F' if w['y'] < 0 else 'R', w['r']) for w in W))
+    allp = [c[0] for c in variants['lod']]
     dims = [max(p[i] for p in allp) - min(p[i] for p in allp) for i in range(3)]
     print(cfg['name'], 'tris', len(variants['body']) // 3, 'lod', len(variants['lod']) // 3, 'ultra', len(variants['ultra']) // 3, 'dims', [round(d, 2) for d in dims])
     return dict(kind='car', dims=dims, parts=parts), dict(kind='car', dims=dims, parts=ultra_parts)
@@ -1065,11 +1199,12 @@ def write(models, path):
 def main():
     extract_all()
     people = {}
-    for c in NPCS:
+    for c in ([] if 'cars' in sys.argv else NPCS):
         if len(sys.argv) > 1 and sys.argv[-1] not in ('people', '--') and False:
             continue
         people[c['name']] = convert_npc(c)
-    write(people, PEOPLE_OUT)
+    if people:
+        write(people, PEOPLE_OUT)
     if 'people' in sys.argv:
         return  # blender -b -P tools/convert_models.py -- people  (only the textured characters)
     models, ultra = {}, {}

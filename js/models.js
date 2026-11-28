@@ -96,6 +96,7 @@ export class GeoBuilder {
   }
   // wheel = tyre + hub, axis along x
   wheel(x, y, z, r, w, tyre = 0x1a1a1a, hub = 0xb8b8b8, sides = 8) {
+    if (this.wheelSink) { this.wheelSink.push({ x, y, z, r, w, tyre, hub, sides }); return; } // drawn separately so it can spin
     this.cyl(x - w / 2, y, z, r, w, sides, tyre, 96, 'x');
     this.cyl(x > 0 ? x + w / 2 : x - w / 2 - 0.012, y, z, r * 0.55, 0.012, 6, hub, 160, 'x');
   }
@@ -563,11 +564,53 @@ const BIKES = {
 // geometry cache
 const GEO = {};
 const BIKE_INFO = {};
+// wheels that spin + steer: [{key, pivot:[x,y,z], front, left, r, geo}] for imported (wheel* parts) and procedural cars
+const WHEELSETS = {};
+export function wheelSet(model) {
+  const M = MODELS[model];
+  if (!M && WHEELSETS[model]) return WHEELSETS[model];
+  if (M) {
+    // cached per body part: the Ultra pack swaps the part objects when it arrives
+    const c = WHEELSETS['_m:' + model];
+    if (c && c.body === M.parts[0]) return c.list;
+    const list = M.parts.filter((p) => p.name.startsWith('wheel')).map((p) => ({ key: model + ':' + p.name, pivot: p.pivot, front: p.name[5] === 'F', left: p.name[6] === 'L', r: p.pivot[1], geo: p.geo }));
+    WHEELSETS['_m:' + model] = { body: M.parts[0], list };
+    return list;
+  }
+  try { vehicleGeo(model); } catch (e) { /* not a buildable model */ }
+  return WHEELSETS[model] || (WHEELSETS[model] = []);
+}
+function wheelGeo(wd, left) {
+  const b = new GeoBuilder();
+  const { r, w, tyre, hub, sides } = wd;
+  b.cyl(-w / 2, 0, 0, r, w, Math.max(10, sides), tyre, 96, 'x');
+  const xo = left ? w / 2 : -w / 2 - 0.012;
+  b.cyl(xo, 0, 0, r * 0.58, 0.012, 8, hub, 160, 'x');
+  // spokes, so you can see it turn
+  const xs = left ? w / 2 + 0.013 : -w / 2 - 0.016;
+  for (let k = 0; k < 3; k++) {
+    b.push(new THREE.Matrix4().makeRotationX(k * Math.PI / 3));
+    b.box(xs + (left ? 0.0015 : -0.0015), -r * 0.52, -r * 0.05, 0.004, r * 1.04, r * 0.1, 0x2a2a2a, 160);
+    b.pop();
+  }
+  return b.build();
+}
+
 export function vehicleGeo(name) {
   if (GEO[name]) return GEO[name];
   const b = new GeoBuilder();
   if (PLANES[name]) PLANES[name](b);
-  else if (BUILDERS[name]) BUILDERS[name](b);
+  else if (BUILDERS[name]) {
+    b.wheelSink = [];
+    BUILDERS[name](b);
+    const geos = {};
+    WHEELSETS[name] = b.wheelSink.map((wd, i) => {
+      const left = wd.x > 0;
+      const k = [wd.r, wd.w, wd.tyre, wd.hub, wd.sides, left].join('|');
+      if (!geos[k]) geos[k] = { key: name + ':w' + Object.keys(geos).length, geo: wheelGeo(wd, left) };
+      return { key: geos[k].key, pivot: [wd.x, wd.y, wd.z], front: wd.z > 0, left, r: wd.r, geo: geos[k].geo };
+    });
+  }
   else if (BIKES[name]) BIKE_INFO[name] = BIKES[name](b);
   else throw new Error('no model ' + name);
   GEO[name] = b.build();

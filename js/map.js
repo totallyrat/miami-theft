@@ -170,8 +170,14 @@ const GARAGE_SPOTS = [[-100, -210], [850, 0], [-600, -700], [-1000, -300], [-900
 const POI_SIZE = {
   shop: [16, 12], bank: [30, 24], dealer: [44, 34], bikeshop: [32, 24], hospital: [46, 34], police: [36, 26], spray: [16, 14],
   garage: [30, 36], casino: [52, 38], club: [26, 20], cafe: [14, 12], hotel: [30, 22], chop: [22, 18], gas: [18, 26], jewel: [16, 12], bigbank: [36, 26],
-  patio: [34, 30], taco: [14, 12], hopcity: [26, 20], giantbank: [56, 44],
+  patio: [34, 30], taco: [14, 12], hopcity: [26, 20], giantbank: [56, 44], autoshop: [30, 22],
 };
+// Auto Shops: placed with "soft" reservations so the city around them keeps its layout
+const AUTOSHOPS = [
+  { id: 'auto1', type: 'autoshop', name: 'Allapattah Performance', x: -1060, z: -360 },
+  { id: 'auto2', type: 'autoshop', name: 'Calle Ocho Speed', x: -560, z: 520 },
+  { id: 'auto3', type: 'autoshop', name: 'South Beach Tuning', x: 780, z: 620 },
+];
 
 export function buildMap() {
   const rng = new Rng(20261125);
@@ -311,14 +317,15 @@ export function buildMap() {
     const rect = side === 'S' || side === 'N' ? { x0: cx - W / 2, x1: cx + W / 2, z0: cz - D / 2, z1: cz + D / 2 } : { x0: cx - D / 2, x1: cx + D / 2, z0: cz - W / 2, z1: cz + W / 2 };
     const poi = Object.assign({}, def, { key, W, D, cx, cz, yaw, side, rect, block: b,
       doorX: fx + fwdX * 1.5, doorZ: fz + fwdZ * 1.5 });
-    b.reserved.push(rect);
+    b.reserved.push(def.soft ? Object.assign({ soft: true }, rect) : rect);
     // big POIs take the whole block so nothing pokes into them
-    if (W * D > 600 || key === 'shop' || key === 'jewel' || key === 'gas') used.add(b);
+    if (!def.soft && (W * D > 600 || key === 'shop' || key === 'jewel' || key === 'gas')) used.add(b);
     pois.push(poi);
     return poi;
   };
   for (const d of POI_DEFS) placePoi(d);
   GARAGE_SPOTS.forEach(([x, z], i) => placePoi({ id: 'garage' + i, type: 'garage', name: 'Garage #' + (i + 1), index: i, x, z }));
+  for (const d of AUTOSHOPS) placePoi(Object.assign({ soft: true }, d));
 
   // ------------------------------------------------ lots + buildings
   const rngF = new Rng(4242); // Fuera Streets has its own dice so the rest of the city never changes
@@ -333,20 +340,23 @@ export function buildMap() {
   for (const b of blocks) {
     const st = STYLE[b.district] || STYLE.midtown;
     if (b.land === 'fuera') { fueraBlock(rngF, b, st, buildings, parks, overlaps); continue; }
-    const isPark = !b.reserved.length && (rng.chance(b.district === 'grove' ? 0.16 : b.district === 'downtown' ? 0.08 : 0.05) ||
+    const hard = b.reserved.filter((r) => !r.soft);
+    const isPark = !hard.length && (rng.chance(b.district === 'grove' ? 0.16 : b.district === 'downtown' ? 0.08 : 0.05) ||
       (b.district === 'downtown' && b.x1 > 90 && b.cz > -100 && b.cz < 150));
     if (isPark) { b.park = true; parks.push(b); continue; }
     // every block is cut into lots of different widths (sometimes one lot = the whole block)
     const L = LOTS[b.district] || LOTS.midtown;
-    const lots = (L.mega && !b.reserved.length && rng.chance(L.mega)) ? [{ x0: b.x0, x1: b.x1, z0: b.z0, z1: b.z1, mega: true }] : splitLots(rng, { x0: b.x0, x1: b.x1, z0: b.z0, z1: b.z1 }, L.min, L.max);
+    const lots = (L.mega && !hard.length && rng.chance(L.mega)) ? [{ x0: b.x0, x1: b.x1, z0: b.z0, z1: b.z1, mega: true }] : splitLots(rng, { x0: b.x0, x1: b.x1, z0: b.z0, z1: b.z1 }, L.min, L.max);
     b.plazas = [];
     for (const lot of lots) {
-      if (b.reserved.some((r) => overlaps(lot, r, 2))) continue;
-      if (rng.chance(L.plaza)) { b.plazas.push(lot); continue; } // plaza / pocket park / parking lot
+      if (hard.some((r) => overlaps(lot, r, 2))) continue;
+      const soft = b.reserved.some((r) => r.soft && overlaps(lot, r, 2)); // still rolls the dice so nothing else moves
+      if (rng.chance(L.plaza)) { if (!soft) b.plazas.push(lot); continue; } // plaza / pocket park / parking lot
       const g = st.gap / 2 + rng.range(0, L.setback);
       const fp = { x0: lot.x0 + g, x1: lot.x1 - g, z0: lot.z0 + g, z1: lot.z1 - g };
       if (fp.x1 - fp.x0 < 6 || fp.z1 - fp.z0 < 6) continue;
       const bd = makeBuilding(rng, b.district, fp, b, lot);
+      if (soft) continue;
       // which sides face a street (storefronts, murals, signs)
       bd.bk = [b.x0, b.z0, b.x1, b.z1];
       bd.front = { S: b.roadS && lot.z1 >= b.z1 - 0.5, N: b.roadN && lot.z0 <= b.z0 + 0.5, E: b.roadE && lot.x1 >= b.x1 - 0.5, W: b.roadW && lot.x0 <= b.x0 + 0.5 };

@@ -1,7 +1,8 @@
 // Vehicles: definitions, arcade physics (cars + bikes with wheelie balance), damage and instanced rendering.
 import * as THREE from './three.js';
 import { G, clamp, lerp, smooth, angWrap, rand, pick, bus, SpatialHash } from './game.js';
-import { MODELS, vehicleGeo, bikeInfo, GeoBuilder, F } from './models.js';
+import { MODELS, vehicleGeo, bikeInfo, GeoBuilder, F, wheelSet } from './models.js';
+import { carSpec, RACE_CARS } from './tuning.js';
 import { MAT } from './render.js';
 import { WORLD } from './map.js';
 
@@ -50,7 +51,7 @@ export const VEH = {
   superbike: { name: 'Hyperion R1', model: 'superbike', kind: 'bike', cls: 'Bikes', price: 42000, max: 70, acc: 24, grip: 11, steer: 0.6, len: 2.1, wid: 0.8, hp: 500, traffic: 0, cols: [0x111111, 0xffffff, 0x29f0ff, 0xff2fa0], trick: 20, bal: 1.15, margin: 0.28, lift: 14, gk: 7.5, damp: 2.2 },
   policebike: { name: 'Police Bike', model: 'policebike', kind: 'bike', cls: 'Emergency', price: 0, max: 50, acc: 15, grip: 10, steer: 0.62, len: 2.1, wid: 0.8, hp: 500, traffic: 0, cols: [0xffffff], police: true, trick: 8, bal: 1.15, margin: 0.4, lift: 11, gk: 6.5, damp: 2.8 },
 };
-for (const k in VEH) { VEH[k].id = k; }
+for (const k in VEH) { VEH[k].id = k; if (RACE_CARS[k]) { VEH[k].max = RACE_CARS[k].top; VEH[k].race = true; } }
 export const TRAFFIC_TYPES = Object.keys(VEH).filter((k) => VEH[k].traffic > 0);
 const TRAFFIC_W = TRAFFIC_TYPES.reduce((a, k) => a + VEH[k].traffic, 0);
 export function randomTrafficType() {
@@ -101,6 +102,13 @@ export class Vehicle {
     if (d.kind === 'bike') { this.bike = bikeInfo(d.model); this.circles = [-0.5, 0.5]; }
   }
 
+  // driving stats (power, weight, grip, brakes, gears) incl. Auto Shop upgrades on cars you own
+  get spec() {
+    const t = (this.ownedRec && this.ownedRec.tune) || this.tune || null;
+    if (this._spec && this._specT === t && (!t || this._specV === t.v)) return this._spec;
+    this._specT = t; this._specV = t && t.v;
+    return (this._spec = carSpec(this.def, t));
+  }
   get forwardX() { return Math.sin(this.yaw); }
   get forwardZ() { return Math.cos(this.yaw); }
 
@@ -109,6 +117,15 @@ export class Vehicle {
     if (this.static) return;
     if (this.kind === 'heli') return this.updateHeli(dt);
     if (this.kind === 'plane') return this.updatePlane(dt);
+    if (this.frozen) { // held on a race grid: you can rev it, it doesn't move
+      this.vx = this.vz = 0; this.speed = 0; this.yawRate = 0;
+      if (this.kind === 'car') {
+        const s = this.spec, t = this.driver ? clamp(this.ctrl.throttle, 0, 1) : 0;
+        this.thrEff = t; this.gear = 1;
+        this.rpm = (this.rpm || s.idle) + (s.idle + (s.redline * 0.9 - s.idle) * t - (this.rpm || s.idle)) * Math.min(1, dt * 6);
+      }
+      return;
+    }
     if (this.destroyed) {
       this.vx *= Math.exp(-2 * dt); this.vz *= Math.exp(-2 * dt);
       this.x += this.vx * dt; this.z += this.vz * dt;
@@ -129,12 +146,21 @@ export class Vehicle {
     const rx = -Math.cos(this.yaw), rz = Math.sin(this.yaw); // driver's right
     let vF = this.vx * fx + this.vz * fz, vR = this.vx * rx + this.vz * rz;
     const thr = this.driver ? clamp(c.throttle, -1, 1) : 0;
+    // the player's steering wheel turns at a human speed (keys are all-or-nothing), and comes back quicker
+    if (this.driver && this.driver.isPlayer) {
+      const want = c.steer, cur = this.steerS || 0;
+      const rate = Math.abs(want) < Math.abs(cur) || want * cur < 0 ? 6.5 : 3.4;
+      this.steerS = cur + clamp(want - cur, -rate * dt, rate * dt);
+    } else this.steerS = c.steer;
     const water = this.y < -0.8;
     const bike = this.kind === 'bike';
     const groundedish = this.grounded && !water && this.fallen <= 0;
     if (groundedish && !bike && G.R.ultra && this.kind === 'car') {
       // Ultra: tyre-slip model (see tirePhysics)
       const res = this.tirePhysics(dt, thr, vF, vR);
+      vF = res.vF; vR = res.vR;
+    } else if (groundedish && this.kind === 'car') {
+      const res = this.carDrive(dt, thr, vF, vR);
       vF = res.vF; vR = res.vR;
     } else if (groundedish) {
       const max = d.max * (this.health < d.hp * 0.25 ? 0.6 : 1);
@@ -168,6 +194,7 @@ export class Vehicle {
     const nfx = Math.sin(this.yaw), nfz = Math.cos(this.yaw), nrx = -Math.cos(this.yaw), nrz = Math.sin(this.yaw);
     this.vx = nfx * vF + nrx * vR; this.vz = nfz * vF + nrz * vR;
     this.speed = vF;
+    if (this.kind === 'car') this.drivetrain(dt, vF, thr);
     // integrate position
     let nx = this.x + this.vx * dt, nz = this.z + this.vz * dt;
     // ground + ramps + water
@@ -220,8 +247,9 @@ export class Vehicle {
       this.roll = this.fallen > 0 ? smooth(this.roll, 1.45 * Math.sign(this.roll || 1), 6, dt) : smooth(this.roll, lean, 8, dt);
       if (this.fallen > 0 && this.driver === null && Math.abs(vF) < 0.5) {} // stays down until picked up
     } else {
-      this.pitch = smooth(this.pitch, clamp(-accel * 0.004, -0.06, 0.06), 6, dt);
-      this.roll = smooth(this.roll, clamp(this.yawRate * vF * 0.012, -0.08, 0.08), 6, dt);
+      const rk = this.kind === 'car' ? this.spec.rollMul : 1;
+      this.pitch = smooth(this.pitch, clamp(-accel * 0.0055, -0.075, 0.075), 5, dt);
+      this.roll = smooth(this.roll, clamp(this.yawRate * vF * 0.011 * rk, -0.09 * rk, 0.09 * rk), 4.5, dt);
       if (!this.grounded) this.pitch = smooth(this.pitch, clamp(-this.vy * 0.03, -0.35, 0.35), 3, dt);
     }
     if (this.health < this.maxHealth * 0.3 && Math.random() < dt * (this.health < this.maxHealth * 0.12 ? 10 : 3)) G.weapons && G.weapons.smoke(this.x + fx * this.def.len * 0.35, this.y + 1.0, this.z + fz * this.def.len * 0.35, 0.6, this.health < this.maxHealth * 0.12);
@@ -239,27 +267,89 @@ export class Vehicle {
     } else this.skidLast = null;
   }
 
+  // ------------------------------------------------------------ cars: power, weight, grip and brakes from carSpec()
+  driveAccel(vF, thr) {
+    const s = this.spec;
+    if (this.shiftT > 0) return 0; // no drive while the clutch is in
+    return Math.min(s.trac, s.pm / Math.max(Math.abs(vF), 2)) * s.accelMul * thr * (this.health < this.def.hp * 0.25 ? 0.6 : 1);
+  }
+  // longitudinal acceleration for the throttle/brake input (drag and rolling resistance included)
+  longAccel(vF, thr, handbrake) {
+    const s = this.spec, av = Math.abs(vF), sg = Math.sign(vF);
+    const drag = s.c2 * vF * av + 0.15 * sg;
+    // ordinary traffic drives defensively (brakes harder than the stats) so it doesn't pile up at lights
+    const bk = s.brake * 9.81 * (this.driver && !this.driver.isPlayer && !this.racer ? 1.7 : 1);
+    let a;
+    if (thr > 0) a = vF < -0.5 ? bk * thr : this.driveAccel(vF, thr) - drag;
+    else if (thr < 0) a = vF > 0.5 ? -(bk * -thr) - drag : vF > -s.top * 0.22 ? 3.4 * thr - drag : -drag;
+    else a = -(drag + sg * (0.3 + av * 0.012)); // coasting: drag + engine braking
+    if (handbrake) a -= sg * 7.5;
+    return a;
+  }
+  carDrive(dt, thr, vF, vR) {
+    const s = this.spec, d = this.def, c = this.ctrl;
+    const a = this.longAccel(vF, thr, c.handbrake);
+    // braking / coasting stops at zero instead of flipping the direction
+    const nv = vF + a * dt;
+    const slowing = thr < 0 ? vF > 0.5 : thr > 0 ? vF < -0.5 : true;
+    vF = slowing && nv * vF < 0 ? 0 : nv;
+    const av = Math.abs(vF);
+    // steering with less lock at speed; the tyres only give so much sideways grip (past that you understeer)
+    const steerMax = d.steer * s.steerMul / (1 + av * 0.045);
+    let target = -(vF / this.wheelbase) * Math.tan(this.steerS * steerMax);
+    const latMax = s.grip * 9.81 * (c.handbrake ? 1.35 : 1.05);
+    if (av > 2) target = clamp(target, -latMax / av, latMax / av);
+    const yk = 11 * clamp(1250 / s.mass, 0.55, 1.25); // heavier cars take longer to turn in
+    this.yawRate = smooth(this.yawRate, target, c.handbrake ? 5 : yk, dt);
+    vR *= Math.exp(-(c.handbrake ? s.grip * 1.5 : s.grip * 7.4) * dt);
+    const spin = thr > 0.85 && av < 12 && s.pm / Math.max(av, 2) > s.trac * 1.3 ? 0.7 : 0;
+    this.skid = clamp(Math.max((Math.abs(vR) - 2.2) / 3, c.handbrake && av > 5 ? 0.8 : 0, thr < -0.5 && vF > 12 ? 0.6 : 0, spin), 0, 1);
+    return { vF, vR };
+  }
+  // automatic gearbox: gear, revs, shift pauses (used by the physics and the engine sound), wheel spin + steer angle
+  drivetrain(dt, vF, thr) {
+    const s = this.spec, n = s.gears, v = Math.abs(vF);
+    if (this.gear === undefined) { this.gear = 1; this.rpm = s.idle; this.shiftT = 0; this.spinF = 0; this.spinR = 0; }
+    const gTop = (i) => s.top * 1.03 * Math.pow(i / n, 0.8);
+    if (this.shiftT > 0) this.shiftT -= dt;
+    else if (vF > 0 && this.gear < n && v > gTop(this.gear) * 0.97 && thr > 0.2) { this.gear++; this.shiftT = s.shift; this.shifted = 1; }
+    else if (this.gear > 1 && v < gTop(this.gear - 1) * 0.6) { this.gear--; this.shiftT = s.shift * 0.4; }
+    let want = s.idle + (s.redline - s.idle) * clamp(v / gTop(this.gear), 0, 1.02);
+    if (this.gear === 1 && thr > 0.1 && v < gTop(1) * 0.4) want = Math.max(want, s.idle + (s.redline - s.idle) * (0.3 + 0.3 * thr)); // slipping the clutch off the line
+    if ((this.skid || 0) > 0.5 && thr > 0.5) want = Math.max(want, s.redline * 0.88); // wheelspin
+    if (this.shiftT > 0 && this.gear > 1) want *= 0.8;
+    if (vF < -0.5) want = s.idle + (s.redline - s.idle) * clamp(v / (s.top * 0.22), 0, 1);
+    if (!this.driver) want = 0; // engine off
+    this.rpm += (Math.min(want, s.redline * 1.01) - this.rpm) * Math.min(1, dt * (this.shiftT > 0 ? 16 : 8));
+    this.reverse = vF < -0.5;
+    this.thrEff = thr;
+    // wheels: spin from road speed (driven wheels spin up in a burnout, rears lock on the handbrake)
+    if (!this.wheelR) { const ws = wheelSet(this.def.model); this.wheelR = (ws[0] && ws[0].r) || 0.34; }
+    const burn = (this.skid || 0) > 0.5 && thr > 0.5 && v < 12 ? 14 : 0;
+    const rearDriven = s.drive !== 'FWD';
+    this.spinF = (this.spinF + (vF + (rearDriven ? 0 : burn)) * dt / this.wheelR) % (Math.PI * 2);
+    this.spinR = this.ctrl.handbrake ? this.spinR : (this.spinR + (vF + (rearDriven ? burn : 0)) * dt / this.wheelR) % (Math.PI * 2);
+    this.steerVis = -this.steerS * Math.min(0.6, this.def.steer * 0.85);
+  }
+
   // ------------------------------------------------------------ Ultra car physics
   // Two-axle "bicycle" model with slip angles, saturating tyres, weight transfer and yaw inertia.
   // Handbrake drops rear grip (drifts), strong cars can kick the tail out, a light stability assist keeps it fun.
   tirePhysics(dt, thr, vF, vR) {
-    const d = this.def, c = this.ctrl;
+    const d = this.def, c = this.ctrl, sp = this.spec;
     const L = this.wheelbase, a = L * 0.47, b = L * 0.53;
-    const mu = 0.95 + (d.grip - 7) * 0.09, g = 9.81;
+    const mu = sp.grip, g = 9.81;
     const Cs = (mu * g) / 0.13;
-    const Iz = (a * a + b * b) * 0.55;
-    const max = d.max * (this.health < d.hp * 0.25 ? 0.6 : 1);
+    const Iz = (a * a + b * b) * 0.55 * Math.sqrt(sp.mass / 1250); // heavier cars rotate more lazily
     let vL = -vR, r = this.r || 0;
-    const steerMax = d.steer / (1 + Math.abs(vF) * 0.032);
-    const delta = -c.steer * steerMax;
+    const steerMax = d.steer * sp.steerMul / (1 + Math.abs(vF) * 0.032);
+    const delta = -this.steerS * steerMax;
     const n = 4, h = dt / n;
     let dyaw = 0, slip = 0, spin = 0;
     for (let i = 0; i < n; i++) {
-      let ax;
-      if (thr > 0) ax = vF < -0.5 ? 20 * thr : d.acc * thr * Math.max(0, 1 - (vF / max) * (vF / max));
-      else if (thr < 0) ax = vF > 0.5 ? 24 * thr : vF > -max * 0.35 ? d.acc * 0.6 * thr : 0;
-      else ax = -Math.sign(vF) * Math.min(Math.abs(vF) / h, 1.2 + Math.abs(vF) * 0.06);
-      if (c.handbrake) ax -= Math.sign(vF) * Math.min(Math.abs(vF) / h, 6);
+      let ax = this.longAccel(vF, thr, c.handbrake);
+      const slowing = thr < 0 ? vF > 0.5 : thr > 0 ? vF < -0.5 : true;
+      if (slowing && (vF + ax * h) * vF < 0) ax = -vF / h;
       if (vF < 3) {
         // parking speeds: plain kinematic steering
         vF += ax * h;
@@ -271,7 +361,7 @@ export class Vehicle {
         const ar = Math.atan2(vL - r * b, vF);
         const wt = clamp(ax * 0.025, -0.14, 0.14);
         const Nf = 0.5 - wt, Nr = 0.5 + wt;
-        const powerSlide = thr > 0.9 && vF < 14 && d.acc >= 14 ? 0.82 : 1;
+        const powerSlide = thr > 0.9 && vF < 14 && sp.drive !== 'FWD' && sp.pm / Math.max(vF, 2) > sp.trac * 1.2 ? 0.82 : 1;
         const rearMu = c.handbrake ? 0.36 : powerSlide;
         const Ff = clamp(-Cs * Nf * af, -mu * g * Nf, mu * g * Nf);
         const Fr = clamp(-Cs * Nr * ar, -mu * g * Nr * rearMu, mu * g * Nr * rearMu);
@@ -288,7 +378,7 @@ export class Vehicle {
       }
       dyaw += r * h;
     }
-    if (thr > 0.85 && Math.abs(vF) < 7 && d.acc > 12) spin = 0.7; // burnout
+    if (thr > 0.85 && Math.abs(vF) < 9 && sp.pm / Math.max(Math.abs(vF), 2) > sp.trac * 1.3) spin = 0.7; // burnout
     this.r = r;
     this.yawRate = dyaw / dt;
     this.skid = clamp(Math.max((slip - 0.11) / 0.18, spin, c.handbrake && vF > 5 ? 0.8 : 0, thr < -0.5 && vF > 12 ? 0.6 : 0), 0, 1);
@@ -634,6 +724,18 @@ export class VehicleRenderer {
       return;
     }
     this.pushRaw(key, () => this.modelGeo(d.model, lod), cap, this.m, v.paint);
+    // separate wheels that roll with the road and steer (the far LOD of imported cars has them baked in)
+    if (!(lod && MODELS[d.model]) && (v.kind === 'car')) {
+      const ws = wheelSet(d.model);
+      for (let i = 0; i < ws.length; i++) {
+        const w = ws[i];
+        _wm.copy(this.m).multiply(_tmp.makeTranslation(w.pivot[0], w.pivot[1], w.pivot[2]));
+        if (w.front && v.steerVis) _wm.multiply(_tmp2.makeRotationY(v.steerVis));
+        _wm.multiply(_tmp.makeRotationX(w.front ? v.spinF || 0 : v.spinR || 0));
+        const g = w.geo;
+        this.pushRaw(w.key, () => g, cap * 2, _wm, v.paint);
+      }
+    }
     if (d.prop) {
       const pm = this.m.clone().multiply(_tmp.makeTranslation(d.prop[0], d.prop[1], d.prop[2])).multiply(_tmp2.makeRotationZ(v.rotor));
       this.pushRaw('prop', () => vehicleGeo('prop'), 16, pm, _white);
@@ -668,7 +770,7 @@ export class VehicleRenderer {
     }
   }
 }
-const _tmp = new THREE.Matrix4(), _tmp2 = new THREE.Matrix4();
+const _tmp = new THREE.Matrix4(), _tmp2 = new THREE.Matrix4(), _wm = new THREE.Matrix4();
 const _white = new THREE.Color(1, 1, 1), _red = new THREE.Color(2.2, 0.15, 0.15), _blue = new THREE.Color(0.2, 0.4, 2.4), _dimR = new THREE.Color(0.45, 0.08, 0.08), _dimB = new THREE.Color(0.08, 0.12, 0.5);
 let _lb = null;
 function lightBox() {

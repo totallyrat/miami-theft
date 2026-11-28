@@ -3,6 +3,7 @@ import * as THREE from './three.js';
 import { G, bus, fmtMoney, clamp, escapeHtml } from './game.js';
 import { WEAPONS } from './weapons.js';
 import { VEH } from './vehicles.js';
+import { carSpec, piClass } from './tuning.js';
 import { QUALITY } from './render.js';
 
 const $ = (id) => document.getElementById(id);
@@ -124,7 +125,8 @@ export class UI {
       <div class="dealer">${list.map((d) => `
         <div class="vcard" data-id="${d.id}">
           <div class="vhead"><b>${escapeHtml(d.name)}</b><span class="cls">${d.cls}</span></div>
-          <div class="stats">Speed ${bar(d.max, 70)} Accel ${bar(d.acc, 24)} Grip ${bar(d.grip, 12)}${d.kind === 'bike' ? `<div class="wr">Wheelie pay: <b>$${d.trick}/s</b> · balance: ${d.margin > 0.45 ? 'easy' : d.margin > 0.33 ? 'medium' : 'hard'}</div>` : ''}</div>
+          ${d.race ? (() => { const sp = carSpec(d), pc = piClass(sp.pi); return `<span class="rbadge">🏁 Race Eligible · <b style="color:#fff">${pc.letter} ${sp.pi}</b> · ${sp.hp} hp · 0-100 ${sp.t100.toFixed(1)}s</span>`; })() : ''}
+          <div class="stats">Speed ${bar(d.max, 80)} Accel ${bar(d.acc, 24)} Grip ${bar(d.grip, 12)}${d.kind === 'bike' ? `<div class="wr">Wheelie pay: <b>$${d.trick}/s</b> · balance: ${d.margin > 0.45 ? 'easy' : d.margin > 0.33 ? 'medium' : 'hard'}</div>` : ''}</div>
           <div class="swatches">${d.cols.slice(0, 8).map((c, i) => `<i data-c="${c}" class="${i === 0 ? 'on' : ''}" style="background:#${c.toString(16).padStart(6, '0')}"></i>`).join('')}</div>
           <button class="buy">${fmtMoney(d.price)}</button>
         </div>`).join('')}</div>`;
@@ -190,6 +192,7 @@ export class UI {
       <b>Left click</b> shoot · <b>Right click</b> aim · <b>R</b> reload · <b>1-9</b> inventory · <b>Q / X / wheel</b> switch weapon<br>
       <b>F</b> enter / exit vehicle · <b>E</b> use / interact (hold to drill) · <b>Space</b> jump / handbrake<br>
       <b>Bikes:</b> <b>Shift</b> wheelie (lean back), <b>Space</b> stoppie (lean forward)<br>
+      <b>Racing:</b> the <b>Miami Race</b> group chat drops a 🏁 pin before each race: get there within 5 minutes in a <b>Race Eligible</b> car (check the <b>Vehicle Info</b> app) and press <b>E</b>. Tune it at an 🔧 Auto Shop.<br>
       <b>Planes:</b> <b>W/S</b> throttle, <b>A/D</b> bank (steer on the ground), <b>Shift</b> pull up, <b>Space</b> push down / brake<br>
       <b>Tab / P</b> phone · <b>M</b> map · <b>H</b> horn (siren in cop cars) · <b>V</b> camera · <b>C</b> look back · <b>Esc</b> pause</p></div>
       <div><h3>📱 Touch</h3><p>Left thumb: joystick. Right thumb: drag to look. Buttons appear when they're useful (enter car, use, wheelie...). Tap the minimap for the full map, tap the 📱 in the bar for the phone.</p>
@@ -253,7 +256,7 @@ export class UI {
     this.el.cross.classList.toggle('lock', !!P.aimTarget);
     // speedometer
     const v = c.vehicle;
-    if (v) { this.el.speedo.style.display = 'block'; this.el.speedo.innerHTML = `<b>${Math.round(Math.abs(v.speed) * 3.6)}</b><small>km/h</small>${v.health < v.maxHealth * 0.3 ? '<em>🔥</em>' : ''}`; }
+    if (v) { this.el.speedo.style.display = 'block'; this.el.speedo.innerHTML = `<b>${Math.round(Math.abs(v.speed) * 3.6)}</b><small>km/h</small>${v.kind === 'car' && v.gear ? `<i class="gear">${v.reverse ? 'R' : v.gear}</i><span class="rpm"><i style="width:${Math.round(Math.min(1, (v.rpm || 0) / v.spec.redline) * 100)}%"></i></span>` : ''}${v.health < v.maxHealth * 0.3 ? '<em>🔥</em>' : ''}`; }
     else this.el.speedo.style.display = 'none';
     // wheelie gauge
     this.updateTrick(v);

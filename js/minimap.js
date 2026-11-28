@@ -4,7 +4,7 @@ import { WORLD, RAIL, AIRPORT } from './map.js';
 import { railPath } from './metro.js';
 
 const S = 0.5; // pixels per metre on the pre-rendered map
-const ICONS = { shop: '$', bank: '🏦', garage: 'P', dealer: '🚗', bikeshop: '🏍', hospital: '✚', police: '👮', spray: '🎨', landmark: '★', casino: '🎰', pgarage: 'P' };
+const ICONS = { shop: '$', bank: '🏦', garage: 'P', dealer: '🚗', bikeshop: '🏍', hospital: '✚', police: '👮', spray: '🎨', landmark: '★', casino: '🎰', pgarage: 'P', autoshop: '🔧' };
 const SUB_ICONS = { ammo: '🔫', pharm: '💊', jewel: '💎', gas: '⛽', club: '🎧', cafe: '☕', hotel: '🏨', chop: '🔧', patio: 'SF', taco: '🌮', hopcity: '🚗' };
 
 export class Minimap {
@@ -76,6 +76,7 @@ export class Minimap {
 
   // ------------------------------------------------------------ routing
   setRoute(x, z, label, user = false) {
+    if (G.races && G.races.active) { if (user) G.ui.toast('🏁 No GPS during a race: follow the arrows'); return; }
     this.route = { x, z, label: label || 'Waypoint', path: [], user, recalc: 0 };
     this.recompute();
     if (user) G.ui.toast(`📍 Route set${label ? ': ' + label : ''}`);
@@ -261,6 +262,14 @@ export class Minimap {
       if (x < 0 || y < 0 || x > w || y > h) continue;
       this.icon(ctx, x, y, p, 0.9);
     }
+    // races: the pin while it's announced, the next checkpoint (+ the one after) as dots during the race
+    const RC = G.races;
+    if (RC && RC.event) { const [x, y] = this.worldToMini(RC.event.x, RC.event.z, c.x, c.z, rot, sc, cx, cy); const e = clampEdge(x, y, w, h, 10 * this.dpr); this.flag(ctx, e[0], e[1], 1); }
+    if (RC && RC.race && RC.state !== 'done') {
+      const me = RC.race.player, a = RC.race.cps[me.cp], b2 = RC.race.cps[me.cp + 1];
+      if (b2) { const [x, y] = this.worldToMini(b2.x, b2.z, c.x, c.z, rot, sc, cx, cy); ctx.fillStyle = 'rgba(255,210,63,0.55)'; edgeDot(ctx, x, y, w, h, 3.5 * this.dpr); }
+      if (a) { const [x, y] = this.worldToMini(a.x, a.z, c.x, c.z, rot, sc, cx, cy); ctx.fillStyle = '#ffd23f'; edgeDot(ctx, x, y, w, h, 6 * this.dpr, true); }
+    }
     // storyline markers: Tony's T, San Fuerarara's S, Reba's R (they stay on the edge so you can always find them)
     if (G.story) for (const tp of G.story.pins) { const [x, y] = this.worldToMini(tp.x, tp.z, c.x, c.z, rot, sc, cx, cy); const e = clampEdge(x, y, w, h, 10 * this.dpr); this.tee(ctx, e[0], e[1], 1, tp.letter, tp.color); }
     // vehicles with sirens, cops, remote players, mission blips
@@ -330,6 +339,13 @@ export class Minimap {
     ctx.fillStyle = color; dot(ctx, x, y, r);
     ctx.lineWidth = 2 * this.dpr; ctx.strokeStyle = '#fff'; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.stroke();
     ctx.fillStyle = '#fff'; ctx.font = `bold ${12 * this.dpr * k}px Georgia, serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(letter, x, y + 0.5);
+  }
+  // chequered race flag pin
+  flag(ctx, x, y, k) {
+    const r = 9 * this.dpr * k;
+    ctx.fillStyle = '#111'; dot(ctx, x, y, r);
+    ctx.fillStyle = '#fff'; ctx.font = `bold ${11 * this.dpr * k}px sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('🏁', x, y + 0.5);
   }
   icon(ctx, x, y, p, k) {
     const ic = p.ic || (p.sub && SUB_ICONS[p.sub]) || ICONS[p.type] || '•';
@@ -423,6 +439,9 @@ export class Minimap {
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     for (const p of G.map.pois) { const [x, y] = P(p.cx, p.cz); this.icon(ctx, x, y, p, 1); }
     for (const p of this.extras()) { const [x, y] = P(p.cx, p.cz); this.icon(ctx, x, y, p, 1); }
+    const RC = G.races;
+    if (RC && RC.event) { const [x, y] = P(RC.event.x, RC.event.z); this.flag(ctx, x, y, 1.4); ctx.fillStyle = '#fff'; ctx.font = `bold ${11 * dpr}px sans-serif`; const t = Math.max(0, RC.event.t); ctx.fillText(`🏁 ${RC.event.def.name} · ${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`, x, y - 22 * dpr); }
+    if (RC && RC.race && RC.state !== 'done') { const a = RC.race.cps[RC.race.player.cp]; if (a) { const [x, y] = P(a.x, a.z); ctx.fillStyle = '#ffd23f'; dot(ctx, x, y, 7 * dpr); } }
     if (G.story) for (const tp of G.story.pins) { const [x, y] = P(tp.x, tp.z); this.tee(ctx, x, y, 1.3, tp.letter, tp.color); ctx.fillStyle = '#fff'; ctx.font = `bold ${11 * dpr}px sans-serif`; ctx.fillText(`${tp.name}: ${tp.label}`, x, y - 20 * dpr); }
     // labels for districts
     ctx.font = `bold ${13 * dpr}px sans-serif`; ctx.fillStyle = 'rgba(255,255,255,0.55)';

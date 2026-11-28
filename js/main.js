@@ -35,6 +35,8 @@ import { Casino } from './casino.js';
 import { Ragdolls } from './ragdoll.js';
 import { Metro } from './metro.js';
 import { Airport } from './airport.js';
+import { AutoShops } from './autoshop.js';
+import { Races } from './races.js';
 
 const $ = (id) => document.getElementById(id);
 // yield so the loading bar can paint; falls back to a timer if the tab is in the background
@@ -97,6 +99,8 @@ async function boot() {
   if (R.ultra) G.lights = new TrafficLights();
   G.metro = new Metro(R.scene);
   G.airport = new Airport(R.scene);
+  G.autoshops = new AutoShops();
+  G.races = new Races(R.scene);
   G.timeScale = 1;
   G.indoors = buildIndoors();
   // distance² to the closest player (an Ultra host keeps the world alive around everyone)
@@ -226,6 +230,7 @@ function buildIndoors() {
     if (p.type === 'casino') add(p.floorRect, p.lights, 8.2);
     if (p.sub === 'patio' && p.hq) add(p.hq.rect, p.lights, 4.4);
     if (p.sub === 'hopcity') add(p.rect, p.lights, 6.2);
+    if (p.type === 'autoshop') add(p.rect, p.lights, 7);
   }
   if (G.city.hideout) add(G.city.hideout.rect, G.city.hideout.lights, 6.8);
   if (G.city.airportIndoor) add(G.city.airportIndoor, G.city.airportIndoor.lights, G.city.airportIndoor.h);
@@ -284,6 +289,7 @@ function frame(now) {
     G.vehicles.update(dt);
     G.metro.update(dt);
     G.airport.update(dt);
+    G.races.update(dt);
     G.npc.update(dt);
     G.ragdolls.update(dt);
     G.police.update(dt);

@@ -28,13 +28,25 @@ export class Audio {
     this.noise = ctx.createBuffer(1, len, ctx.sampleRate);
     const d = this.noise.getChannelData(0);
     for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
-    // engine: two detuned saws through a lowpass
-    this.eng = { o1: ctx.createOscillator(), o2: ctx.createOscillator(), f: ctx.createBiquadFilter(), g: ctx.createGain() };
-    this.eng.o1.type = 'sawtooth'; this.eng.o2.type = 'square';
-    this.eng.f.type = 'lowpass'; this.eng.f.frequency.value = 400;
-    this.eng.g.gain.value = 0;
-    this.eng.o1.connect(this.eng.f); this.eng.o2.connect(this.eng.f); this.eng.f.connect(this.eng.g); this.eng.g.connect(this.sfx);
-    this.eng.o1.start(); this.eng.o2.start();
+    // engine: firing-frequency saw + a sub-octave through a load-dependent lowpass, a "lope" LFO for V8 burble,
+    // intake roar (filtered noise), a turbo whistle and tyre squeal
+    const E = this.eng = { o1: ctx.createOscillator(), o2: ctx.createOscillator(), o3: ctx.createOscillator(), f: ctx.createBiquadFilter(), am: ctx.createGain(), g: ctx.createGain(),
+      lfo: ctx.createOscillator(), lfoG: ctx.createGain(), sub: ctx.createGain(), hi: ctx.createGain(),
+      nz: ctx.createBufferSource(), nzF: ctx.createBiquadFilter(), nzG: ctx.createGain(),
+      tb: ctx.createOscillator(), tbG: ctx.createGain(), sq: ctx.createBufferSource(), sqF: ctx.createBiquadFilter(), sqG: ctx.createGain() };
+    E.o1.type = 'sawtooth'; E.o2.type = 'square'; E.o3.type = 'sawtooth'; E.lfo.type = 'sine'; E.tb.type = 'sine';
+    E.f.type = 'lowpass'; E.f.frequency.value = 400; E.f.Q.value = 2.2;
+    E.g.gain.value = 0; E.am.gain.value = 1; E.lfoG.gain.value = 0; E.sub.gain.value = 0.5; E.hi.gain.value = 0.25;
+    E.o1.connect(E.f); E.o2.connect(E.sub); E.sub.connect(E.f); E.o3.connect(E.hi); E.hi.connect(E.f);
+    E.f.connect(E.am); E.am.connect(E.g); E.g.connect(this.sfx);
+    E.lfo.connect(E.lfoG); E.lfoG.connect(E.am.gain);
+    E.nz.buffer = this.noise; E.nz.loop = true; E.nzF.type = 'bandpass'; E.nzF.Q.value = 1.2; E.nzG.gain.value = 0;
+    E.nz.connect(E.nzF); E.nzF.connect(E.nzG); E.nzG.connect(this.sfx);
+    E.tbG.gain.value = 0; E.tb.connect(E.tbG); E.tbG.connect(this.sfx);
+    E.sq.buffer = this.noise; E.sq.loop = true; E.sqF.type = 'bandpass'; E.sqF.frequency.value = 2300; E.sqF.Q.value = 6; E.sqG.gain.value = 0;
+    E.sq.connect(E.sqF); E.sqF.connect(E.sqG); E.sqG.connect(this.sfx);
+    for (const o of [E.o1, E.o2, E.o3, E.lfo, E.nz, E.tb, E.sq]) o.start();
+    this.boost = 0; this.popT = 0;
     // siren
     this.sir = { o: ctx.createOscillator(), g: ctx.createGain() };
     this.sir.o.type = 'triangle'; this.sir.g.gain.value = 0;
@@ -123,6 +135,54 @@ export class Audio {
     }
   }
 
+  // per-engine character: cylinders (firing frequency), sub-octave weight, V8 lope, brightness, intake noise
+  engine(v, t, dt) {
+    const E = this.eng;
+    const set = (p, val, tc = 0.04) => p.setTargetAtTime(val, t, tc);
+    if (!v || v.destroyed || v.kind === 'heli') { set(E.g.gain, 0, 0.1); set(E.nzG.gain, 0, 0.1); set(E.tbG.gain, 0, 0.1); set(E.sqG.gain, 0, 0.1); set(E.lfoG.gain, 0); return; }
+    const thr = Math.abs(v.ctrl.throttle);
+    if (v.kind !== 'car' || v.rpm === undefined) {
+      // bikes, the tank and planes keep a simple voice
+      const sp = Math.abs(v.speed) / v.def.max, bike = v.kind === 'bike', plane = v.kind === 'plane';
+      const rpm = plane ? 0.2 + (v.thr || 0) * 0.8 : 0.25 + ((sp * 4) % 1) * 0.6 + thr * 0.15;
+      const base = plane ? (v.def.prop ? 38 : 90) : bike ? (v.type === 'bmx' ? 0 : 70) : v.type === 'tank' ? 35 : 50;
+      set(E.o1.frequency, base * (1 + rpm * 2.2)); set(E.o2.frequency, base * 0.5 * (1 + rpm * 2.2) * 1.01); set(E.o3.frequency, base * 2 * (1 + rpm * 2.2));
+      set(E.f.frequency, 300 + rpm * 1400); set(E.g.gain, base ? 0.07 + thr * 0.05 : 0, 0.08); set(E.lfoG.gain, 0);
+      set(E.nzG.gain, plane && !v.def.prop ? 0.05 * (v.thr || 0) : 0); set(E.nzF.frequency, 1400); set(E.tbG.gain, 0); set(E.sqG.gain, 0, 0.1);
+      return;
+    }
+    const sp = v.spec, P = PROFILES[sp.sound] || PROFILES.i4;
+    const rf = Math.max(0, Math.min(1.05, (v.rpm - sp.idle) / (sp.redline - sp.idle)));
+    const load = v.shiftT > 0 ? 0.1 : Math.max(0, v.thrEff || 0);
+    const fire = Math.max(18, v.rpm / 60 * P.cyl / 2);
+    set(E.o1.frequency, fire, 0.03); set(E.o2.frequency, fire * 0.5 * 1.006, 0.03); set(E.o3.frequency, fire * 2.01, 0.03);
+    set(E.sub.gain, P.sub); set(E.hi.gain, P.hi * (0.4 + 0.6 * rf));
+    set(E.f.frequency, (260 + rf * 1500 * (0.45 + 0.55 * load)) * P.bright, 0.05);
+    // V8 lope at low revs
+    set(E.lfo.frequency, fire / 4); set(E.lfoG.gain, P.lope * Math.max(0, 1 - rf * 1.6));
+    const off = load < 0.05 && rf > 0.35;
+    let vol = 0.05 + 0.055 * load + 0.03 * rf;
+    if (off) vol *= 0.6;
+    if (v.shifted) { v.shifted = 0; E.g.gain.cancelScheduledValues(t); E.g.gain.setValueAtTime(vol * 0.35, t); if (sp.turbo && this.boost > 0.4) this.blowOff(t, 0.35); }
+    set(E.g.gain, vol, 0.06);
+    // intake roar
+    set(E.nzF.frequency, fire * 3.2 * P.bright); set(E.nzG.gain, (0.004 + 0.03 * load * rf) * P.noise, 0.08);
+    // turbo: spools with load and revs, whistles, and blows off when you lift
+    const tgt = sp.turbo ? load * Math.min(1, rf * 1.4) : 0;
+    const was = this.boost;
+    this.boost += (tgt - this.boost) * Math.min(1, dt * (tgt > this.boost ? 1.6 : 6));
+    if (sp.turbo && was > 0.55 && load < 0.05 && !this.bov) { this.blowOff(t, was); this.bov = true; }
+    if (load > 0.3) this.bov = false;
+    set(E.tb.frequency, 2200 + this.boost * 4200 * (sp.turbo === 2 ? 1.15 : 1)); set(E.tbG.gain, this.boost * 0.014 * sp.turbo);
+    // overrun pops and crackles
+    this.popT -= dt;
+    if (off && P.pops && this.popT <= 0 && Math.random() < dt * (6 + 8 * rf) * P.pops) { this.popT = 0.05; this.noiseBurst(t, 0.05, 900, 1.5, 0.12 * P.pops, 'lowpass'); }
+    // tyre squeal
+    const sk = v.grounded ? Math.max(0, (v.skid || 0) - 0.15) : 0;
+    set(E.sqF.frequency, 2000 + Math.sin(t * 13) * 250 + Math.abs(v.speed) * 6); set(E.sqG.gain, sk * 0.05, 0.05);
+  }
+  blowOff(t, k) { this.noiseBurst(t, 0.35, 3500, 1.2, 0.09 * k, 'highpass'); }
+
   horn(v) {
     if (!this.ready || !v) return;
     const t = this.ctx.currentTime;
@@ -139,17 +199,7 @@ export class Audio {
     const P = G.player;
     const v = P && P.vehicle;
     // engine
-    if (v && !v.destroyed && v.kind !== 'heli') {
-      const sp = Math.abs(v.speed) / v.def.max;
-      const bike = v.kind === 'bike';
-      const gear = (sp * 4) % 1;
-      const rpm = 0.25 + gear * 0.6 + Math.abs(v.ctrl.throttle) * 0.15;
-      const base = bike ? (v.type === 'bmx' ? 0 : 70) : v.type === 'tank' ? 35 : v.def.max > 55 ? 60 : 45;
-      this.eng.o1.frequency.setTargetAtTime(base * (1 + rpm * 2.2), t, 0.05);
-      this.eng.o2.frequency.setTargetAtTime(base * 0.5 * (1 + rpm * 2.2) * 1.01, t, 0.05);
-      this.eng.f.frequency.setTargetAtTime(300 + rpm * 1400, t, 0.05);
-      this.eng.g.gain.setTargetAtTime(base ? 0.07 + Math.abs(v.ctrl.throttle) * 0.05 : 0, t, 0.08);
-    } else this.eng.g.gain.setTargetAtTime(0, t, 0.1);
+    this.engine(v, t, dt);
     // sirens: loudest nearby
     let best = 0;
     if (G.vehicles) for (const o of G.vehicles.list) {
@@ -173,6 +223,17 @@ export class Audio {
     if (want > 0 || this.musicGain.gain.value > 0.01) this.radio.schedule();
   }
 }
+
+// engine characters: cyl = firing pulses per two revolutions, sub = low octave weight, hi = harmonic buzz,
+// lope = V8 burble, bright = filter scale, noise = intake roar, pops = overrun crackle
+const PROFILES = {
+  i4: { cyl: 4, sub: 0.35, hi: 0.35, lope: 0, bright: 1.15, noise: 1, pops: 0.2 },
+  i6: { cyl: 6, sub: 0.3, hi: 0.3, lope: 0, bright: 1.25, noise: 0.8, pops: 0.3 },
+  v8: { cyl: 8, sub: 0.75, hi: 0.18, lope: 0.45, bright: 0.85, noise: 1.2, pops: 0.8 },
+  v12: { cyl: 12, sub: 0.25, hi: 0.4, lope: 0, bright: 1.4, noise: 0.9, pops: 0.5 },
+  rotary: { cyl: 4, sub: 0.15, hi: 0.55, lope: 0, bright: 1.7, noise: 1.1, pops: 1 },
+  diesel: { cyl: 4, sub: 0.6, hi: 0.15, lope: 0.15, bright: 0.7, noise: 1.6, pops: 0 },
+};
 
 // ---------------------------------------------------------------- "Vice FM": endless procedural synthwave
 class Radio {

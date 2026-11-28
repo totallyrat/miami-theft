@@ -7,7 +7,7 @@ import { Rng, G } from './game.js';
 import { SIDEWALK, poiToWorld, WORLD, HIDEOUT } from './map.js';
 import { buildFueraHouse, buildFueraBlock, buildFueraEdge, buildPatio, buildTaco, buildHopCity, buildHideout, buildReserve } from './fuera.js';
 import { buildHomeExterior, buildCasinoExterior } from './buildings.js';
-import { buildArch, buildPlaza, buildSpan } from './archi.js';
+import { buildArch, buildPlaza, buildSpan, text, textPx } from './archi.js';
 import { buildMetro } from './metro.js';
 import { buildAirport } from './airport.js';
 
@@ -74,6 +74,16 @@ export class City {
         a.push(c);
       }
     return c;
+  }
+  removeCollider(c) {
+    c.on = false;
+    for (let i = Math.floor(c.x0 / CELL); i <= Math.floor(c.x1 / CELL); i++)
+      for (let j = Math.floor(c.z0 / CELL); j <= Math.floor(c.z1 / CELL); j++) {
+        const a = this.grid.get(i * 100000 + j);
+        if (a) { const k = a.indexOf(c); if (k >= 0) a.splice(k, 1); }
+      }
+    const k = this.colliders.indexOf(c);
+    if (k >= 0) this.colliders.splice(k, 1);
   }
   // quad on the ground (y), split into chunk tiles so culling still works
   groundRect(x0, z0, x1, z1, y, col, flag = 255) {
@@ -565,7 +575,7 @@ export class City {
   poi(p) {
     const fn = {
       shop: this.shop, bank: (q) => (q.giant ? buildReserve(this, q) : this.bank(q)), garage: this.garage, dealer: this.dealer, bikeshop: this.dealer, hospital: this.hospital,
-      police: this.policeStation, spray: this.spray, landmark: this.landmark, casino: (q) => buildCasinoExterior(this, q),
+      police: this.policeStation, spray: this.spray, landmark: this.landmark, autoshop: this.autoShop, casino: (q) => buildCasinoExterior(this, q),
     }[p.type];
     if (fn) fn.call(this, p);
   }
@@ -816,6 +826,48 @@ export class City {
     this.poiBox(p, -4.5, D / 2, 4.5, D / 2 + 0.05, 0.15, 4.5, 0x1b1b1b, 255, false);
     const splat = [0xff2fa0, 0x29f0ff, 0xffe14d, 0x3dff8b, 0xb05cff];
     for (let i = 0; i < 5; i++) this.poiBox(p, -W / 2 + 0.5 + i * 3, D / 2, -W / 2 + 2.5 + i * 3, D / 2 + 0.06, 4.8 + (i % 2), 1.2, splat[i], F.EMIT, false);
+  }
+
+  // Auto Shop: two open drive-in bays with lifts, tool walls, tyre racks and a neon sign
+  autoShop(p) {
+    const W = p.W, D = p.D, H = 7.2, wall = 0xd8d2c4, dark = 0x2a2d33;
+    this.poiBox(p, -W / 2, -D / 2, W / 2, D / 2, 0.15, 0.04, 0x55585d, 255, false);       // floor
+    this.poiBox(p, -W / 2, -D / 2, W / 2, -D / 2 + 0.4, 0.15, H, wall);                  // back
+    this.poiBox(p, -W / 2, -D / 2, -W / 2 + 0.4, D / 2, 0.15, H, wall);                  // sides
+    this.poiBox(p, W / 2 - 0.4, -D / 2, W / 2, D / 2, 0.15, H, wall);
+    const bays = [-7.5, 7.5], bw = 7;
+    // front wall around the two open bays
+    let x = -W / 2;
+    for (const bx of bays) { this.poiBox(p, x, D / 2 - 0.4, bx - bw / 2, D / 2, 0.15, H, wall); x = bx + bw / 2; }
+    this.poiBox(p, x, D / 2 - 0.4, W / 2, D / 2, 0.15, H, wall);
+    for (const bx of bays) this.poiBox(p, bx - bw / 2, D / 2 - 0.4, bx + bw / 2, D / 2, 5.2, H - 5.2, wall, 255, false);
+    this.poiBox(p, -W / 2, -D / 2, W / 2, D / 2, H + 0.15, 0.4, 0x6b6e73, 255, true);      // roof
+    this.poiBox(p, -W / 2 - 0.2, D / 2, W / 2 + 0.2, D / 2 + 0.3, H - 1.6, 1.6, 0x111316, 255, false); // sign band
+    this.poiBox(p, -W / 2 - 0.2, D / 2 + 0.3, W / 2 + 0.2, D / 2 + 0.35, H - 1.7, 0.1, 0xff4d4d, F.EMIT, false);
+    for (const bx of bays) {
+      this.poiBox(p, bx - bw / 2, D / 2 - 0.1, bx + bw / 2, D / 2 + 0.25, 5.1, 0.12, 0xffd23f, F.EMIT, false);
+      // lift: two posts + arms, dyno rollers in the floor
+      for (const s of [-1, 1]) { this.poiBox(p, bx + s * 2.6 - 0.2, -2, bx + s * 2.6 + 0.2, -1.4, 0.15, 3.4, 0xd62828); this.poiBox(p, bx + s * 2.6 - 0.15, -1.8, bx + s * 1.2, -1.6, 0.6, 0.12, 0x8a8f96, F.METAL, false); }
+      this.poiBox(p, bx - 1.4, 2, bx + 1.4, 2.6, 0.16, 0.03, 0x111111, 255, false); this.poiBox(p, bx - 1.4, 3.4, bx + 1.4, 4, 0.16, 0.03, 0x111111, 255, false);
+    }
+    // tool chests, workbench, tyre racks along the back wall
+    for (let i = 0; i < 4; i++) this.poiBox(p, -W / 2 + 1 + i * 1.3, -D / 2 + 0.4, -W / 2 + 2.1 + i * 1.3, -D / 2 + 1.1, 0.15, 1.1 + (i % 2) * 0.3, [0xd62828, 0x1d4fd8][i % 2]);
+    this.poiBox(p, -3, -D / 2 + 0.4, 3, -D / 2 + 1.2, 0.15, 0.95, 0x6a6a6a);
+    this.poiBox(p, -3, -D / 2 + 0.41, 3, -D / 2 + 0.45, 1.2, 1.6, 0x8a8f96, F.METAL, false);
+    const d = this.D(p.cx, p.cz);
+    for (let i = 0; i < 6; i++) for (let k = 0; k < 3; k++) {
+      const [tx, tz] = poiToWorld(p, W / 2 - 1.2 - i * 0.75, -D / 2 + 0.9);
+      d.cyl(tx, 0.4 + k * 0.75, tz, 0.36, 0.24, 10, 0x141414, 96, 'z');
+    }
+    // the name on the sign (in the POI's own frame)
+    const [sx, sz] = poiToWorld(p, 0, D / 2 + 0.36);
+    const M = new THREE.Matrix4().makeTranslation(sx, 0, sz).multiply(new THREE.Matrix4().makeRotationY(p.yaw));
+    const b = this.B(p.cx, p.cz);
+    b.push(M); const nm = p.name.toUpperCase(), px = textPx(nm, W - 4, 1.1);
+    text(b, nm, 0, H - 1.55 + (1.4 - px * 5) / 2, 0, px, 0xffffff, F.EMIT); b.pop();
+    d.push(M); text(d, 'TUNING', 0, 4.4, -0.2, 0.08, 0xff4d4d, F.EMIT); d.pop();
+    p.lights = [];
+    for (const bx of bays) { const [lx, lz] = poiToWorld(p, bx, 0); p.lights.push(lx, 6.4, lz); }
   }
 
   landmark(p) {

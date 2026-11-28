@@ -275,6 +275,7 @@ export class NPCs {
     const m = G.map;
     for (let tries = 0; tries < 12; tries++) {
       const e = m.edges[(Math.random() * m.edges.length) | 0];
+      if (G.races && G.races.blocks(e)) continue; // the race course is closed
       const t = rand(8, e.len - 8);
       if (t < 8) continue;
       const fwd = chance(0.5);

@@ -515,3 +515,40 @@ body.cutscene #hud > *:not(#toasts):not(#bigtext):not(#tags), body.cutscene #tou
 .ehero { background: linear-gradient(135deg, #7fd4ff, #1d6fd8); color: #fff; border-radius: 16px; padding: 14px; margin-bottom: 8px; }
 .ehero b { display: block; font-size: 15px; } .ehero small { font-size: 11px; opacity: 0.9; }
 @keyframes zpulse { from { transform: scale(1); } to { transform: scale(1.06); } }
+
+/* Vehicle Info app */
+.vi { color: #f2f2f2; }
+.vi-empty { text-align: center; padding: 22px 8px; } .vi-empty b { display: block; font-size: 16px; margin: 6px 0; } .vi-empty small { opacity: 0.75; font-size: 12px; }
+.vi-head { display: flex; justify-content: space-between; align-items: center; margin: 4px 2px 8px; } .vi-head b { font-size: 18px; display: block; } .vi-head small { opacity: 0.6; font-size: 11px; }
+.vi-pi { --c: #fcc419; display: inline-flex; align-items: center; border: 2px solid var(--c); border-radius: 8px; font-weight: 900; font-size: 15px; padding: 0 8px 0 0; overflow: hidden; }
+.vi-pi i { background: var(--c); color: #111; font-style: normal; padding: 2px 8px; margin-right: 6px; }
+.vi-no { font-size: 11px; background: #444; border-radius: 8px; padding: 4px 8px; }
+.vi-badge { background: repeating-linear-gradient(45deg, #111 0 8px, #fff 8px 16px); color: #111; font-weight: 900; font-size: 11px; letter-spacing: 0.1em; border-radius: 6px; padding: 3px; margin-bottom: 10px; text-align: center; }
+.vi-badge { background: linear-gradient(90deg, #ff4d4d, #ff9f1a); color: #fff; }
+.vi-stat { display: grid; grid-template-columns: 86px 1fr 72px; align-items: center; gap: 8px; font-size: 12px; margin: 6px 0; } .vi-stat b { text-align: right; }
+.vi-bar { height: 7px; background: rgba(255, 255, 255, 0.12); border-radius: 4px; overflow: hidden; } .vi-bar i { display: block; height: 100%; background: linear-gradient(90deg, #ff9f1a, #ff4d4d); border-radius: 4px; }
+.vi-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 10px 0; } .vi-grid span { background: rgba(255, 255, 255, 0.07); border-radius: 10px; padding: 6px; font-size: 10px; opacity: 0.85; text-align: center; } .vi-grid b { display: block; font-size: 12px; margin-top: 2px; }
+.vi-sec { font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase; opacity: 0.6; margin: 12px 2px 6px; }
+.vi-row { display: flex; justify-content: space-between; font-size: 12px; padding: 6px 2px; border-bottom: 1px solid rgba(255, 255, 255, 0.07); } .vi-row small { opacity: 0.6; } .vi-row small.on { opacity: 1; color: #ff9f1a; font-weight: 800; }
+.vi-note { font-size: 11px; opacity: 0.7; margin: 10px 2px; }
+.vi-btn { width: 100%; border: 0; border-radius: 12px; padding: 10px; background: #ff9f1a; color: #111; font-weight: 800; }
+.rbadge { display: inline-block; font-size: 10px; font-weight: 900; background: linear-gradient(90deg, #ff4d4d, #ff9f1a); color: #fff; border-radius: 6px; padding: 2px 6px; margin: 2px 0 4px; }
+
+/* Auto Shop */
+.tu-car { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 10px; } .tu-car b { font-size: 17px; } .tu-car small { width: 100%; opacity: 0.75; font-size: 12px; }
+.tu { display: flex; flex-direction: column; gap: 8px; max-height: 56vh; overflow-y: auto; }
+.tu-row { background: rgba(255, 255, 255, 0.05); border-radius: 12px; padding: 8px; }
+.tu-name { font-weight: 800; font-size: 13px; margin-bottom: 6px; }
+.tu-lvs { display: flex; gap: 6px; flex-wrap: wrap; }
+.tu-lv { flex: 1; min-width: 92px; border: 1px solid rgba(255, 255, 255, 0.15); background: rgba(255, 255, 255, 0.06); color: inherit; border-radius: 10px; padding: 6px; text-align: left; cursor: pointer; }
+.tu-lv b { display: block; font-size: 12px; } .tu-lv small { font-size: 10px; opacity: 0.75; } .tu-lv em { color: #51cf66; font-style: normal; font-weight: 800; }
+.tu-lv.on { border-color: #ff9f1a; background: rgba(255, 159, 26, 0.15); }
+
+/* racing HUD */
+#racehud { position: absolute; top: 64px; left: 50%; transform: translateX(-50%); display: flex; gap: 10px; align-items: center; background: rgba(10, 10, 14, 0.72); border: 1px solid rgba(255, 210, 63, 0.4); border-radius: 14px; padding: 6px 14px; color: #fff; font-family: inherit; pointer-events: none; z-index: 5; }
+#racehud .rh-pos b { font-size: 30px; font-weight: 900; color: #ffd23f; } #racehud .rh-pos small { font-size: 14px; opacity: 0.8; }
+#racehud .rh-info { display: flex; gap: 12px; font-size: 12px; opacity: 0.9; } #racehud .rh-info b { font-size: 14px; }
+#racehud .rh-warn { color: #ff6b6b; font-weight: 800; font-size: 12px; }
+#speedo .gear { font-style: normal; font-weight: 900; margin-left: 6px; color: #ffd23f; }
+#speedo .rpm { display: block; height: 4px; width: 100%; background: rgba(255, 255, 255, 0.15); border-radius: 2px; margin-top: 3px; overflow: hidden; }
+#speedo .rpm i { display: block; height: 100%; background: linear-gradient(90deg, #3dff8b, #ffd23f 70%, #ff3b3b); }
