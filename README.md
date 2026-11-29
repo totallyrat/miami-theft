@@ -38,7 +38,7 @@ Shared between players: positions, vehicles, wheelies, shooting/damage, chat, lo
 | Use, interact, drill (hold) | E | 👆 or tap the prompt | X |
 | Jump / handbrake | Space | ⤒ / 🅿 | A |
 | Wheelie / stoppie (bikes) | Shift / Space | WHEELIE / STOPPIE | LB / RB |
-| Join a race | E at the 🏁 pin | 👆 | X |
+| Join a race | stop inside the 🏁 circle for 5 s | same | same |
 | Fly a plane | W/S throttle · A/D bank · Shift pull up · Space dive / brake | joystick + PULL UP / DIVE | stick + LB / RB |
 | Phone · map · pause | Tab · M · Esc | 📱 in the bar · tap minimap | Start · Back |
 
@@ -56,7 +56,7 @@ drifts, skid marks and tyre smoke, cutscenes, and smarter traffic and police. Sw
 
 ## What's in it
 
-- **Street racing.** Watch the **Miami Race** group chat in Messages: when a race is about to be held they drop a 🏁 pin on the map and you have **5 minutes** to get there in a **Race Eligible** car (the real 3D-modelled ones: Brazuca Hatch, Kyoto 130, Bayside Stallion, Rotary RX, Vigilante 392). Press E at the pin to line up on the grid against five AI drivers in cars matched to yours. Side streets are barricaded, chevron boards and a floating arrow show every turn, and the minimap shows the next checkpoint as a yellow dot (no GPS during a race). Six races (sprints and 2-lap circuits) around Brickell, Downtown, Little Havana, Wynwood, the MacArthur Causeway and Ocean Drive. Top 3 win cash.
+- **Street racing.** Watch the **Miami Race** group chat in Messages: when a race is about to be held they drop a 🏁 pin on the map and you have **5 minutes** to get there in a **Race Eligible** car (the real 3D-modelled ones: Brazuca Hatch, Kyoto 130, Bayside Stallion, Rotary RX, Vigilante 392). Stop inside the glowing circle at the pin for 5 seconds to line up on the grid against five AI drivers in cars matched to yours. Side streets are barricaded, chevron boards and a floating arrow show every turn, and the minimap shows the next checkpoint as a yellow dot (no GPS during a race). Six races (sprints and 2-lap circuits) around Brickell, Downtown, Little Havana, Wynwood, the MacArthur Causeway and Ocean Drive. Top 3 win cash.
 - **Vehicle Info app:** walk up to any car (or sit in it) to see whether it's Race Eligible, its performance index and class (D/C/B/A/S), top speed, 0-100 km/h, power, weight, grip, braking distance, drivetrain and installed parts.
 - **Auto Shops** (Allapattah, Calle Ocho, South Beach): drive an owned Race Eligible car into a bay and fit engine builds, a turbo or twin turbo, a sequential gearbox, tyres up to race slicks, brakes, coilovers and weight reduction. Going back to stock is free (for lower-class races).
 - **New driving feel:** every car drives from real-ish stats (power, weight, grip, brakes) with an automatic gearbox that actually shifts, weight transfer, understeer at the limit and steering that turns at a human speed. Wheels spin with the road speed (and spin up in a burnout, lock on the handbrake) and the front ones steer. The engine sound follows the revs and gear, with a character per engine (inline-4, inline-6, V8 burble, V12, rotary, diesel), turbo whistle and blow-off, overrun pops and tyre squeal. The speedometer shows the gear and revs.

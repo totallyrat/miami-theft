@@ -21,6 +21,8 @@ const RACES = [
 ];
 const CREW = [['Dani', '🏎️'], ['Kenji', '🔥'], ['Marisol', '💜'], ['Tito', '🦈'], ['Rook', '⚡'], ['Vee', '🌴'], ['Benny', '🐊']];
 const WINDOW = 300;            // seconds to get to the start after the pin drops
+const RING = 12;               // start circle radius: stop inside it for HOLD seconds to join
+const HOLD = 5;
 const AI_N = 5;
 
 function fmtTime(t) { const m = Math.floor(t / 60), s = t - m * 60; return `${m}:${s < 10 ? '0' : ''}${s.toFixed(1)}`; }
@@ -159,6 +161,28 @@ export class Races {
     // marker for the next checkpoint (gate + floating arrow), rebuilt per race
     this.gate = this.makeGate(); this.gate.visible = false; scene.add(this.gate);
     this.arrow = this.makeArrow(); this.arrow.visible = false; scene.add(this.arrow);
+    this.ring = this.makeRing(); this.ring.visible = false; scene.add(this.ring);
+    this.hold = 0;
+  }
+  // the start circle: a chequered ring on the road and a glowing wall you can see from blocks away
+  makeRing() {
+    const g = new THREE.Group();
+    const b = new GeoBuilder(), N = 48;
+    for (let i = 0; i < N; i++) {
+      const a0 = i / N * Math.PI * 2, a1 = (i + 1) / N * Math.PI * 2, col = i % 2 ? 0x111111 : 0xffffff;
+      const P = (a, r) => [Math.sin(a) * r, 0.2, Math.cos(a) * r];
+      b.quad(P(a0, RING - 0.9), P(a1, RING - 0.9), P(a1, RING), P(a0, RING), col, F.EMIT);
+      b.quad(P(a0, RING - 0.9), P(a0, RING), P(a1, RING), P(a1, RING - 0.9), col, F.EMIT);
+    }
+    g.add(new THREE.Mesh(b.build(), MAT.lite));
+    const w = new GeoBuilder();
+    w.cyl(0, 0, 0, RING, 4, 40, 0xffffff, 255, 'y', RING, false);
+    this.wallMat = new THREE.MeshBasicMaterial({ color: 0xffd23f, transparent: true, opacity: 0.32, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending });
+    const wall = new THREE.Mesh(w.build(), this.wallMat);
+    wall.renderOrder = 5;
+    g.add(wall);
+    this.ringWall = wall;
+    return g;
   }
   get active() { return !!this.race && (this.state === 'grid' || this.state === 'racing'); }
   // the race's edges: traffic doesn't spawn on them
@@ -179,10 +203,11 @@ export class Races {
     this.state = 'announced';
     const host = pick(CREW)[0];
     const kind = def.type === 'circuit' ? `${def.laps} laps` : `${(route.len / 1000).toFixed(1)} km sprint`;
-    this.say(host, `Race tonight: ${def.name} (${kind}). Pin's on the map, we go in 5 minutes. Race Eligible cars only.`, { x: Math.round(sx), z: Math.round(sz), label: '🏁 ' + def.name });
+    this.say(host, `Race tonight: ${def.name} (${kind}). Pin's on the map: stop inside the circle for 5 seconds to line up. We go in 5 minutes, Race Eligible cars only.`, { x: Math.round(sx), z: Math.round(sz), label: '🏁 ' + def.name });
     setTimeout(() => this.state === 'announced' && this.say(pick(CREW.filter((c) => c[0] !== host))[0], pick(['I\'m in 🔥', 'Bringing the new turbo 😈', 'Don\'t be late this time', 'Last one there buys the cafecitos ☕', 'Pull up!'])), 2500);
   }
   missed() {
+    this.ring.visible = false; this.hud.style.display = 'none'; this.hold = 0;
     this.say(pick(CREW)[0], pick(['No-show? We started without you 🏁', 'Race is on, you missed it. Next time 👀', 'Too slow to even make it to the start 😂']));
     this.event = null; this.state = 'idle'; this.nextT = rand(330, 520);
   }
@@ -199,14 +224,35 @@ export class Races {
       const e = this.event;
       e.t -= dt;
       if (e.t <= 0) { this.missed(); return; }
-      const d = dist(pc.x, pc.z, e.x, e.z);
-      if (d < 26) {
-        if (!v) G.places.setPrompt('🏁 Get in a Race Eligible car to race', null);
-        else if (v.kind !== 'car' || !isRaceEligible(v.type)) G.places.setPrompt(`🏁 The ${v.def.name} isn't Race Eligible (see Vehicle Info)`, null);
-        else if (G.police.stars > 0) G.places.setPrompt('🏁 Lose the cops first', null);
-        else if (G.missions && G.missions.active) G.places.setPrompt('🏁 Finish your job first', null);
-        else G.places.setPrompt(`🏁 Join ${e.def.name}`, () => this.join());
+      const px = v ? v.x : pc.x, pz = v ? v.z : pc.z;
+      const d = dist(px, pz, e.x, e.z), inside = d < RING;
+      // stop inside the circle in a Race Eligible car for a few seconds to join
+      let why = null;
+      if (inside) {
+        if (!v) why = 'Get in a Race Eligible car to race';
+        else if (v.kind !== 'car' || !isRaceEligible(v.type)) why = `The ${v.def.name} isn't Race Eligible (see the Vehicle Info app)`;
+        else if (G.police.stars > 0) why = 'Lose the cops first';
+        else if (G.missions && G.missions.active) why = 'Finish your job first';
       }
+      const still = inside && !why && Math.abs(v.speed) < 1.2;
+      this.hold = still ? this.hold + dt : 0;
+      this.ring.visible = true;
+      this.ring.position.set(e.x, 0, e.z);
+      const pulse = 0.22 + 0.12 * Math.sin(G.t * 4);
+      this.wallMat.opacity = still ? 0.45 : pulse;
+      this.wallMat.color.setHex(still ? 0x3dff8b : why ? 0xff4d4d : 0xffd23f);
+      this.ringWall.scale.y = 1 + (still ? this.hold / HOLD : 0) * 1.5;
+      const m = Math.max(0, e.t), clock = `${Math.floor(m / 60)}:${String(Math.floor(m % 60)).padStart(2, '0')}`;
+      if (inside) {
+        this.hud.style.display = 'block';
+        this.hud.innerHTML = why ? `<div class="rh-join bad">🏁 ${escapeHtml(why)}</div>`
+          : still ? `<div class="rh-join">🏁 ${escapeHtml(e.def.name)} starts in <b>${Math.ceil(HOLD - this.hold)}</b><span class="rh-bar"><i style="width:${Math.round(this.hold / HOLD * 100)}%"></i></span></div>`
+          : `<div class="rh-join">🏁 Stop inside the circle to join <b>${escapeHtml(e.def.name)}</b></div>`;
+      } else if (d < 220) {
+        this.hud.style.display = 'block';
+        this.hud.innerHTML = `<div class="rh-join">🏁 ${escapeHtml(e.def.name)} · ${Math.round(d)} m · <b>${clock}</b> left</div>`;
+      } else this.hud.style.display = 'none';
+      if (this.hold >= HOLD) { this.hold = 0; this.ring.visible = false; this.join(); }
       return;
     }
     const R = this.race;

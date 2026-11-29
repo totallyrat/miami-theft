@@ -552,3 +552,8 @@ body.cutscene #hud > *:not(#toasts):not(#bigtext):not(#tags), body.cutscene #tou
 #speedo .gear { font-style: normal; font-weight: 900; margin-left: 6px; color: #ffd23f; }
 #speedo .rpm { display: block; height: 4px; width: 100%; background: rgba(255, 255, 255, 0.15); border-radius: 2px; margin-top: 3px; overflow: hidden; }
 #speedo .rpm i { display: block; height: 100%; background: linear-gradient(90deg, #3dff8b, #ffd23f 70%, #ff3b3b); }
+
+#racehud .rh-join { font-size: 14px; font-weight: 700; } #racehud .rh-join b { color: #ffd23f; font-size: 16px; }
+#racehud .rh-join.bad { color: #ff8a8a; }
+#racehud .rh-bar { display: block; height: 5px; margin-top: 5px; background: rgba(255, 255, 255, 0.15); border-radius: 3px; overflow: hidden; }
+#racehud .rh-bar i { display: block; height: 100%; background: #3dff8b; }
