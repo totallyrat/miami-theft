@@ -192,7 +192,7 @@ export class UI {
       <b>Left click</b> shoot · <b>Right click</b> aim · <b>R</b> reload · <b>1-9</b> inventory · <b>Q / X / wheel</b> switch weapon<br>
       <b>F</b> enter / exit vehicle · <b>E</b> use / interact (hold to drill) · <b>Space</b> jump / handbrake<br>
       <b>Bikes:</b> <b>Shift</b> wheelie (lean back), <b>Space</b> stoppie (lean forward)<br>
-      <b>Racing:</b> the <b>Miami Race</b> group chat drops a 🏁 pin before each race: get there within 5 minutes in a <b>Race Eligible</b> car (check the <b>Vehicle Info</b> app) and press <b>E</b>. Tune it at an 🔧 Auto Shop.<br>
+      <b>Racing:</b> the <b>Miami Race</b> group chat drops a 🏁 pin before each race: get there within 5 minutes in a <b>Race Eligible</b> car (check the <b>Vehicle Info</b> app) and stop inside the glowing circle for 5 seconds. Tune it at an 🔧 Auto Shop.<br>
       <b>Planes:</b> <b>W/S</b> throttle, <b>A/D</b> bank (steer on the ground), <b>Shift</b> pull up, <b>Space</b> push down / brake<br>
       <b>Tab / P</b> phone · <b>M</b> map · <b>H</b> horn (siren in cop cars) · <b>V</b> camera · <b>C</b> look back · <b>Esc</b> pause</p></div>
       <div><h3>📱 Touch</h3><p>Left thumb: joystick. Right thumb: drag to look. Buttons appear when they're useful (enter car, use, wheelie...). Tap the minimap for the full map, tap the 📱 in the bar for the phone.</p>
