@@ -4,8 +4,8 @@ import { WORLD, RAIL, AIRPORT } from './map.js';
 import { railPath } from './metro.js';
 
 const S = 0.5; // pixels per metre on the pre-rendered map
-const ICONS = { shop: '$', bank: '🏦', garage: 'P', dealer: '🚗', bikeshop: '🏍', hospital: '✚', police: '👮', spray: '🎨', landmark: '★', casino: '🎰', pgarage: 'P', autoshop: '🔧' };
-const SUB_ICONS = { ammo: '🔫', pharm: '💊', jewel: '💎', gas: '⛽', club: '🎧', cafe: '☕', hotel: '🏨', chop: '🔧', patio: 'SF', taco: '🌮', hopcity: '🚗' };
+const ICONS = { shop: '$', bank: '🏦', garage: 'P', dealer: '🚗', bikeshop: '🏍', hospital: '✚', police: '👮', spray: '🎨', landmark: '★', casino: '🎰', pgarage: 'P', autoshop: '🔧', warehouse: '📦' };
+const SUB_ICONS = { ammo: '🔫', pharm: '💊', jewel: '💎', gas: '⛽', club: '🎧', cafe: '☕', hotel: '🏨', chop: '🔧', patio: 'SF', taco: '🌮', hopcity: '🚗', donut: '🍩', cell: '📱', pawn: '💍', tees: '👕', surf: '🏄', vape: '💨', pizza: '🍕', cafe2: '☕', cigar: '🚬' };
 
 export class Minimap {
   constructor() {

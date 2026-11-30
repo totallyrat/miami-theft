@@ -374,6 +374,19 @@ const BUILDERS = {
     lights(b, L + 0.1, W, 0.75);
     wheels4(b, L, W, 0.38, 0.28, 1.75, -1.7);
   },
+  // QuickBuck armoured van: white with the bank's green band, a Q$ badge, amber roof lights, armoured back doors
+  qbvan(b) {
+    BUILDERS.van(b);
+    const W = 2.05;
+    for (const s of [1, -1]) {
+      b.box(s * (W / 2 + 0.01), 0.75, -0.6, 0.02, 0.36, 3.6, 0x10b65a, 255, { top: false, bottom: false });
+      b.box(s * (W / 2 + 0.02), 1.25, -0.9, 0.02, 0.62, 0.62, 0x10b65a, 255, { top: false, bottom: false });
+      b.box(s * (W / 2 + 0.03), 1.37, -0.9, 0.02, 0.38, 0.38, 0xffd23f, F.EMIT, { top: false, bottom: false });
+    }
+    b.box(0, 2.3, 1.0, 1.3, 0.12, 0.22, 0xffa020, F.EMIT);
+    b.box(0, 0.5, -2.62, W - 0.2, 1.5, 0.04, 0x8a8f96, F.METAL);
+    b.box(0, 0.6, -2.66, 0.04, 1.3, 0.02, 0x3a3f46);
+  },
   icecream(b) {
     BUILDERS.van(b);
     b.cyl(0, 2.3, -0.6, 0.03, 0.9, 8, 0xd9a35b, 255, 'y', 0.38);

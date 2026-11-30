@@ -154,7 +154,8 @@ export class BuddyBrain {
     }
     if (this.stay) { // told to hold a spot (hacking, guarding)
       const [sx, sz] = this.stay, dx = sx - c.x, dz = sz - c.z, d = Math.hypot(dx, dz);
-      c.physics(dt, d > 0.4 ? dx / d * 3.2 : 0, d > 0.4 ? dz / d * 3.2 : 0, 8);
+      const sp = d > 5 ? 5.5 : 3.2; // jog to a far spot, walk the last bit
+      c.physics(dt, d > 0.4 ? dx / d * sp : 0, d > 0.4 ? dz / d * sp : 0, 8);
       if (d > 0.4) c.yaw += angDiff(Math.atan2(dx, dz), c.yaw) * Math.min(1, dt * 8);
       else { if (this.stayYaw !== undefined) c.yaw += angDiff(this.stayYaw, c.yaw) * Math.min(1, dt * 6); c.pose.activity = this.stayAct || null; }
       this.shootFrom(dt, false);

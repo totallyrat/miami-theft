@@ -577,7 +577,7 @@ export class Player {
         tx += -Math.cos(this.camYaw) * 0.65; tz += Math.sin(this.camYaw) * 0.65;
       }
     }
-    if (this.interior) dist = Math.min(dist, 3.2);
+    if (this.interior) dist = Math.min(dist, this.interior.camMax || 3.2);
     const fl = c.floorRef;
     if (fl && !fl.open) dist = Math.min(dist, 2.9);
     const foc = this.camFocus;

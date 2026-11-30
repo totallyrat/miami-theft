@@ -185,6 +185,7 @@ export class Net {
       case 'st': this.onState(m); break;
       case 'look': { const r = this.remotes.get(m.id); if (r && m.look) { const L = m.look; r.char.setModel(L.model || 'male'); r.char.paint = L.shirt; r.char.paint2 = L.pants; r.char.skin = L.skin; } break; }
       case 'name': { const r = this.remotes.get(m.id); if (r) { r.name = m.name; this.refreshGangColors(); } break; }
+      case 'heist': if (G.heists) G.heists.onNet(m); break;
       case 'dj':
         if (!G.homes) break;
         if (m.vid) { G.homes.playerDJ = false; G.homes.setDJ(m.vid, false); if (G.player.interior === G.homes.club) G.ui.toast(`🎧 ${m.by} is on the decks in UNDR`); }

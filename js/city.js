@@ -574,7 +574,7 @@ export class City {
   // ------------------------------------------------------------ POIs
   poi(p) {
     const fn = {
-      shop: this.shop, bank: (q) => (q.giant ? buildReserve(this, q) : this.bank(q)), garage: this.garage, dealer: this.dealer, bikeshop: this.dealer, hospital: this.hospital,
+      shop: this.shop, bank: (q) => (q.giant ? buildReserve(this, q) : q.small ? this.qbank(q) : this.bank(q)), warehouse: this.warehouse, garage: this.garage, dealer: this.dealer, bikeshop: this.dealer, hospital: this.hospital,
       police: this.policeStation, spray: this.spray, landmark: this.landmark, autoshop: this.autoShop, casino: (q) => buildCasinoExterior(this, q),
     }[p.type];
     if (fn) fn.call(this, p);
@@ -613,6 +613,12 @@ export class City {
   sign(p, w, y, col, depthOff = 0.3) {
     const D = p.interior ? p.interior.D : p.D;
     this.poiBox(p, -w / 2, D / 2, w / 2, D / 2 + depthOff, y, 1.1, col, F.EMIT, false);
+    // the name across it
+    const [sx, sz] = poiToWorld(p, 0, D / 2 + depthOff + 0.02);
+    const b = this.D(p.cx, p.cz), nm = (p.name || '').toUpperCase(), px = textPx(nm, w - 0.6, 0.8);
+    b.push(new THREE.Matrix4().makeTranslation(sx, 0, sz).multiply(new THREE.Matrix4().makeRotationY(p.yaw)));
+    text(b, nm, 0, y + (1.1 - px * 5) / 2, 0, px, p.signText || 0xffffff, F.EMIT);
+    b.pop();
   }
 
   shop(p) {
@@ -620,7 +626,13 @@ export class City {
       sunny: { wall: 0xfff1c9, sign: 0xffb300, floor: 0xe9e4d8 }, liquor: { wall: 0x7a4b3a, sign: 0xb0203a, floor: 0x9a7b5a },
       gas: { wall: 0xf2f2f2, sign: 0x16a34a, floor: 0xdedbd2 }, jewel: { wall: 0x1c1c28, sign: 0xffd700, floor: 0x2a2a38 },
       pharm: { wall: 0xffffff, sign: 0x14b8a6, floor: 0xeef4f3 }, ammo: { wall: 0x4a4f3a, sign: 0xff3b2f, floor: 0x6b6a5a },
+      donut: { wall: 0xffe3ef, sign: 0xff5fa2, floor: 0xf4e6d6 }, cell: { wall: 0xe8eef6, sign: 0x1e6bff, floor: 0xd9dde3 },
+      bodega: { wall: 0xffd166, sign: 0xd62828, floor: 0xd9c7a3 }, cigar: { wall: 0x6b4226, sign: 0xc9a75a, floor: 0x5a3a28 },
+      pawn: { wall: 0x2b2b2b, sign: 0xffd700, floor: 0x4a4a4a }, tees: { wall: 0x7fdbda, sign: 0xff6b35, floor: 0xf2e8cf },
+      surf: { wall: 0xf2e8cf, sign: 0x00a6a6, floor: 0xd9c7a3 }, vape: { wall: 0x1c1626, sign: 0xb05cff, floor: 0x2a2236 },
+      pizza: { wall: 0xfff1e0, sign: 0x2a9d48, floor: 0xd9c0a3 }, cafe2: { wall: 0x8a5a3a, sign: 0xf2e8cf, floor: 0x6b4a33 },
     }[p.sub];
+    if (p.sub === 'cafe2' || p.sub === 'surf') p.signText = 0x2a1a10;
     const W = 16, D = 12, H = 5;
     if (p.sub === 'gas') {
       // forecourt with pumps in front, the shop sits at the back of the reserved lot
@@ -651,7 +663,10 @@ export class City {
     // counter + register, shelves, fridges
     this.poiBox(p, -6, -2.7, 0.5, -1.9, 0.15, 1.05, 0x8a5a3a);
     this.poiBox(p, -2.6, -2.6, -1.8, -2.0, 1.2, 0.35, 0x222222, 255, false);
-    const prod = p.sub === 'ammo' ? [0x333333, 0x555555, 0x6b4a2a] : p.sub === 'pharm' ? [0xffffff, 0x14b8a6, 0xff6b6b] : p.sub === 'jewel' ? [0xffd700, 0xc0c0ff, 0xffffff] : [0xff6b35, 0x2ec4b6, 0xffbf3c, 0xe63946];
+    const PROD = { ammo: [0x333333, 0x555555, 0x6b4a2a], pharm: [0xffffff, 0x14b8a6, 0xff6b6b], jewel: [0xffd700, 0xc0c0ff, 0xffffff], donut: [0xff9ec7, 0xc68642, 0xffe066, 0x6b4226],
+      cell: [0x111111, 0x3a8adf, 0xdddddd], pawn: [0xffd700, 0xc0c0c0, 0x8a5a3a, 0x222222], tees: [0x2ec4b6, 0xff6b35, 0xffffff, 0xe63946], surf: [0x2ec4b6, 0xffd23f, 0xff6b35, 0xffffff],
+      vape: [0xb05cff, 0x29f0ff, 0x222222], pizza: [0xe63946, 0xffbf3c, 0x2a9d48], cafe2: [0x6b4226, 0xf2e8cf, 0xc9a75a], cigar: [0x6b4226, 0x8a5a3a, 0xc9a75a] };
+    const prod = PROD[p.sub] || [0xff6b35, 0x2ec4b6, 0xffbf3c, 0xe63946];
     for (const s of [-1, 1]) {
       this.poiBox(p, s > 0 ? W / 2 - 1.3 : -W / 2 + 0.5, -1.2, s > 0 ? W / 2 - 0.5 : -W / 2 + 1.3, D / 2 - 1.5, 0.15, 1.9, 0x777777);
       for (let k = 0; k < 3; k++) this.poiBox(p, s > 0 ? W / 2 - 1.35 : -W / 2 + 1.28, -1 + k * 2.2, s > 0 ? W / 2 - 1.28 : -W / 2 + 1.35, 0.9 + k * 2.2, 0.5, 1.2, prod[k % prod.length], 255, false);
@@ -706,6 +721,109 @@ export class City {
     p.tellers = [{ lx: -7, lz: -3.0 }, { lx: 1, lz: -3.0 }];
     p.vault = { lx: 0, lz: vz - 0.4, inner: { lz0: -D / 2 + 0.6, lz1: vz - 1.0 } };
     p.cashier = p.tellers[0];
+  }
+
+  // QuickBuck: the new bank on the block. A small glass-fronted branch squeezed in between the shops,
+  // two tellers, ATMs outside and a little vault at the back you can drill like any other.
+  qbank(p) {
+    const W = p.W, D = p.D, H = 6, GREEN = 0x10b65a, YEL = 0xffd23f, d = (...a) => this.poiD(p, ...a);
+    p.signText = 0xffffff;
+    this.room(p, W, D, H, 0xf4f6f5, 3, 0xdfe5e2, { win: true });
+    this.sign(p, 11, H - 1.4, GREEN);
+    this.poiBox(p, -W / 2, D / 2, W / 2, D / 2 + 0.25, 0.15, 0.6, GREEN, 255, false);              // green kick plate
+    this.poiBox(p, -W / 2 - 0.1, D / 2 - 0.1, -W / 2 + 0.3, D / 2 + 0.3, 0.15, H, YEL, F.EMIT, false); // corner light strips
+    this.poiBox(p, W / 2 - 0.3, D / 2 - 0.1, W / 2 + 0.1, D / 2 + 0.3, 0.15, H, YEL, F.EMIT, false);
+    // teller counter (glass on top), two stations
+    this.poiBox(p, -W / 2 + 0.4, -1.2, 4, -0.4, 0.15, 1.15, 0x2a2f36);
+    this.poiBox(p, -W / 2 + 0.4, -0.85, 4, -0.75, 1.3, 1.2, 0x9fd8ff, F.EMIT, false);
+    d(-W / 2 + 0.4, -0.45, 4, -0.35, 1.0, 0.12, GREEN, F.EMIT);
+    for (const lx of [-6, 0]) { d(lx - 0.3, -1.1, lx + 0.3, -1.0, 1.3, 0.4, 0x111111); d(lx - 0.27, -1.0, lx + 0.27, -0.99, 1.33, 0.34, 0x3ad08a, F.EMIT); }
+    // the vault wall at the back + door opening
+    const vz = -D / 2 + 5;
+    this.poiBox(p, -W / 2, vz - 0.8, -2, vz, 0.15, 5, 0x8a8f96);
+    this.poiBox(p, 2, vz - 0.8, W / 2, vz, 0.15, 5, 0x8a8f96);
+    this.poiBox(p, -2, vz - 0.8, 2, vz, 4.0, 1.15, 0x8a8f96);
+    { const [ex, ez] = poiToWorld(p, 0, vz + 0.02); const b = this.D(ex, ez); b.push(new THREE.Matrix4().makeTranslation(ex, 4.55, ez).multiply(new THREE.Matrix4().makeRotationY(p.yaw))); b.cyl(0, 0, 0, 0.5, 0.06, 16, GREEN, F.EMIT, 'z'); b.cyl(0, 0, 0.06, 0.32, 0.04, 16, YEL, F.EMIT, 'z'); b.pop(); }
+    // public side: waiting chairs, a desk, a plant, cameras; ATMs outside
+    for (let i = 0; i < 4; i++) { d(-W / 2 + 0.7, 2 + i * 1.1, -W / 2 + 1.3, 2.7 + i * 1.1, 0.15, 0.45, 0x1c1c22); d(-W / 2 + 0.6, 2 + i * 1.1, -W / 2 + 0.75, 2.7 + i * 1.1, 0.6, 0.5, 0x1c1c22); }
+    this.poiBox(p, W / 2 - 4, 1.5, W / 2 - 1.5, 2.8, 0.15, 0.78, 0xf4f4f4); d(W / 2 - 3.2, 2.0, W / 2 - 3.1, 2.4, 0.93, 0.4, 0x111111); d(W / 2 - 3.25, 2.02, W / 2 - 3.24, 2.38, 0.96, 0.33, 0x3ad08a, F.EMIT);
+    d(W / 2 - 1.3, D / 2 - 1.5, W / 2 - 0.7, D / 2 - 0.9, 0.15, 0.6, 0x3a3f46); d(W / 2 - 1.45, D / 2 - 1.65, W / 2 - 0.55, D / 2 - 0.75, 0.75, 1.2, 0x2f7d36);
+    for (const [lx, lz] of [[-W / 2 + 0.8, D / 2 - 0.8], [W / 2 - 0.8, -0.2]]) d(lx - 0.18, lz - 0.18, lx + 0.18, lz + 0.18, H - 0.6, 0.3, 0x1a1a1a);
+    for (const lx of [-6.5, 6.5]) { this.poiBox(p, lx - 0.6, D / 2, lx + 0.6, D / 2 + 0.45, 0.15, 2.1, 0x2a2f36); d(lx - 0.4, D / 2 + 0.45, lx + 0.4, D / 2 + 0.47, 1.2, 0.5, 0x3ad08a, F.EMIT); d(lx - 0.6, D / 2 + 0.45, lx + 0.6, D / 2 + 0.47, 1.9, 0.2, GREEN, F.EMIT); }
+    // inside the vault: deposit boxes, cash on shelves, a gold cart
+    const v0 = -D / 2 + 0.4, v1 = vz - 0.8;
+    d(-W / 2 + 0.4, v0, W / 2 - 0.4, v1, 0.18, 0.01, 0x2a2c30);
+    for (const [x0, x1] of [[-W / 2 + 0.5, -3], [3, W / 2 - 0.5]]) { d(x0, v0, x1, v0 + 0.12, 0.3, 3.2, 0xa8adb3, F.METAL); for (let y = 0.3; y <= 3.5; y += 0.4) d(x0, v0 + 0.12, x1, v0 + 0.15, y, 0.03, 0x5a5f66); }
+    for (let i = 0; i < 4; i++) d(-2 + i, v0 + 1.2, -1.4 + i, v0 + 1.6, 0.18, 0.3 + (i % 2) * 0.15, i % 2 ? 0x2f9e44 : 0xd4a017, i % 2 ? 255 : F.METAL);
+    p.tellers = [{ lx: -6, lz: -2.2 }, { lx: 0, lz: -2.2 }];
+    p.vault = { lx: 0, lz: vz - 0.4, inner: { lz0: -D / 2 + 0.6, lz1: vz - 1.0 } };
+    p.cashier = p.tellers[0];
+  }
+
+  // The Warehouse: your heist HQ. A roller door for the getaway vehicles, a walk-in door, and inside the
+  // planning room: the big table with the casino blueprints, the heist board, the gun lockers, a couch.
+  warehouse(p) {
+    const W = p.W, D = p.D, H = 8, wall = 0x9a9488, dark = 0x2a2d33, d = (...a) => this.poiD(p, ...a);
+    this.poiBox(p, -W / 2, -D / 2, W / 2, D / 2, 0.15, 0.04, 0x6a6c70, 255, false);               // concrete floor
+    this.poiBox(p, -W / 2, -D / 2, W / 2, -D / 2 + 0.4, 0.15, H, wall);
+    this.poiBox(p, -W / 2, -D / 2, -W / 2 + 0.4, D / 2, 0.15, H, wall);
+    this.poiBox(p, W / 2 - 0.4, -D / 2, W / 2, D / 2, 0.15, H, wall);
+    // front: roller door (closed) on the left, a walk-in door on the right
+    const dx0 = 8, dx1 = 11;
+    this.poiBox(p, -W / 2, D / 2 - 0.4, dx0, D / 2, 0.15, H, wall);
+    this.poiBox(p, dx1, D / 2 - 0.4, W / 2, D / 2, 0.15, H, wall);
+    this.poiBox(p, dx0, D / 2 - 0.4, dx1, D / 2, 3.3, H - 3.15, wall, 255, false);
+    this.poiBox(p, -W / 2, -D / 2, W / 2, D / 2, H + 0.15, 0.4, 0x5a5d62, 255, true, { bottom: true }); // roof (+ ceiling)
+    for (let y = 0.5; y < 5.2; y += 0.32) d(-10, D / 2, -2, D / 2 + 0.06, y, 0.05, 0x7a7f86, F.METAL);
+    d(-10.3, D / 2, -1.7, D / 2 + 0.1, 5.3, 0.35, dark);
+    d(dx0 - 0.15, D / 2, dx1 + 0.15, D / 2 + 0.1, 3.3, 0.15, dark);
+    // sign band with the name, a lamp over each door
+    p.signText = 0xffd23f;
+    this.poiBox(p, -W / 2 + 1, D / 2, W / 2 - 1, D / 2 + 0.3, H - 1.8, 1.4, 0x18191c, 255, false);
+    { const [sx, sz] = poiToWorld(p, 0, D / 2 + 0.32); const b = this.D(p.cx, p.cz), nm = p.name.toUpperCase(), px = textPx(nm, W - 4, 1.0); b.push(new THREE.Matrix4().makeTranslation(sx, 0, sz).multiply(new THREE.Matrix4().makeRotationY(p.yaw))); text(b, nm, 0, H - 1.8 + (1.4 - px * 5) / 2, 0, px, 0xffd23f, F.EMIT); b.pop(); }
+    for (const lx of [-6, 9.5]) d(lx - 0.4, D / 2 + 0.1, lx + 0.4, D / 2 + 0.5, 5.6, 0.2, 0xfff2cc, F.EMIT);
+    // vehicle bay (left): yellow lines, oil stains, tyres, a tool wall
+    for (const lx of [-13, -1]) d(lx - 0.08, -3, lx + 0.08, D / 2 - 1, 0.17, 0.01, 0xffd23f);
+    d(-7.5, 0, -5.5, 1.4, 0.17, 0.005, 0x3a3a3a);
+    for (let k = 0; k < 3; k++) { const [tx, tz] = poiToWorld(p, -W / 2 + 1.2, -D / 2 + 2 + k * 0.8); this.D(tx, tz).cyl(tx, 0.15, tz, 0.36, 0.24, 10, 0x141414, 96, 'x'); }
+    this.poiBox(p, -W / 2 + 0.4, -6, -W / 2 + 1.1, -1, 0.15, 0.95, 0x6a6a6a);
+    d(-W / 2 + 0.41, -6, -W / 2 + 0.45, -1, 1.2, 1.6, 0x8a8f96, F.METAL);
+    // crates + cash pallets at the back left
+    for (let i = 0; i < 4; i++) this.poiBox(p, -W / 2 + 1 + i * 1.7, -D / 2 + 0.6, -W / 2 + 2.5 + i * 1.7, -D / 2 + 2.1, 0.15, 1.1 + (i % 2) * 0.9, 0x8a6a48);
+    d(-4, -D / 2 + 0.8, -2.4, -D / 2 + 2, 0.15, 0.5, 0x2f9e44); d(-3.9, -D / 2 + 0.9, -2.5, -D / 2 + 1.9, 0.65, 0.3, 0x2f9e44);
+    // the planning area (right): big table with the blueprints, chairs, the heist board on the back wall
+    const tx = 6, tz = 0;
+    this.poiBox(p, tx - 2.8, tz - 1.4, tx + 2.8, tz + 1.4, 0.15, 0.82, 0x3a2a20);
+    d(tx - 2.6, tz - 1.2, tx + 2.6, tz + 1.2, 0.97, 0.01, 0x1d4f8a, F.EMIT);
+    for (let k = 0; k < 6; k++) d(tx - 2.4 + k * 0.9, tz - 1.1, tx - 2.36 + k * 0.9, tz + 1.1, 0.98, 0.005, 0xbfe6ff, F.EMIT);
+    for (let k = 0; k < 4; k++) d(tx - 2.5, tz - 1.05 + k * 0.7, tx + 2.5, tz - 1.01 + k * 0.7, 0.98, 0.005, 0xbfe6ff, F.EMIT);
+    d(tx - 0.4, tz - 0.4, tx + 0.4, tz + 0.4, 0.99, 0.01, 0xff2fa0, F.EMIT);                  // the vault, circled
+    for (const [cx, cz] of [[tx - 1.6, tz - 2], [tx, tz - 2], [tx + 1.6, tz - 2], [tx - 1.6, tz + 2], [tx, tz + 2], [tx + 1.6, tz + 2]]) { d(cx - 0.25, cz - 0.25, cx + 0.25, cz + 0.25, 0.15, 0.48, 0x222222); d(cx - 0.25, cz + (cz < tz ? -0.25 : 0.2), cx + 0.25, cz + (cz < tz ? -0.2 : 0.25), 0.6, 0.5, 0x222222); }
+    const bx0 = 1, bx1 = 10.5, bz = -D / 2 + 0.45;
+    d(bx0, bz, bx1, bz + 0.08, 1.2, 2.6, 0x30353c, F.METAL);
+    d(bx0 + 0.1, bz + 0.08, bx1 - 0.1, bz + 0.1, 1.3, 2.4, 0xf4f4ef);
+    d(bx0 + 0.4, bz + 0.1, bx0 + 2.4, bz + 0.12, 2.3, 1.2, 0xff2fa0, F.EMIT);                  // casino photo
+    d(bx0 + 2.8, bz + 0.1, bx0 + 5.6, bz + 0.12, 1.6, 1.8, 0x1d4f8a);                         // floor plans
+    for (let k = 0; k < 3; k++) d(bx0 + 3, bz + 0.12, bx0 + 5.4, bz + 0.13, 1.9 + k * 0.5, 0.03, 0xbfe6ff);
+    d(bx0 + 6, bz + 0.1, bx1 - 0.4, bz + 0.12, 1.5, 2, 0x9cc77a);                              // the city map with store pins
+    for (let k = 0; k < 7; k++) d(bx0 + 6.3 + (k * 0.47) % 2.8, bz + 0.12, bx0 + 6.42 + (k * 0.47) % 2.8, bz + 0.13, 1.8 + (k * 0.37) % 1.4, 0.12, 0xd62828, F.EMIT);
+    for (let k = 0; k < 3; k++) d(bx0 + 2.4, bz + 0.12, bx0 + 6.2, bz + 0.13, 2.1 + k * 0.6, 0.02, 0xd62828);
+    // gun lockers on the right wall, one open
+    for (let i = 0; i < 5; i++) { const lz = -D / 2 + 2 + i * 1.1; this.poiBox(p, W / 2 - 1.1, lz, W / 2 - 0.4, lz + 1.0, 0.15, 2.2, 0x5a6068, F.METAL); d(W / 2 - 1.12, lz + 0.1, W / 2 - 1.1, lz + 0.9, 1.8, 0.2, 0x2a2d33); }
+    for (let k = 0; k < 3; k++) d(W / 2 - 1.15, -D / 2 + 2.2 + k * 0.25, W / 2 - 1.1, -D / 2 + 2.3 + k * 0.25, 0.5, 1.3, 0x222222, F.METAL);
+    // lounge: couch, TV, a fridge
+    this.poiBox(p, W / 2 - 5.5, D / 2 - 3, W / 2 - 1.5, D / 2 - 2.1, 0.15, 0.5, 0x6b1a22); d(W / 2 - 5.5, D / 2 - 2.2, W / 2 - 1.5, D / 2 - 1.9, 0.65, 0.5, 0x6b1a22);
+    d(W / 2 - 4.5, D / 2 - 6.2, W / 2 - 2.5, D / 2 - 6.1, 1.0, 1.1, 0x111111); d(W / 2 - 4.4, D / 2 - 6.1, W / 2 - 2.6, D / 2 - 6.09, 1.05, 1.0, 0x3a8adf, F.EMIT);
+    this.poiBox(p, W / 2 - 1.2, 3, W / 2 - 0.4, 3.8, 0.15, 1.9, 0xe8e8e8);
+    // lights
+    p.lights = [];
+    for (const [lx, lz] of [[-8, -3], [6, -3], [-8, 6], [6, 6]]) { d(lx - 1, lz - 0.2, lx + 1, lz + 0.2, H - 0.3, 0.15, 0xfff6e0, F.EMIT, { bottom: true }); const [x, z] = poiToWorld(p, lx, lz); p.lights.push(x, H - 0.8, z); }
+    p.interior = { W, D, H };
+    p.board = poiToWorld(p, (bx0 + bx1) / 2, bz + 1.6);
+    p.table = poiToWorld(p, tx, tz);
+    p.locker = poiToWorld(p, W / 2 - 2, -D / 2 + 3.5);
+    p.walkDoor = poiToWorld(p, (dx0 + dx1) / 2, D / 2 + 1.2);
+    p.vanSpot = poiToWorld(p, -6, D / 2 + 5);
   }
 
   // the banking hall: marble, columns, chandeliers, brass teller windows, velvet ropes, desks, and a vault worth drilling

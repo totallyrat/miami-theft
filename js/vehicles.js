@@ -17,6 +17,7 @@ export const VEH = {
   hatch: { name: 'Brazuca Hatch', model: 'hatch', kind: 'car', cls: 'Economy', price: 3500, max: 33, acc: 8, grip: 7, steer: 0.62, len: 3.7, wid: 1.95, hp: 700, traffic: 9, cols: CAR_COLS, seat: [0.45, 0.6, 0.1] },
   sedan: { name: 'Palmetto Sedan', model: 'sedan', kind: 'car', cls: 'Economy', price: 6000, max: 36, acc: 9, grip: 7, steer: 0.6, len: 4.5, wid: 1.85, hp: 800, traffic: 12, cols: CAR_COLS },
   taxi: { name: 'Flamingo Cab', model: 'taxi', kind: 'car', cls: 'Economy', price: 7000, max: 37, acc: 9, grip: 7, steer: 0.6, len: 4.6, wid: 1.9, hp: 800, traffic: 6, cols: [0xffd23f, 0xff8fb8] },
+  qbvan: { name: 'QuickBuck Van', model: 'qbvan', kind: 'car', cls: 'Utility', price: 0, max: 34, acc: 8, grip: 6.2, steer: 0.55, len: 5.2, wid: 2.05, hp: 1800, traffic: 1, cols: [0xf4f6f5] },
   van: { name: 'Sunshine Van', model: 'van', kind: 'car', cls: 'Utility', price: 9000, max: 32, acc: 7, grip: 6, steer: 0.55, len: 5.2, wid: 2.05, hp: 1000, traffic: 6, cols: [0xffffff, 0xf2e8cf, 0x7fb7be, 0xe76f51] },
   pickup: { name: 'Everglades Pickup', model: 'pickup', kind: 'car', cls: 'Utility', price: 14000, max: 38, acc: 10, grip: 6.5, steer: 0.55, len: 5.1, wid: 2.0, hp: 1000, traffic: 6, cols: CAR_COLS },
   suv: { name: 'Gator SUV', model: 'suv', kind: 'car', cls: 'Utility', price: 22000, max: 41, acc: 11, grip: 6.5, steer: 0.55, len: 4.8, wid: 2.0, hp: 1100, traffic: 6, cols: CAR_COLS },

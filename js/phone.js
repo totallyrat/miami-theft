@@ -345,7 +345,7 @@ export class Phone {
     const conf = (key, price) => this.econfirm === key ? 'Tap again to buy' : fmtMoney(price);
     const mine = G.map.homes.flatMap((h) => h.units.filter(own).map((u) => ({ h, u })));
     let out = `<div class="zehead"><div class="zl">zamazama<span class="zdot">.</span><em>estates</em></div><small>Homes · gyms · hangars — buy right here, keys land instantly</small></div>
-      <div class="ztabs">${[['homes', '🏙️ Homes'], ['gyms', '💪 Gyms'], ['hangars', '🛩️ Hangars']].map(([k, l]) => `<button class="ztab${k === tab ? ' on' : ''}" data-a="etab" data-v="${k}">${l}</button>`).join('')}</div>
+      <div class="ztabs">${[['homes', '🏙️ Homes'], ['gyms', '💪 Gyms'], ['hangars', '🛩️ Hangars'], ['wh', '📦 Warehouses']].map(([k, l]) => `<button class="ztab${k === tab ? ' on' : ''}" data-a="etab" data-v="${k}">${l}</button>`).join('')}</div>
       <div class="zbal">Balance <b>${fmtMoney(d.money)}</b></div>`;
     if (tab === 'homes') {
       if (mine.length) out += `<div class="hsec">Your keys</div>` + mine.map(({ h, u }) => `<div class="ecard mine"><div><b>${escapeHtml(u.name)}</b><small>${escapeHtml(h.name)} · ${SIZE_NAME[u.size]}${h.garage ? ' · 🅿️ garage' : ''}</small></div><button class="eb ghost" data-a="route" data-x="${h.doorX}" data-z="${h.doorZ}" data-l="${escapeHtml(h.name)}">Go</button></div>`).join('');
@@ -366,6 +366,16 @@ export class Phone {
           <small>${escapeHtml(G.map.districtAt(h.cx, h.cz))} · treadmills, weights, bags — training raises strength and stamina</small>
           <div class="erow"><span>Membership</span>${m ? '<span class="eown">Member ✓</span>' : `<button class="eb${this.econfirm === 'g:' + h.id ? ' arm' : ''}" data-a="egym" data-h="${h.id}">${conf('g:' + h.id, GYM_PRICE)}</button>`}</div>
           <button class="eb ghost" data-a="route" data-x="${h.doorX}" data-z="${h.doorZ}" data-l="${escapeHtml(h.name)}">📍 Route</button></div>`;
+      }
+    } else if (tab === 'wh') {
+      const whs = d.warehouses || [];
+      out += `<div class="ehero"><b>Warehouses · heist HQs</b><small>Own one and plan heists at the board inside: the Flamingo Casino vault (Loud or Stealthy) and Store Sprees, solo, with a bot crew or with your online friends.</small></div>`;
+      for (const w of G.map.pois.filter((p) => p.type === 'warehouse')) {
+        const mineW = whs.includes(w.id);
+        out += `<div class="ecard${mineW ? ' mine' : ''}"><div class="hhead"><b>${escapeHtml(w.name)}</b><span class="etier">${w.W}×${w.D} m</span></div>
+          <small>${escapeHtml(G.map.districtAt(w.cx, w.cz))} · roller door, planning room, gun lockers</small>
+          <div class="erow"><span>${mineW ? 'Your warehouse' : 'Price'}</span>${mineW ? '<span class="eown">Owned ✓</span>' : `<button class="eb${this.econfirm === 'w:' + w.id ? ' arm' : ''}" data-a="ewh" data-v="${w.id}">${conf('w:' + w.id, w.price)}</button>`}</div>
+          <button class="eb ghost" data-a="route" data-x="${Math.round(w.walkDoor[0])}" data-z="${Math.round(w.walkDoor[1])}" data-l="${escapeHtml(w.name)}">📍 Route</button></div>`;
       }
     } else {
       out += `<div class="ehero"><b>Miami International · private hangars</b><small>Owning any hangar opens the airfield gates for you (no more trespassing), parks a plane inside, ready to fly, and lets you start Plane Races from the planning board. Short on cash? Ask Tony nicely in Messages 😉</small></div>`;
@@ -496,6 +506,18 @@ export class Phone {
       case 'etab': this.etab = v; this.econfirm = null; this.render(); break;
       case 'ebuy': { const h = G.map.homes.find((x) => x.id === b.dataset.h); if (!h || !this.estateConfirm('u:' + v)) break; G.homes.buyUnit(h, v); this.render(); break; }
       case 'egym': { const h = G.map.homes.find((x) => x.id === b.dataset.h); if (!h || !this.estateConfirm('g:' + h.id)) break; G.homes.buyGym(h); this.render(); break; }
+      case 'ewh': {
+        const w = G.map.pois.find((x) => x.type === 'warehouse' && x.id === v), d = G.save.data;
+        d.warehouses = d.warehouses || [];
+        if (!w || d.warehouses.includes(v) || !this.estateConfirm('w:' + v)) break;
+        if (!G.save.spend(w.price)) { G.ui.toast(`You need ${fmtMoney(w.price)}`); break; }
+        d.warehouses.push(v); G.save.dirty();
+        bus.emit('sound', 'cash');
+        G.ui.toast(`📦 ${w.name} is yours. Plan heists at the board inside`);
+        G.minimap.setRoute(w.walkDoor[0], w.walkDoor[1], w.name, true);
+        this.render();
+        break;
+      }
       case 'ehangar': {
         const h = AIRPORT.hangars.find((x) => x.id === v), d = G.save.data;
         d.hangars = d.hangars || [];

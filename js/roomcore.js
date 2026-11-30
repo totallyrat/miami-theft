@@ -91,6 +91,7 @@ export class RoomCore {
       case 'name': p.name = String(msg.name || p.name).replace(/[<>]/g, '').slice(0, 16) || p.name; this.broadcast({ t: 'name', id, name: p.name }, id); break;
       case 'dj': this.dj = /^[A-Za-z0-9_-]{11}$/.test(String(msg.vid)) ? msg.vid : null; this.broadcast({ t: 'dj', vid: this.dj, by: p.name }, id); break; // UNDR's YouTube track
       case 'ping': this.send(id, { t: 'pong', ts: msg.ts }); break;
+      case 'heist': msg.from = id; msg.name = msg.name || p.name; if (msg.to && this.players.has(msg.to)) this.send(msg.to, msg); else this.broadcast(msg, id); break; // heist crews (relayed to everyone)
       default: {
         // Ultra world sync and friends: route to one player, to the world authority, or to everyone
         if (!/^[a-z]{2,8}$/.test(String(msg.t))) return;

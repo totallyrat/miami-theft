@@ -6,6 +6,7 @@ import { GeoBuilder, F } from './models.js';
 import { MAT } from './render.js';
 import { UNIT_SIZE, poiToWorld } from './map.js';
 import { Character, randomPedLook } from './characters.js';
+import { text, textPx } from './archi.js';
 
 const LOBBY_H = 5, FLOOR_H = 3.5;
 export const LOOKS = [
@@ -222,6 +223,20 @@ export function buildCasinoExterior(city, p) {
   wcol(city, fr, L, back, R, front, 8.15, 8.5);
   for (let i = 0; i < 8; i++) { const lx = L + 3 + i * (W - 6) / 7; wcol(city, fr, lx - 0.5, front, lx + 0.5, front + 1, -1, 9); }
   p.elev = poiToWorld(fr, ex, lz0 + 1.3);
+  // the parking elevator (down to P1) next to UNDR's
+  const px2 = R - 9;
+  wbox(b, fr, px2 - 1, lz0, px2 + 1, lz0 + 0.08, y0, 3, 0x2a2a30);
+  wbox(b, fr, px2 - 1.2, lz0 + 0.08, px2 + 1.2, lz0 + 0.12, 3.2, 3.9, 0x1d6fd8, F.EMIT);
+  p.parkElev = poiToWorld(fr, px2, lz0 + 1.3);
+  // the garage entrance: a ramp down between the two right-hand columns, PARKING over it
+  const gx0 = 17.2, gx1 = 22.2;
+  wbox(b, fr, gx0, front, gx1, front + 0.06, y0, 3.7, 0x07070a);
+  for (let k = 0; k < 5; k++) wbox(d, fr, gx0 + 0.2, front + 0.07, gx1 - 0.2, front + 0.09, 0.3 + k * 0.5, 0.42 + k * 0.5, 0x15161a);
+  for (let k = 0; k < 9; k++) wbox(b, fr, gx0 + k * 0.555, front + 0.06, gx0 + k * 0.555 + 0.555, front + 0.12, 3.7, 4.1, k % 2 ? 0x111111 : 0xffd23f, F.EMIT);
+  wbox(b, fr, gx0 + 0.6, front + 0.06, gx1 - 0.6, front + 0.14, 4.25, 5.0, 0x1d6fd8, F.EMIT);
+  { const [sx, sz] = poiToWorld(fr, (gx0 + gx1) / 2, front + 0.16); const px = textPx('PARKING', gx1 - gx0 - 1.6, 0.6); b.push(new THREE.Matrix4().makeTranslation(sx, 0, sz).multiply(new THREE.Matrix4().makeRotationY(fr.yaw))); text(b, 'PARKING', 0, 4.25 + (0.75 - px * 5) / 2, 0, px, 0xffffff, F.EMIT); b.pop(); }
+  for (const k of [0, 1, 2]) wtop(d, fr, (gx0 + gx1) / 2 - 0.25, front + 2 + k * 2.2, (gx0 + gx1) / 2 + 0.25, front + 3.2 + k * 2.2, y0 + 0.03, 0xf2f2f2);
+  p.garageGate = { a: poiToWorld(fr, gx0, front), b: poiToWorld(fr, gx1, front + 5), out: poiToWorld(fr, (gx0 + gx1) / 2, front + 7), yaw: p.yaw };
   p.lights = []; for (const lx of [-10, 0, 10]) { const [x, z] = poiToWorld(fr, lx, (lz0 + front) / 2); p.lights.push(x, 6, z); }
   p.lobbyRect = (() => { const [a, b2] = poiToWorld(fr, L, lz0), [c, e] = poiToWorld(fr, R, front); return { x0: Math.min(a, c), x1: Math.max(a, c), z0: Math.min(b2, e), z1: Math.max(b2, e) }; })();
 }
@@ -275,6 +290,10 @@ function buildGamingFloor(city, p, fr, b, d, L, R, back, lz0, y0) {
   wbox(b, fr, 17, -1.6, 24, -1.2, y0, 3.2, 0x2a1820); for (let i = 0; i < 10; i++) wbox(d, fr, 17.3 + i * 0.65, -1.2, 17.5 + i * 0.65, -1.1, 1.4 + (i % 3) * 0.5, 1.75 + (i % 3) * 0.5, [0x3dff8b, 0xffd23f, 0xff5fa2, 0x29f0ff][i % 4], F.EMIT);
   wcol(city, fr, 17, 0.4, 24, 1.4, -1, 1.2);
   G_('bar', 20.5, 2.4, 0, { dealer: poiToWorld(fr, 20.5, -0.4) });
+  // STAFF ONLY: the back door to the staff & security floor (the Loud way into the vault)
+  wbox(b, fr, -23, back + 0.6, -21, back + 0.66, y0, 2.4, 0x5a5f66, F.METAL);
+  wbox(b, fr, -23.2, back + 0.66, -20.8, back + 0.7, 2.5, 3.0, 0xb0101f, F.EMIT);
+  p.staffDoor = poiToWorld(fr, -22, back + 1.6);
   p.games = games;
   p.wheelAt = poiToWorld(fr, 20, -15.2); p.screenAt = poiToWorld(fr, 1, back + 0.82);
   p.lights = (p.lights || []).concat(lights);

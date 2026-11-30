@@ -170,8 +170,28 @@ const GARAGE_SPOTS = [[-100, -210], [850, 0], [-600, -700], [-1000, -300], [-900
 const POI_SIZE = {
   shop: [16, 12], bank: [30, 24], dealer: [44, 34], bikeshop: [32, 24], hospital: [46, 34], police: [36, 26], spray: [16, 14],
   garage: [30, 36], casino: [52, 38], club: [26, 20], cafe: [14, 12], hotel: [30, 22], chop: [22, 18], gas: [18, 26], jewel: [16, 12], bigbank: [36, 26],
-  patio: [34, 30], taco: [14, 12], hopcity: [26, 20], giantbank: [56, 44], autoshop: [30, 22],
+  patio: [34, 30], taco: [14, 12], hopcity: [26, 20], giantbank: [56, 44], autoshop: [30, 22], smallbank: [20, 16], warehouse: [30, 24],
 };
+// Corner stores, QuickBuck bank branches and the Warehouses (heist HQs): squeezed in between the existing
+// buildings with soft reservations (the lot they land on is skipped, every other building stays put)
+export const STORE_KINDS = {
+  donut: 'Donut Daze', cell: 'CellFix', bodega: 'Bodega La Esquina', cigar: 'Calle Ocho Cigars', pawn: 'Pawn Kings', tees: 'Beach Bum Tees',
+  surf: 'Wave Riders Surf', vape: 'Cloud 9 Vapes', pizza: 'Slice Slice Baby', cafe2: 'Cafecito Express', sunny: 'Sunny Mart', liquor: 'Liquor Barn', pharm: 'MediQuick Pharmacy', ammo: 'AmmoStation',
+};
+const MORE_STORES = [
+  ['donut', -560, -420], ['cell', -250, -380], ['bodega', -620, 420], ['cigar', -880, 330], ['pawn', -1060, -240], ['tees', 880, -350],
+  ['surf', 900, 600], ['vape', -330, -820], ['pizza', -980, 420], ['cafe2', -420, 180], ['sunny', -1150, 100], ['sunny', -80, 680],
+  ['sunny', 820, 80], ['liquor', -300, 300], ['liquor', -700, -560], ['pharm', -860, 150], ['pharm', -200, -560], ['donut', 780, -100],
+  ['cell', -640, 640], ['bodega', -1250, -150], ['pawn', -1380, 480], ['tees', 820, 300], ['vape', -500, 520], ['pizza', -950, -700],
+  ['cafe2', -640, -330], ['bodega', -450, -700], ['ammo', -1200, -600], ['sunny', -1550, 300], ['cigar', -560, 300], ['surf', 700, 640],
+  ['cell', -260, 760], ['donut', -780, -250],
+];
+const QB_BANKS = [[-380, -480], [-650, 230], [-420, 620], [900, -250], [-1000, -500], [-300, 50], [780, 400], [-850, 520], [-1300, -50], [-50, -600]];
+export const WAREHOUSES = [
+  { id: 'wh1', name: 'Wynwood Warehouse', price: 350000, x: -420, z: -650 },
+  { id: 'wh2', name: 'Allapattah Depot', price: 250000, x: -880, z: -560 },
+  { id: 'wh3', name: 'Overtown Freight', price: 450000, x: -560, z: -60 },
+];
 // Auto Shops: placed with "soft" reservations so the city around them keeps its layout
 const AUTOSHOPS = [
   { id: 'auto1', type: 'autoshop', name: 'Allapattah Performance', x: -1060, z: -360 },
@@ -288,7 +308,7 @@ export function buildMap() {
   const pois = [];
   const used = new Set();
   const placePoi = (def) => {
-    const key = def.type === 'landmark' ? def.sub : def.type === 'shop' ? (def.sub === 'gas' ? 'gas' : def.sub === 'jewel' ? 'jewel' : 'shop') : def.giant ? 'giantbank' : def.big ? 'bigbank' : def.type;
+    const key = def.type === 'landmark' ? def.sub : def.type === 'shop' ? (def.sub === 'gas' ? 'gas' : def.sub === 'jewel' ? 'jewel' : 'shop') : def.giant ? 'giantbank' : def.big ? 'bigbank' : def.small ? 'smallbank' : def.type;
     const [W, D] = POI_SIZE[key];
     let best = null, bestD = 1e18;
     for (const b of blocks) {
@@ -306,7 +326,14 @@ export function buildMap() {
         else if (side === 'E') { fz = Math.min(Math.max(def.z, b.z0 + W / 2 + 1), b.z1 - W / 2 - 1); fx = b.x1; }
         else { fz = Math.min(Math.max(def.z, b.z0 + W / 2 + 1), b.z1 - W / 2 - 1); fx = b.x0; }
         const d = (fx - def.x) ** 2 + (fz - def.z) ** 2;
-        if (d < bestD) { bestD = d; best = { b, side, fx, fz }; }
+        if (d >= bestD) continue;
+        if (def.avoid) { // newer squeezed-in POIs: keep clear of everything already reserved in that block
+          const yw = { S: 0, E: Math.PI / 2, N: Math.PI, W: -Math.PI / 2 }[side], ccx = fx - Math.sin(yw) * (D / 2 + 0.5), ccz = fz - Math.cos(yw) * (D / 2 + 0.5);
+          const rc = side === 'S' || side === 'N' ? { x0: ccx - W / 2, x1: ccx + W / 2, z0: ccz - D / 2, z1: ccz + D / 2 } : { x0: ccx - D / 2, x1: ccx + D / 2, z0: ccz - W / 2, z1: ccz + W / 2 };
+          if (b.reserved.some((r) => rc.x0 < r.x1 + 3 && rc.x1 > r.x0 - 3 && rc.z0 < r.z1 + 3 && rc.z1 > r.z0 - 3)) continue;
+          if (pois.some((q) => q.type === 'casino' && Math.hypot(q.cx - ccx, q.cz - ccz) < 60)) continue;
+        }
+        bestD = d; best = { b, side, fx, fz };
       }
     }
     if (!best) { console.warn('no spot for', def.id); return null; }
@@ -326,6 +353,9 @@ export function buildMap() {
   for (const d of POI_DEFS) placePoi(d);
   GARAGE_SPOTS.forEach(([x, z], i) => placePoi({ id: 'garage' + i, type: 'garage', name: 'Garage #' + (i + 1), index: i, x, z }));
   for (const d of AUTOSHOPS) placePoi(Object.assign({ soft: true }, d));
+  for (const w of WAREHOUSES) placePoi(Object.assign({ type: 'warehouse', soft: true, avoid: true }, w));
+  MORE_STORES.forEach(([sub, x, z], i) => placePoi({ id: 'st' + i, type: 'shop', sub, name: STORE_KINDS[sub], x, z, soft: true, avoid: true }));
+  QB_BANKS.forEach(([x, z], i) => placePoi({ id: 'qb' + i, type: 'bank', name: 'QuickBuck', small: true, ic: 'Q', x, z, soft: true, avoid: true }));
 
   // ------------------------------------------------ lots + buildings
   const rngF = new Rng(4242); // Fuera Streets has its own dice so the rest of the city never changes
@@ -512,16 +542,20 @@ function makeSpans(rng, buildings, roads) {
 
 // Fuera Streets: small run-down houses with fenced yards, a few corner stores, empty lots with burnt-out cars
 function fueraBlock(rng, b, st, buildings, parks, overlaps) {
-  if (!b.reserved.length && rng.chance(0.12)) { b.park = true; b.court = true; parks.push(b); return; } // basketball court / dirt lot
+  // (soft reservations still roll every die, so squeezing a store in never moves anything else)
+  const hard = b.reserved.filter((r) => !r.soft);
+  if (!hard.length && rng.chance(0.12)) { b.park = true; b.court = true; parks.push(b); return; } // basketball court / dirt lot
   const lw = (b.x1 - b.x0) / st.nx, ld = (b.z1 - b.z0) / st.nz;
   for (let i = 0; i < st.nx; i++) for (let j = 0; j < st.nz; j++) {
     const lot = { x0: b.x0 + i * lw, x1: b.x0 + (i + 1) * lw, z0: b.z0 + j * ld, z1: b.z0 + (j + 1) * ld };
-    if (b.reserved.some((r) => overlaps(lot, r, 2))) continue;
-    if (rng.chance(0.14)) { b.lots = b.lots || []; b.lots.push(lot); continue; } // empty lot
+    if (hard.some((r) => overlaps(lot, r, 2))) continue;
+    const soft = b.reserved.some((r) => r.soft && overlaps(lot, r, 2));
+    if (rng.chance(0.14)) { if (!soft) { b.lots = b.lots || []; b.lots.push(lot); } continue; } // empty lot
     const g = st.gap / 2;
     const fp = { x0: lot.x0 + g, x1: lot.x1 - g, z0: lot.z0 + g, z1: lot.z1 - g };
     if (fp.x1 - fp.x0 < 7 || fp.z1 - fp.z0 < 7) continue;
     const bd = makeBuilding(rng, 'fuera', fp, b);
+    if (soft) continue;
     bd.lot = lot;
     buildings.push(bd);
   }

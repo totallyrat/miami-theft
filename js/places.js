@@ -8,8 +8,10 @@ import { poiToWorld } from './map.js';
 import { VEH } from './vehicles.js';
 import { WEAPONS } from './weapons.js';
 
-const SHOP_LOOT = { sunny: [300, 700], liquor: [400, 900], gas: [350, 800], pharm: [500, 1100], ammo: [700, 1400], jewel: [2500, 5000] };
-const SHOP_SHIRT = { sunny: [1, 0.75, 0.1], liquor: [0.7, 0.15, 0.2], gas: [0.1, 0.65, 0.3], pharm: [0.95, 0.95, 0.95], ammo: [0.35, 0.4, 0.25], jewel: [0.1, 0.1, 0.12], bank: [0.2, 0.3, 0.6] };
+const SHOP_LOOT = { sunny: [300, 700], liquor: [400, 900], gas: [350, 800], pharm: [500, 1100], ammo: [700, 1400], jewel: [2500, 5000],
+  donut: [250, 600], cell: [600, 1300], bodega: [300, 700], cigar: [500, 1000], pawn: [1200, 2600], tees: [300, 650], surf: [400, 900], vape: [350, 800], pizza: [250, 550], cafe2: [200, 500] };
+const SHOP_SHIRT = { sunny: [1, 0.75, 0.1], liquor: [0.7, 0.15, 0.2], gas: [0.1, 0.65, 0.3], pharm: [0.95, 0.95, 0.95], ammo: [0.35, 0.4, 0.25], jewel: [0.1, 0.1, 0.12], bank: [0.2, 0.3, 0.6],
+  donut: [1, 0.55, 0.75], cell: [0.15, 0.4, 1], bodega: [0.85, 0.15, 0.15], cigar: [0.4, 0.25, 0.15], pawn: [0.12, 0.12, 0.12], tees: [0.2, 0.8, 0.8], surf: [0, 0.65, 0.65], vape: [0.5, 0.3, 0.9], pizza: [0.85, 0.2, 0.2], cafe2: [0.45, 0.3, 0.2], qbank: [0.06, 0.7, 0.35] };
 const COOLDOWN = 240;
 
 const frame = (p) => ({ cx: p.shopCx !== undefined ? p.shopCx : p.cx, cz: p.shopCz !== undefined ? p.shopCz : p.cz, yaw: p.yaw });
@@ -67,7 +69,7 @@ export class Places {
   constructor(map, scene) {
     this.map = map; this.scene = scene;
     this.shops = map.pois.filter((p) => p.type === 'shop' || p.type === 'bank').map((p) => ({
-      poi: p, id: p.id, sub: p.type === 'bank' ? 'bank' : p.sub, bank: p.type === 'bank', name: p.name,
+      poi: p, id: p.id, sub: p.type === 'bank' ? (p.small ? 'qbank' : 'bank') : p.sub, bank: p.type === 'bank', name: p.name,
       cooldown: 0, robbing: false, progress: 0, aimedT: 0, cashier: null, alarm: false,
       faceYaw: p.yaw, vault: p.type === 'bank' ? { state: 'closed', drill: 0, door: null, collider: null, cash: [], reset: 0 } : null,
     }));
@@ -147,6 +149,7 @@ export class Places {
     }
     if (G.autoshops) G.autoshops.update();
     if (G.airRaces) G.airRaces.prompt();
+    if (G.heists) G.heists.prompt();
     // the bank vault drill
     for (const s of this.shops) if (s.bank) this.updateVault(s, dt);
   }
@@ -231,6 +234,7 @@ export class Places {
     const [a, b] = SHOP_LOOT[s.sub] || [3000, 5500];
     const amount = Math.floor(rand(a, b) * (s.bank ? 1 : 1));
     const loot = s.bank ? Math.floor(rand(3000, 5500)) : amount;
+    s.lastLoot = loot;
     G.save.addMoney(loot);
     G.ui.moneyPop(loot);
     G.weapons.cash(c.x, c.y + 1.2, c.z);
