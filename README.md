@@ -111,7 +111,7 @@ drifts, skid marks and tyre smoke, cutscenes, and smarter traffic and police. Sw
 
 ## Admin cheats
 
-Open the phone and tap **5G** in the status bar at the top **10 times** quickly. The Admin cheats window has:
+Open the phone and tap the **dynamic island** (the black pill at the top of the screen) **10 times** quickly. It flashes yellow on every tap, and a countdown shows from the 5th. The Admin cheats window has:
 - **God mode** (no damage, no knock-downs, never wasted; a 🛡️ GOD tag shows at the top while it's on), heal, clear your wanted level
 - **Stories:** pass the next chapter (or the whole storyline) of the Main Story, San Fuerarara and The Big One, with the pay and rewards
 - **Estates:** unlock every apartment, gym membership, hangar and warehouse
@@ -144,7 +144,7 @@ js/flight.js                  flight model (forces, stall, gear, wing loss, land
 js/airrace.js                 Plane Races (courses, rings, AI pilots) + Tony's hangar chat
 js/heists.js                  Warehouses + heists: planning board, crews, pickups, checkpoints, guards, vault, loot, payouts, online sync
 js/casinobh.js                the Flamingo Casino back of house: parking P1, deliveries P2, security B1, the vault B2
-js/admin.js                   the hidden admin cheats window (tap 5G on the phone 10 times)
+js/admin.js                   the hidden admin cheats window (tap the phone's dynamic island 10 times)
 js/models.js                  binary model loader + procedural vehicles/people/props
 js/characters.js              poses, movement, instanced character rendering
 js/vehicles.js                vehicle data, car (gearbox, weight, grip) + bike physics, dents, parts breaking off, breakdowns, rendering

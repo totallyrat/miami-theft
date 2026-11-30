@@ -605,8 +605,10 @@ body.cutscene #hud > *:not(#toasts):not(#bigtext):not(#tags), body.cutscene #tou
 .hb-o.on { border-color: #ff2fa0; background: rgba(255, 47, 160, 0.16); }
 .hb-o:disabled { opacity: 0.4; cursor: default; }
 
-/* ---------- Admin cheats (tap 5G on the phone 10 times) */
-.status .fiveg { font-style: normal; display: inline-block; padding: 6px 5px; margin: -6px -5px; cursor: default; -webkit-tap-highlight-color: transparent; user-select: none; }
+/* ---------- Admin cheats (tap the phone's dynamic island 10 times) */
+#phone .island { cursor: pointer; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; touch-action: manipulation; transition: box-shadow 0.12s, transform 0.12s; }
+#phone .island::before { content: ''; position: absolute; inset: -10px -22px; } /* a bigger invisible target around the island */
+#phone .island.tap { box-shadow: 0 0 0 2px #ffd23f, 0 0 12px rgba(255, 210, 63, 0.7); transform: translateX(-50%) scale(1.06); }
 .adm-tabs { display: flex; gap: 6px; flex-wrap: wrap; margin: 6px 0 10px; }
 .adm-tab { border: 1px solid rgba(255, 255, 255, 0.15); background: rgba(255, 255, 255, 0.05); color: inherit; border-radius: 999px; padding: 6px 12px; font-weight: 700; cursor: pointer; }
 .adm-tab.on { background: #ffd23f; color: #111; border-color: #ffd23f; }

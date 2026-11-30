@@ -38,8 +38,19 @@ export class Phone {
     this.zIntro = 0;
     for (const id in CONTACTS) this.ensureThread(id, CONTACTS[id].name, CONTACTS[id].avatar, CONTACTS[id].color);
     this.screen.addEventListener('click', (e) => this.onClick(e));
-    // the secret knock for the admin cheats: tap 5G ten times (pointerdown, so a re-render mid-tap can't eat it)
-    this.screen.addEventListener('pointerdown', (e) => { if (e.target.closest && e.target.closest('.fiveg') && G.admin) G.admin.tap(); });
+    // the secret knock for the admin cheats: tap the dynamic island ten times. Counted on press (not click), so the
+    // phone re-rendering mid-tap can't eat it; one listener per input type, de-duplicated if both fire for a tap.
+    const knock = (e) => {
+      const isl = e.target && e.target.closest ? e.target.closest('.island') : null;
+      if (!isl || !G.admin) return;
+      const now = Date.now();
+      if (now - (this._knockAt || 0) < 80) return;
+      this._knockAt = now;
+      isl.classList.add('tap'); setTimeout(() => isl.classList.remove('tap'), 140);
+      G.admin.tap();
+    };
+    if (window.PointerEvent) this.screen.addEventListener('pointerdown', knock);
+    else { this.screen.addEventListener('touchstart', knock, { passive: true }); this.screen.addEventListener('mousedown', knock); }
     this.screen.addEventListener('input', (e) => this.onInput(e));
     this.screen.addEventListener('change', (e) => this.onInput(e));
     this.screen.addEventListener('touchstart', (e) => e.stopPropagation(), { passive: true });
@@ -124,7 +135,7 @@ export class Phone {
     this.screen.className = 'screen app-' + this.app + (dark ? ' dark' : ' light');
     const title = TITLES[this.app];
     const back = !['home', 'facetime', 'welcome'].includes(this.app);
-    this.screen.innerHTML = `<div class="island"></div><div class="status"><span>${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}</span><span>${G.net && G.net.connected ? '🌐 ' : ''}●●● <i class="fiveg">5G</i> ▮</span></div>
+    this.screen.innerHTML = `<div class="island"></div><div class="status"><span>${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}</span><span>${G.net && G.net.connected ? '🌐 ' : ''}●●● 5G ▮</span></div>
       ${back && title ? `<div class="appbar"><button data-a="back" aria-label="Back">‹</button><b>${title}</b></div>` : ''}
       <div class="body">${fn.call(this)}</div><button class="homebar" data-a="home" aria-label="Home"></button>`;
     const inp = this.screen.querySelector('input[type=text],input:not([type]),textarea');

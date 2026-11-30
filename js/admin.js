@@ -1,4 +1,4 @@
-// Admin cheats: tap "5G" at the top of the phone 10 times in a row. A window opens with:
+// Admin cheats: tap the dynamic island at the top of the phone 10 times in a row. A window opens with:
 //  god mode, passing story chapters (each storyline), unlocking every estate, any vehicle for free, and money.
 // Everything here only changes your own save (online, other players are unaffected).
 import { G, bus, fmtMoney, escapeHtml } from './game.js';
@@ -14,14 +14,14 @@ export class Admin {
     this.taps = 0; this.lastTap = 0; this.tab = 'god';
     this.applyGod();
   }
-  // the secret knock: 10 quick taps on "5G"
+  // the secret knock: 10 quick taps on the dynamic island
   tap() {
     const now = Date.now();
     if (now - this.lastTap > 1500) this.taps = 0;
     this.lastTap = now;
     this.taps++;
     if (this.taps >= 10) { this.taps = 0; this.open(); }
-    else if (this.taps >= 7) G.ui.toast(`🛠️ ${10 - this.taps}…`, 600);
+    else if (this.taps >= 5) G.ui.toast(`🛠️ ${10 - this.taps} more…`, 700);
   }
   open() {
     if (G.phone.open) G.phone.toggle(false);
