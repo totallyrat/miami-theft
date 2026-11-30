@@ -1,0 +1,70 @@
+// A tiny MQTT 3.1.1 client over secure WebSockets, used as a message relay for "Host a game" / "Join".
+// WebRTC (PeerJS) needs a free TURN server to cross most home routers and phone networks, and those keep
+// disappearing, so two players on different networks often never connected. A public MQTT broker relays
+// every message instead: it only needs an outgoing wss:// connection, which works everywhere GitHub Pages does.
+export const BROKERS = ['wss://broker.hivemq.com:8884/mqtt', 'wss://test.mosquitto.org:8081/mqtt', 'wss://broker.emqx.io:8084/mqtt'];
+
+const enc = new TextEncoder(), dec = new TextDecoder();
+function varint(n) { const out = []; do { let d = n % 128; n = Math.floor(n / 128); if (n) d |= 128; out.push(d); } while (n); return out; }
+function str(s) { const b = enc.encode(s); return [b.length >> 8, b.length & 255, ...b]; }
+function packet(type, body) { const a = new Uint8Array(1 + varint(body.length).length + body.length); const h = [type, ...varint(body.length)]; a.set(h, 0); a.set(body, h.length); return a; }
+export const PK = {
+  connect: (id, keepalive = 30) => packet(0x10, Uint8Array.from([...str('MQTT'), 4, 0x02, keepalive >> 8, keepalive & 255, ...str(id)])),
+  subscribe: (topic, pid = 1) => packet(0x82, Uint8Array.from([pid >> 8, pid & 255, ...str(topic), 0])),
+  publish: (topic, text) => { const t = str(topic), p = enc.encode(text), b = new Uint8Array(t.length + p.length); b.set(t, 0); b.set(p, t.length); return packet(0x30, b); },
+  ping: () => Uint8Array.from([0xc0, 0]),
+  disconnect: () => Uint8Array.from([0xe0, 0]),
+};
+// split a byte stream into packets; returns the leftover bytes
+export function parse(buf, onPacket) {
+  let i = 0;
+  while (i < buf.length) {
+    if (i + 2 > buf.length) break;
+    let len = 0, mul = 1, j = i + 1, ok = false;
+    for (let k = 0; k < 4 && j < buf.length; k++, j++) { len += (buf[j] & 127) * mul; mul *= 128; if (!(buf[j] & 128)) { ok = true; j++; break; } }
+    if (!ok || j + len > buf.length) break;
+    onPacket(buf[i] >> 4, buf[i] & 15, buf.subarray(j, j + len));
+    i = j + len;
+  }
+  return buf.subarray(i);
+}
+export function readPublish(flags, body) {
+  const tl = (body[0] << 8) | body[1];
+  const topic = dec.decode(body.subarray(2, 2 + tl));
+  const qos = (flags >> 1) & 3;
+  return { topic, text: dec.decode(body.subarray(2 + tl + (qos ? 2 : 0))) };
+}
+
+export class Relay {
+  // resolves once the broker accepted us
+  static open(url, timeout = 7000) {
+    return new Promise((res, rej) => {
+      let ws;
+      try { ws = new WebSocket(url, 'mqtt'); } catch (e) { rej(e); return; }
+      ws.binaryType = 'arraybuffer';
+      const r = new Relay(ws);
+      const to = setTimeout(() => { rej(new Error('relay timeout')); try { ws.close(); } catch (e) { } }, timeout);
+      r.onconnack = (ok) => { clearTimeout(to); if (ok) res(r); else { rej(new Error('relay refused')); ws.close(); } };
+      ws.onopen = () => ws.send(PK.connect('mt' + Math.random().toString(36).slice(2, 12)));
+      ws.onerror = () => { clearTimeout(to); rej(new Error('relay unreachable')); };
+    });
+  }
+  constructor(ws) {
+    this.ws = ws; this.buf = new Uint8Array(0); this.pid = 1;
+    this.onmessage = null; this.onclose = null; this.onconnack = null;
+    ws.onmessage = (e) => {
+      const d = new Uint8Array(e.data), b = new Uint8Array(this.buf.length + d.length);
+      b.set(this.buf, 0); b.set(d, this.buf.length);
+      this.buf = parse(b, (type, flags, body) => {
+        if (type === 2) { if (this.onconnack) this.onconnack(body[1] === 0); }
+        else if (type === 3 && this.onmessage) { const m = readPublish(flags, body); this.onmessage(m.topic, m.text); }
+      }).slice();
+    };
+    ws.onclose = () => { clearInterval(this.pingT); if (this.onclose) this.onclose(); };
+    this.pingT = setInterval(() => this.raw(PK.ping()), 20000);
+  }
+  raw(a) { if (this.ws.readyState === 1) this.ws.send(a); }
+  subscribe(topic) { this.raw(PK.subscribe(topic, this.pid++ & 0xffff || 1)); }
+  publish(topic, text) { this.raw(PK.publish(topic, text)); }
+  close() { clearInterval(this.pingT); this.onclose = null; try { this.raw(PK.disconnect()); this.ws.close(); } catch (e) { } }
+}

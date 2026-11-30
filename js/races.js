@@ -217,7 +217,7 @@ export class Races {
     const P = G.player, pc = P.char, v = pc.vehicle;
     if (this.state === 'idle') {
       this.nextT -= dt;
-      if (this.nextT <= 0) { if (G.missions && G.missions.active) this.nextT = 45; else this.announce(); }
+      if (this.nextT <= 0) { if ((G.missions && G.missions.active) || (G.airRaces && G.airRaces.active)) this.nextT = 45; else this.announce(); }
       return;
     }
     if (this.state === 'announced') {

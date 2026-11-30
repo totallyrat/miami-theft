@@ -178,7 +178,7 @@ export class Phone {
       this.ensureThread('all', 'Everyone (server)', '🌐', '#1e6bff');
       if (G.net.myGang()) this.ensureThread('gang', 'Gang chat', '🦈', G.net.myGang().color);
     }
-    const items = Object.values(this.threads).filter((t) => t.msgs.length || t.id === 'all' || t.id === 'gang' || t.id.startsWith('p:')).sort((a, b) => b.last - a.last);
+    const items = Object.values(this.threads).filter((t) => t.msgs.length || t.id === 'tony' || t.id === 'all' || t.id === 'gang' || t.id.startsWith('p:')).sort((a, b) => b.last - a.last);
     let h = `<div class="ios-title">Messages</div><div class="ilist">` + items.map((t) => `<button class="thread" data-a="thread" data-v="${t.id}"><span class="av" style="background:${t.color}">${t.avatar}</span><div><b>${escapeHtml(t.name)}</b><small>${escapeHtml(t.msgs.length ? t.msgs[t.msgs.length - 1].text.slice(0, 50) : 'Say hi 👋')}</small></div>${t.unread ? `<i class="dot"></i>` : ''}</button>`).join('') + '</div>';
     if (G.net && G.net.connected) {
       const others = G.net.remoteList();
@@ -187,6 +187,13 @@ export class Phone {
     return items.length ? h : '<div class="ios-title">Messages</div><p class="muted center">No messages yet. Sign up for a job!</p>';
   }
 
+  // quick replies in Tony's thread: ask him for a hangar (the nicest one works)
+  tonyReplies() {
+    const o = G.airRaces && G.airRaces.tonyOptions();
+    if (!o) return '';
+    if (o.wait) return `<div class="qreplies"><small>🦩 Tony is ignoring you. Try again in ${o.wait} s</small></div>`;
+    return `<div class="qreplies"><small>Ask Tony for a hangar:</small>${o.list.map((r) => `<button class="qr" data-a="tonyask" data-v="${r.i}">${escapeHtml(r.text)}</button>`).join('')}</div>`;
+  }
   r_thread() {
     const t = this.threads[this.thread];
     if (!t) return '';
@@ -195,6 +202,7 @@ export class Phone {
     const bubbles = t.msgs.map((m) => `<div class="bubble ${m.from === 'me' ? 'me' : ''}">${m.from !== 'me' && m.from !== 'them' ? `<b>${escapeHtml(m.from)}</b>` : ''}${escapeHtml(m.text)}${m.link ? `<button class="loc" data-a="route" data-x="${m.link.x}" data-z="${m.link.z}" data-l="${escapeHtml(m.link.label || '')}"><span class="pin">📍</span><span><b>${escapeHtml(m.link.label || 'Location')}</b><small>Tap to route</small></span></button>` : ''}</div>`).join('');
     return `<div class="thead"><span class="av" style="background:${t.color}">${t.avatar}</span><b>${escapeHtml(t.name)}</b>${CONTACTS[t.id] ? `<button class="ft" data-a="callback" data-v="${t.id}" title="FaceTime">📹</button>` : ''}</div>
       <div class="msgs">${bubbles || '<p class="muted center">No messages yet</p>'}</div>
+      ${t.id === 'tony' ? this.tonyReplies() : ''}
       ${canSend ? `<div class="composer"><button data-a="shareloc" title="Share location">📍</button><input id="chatin" type="text" maxlength="200" placeholder="iMessage"><button data-a="send" class="send">↑</button></div>` : ''}`;
   }
 
@@ -360,7 +368,7 @@ export class Phone {
           <button class="eb ghost" data-a="route" data-x="${h.doorX}" data-z="${h.doorZ}" data-l="${escapeHtml(h.name)}">📍 Route</button></div>`;
       }
     } else {
-      out += `<div class="ehero"><b>Miami International · private hangars</b><small>Owning any hangar opens the airfield gates for you (no more trespassing) and parks a plane inside, ready to fly.</small></div>`;
+      out += `<div class="ehero"><b>Miami International · private hangars</b><small>Owning any hangar opens the airfield gates for you (no more trespassing), parks a plane inside, ready to fly, and lets you start Plane Races from the planning board. Short on cash? Ask Tony nicely in Messages 😉</small></div>`;
       for (const h of AIRPORT.hangars) {
         const mineH = hang.includes(h.id), pl = VEH[h.plane];
         out += `<div class="ecard${mineH ? ' mine' : ''}"><div class="hhead"><b>${escapeHtml(h.name)}</b><span class="etier">${h.w}×${h.d} m</span></div>
@@ -470,6 +478,7 @@ export class Phone {
       case 'abandon': G.missions.abandon(); this.render(); break;
       case 'route': G.minimap.setRoute(+b.dataset.x, +b.dataset.z, b.dataset.l, true); break;
       case 'thread': this.go('thread', v); break;
+      case 'tonyask': if (G.airRaces) { G.airRaces.askTony(+v); this.render(); } break;
       case 'callback': G.facetime && G.facetime.callFrom(v); break;
       case 'dm': { const p = G.net.remoteList().find((x) => x.id === v); if (p) { this.ensureThread('p:' + v, p.name, '👤', p.gangColor || '#555'); this.go('thread', 'p:' + v); } break; }
       case 'send': case 'shareloc': {

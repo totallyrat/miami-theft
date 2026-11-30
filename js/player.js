@@ -439,6 +439,7 @@ export class Player {
     v.ctrl.wheelie = (v.kind === 'bike' || v.kind === 'plane' || !!v.def.hop) && input.wheelieHeld;
     v.ctrl.stoppie = (v.kind === 'bike' || v.kind === 'plane' || !!v.def.hop) && input.stoppieHeld;
     if (input.pressed.horn) { v.horn = 0.4; bus.emit('horn', v); }
+    if (input.pressed.gear && v.kind === 'plane') v.toggleGear();
     if (v.police && input.pressed.horn) v.siren = !v.siren;
     if (input.pressed.enter) {
       if (Math.abs(v.speed) > 9) this.exitVehicle(true);

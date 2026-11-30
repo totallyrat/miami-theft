@@ -20,7 +20,7 @@ Then open http://localhost:8080. With Node.js installed, `node server/server.js`
 
 ## Multiplayer (up to 10 players, everyone gets their own garage)
 
-1. **Host in the browser (works on an iPad):** Phone → *Online* → *Host*. You get a 4-letter room code. Friends type the code under *Join with code* in their Online app, or open `yourgame-url/?join=CODE`. This uses WebRTC through the free PeerJS matchmaking service, so the host's device *is* the server. Very strict networks (some schools and offices) can block WebRTC; use option 2 there.
+1. **Host in the browser (works on an iPad):** Phone → *Online* → *Host*. You get a 4-letter room code. Friends type the code under *Join with code* in their Online app, or open `yourgame-url/?join=CODE`. The host's device *is* the server; messages travel through a free public MQTT relay over secure WebSockets (HiveMQ, with Mosquitto and EMQX as fallbacks), so it works between any two networks, phone data included, with nothing to install. The relay is public: room traffic (names, positions, chat) isn't private, so don't share anything sensitive in chat.
 2. **Dedicated server:** `node server/server.js 8080` (Node 16+, zero dependencies). It prints the address for friends on your Wi-Fi. They join with `ws://<ip>:8080` in the phone's Online app. A page served over https (itch.io, GitHub Pages) can only connect to `wss://`, so put the server behind an https proxy, or have everyone play from the server's own `http://` address.
 
 Shared between players: positions, vehicles, wheelies, shooting/damage, chat, location sharing, gangs (no friendly fire, gang chat, coloured blips), wardrobe changes, and the track playing in UNDR. Normally traffic, pedestrians and police are simulated locally per player, which keeps the host's load tiny.
@@ -39,7 +39,8 @@ Shared between players: positions, vehicles, wheelies, shooting/damage, chat, lo
 | Jump / handbrake | Space | ⤒ / 🅿 | A |
 | Wheelie / stoppie (bikes) | Shift / Space | WHEELIE / STOPPIE | LB / RB |
 | Join a race | stop inside the 🏁 circle for 5 s | same | same |
-| Fly a plane | W/S throttle · A/D bank · Shift pull up · Space dive / brake | joystick + PULL UP / DIVE | stick + LB / RB |
+| Fly a plane | W/S throttle · A/D bank (and nose wheel) · Shift pull up · Space push down / brake · G landing gear | joystick + PULL UP / DIVE + ⚙ | stick + LB / RB, L3 gear |
+| Plane Races | walk up to the planning board in your hangar, E | 👆 | X |
 | Phone · map · pause | Tab · M · Esc | 📱 in the bar · tap minimap | Start · Back |
 
 ## First launch
@@ -65,7 +66,11 @@ drifts, skid marks and tyre smoke, cutscenes, and smarter traffic and police. Sw
 - **Ultra detail:** see-through shop windows with **real interiors** (cafés, bars, galleries, boutiques, grocery aisles, salons, tower lobbies with reception desks and elevators), floor ledges, pilasters, glass balconies, fire escapes, AC units, rooftop plant, helipads and solar panels. Glass towers have their own curtain-wall glass with offices that light up at night.
 - **Metrorail:** an elevated line on concrete piers over the middle of the road, from MIA down Le Jeune Road, along 36th Street and down Brickell Avenue, with five stations. Silver trains run both ways and stop at every station.
 - **Miami International Airport:** north of the city. The Central Terminal is walk-in: check-in islands, departure boards, security lanes, gate lounges looking out at airliners on jet bridges, duty free and cafés. The airfield behind the fence has two runways, a taxiway, aprons, a control tower and five hangars. Going through the fence without a hangar is trespassing (two stars). **Buy a hangar** in Zamazama Estates ($150k–$1.5M): the gates open for you, the hangar doors slide open, and there's a plane inside: Skyhawk 172, Corkscrew 300 stunt plane, Vice Jet 650 or a Sunjet 737. A few planes on the ramp can be stolen too.
-- **Flying:** arcade flight model: take off past stall speed, bank to turn, stall if you climb too slow, land gently (hard landings and buildings end badly).
+- **Flying (realistic flight model):** real forces instead of "go where the nose points": thrust (props lose thrust with speed, jets don't), lift from the wing's angle of attack, drag that grows with lift and with the gear down, gravity. The plane weathervanes into the airflow, the controls get heavier and sharper with airspeed, and past the critical angle the wing **stalls**: lift collapses and a wing drops. Take off by building speed on the runway and rotating at Vr, **raise the landing gear (G)** for less drag, lower it again to land. Every plane flies differently (Skyhawk 172, Corkscrew 300, Vice Jet 650, Sunjet 737). The speedometer shows km/h, altitude, throttle, gear and STALL / ENGINE OUT warnings. Hard landings hurt, very hard ones break the gear, a gear-up landing is a belly slide in sparks, a dragged wingtip snaps off.
+- **Plane Races:** walk up to the **planning board** in any hangar you own and pick a course: **MIA Circuit** (a lap of the airfield), **Biscayne Bay Run** (Wynwood, the bay, Miami Beach) or **Skyline Slalom** (low along the bayfront past the Downtown and Brickell towers, South Beach, back up the bay). You and 4 AI pilots line up on runway 09/27 in identical Corkscrew 300s: take off and fly through the rings in order. The next ring glows yellow (the finish is green), a marker on screen points at it, the minimap shows it as a dot, and the HUD shows how far and how much higher or lower it is. Miss a ring and you have to come round again. Top 3 win cash, and your best time per course is saved.
+- **Free hangar from Tony:** no money for a hangar? Open Tony's chat in Messages and ask him for one. You get three ways to ask; only the nicest one works, and he gives you **Hangar 4** (with the Vice Jet inside). Be rude and he ignores you for a bit.
+- **Crashes break things:** everything you hit gets a **dent** right where it was hit, and the car or plane jolts. Hit something hard near a wheel and the **wheel comes off** (the car sags, pulls and grinds on sparks). In a plane, clip something with a wing (another plane, a building, a lamp post, the ground) and **that wing flies off**: you'll roll towards the missing side and have to fight to stay in the air. A head-on hit is a hard bump.
+- **Breakdowns instead of instant explosions:** a wrecked car (or plane) no longer just blows up: it breaks down, smokes and **blinks red with a big WARNING!** and a 10-second countdown before it explodes. Get out and get away.
 - **Zamazama Estates** replaces the Homes app: buy apartments, gym memberships and hangars right in the app (big buys need a second tap).
 - **Easier missions:** more health, enemies come in waves instead of all at once and shoot a bit worse. Police below 4 stars stop trying to run you over, and getting hit by a car knocks you down to half health instead of killing you.
 - **Three storylines on the same chapter system.** None are in the Jobs app: each chapter waits at a lettered marker on the map.
@@ -116,10 +121,12 @@ js/render.js                  renderer, shaders, sky, day/night, quality, dynami
 js/map.js, js/city.js         Miami layout (seeded) and the chunked geometry + collision
 js/archi.js                   building types, shop fronts + interiors, murals, plazas, sky bridges
 js/metro.js                   Metrorail guideway, stations and trains
-js/airport.js                 Miami International Airport, gates, hangars, trespassing
+js/airport.js                 Miami International Airport, gates, hangars + planning boards, trespassing
+js/flight.js                  flight model (forces, stall, gear, wing loss, landings) + AI autopilot
+js/airrace.js                 Plane Races (courses, rings, AI pilots) + Tony's hangar chat
 js/models.js                  binary model loader + procedural vehicles/people/props
 js/characters.js              poses, movement, instanced character rendering
-js/vehicles.js                vehicle data, car (gearbox, weight, grip) + bike + plane physics, spinning wheels, rendering
+js/vehicles.js                vehicle data, car (gearbox, weight, grip) + bike physics, dents, parts breaking off, breakdowns, rendering
 js/tuning.js                  Race Eligible cars, car stats, performance index, Auto Shop parts
 js/races.js                   street races: group-chat pins, routes, barricades, arrows, AI racers
 js/autoshop.js                Auto Shop tuning menu
@@ -138,6 +145,7 @@ js/casino.js                  casino games + the Lucky Wheel
 js/buildings.js               apartment towers, lobbies, floors, gyms, rooftops, the casino + UNDR
 js/story.js                   the storyline engine + Tony's chapters
 js/net.js, js/roomcore.js     multiplayer client + shared room logic
+js/relay.js                   tiny MQTT-over-WebSocket client (the browser multiplayer relay)
 server/server.js              optional dedicated server (Node, no dependencies)
 tools/convert_models.py       rebuilds assets/models.bin from Models/ (Blender 3.x)
 ```

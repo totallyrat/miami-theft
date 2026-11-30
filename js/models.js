@@ -220,9 +220,11 @@ function fuselage(b, secs, col, flag = F.PAINT) {
     b.hexa([[-wa, ba, za], [wa, ba, za], [wb, bb, zb], [-wb, bb, zb], [-wa, ta, za], [wa, ta, za], [wb, tb, zb], [-wb, tb, zb]], col, flag, { bottom: true, front: i === secs.length - 2, back: i === 0 });
   }
 }
-function wing(b, z, y, span, root, tip, sweep, col, flag = F.PAINT, t = 0.18, dihedral = 0) {
-  // two tapered panels meeting at x = 0
+function wing(b, z, y, span, root, tip, sweep, col, flag = F.PAINT, t = 0.18, dihedral = 0, main = false) {
+  // two tapered panels meeting at x = 0 (main wings go to their own parts so they can break off)
+  const B0 = b;
   for (const s of [1, -1]) {
+    b = main && B0.parts ? (s > 0 ? B0.parts.wingL : B0.parts.wingR) : B0;
     const xr = 0, xt = s * span / 2, yt = y + dihedral;
     const P = [[xr, y, z - root / 2], [xt, yt, z - sweep - tip / 2], [xt, yt, z - sweep + tip / 2], [xr, y, z + root / 2]];
     const v = s > 0 ? [P[0], P[1], P[2], P[3]] : [P[1], P[0], P[3], P[2]];
@@ -242,9 +244,11 @@ function strut(b, a, c, t, col) {
   b.pop();
 }
 function gear(b, x, z, r, h, w = 0.18) {
+  if (b.parts) { b.parts.gearTop = Math.max(b.parts.gearTop || 0, h); b = b.parts.gear; }
   b.box(x, r, z, 0.08, h - r, 0.08, 0x2a2a2a, F.METAL);
   b.cyl(x - w / 2, r, z, r, w, 8, DARK, F.RUBBER, 'x');
 }
+const side = (b, s) => (b.parts ? (s > 0 ? b.parts.wingL : b.parts.wingR) : b);
 const PLANES = {
   cessna(b) {
     fuselage(b, [[-4.6, 0.12, 1.7, 2.15], [-1.6, 0.45, 1.15, 2.25], [0.2, 0.6, 0.85, 2.4], [2.6, 0.6, 0.85, 2.15], [3.5, 0.45, 1.05, 1.9]], W_, 255);
@@ -256,9 +260,9 @@ const PLANES = {
     }
     b.hexa([[-0.55, 2.15, 2.6], [0.55, 2.15, 2.6], [0.45, 1.85, 3.35], [-0.45, 1.85, 3.35], [-0.55, 2.4, 2.25], [0.55, 2.4, 2.25], [0.45, 2.15, 2.55], [-0.45, 2.15, 2.55]], GLASS);
     b.cyl(0, 1.5, 3.5, 0.32, 0.45, 8, 0x333333, F.METAL, 'z', 0.08);
-    wing(b, 1.4, 2.4, 11, 1.6, 1.2, 0.15, W_, 255, 0.16);
-    for (const s of [1, -1]) { b.box(s * 5.3, 2.42, 1.3, 0.25, 0.14, 1.2, 0xffffff, F.PAINT); b.box(s * 5.45, 2.45, 1.3, 0.1, 0.1, 0.2, s > 0 ? 0xff2020 : 0x20ff40, F.EMIT); }
-    for (const s of [1, -1]) strut(b, [s * 0.6, 1.05, 1.5], [s * 2.6, 2.4, 1.4], 0.08, W_);
+    wing(b, 1.4, 2.4, 11, 1.6, 1.2, 0.15, W_, 255, 0.16, 0, true);
+    for (const s of [1, -1]) { side(b, s).box(s * 5.3, 2.42, 1.3, 0.25, 0.14, 1.2, 0xffffff, F.PAINT); side(b, s).box(s * 5.45, 2.45, 1.3, 0.1, 0.1, 0.2, s > 0 ? 0xff2020 : 0x20ff40, F.EMIT); }
+    for (const s of [1, -1]) strut(side(b, s), [s * 0.6, 1.05, 1.5], [s * 2.6, 2.4, 1.4], 0.08, W_);
     wing(b, -4.0, 1.95, 3.6, 1.0, 0.7, 0.2, W_, 255, 0.1);
     finV(b, -4.6, -3.2, 2.1, 1.5, 0.5, 0xffffff, F.PAINT);
     b.box(0, 3.15, -4.75, 0.1, 0.25, 0.25, 0xff2020, F.EMIT);
@@ -268,8 +272,8 @@ const PLANES = {
     fuselage(b, [[-3.6, 0.1, 1.2, 1.55], [-1.2, 0.42, 0.75, 1.65], [0.6, 0.5, 0.6, 1.7], [2.2, 0.5, 0.65, 1.55], [3.1, 0.38, 0.85, 1.4]], 0xffffff);
     b.hexa([[-0.38, 1.6, -0.8], [0.38, 1.6, -0.8], [0.38, 1.6, 0.9], [-0.38, 1.6, 0.9], [-0.2, 2.05, -0.5], [0.2, 2.05, -0.5], [0.22, 1.95, 0.6], [-0.22, 1.95, 0.6]], GLASS);
     b.cyl(0, 1.1, 3.1, 0.3, 0.4, 8, 0xd8d8d8, F.METAL, 'z', 0.06);
-    wing(b, 0.9, 0.7, 8, 1.8, 1.0, 0.3, 0xffffff, F.PAINT, 0.16);
-    for (const s of [1, -1]) for (let k = 0; k < 3; k++) b.box(s * (1.2 + k * 1.1), 0.88, 0.9, 0.45, 0.02, 1.4, 0xffffff); // sunburst stripes
+    wing(b, 0.9, 0.7, 8, 1.8, 1.0, 0.3, 0xffffff, F.PAINT, 0.16, 0, true);
+    for (const s of [1, -1]) for (let k = 0; k < 3; k++) side(b, s).box(s * (1.2 + k * 1.1), 0.88, 0.9, 0.45, 0.02, 1.4, 0xffffff); // sunburst stripes
     wing(b, -3.1, 1.25, 3.0, 0.9, 0.6, 0.2, 0xffffff, F.PAINT, 0.08);
     finV(b, -3.6, -2.4, 1.5, 1.2, 0.4, 0x222222, 255);
     gear(b, 0.9, 1.2, 0.28, 0.8); gear(b, -0.9, 1.2, 0.28, 0.8); b.cyl(0, 1.05, -3.4, 0.1, 0.06, 6, DARK, F.RUBBER, 'x');
@@ -283,7 +287,7 @@ const PLANES = {
       q(-7, 6.5, 1.55, 1.75, 0xffffff, F.PAINT);
     }
     b.hexa([[-0.6, 2.35, 5.1], [0.6, 2.35, 5.1], [0.35, 2.0, 6.4], [-0.35, 2.0, 6.4], [-0.62, 2.8, 4.8], [0.62, 2.8, 4.8], [0.4, 2.3, 6.1], [-0.4, 2.3, 6.1]], GLASS);
-    wing(b, 0.2, 1.25, 13.5, 3.2, 1.2, 2.3, 0xe8e8e8, 255, 0.22, 0.35);
+    wing(b, 0.2, 1.25, 13.5, 3.2, 1.2, 2.3, 0xe8e8e8, 255, 0.22, 0.35, true);
     for (const s of [1, -1]) { b.cyl(s * 1.6, 2.5, -4.4, 0.55, 3.0, 10, 0xe8e8e8, F.METAL, 'z'); b.cyl(s * 1.6, 2.5, -4.42, 0.42, 0.04, 10, 0x222222, 255, 'z'); b.box(s * 1.15, 2.4, -3.3, 0.6, 0.2, 1.2, 0xffffff); }
     finV(b, -7.4, -5.0, 2.7, 3.0, 1.6, 0xffffff, F.PAINT, 0.14);
     wing(b, -8.4, 5.6, 5.0, 1.4, 0.8, 0.7, 0xffffff, 255, 0.1);
@@ -309,11 +313,12 @@ const PLANES = {
       q(L1 - 5.5, L1 - 4.4, yc - 0.9, yc + 1.2, 0xd8d8d8, F.METAL); // door
     }
     b.hexa([[-1.0, yc + 0.6, L1 - 0.2], [1.0, yc + 0.6, L1 - 0.2], [0.6, yc + 0.6, L1 + 1.0], [-0.6, yc + 0.6, L1 + 1.0], [-1.1, yc + 1.4, L1 - 0.6], [1.1, yc + 1.4, L1 - 0.6], [0.6, yc + 0.95, L1 + 0.8], [-0.6, yc + 0.95, L1 + 0.8]], GLASS);
-    wing(b, 0, 2.4, 34, 7.0, 2.0, 7.5, 0xdcdfe3, F.METAL, 0.45, 1.4);
+    wing(b, 0, 2.4, 34, 7.0, 2.0, 7.5, 0xdcdfe3, F.METAL, 0.45, 1.4, true);
     for (const s of [1, -1]) {
-      b.cyl(s * 6.2, 1.6, -0.6, 1.25, 4.2, 12, 0xc8ccd2, F.METAL, 'z'); b.cyl(s * 6.2, 1.6, 3.58, 1.0, 0.04, 12, 0x2a2a2a, 255, 'z');
-      b.box(s * 6.2, 2.4, 0.6, 0.35, 0.6, 3.0, 0xdcdfe3, F.METAL);
-      b.box(s * 16.8, 3.85, -7.6, 0.25, 0.25, 0.4, s > 0 ? 0xff2020 : 0x20ff40, F.EMIT);
+      const w = side(b, s);
+      w.cyl(s * 6.2, 1.6, -0.6, 1.25, 4.2, 12, 0xc8ccd2, F.METAL, 'z'); w.cyl(s * 6.2, 1.6, 3.58, 1.0, 0.04, 12, 0x2a2a2a, 255, 'z');
+      w.box(s * 6.2, 2.4, 0.6, 0.35, 0.6, 3.0, 0xdcdfe3, F.METAL);
+      w.box(s * 16.8, 3.85, -7.6, 0.25, 0.25, 0.4, s > 0 ? 0xff2020 : 0x20ff40, F.EMIT);
     }
     finV(b, L0 - 4, L0 + 2, yc + 1.0, 7.5, 4.5, W_, F.PAINT, 0.22);
     wing(b, L0 - 2, yc + 0.8, 12, 3.6, 1.4, 3.2, 0xdcdfe3, F.METAL, 0.18, 0.5);
@@ -564,6 +569,10 @@ const BIKES = {
 // geometry cache
 const GEO = {};
 const BIKE_INFO = {};
+// plane wings + landing gear (drawn separately: wings break off, gear retracts)
+const PLANEPARTS = {};
+export function planeParts(name) { if (!PLANEPARTS[name]) vehicleGeo(name); return PLANEPARTS[name]; }
+
 // wheels that spin + steer: [{key, pivot:[x,y,z], front, left, r, geo}] for imported (wheel* parts) and procedural cars
 const WHEELSETS = {};
 export function wheelSet(model) {
@@ -599,8 +608,11 @@ function wheelGeo(wd, left) {
 export function vehicleGeo(name) {
   if (GEO[name]) return GEO[name];
   const b = new GeoBuilder();
-  if (PLANES[name]) PLANES[name](b);
-  else if (BUILDERS[name]) {
+  if (PLANES[name]) {
+    if (name !== 'prop') b.parts = { wingL: new GeoBuilder(), wingR: new GeoBuilder(), gear: new GeoBuilder(), gearTop: 0 };
+    PLANES[name](b);
+    if (b.parts) PLANEPARTS[name] = { wingL: b.parts.wingL.build(), wingR: b.parts.wingR.build(), gear: b.parts.gear.build(), gearTop: b.parts.gearTop };
+  } else if (BUILDERS[name]) {
     b.wheelSink = [];
     BUILDERS[name](b);
     const geos = {};

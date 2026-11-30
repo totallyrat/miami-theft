@@ -125,6 +125,7 @@ body.touch.ingame #touch { display: block; }
 #touch.ctx-bike .tbtn[data-act=jump] { display: none; }
 #touch.ctx-veh .tbtn[data-act=enter] { right: 0; bottom: 150px; }
 #touch.ctx-veh .tbtn[data-act=jump] { right: 0; bottom: 0; width: 74px; height: 74px; }
+#touch.ctx-plane .tbtn[data-act=gear] { display: grid; right: 84px; bottom: 150px; }
 #touch .plane-only { display: none; } #touch.ctx-plane .plane-only { display: inline; } #touch.ctx-plane .nplane { display: none; }
 #touch .veh-only { display: none; } #touch.ctx-veh .veh-only { display: inline; } #touch.ctx-veh .foot-only { display: none; }
 body.touch #invbar .slot { width: 48px; height: 48px; }
@@ -557,3 +558,30 @@ body.cutscene #hud > *:not(#toasts):not(#bigtext):not(#tags), body.cutscene #tou
 #racehud .rh-join.bad { color: #ff8a8a; }
 #racehud .rh-bar { display: block; height: 5px; margin-top: 5px; background: rgba(255, 255, 255, 0.15); border-radius: 3px; overflow: hidden; }
 #racehud .rh-bar i { display: block; height: 100%; background: #3dff8b; }
+
+#speedo .pl { display: block; font-size: 10px; opacity: 0.85; white-space: nowrap; }
+#speedo .stall { display: block; color: #ff3b3b; font-weight: 900; font-size: 12px; animation: blink 0.5s steps(2) infinite; }
+@keyframes blink { 50% { opacity: 0; } }
+.warntag { position: absolute; left: 0; top: 0; color: #ff2b2b; font-weight: 900; font-size: 18px; letter-spacing: 0.06em; text-shadow: 0 0 6px #000, 0 2px 0 #000; animation: blink 0.5s steps(2) infinite; white-space: nowrap; will-change: transform; }
+#warnbig { position: absolute; top: 34%; left: 50%; transform: translateX(-50%); color: #ff2b2b; font-size: 44px; font-weight: 900; text-shadow: 0 0 12px #000, 0 3px 0 #000; animation: blink 0.45s steps(2) infinite; display: none; pointer-events: none; text-align: center; }
+#warnbig small { display: block; font-size: 16px; color: #fff; }
+
+/* ---------- Plane Races */
+#airhud { position: absolute; top: 64px; left: 50%; transform: translateX(-50%); display: flex; gap: 10px; align-items: center; background: rgba(10, 14, 22, 0.74); border: 1px solid rgba(77, 216, 255, 0.45); border-radius: 14px; padding: 6px 14px; color: #fff; pointer-events: none; z-index: 5; white-space: nowrap; }
+#airhud .rh-pos b { font-size: 30px; font-weight: 900; color: #4dd8ff; } #airhud .rh-pos small { font-size: 14px; opacity: 0.8; }
+#airhud .rh-info { display: flex; gap: 12px; font-size: 12px; opacity: 0.92; } #airhud .rh-info b { font-size: 14px; }
+#airhud .up { color: #3dff8b; } #airhud .dn { color: #ff922b; }
+#airhud .rh-warn { color: #ff6b6b; font-weight: 900; font-size: 13px; animation: blink 0.5s steps(2) infinite; }
+.ringtag { position: absolute; left: 0; top: 0; padding: 3px 9px; border-radius: 10px; background: rgba(255, 210, 63, 0.92); color: #111; font-weight: 800; font-size: 12px; pointer-events: none; white-space: nowrap; box-shadow: 0 0 12px rgba(255, 210, 63, 0.6); will-change: transform; }
+.ringtag.fin { background: rgba(61, 255, 139, 0.92); box-shadow: 0 0 12px rgba(61, 255, 139, 0.6); }
+.ringtag.edge { border: 2px solid #fff; }
+.ar-list { display: flex; flex-direction: column; gap: 8px; margin: 10px 0; }
+.ar-c { display: flex; gap: 12px; align-items: center; justify-content: space-between; padding: 10px 12px; border-radius: 12px; background: rgba(255, 255, 255, 0.06); }
+.ar-c small { display: block; opacity: 0.8; margin-top: 2px; } .ar-c .ar-s { color: #4dd8ff; opacity: 1; }
+.ar-go { border: 0; background: #1d6fd8; color: #fff; font-weight: 800; padding: 10px 18px; border-radius: 12px; cursor: pointer; flex: none; }
+.ar-go:disabled { opacity: 0.4; cursor: default; }
+.ar-why { color: #ff8a8a; font-weight: 700; }
+.qreplies { display: flex; flex-direction: column; gap: 6px; padding: 8px 2px 4px; border-top: 1px solid #e5e5ea; }
+.qreplies small { color: #8e8e93; font-size: 11px; }
+.qr { text-align: left; background: #e9f2ff; color: #0a3d91; border: 1px solid #b9d4ff; border-radius: 14px; padding: 8px 10px; font-size: 12px; cursor: pointer; }
+.qr:hover { background: #d4e6ff; }

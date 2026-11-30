@@ -201,7 +201,35 @@ export class UI {
   }
 
   // ------------------------------------------------------------ per frame
+  // ⚠ WARNING! over every broken-down vehicle near you (they blow up 10 s later), big one for your own
+  updateWarnings() {
+    const tags = document.getElementById('tags'), cam = G.camera;
+    if (!tags || !cam) return;
+    const pool = this._wpool || (this._wpool = []);
+    const pv = this._pv || (this._pv = new G.THREE.Vector3());
+    let n = 0;
+    for (const v of G.vehicles.list) {
+      if (!v.broken || v.destroyed || v.boomT === undefined) continue;
+      if (Math.hypot(v.x - cam.position.x, v.z - cam.position.z) > 110) continue;
+      pv.set(v.x, v.y + (v.def.len > 8 ? 4.5 : 2.7), v.z).project(cam);
+      if (pv.z > 1 || Math.abs(pv.x) > 1.2 || Math.abs(pv.y) > 1.2) continue;
+      let el = pool[n];
+      if (!el) { el = document.createElement('div'); el.className = 'warntag'; tags.appendChild(el); pool[n] = el; }
+      el.style.display = 'block';
+      el.textContent = `⚠ WARNING! ${Math.max(0, Math.ceil(v.boomT))}`;
+      el.style.transform = `translate(${(pv.x * 0.5 + 0.5) * innerWidth}px, ${(-pv.y * 0.5 + 0.5) * innerHeight}px) translate(-50%, -100%)`;
+      n++;
+    }
+    for (let i = n; i < pool.length; i++) pool[i].style.display = 'none';
+    let big = this._warnBig;
+    if (!big) { big = this._warnBig = document.createElement('div'); big.id = 'warnbig'; document.getElementById('hud').appendChild(big); }
+    const mv = G.player.vehicle;
+    if (mv && mv.broken && !mv.destroyed && mv.boomT !== undefined) { big.style.display = 'block'; big.innerHTML = `WARNING!<small>It blows in ${Math.max(0, Math.ceil(mv.boomT))} s: get out!</small>`; }
+    else big.style.display = 'none';
+  }
+
   update(dt) {
+    this.updateWarnings();
     const P = G.player, c = P.char, d = G.save.data;
     if (d.money !== this.lastMoney) { this.el.money.textContent = fmtMoney(d.money); this.lastMoney = d.money; }
     const pol = G.police;
@@ -256,7 +284,8 @@ export class UI {
     this.el.cross.classList.toggle('lock', !!P.aimTarget);
     // speedometer
     const v = c.vehicle;
-    if (v) { this.el.speedo.style.display = 'block'; this.el.speedo.innerHTML = `<b>${Math.round(Math.abs(v.speed) * 3.6)}</b><small>km/h</small>${v.kind === 'car' && v.gear ? `<i class="gear">${v.reverse ? 'R' : v.gear}</i><span class="rpm"><i style="width:${Math.round(Math.min(1, (v.rpm || 0) / v.spec.redline) * 100)}%"></i></span>` : ''}${v.health < v.maxHealth * 0.3 ? '<em>🔥</em>' : ''}`; }
+    if (v && v.kind === 'plane' && v.vel) { this.el.speedo.style.display = 'block'; const alt = Math.max(0, v.y - Math.max(0, G.map.groundY(v.x, v.z))); this.el.speedo.innerHTML = `<b>${Math.round(v.vel.length() * 3.6)}</b><small>km/h</small><span class="pl">ALT ${Math.round(alt)} m · THR ${Math.round(v.thr * 100)}% · GEAR ${v.gearOk === false ? 'BROKEN' : v.gearDown ? (v.gearT > 0.95 ? 'DOWN' : '···') : (v.gearT < 0.05 ? 'UP' : '···')}</span>${!v.grounded && Math.abs(v.aoa || 0) > 0.24 ? '<span class="stall">STALL</span>' : ''}${v.broken ? '<span class="stall">ENGINE OUT</span>' : ''}`; }
+    else if (v) { this.el.speedo.style.display = 'block'; this.el.speedo.innerHTML = `<b>${Math.round(Math.abs(v.speed) * 3.6)}</b><small>km/h</small>${v.kind === 'car' && v.gear ? `<i class="gear">${v.reverse ? 'R' : v.gear}</i><span class="rpm"><i style="width:${Math.round(Math.min(1, (v.rpm || 0) / v.spec.redline) * 100)}%"></i></span>` : ''}${v.health < v.maxHealth * 0.3 ? '<em>🔥</em>' : ''}`; }
     else this.el.speedo.style.display = 'none';
     // wheelie gauge
     this.updateTrick(v);

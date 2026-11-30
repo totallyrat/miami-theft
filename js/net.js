@@ -1,17 +1,17 @@
 // Multiplayer client. Two ways to play together:
-//  * Host in the browser (any device, even an iPad): WebRTC via PeerJS, friends join with a 4-letter code.
+//  * Host in the browser (any device, even an iPad): messages go through a public MQTT relay (relay.js), friends join with a 4-letter code.
 //  * Dedicated server: `node server/server.js` (tiny, zero dependencies), friends connect via ws://host:8080
 // World NPCs/traffic/cops are local to each player; players, their vehicles, shots, chat and gangs are shared.
 import * as THREE from './three.js';
 import { G, bus, clamp, lerp, angLerp, escapeHtml, dist } from './game.js';
 import { RoomCore, PROTOCOL } from './roomcore.js';
+import { Relay, BROKERS } from './relay.js';
 import { Character, ALL_PEOPLE } from './characters.js';
 import { Vehicle, VEH } from './vehicles.js';
 import { angDiff } from './game.js';
 import { WEAPONS, rayVehicle } from './weapons.js';
 
-const PEERJS_URL = 'https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js';
-const PREFIX = 'miamitheft-v1-';
+const TOPIC = 'miamitheft/v2/';
 const TYPES = Object.keys(VEH);
 const STATES = ['stand', 'sit', 'bike', 'swim', 'ragdoll', 'dead'];
 const MODELS_N = ['male', 'female', 'cop', 'swat', 'pedA', 'pedB', 'pedC', 'pedD', ...ALL_PEOPLE.slice(4)];
@@ -21,14 +21,6 @@ const unhex = (h) => [((h >> 16) & 255) / 255, ((h >> 8) & 255) / 255, (h & 255)
 const SEND_HZ = 10;
 const DELAY = 0.12; // interpolation delay (s)
 
-function loadPeerJS() {
-  if (window.Peer) return Promise.resolve();
-  return new Promise((res, rej) => {
-    const s = document.createElement('script');
-    s.src = PEERJS_URL; s.onload = res; s.onerror = () => rej(new Error('Could not load PeerJS (are you offline?)'));
-    document.head.appendChild(s);
-  });
-}
 function makeCode() { const a = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; let s = ''; for (let i = 0; i < 4; i++) s += a[(Math.random() * a.length) | 0]; return s; }
 
 export class Net {
@@ -61,25 +53,37 @@ export class Net {
   }
 
   // ------------------------------------------------------------ connect
+  // Browser hosting goes through a public MQTT relay (see relay.js): every message travels host <-> broker <-> client
+  // over wss://, so it works between any two networks without WebRTC/TURN. Topics: <base>/h to the host,
+  // <base>/c/<id> to one client.
+  async openRelay(from = 0) {
+    let last = null;
+    for (let i = from; i < BROKERS.length; i++) {
+      try { return { relay: await Relay.open(BROKERS[i]), idx: i }; } catch (e) { last = e; }
+    }
+    throw new Error('Could not reach the multiplayer relay (are you offline?)');
+  }
   async host() {
-    await loadPeerJS();
     this.isHost = true;
     const room = this.room = new RoomCore((id, msg) => this.roomSend(id, msg), (m) => G.ui.toast('🌐 ' + m));
-    this.conns = new Map();
-    let peer, code;
-    for (let attempt = 0; attempt < 4; attempt++) {
-      code = makeCode();
-      try { peer = await this.openPeer(PREFIX + code); break; } catch (e) { if (attempt === 3) throw e; }
-    }
-    this.peer = peer; this.code = code;
-    peer.on('connection', (conn) => {
-      conn.on('open', () => { this.conns.set(conn.peer, conn); room.addClient(conn.peer); });
-      conn.on('data', (msg) => room.handle(conn.peer, typeof msg === 'string' ? JSON.parse(msg) : msg));
-      conn.on('close', () => { this.conns.delete(conn.peer); room.removeClient(conn.peer); });
-      conn.on('error', () => { this.conns.delete(conn.peer); room.removeClient(conn.peer); });
-    });
-    peer.on('disconnected', () => { try { peer.reconnect(); } catch (e) { } });
-    // the host is also a player: loopback "connection"
+    const { relay } = await this.openRelay();
+    const code = this.code = makeCode();
+    this.relay = relay;
+    const base = TOPIC + code;
+    relay.subscribe(base + '/h');
+    const seen = this.seen = new Map();
+    relay.onmessage = (topic, text) => {
+      let w; try { w = JSON.parse(text); } catch (e) { return; }
+      const id = w && w.f;
+      if (!id || typeof id !== 'string' || id === this.localId) return;
+      if (w.m && w.m.t === 'bye') { if (seen.delete(id)) room.removeClient(id); return; }
+      if (!seen.has(id)) room.addClient(id);
+      seen.set(id, Date.now());
+      room.handle(id, w.m);
+    };
+    relay.onclose = () => this.onClose('Lost the connection to the relay');
+    // players who go quiet for 15 s are gone (closed the tab, lost signal)
+    this.reapT = setInterval(() => { const now = Date.now(); for (const [id, t] of seen) if (now - t > 15000) { seen.delete(id); room.removeClient(id); } }, 3000);
     this.localId = 'host';
     room.addClient(this.localId);
     this.sendRaw = (msg) => room.handle(this.localId, msg);
@@ -88,35 +92,41 @@ export class Net {
   }
   roomSend(id, msg) {
     if (id === this.localId) { this.onMessage(msg); return; }
-    const c = this.conns.get(id);
-    if (c && c.open) c.send(msg);
-  }
-  openPeer(id) {
-    return new Promise((res, rej) => {
-      const p = id ? new window.Peer(id, { debug: 0 }) : new window.Peer({ debug: 0 });
-      const to = setTimeout(() => rej(new Error('Timed out reaching the matchmaking server')), 12000);
-      p.on('open', () => { clearTimeout(to); res(p); });
-      p.on('error', (e) => { clearTimeout(to); rej(e); });
-    });
+    if (this.relay) this.relay.publish(TOPIC + this.code + '/c/' + id, JSON.stringify(msg));
   }
   async join(code) {
-    await loadPeerJS();
-    this.code = code.toUpperCase();
-    const peer = this.peer = await this.openPeer(null);
-    const conn = peer.connect(PREFIX + this.code, { reliable: true, serialization: 'json' });
-    return new Promise((res, rej) => {
-      const to = setTimeout(() => rej(new Error('No game found with code ' + this.code)), 12000);
-      peer.on('error', (e) => { clearTimeout(to); rej(new Error(e.type === 'peer-unavailable' ? 'No game found with code ' + this.code : String(e))); });
-      conn.on('open', () => {
-        clearTimeout(to);
-        this.conn = conn;
-        this.sendRaw = (msg) => conn.open && conn.send(msg);
-        conn.on('data', (msg) => this.onMessage(typeof msg === 'string' ? JSON.parse(msg) : msg));
-        conn.on('close', () => this.onClose('The host left the game'));
+    this.code = code.toUpperCase().replace(/[^A-Z0-9]/g, '');
+    const base = TOPIC + this.code, me = 'p' + Math.random().toString(36).slice(2, 10);
+    // the host sits on the first relay it could reach: try them in the same order until it answers
+    for (let i = 0; i < BROKERS.length; i++) {
+      let r;
+      try { r = await this.openRelay(i); } catch (e) { break; }
+      i = r.idx;
+      const relay = r.relay;
+      relay.subscribe(base + '/c/' + me);
+      const ok = await new Promise((res) => {
+        let done = false;
+        relay.onmessage = (topic, text) => {
+          let m; try { m = JSON.parse(text); } catch (e) { return; }
+          this.lastHost = Date.now();
+          if (!done) { done = true; clearInterval(hi); res(true); }
+          this.onMessage(m);
+        };
+        this.sendRaw = (msg) => relay.publish(base + '/h', JSON.stringify({ f: me, m: msg }));
+        const hi = setInterval(() => { if (!done) this.onOpen(); }, 1200);
         this.onOpen();
-        res();
+        setTimeout(() => { if (!done) { done = true; clearInterval(hi); res(false); } }, 5000);
       });
-    });
+      if (ok) {
+        this.relay = relay; this.myRelayId = me; this.lastHost = Date.now();
+        relay.onclose = () => this.onClose('Lost the connection to the relay');
+        this.hostWatch = setInterval(() => { if (this.connected && Date.now() - this.lastHost > 15000) this.leave('The host left the game'); }, 2000);
+        return;
+      }
+      relay.close();
+    }
+    this.sendRaw = null;
+    throw new Error('No game found with code ' + this.code);
   }
   joinServer(url) {
     if (!/^wss?:\/\//.test(url)) url = (location.protocol === 'https:' ? 'wss://' : 'ws://') + url;
@@ -138,17 +148,21 @@ export class Net {
   }
   send(msg) { if (this.sendRaw && this.connected) this.sendRaw(msg); }
 
-  leave() {
-    try { if (this.peer) this.peer.destroy(); } catch (e) { }
+  leave(reason = null) {
+    try { if (this.relay && this.myRelayId && this.sendRaw) this.sendRaw({ t: 'bye' }); } catch (e) { }
+    try { if (this.relay) this.relay.close(); } catch (e) { }
     try { if (this.ws) this.ws.close(); } catch (e) { }
-    this.onClose(null);
+    this.onClose(reason);
   }
   onClose(reason) {
     const was = this.connected;
     this.connected = false;
     for (const id of [...this.remotes.keys()]) this.removeRemote(id);
     this.clearProxies(); this.authority = null;
-    this.peer = null; this.ws = null; this.conn = null; this.room = null; this.isHost = false; this.code = null;
+    clearInterval(this.reapT); clearInterval(this.hostWatch);
+    if (this.relay) { this.relay.onclose = null; try { this.relay.close(); } catch (e) { } }
+    this.relay = null; this.myRelayId = null; this.seen = null; this.sendRaw = null;
+    this.ws = null; this.room = null; this.isHost = false; this.code = null;
     if (reason && was) { G.ui.toast('🌐 ' + reason); G.ui.bigText('DISCONNECTED', '#4da3ff', reason); }
     bus.emit('netChanged');
     G.ui.buildInv();

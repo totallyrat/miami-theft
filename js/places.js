@@ -146,6 +146,7 @@ export class Places {
       }
     }
     if (G.autoshops) G.autoshops.update();
+    if (G.airRaces) G.airRaces.prompt();
     // the bank vault drill
     for (const s of this.shops) if (s.bank) this.updateVault(s, dt);
   }

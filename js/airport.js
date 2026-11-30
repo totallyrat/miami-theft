@@ -367,9 +367,40 @@ function hangar(city, h, refs) {
   b.boxMM(x1 - 9, 0, z1 - 7, x1 - 0.4, 6.8, z1 - 0.4, 0xe8e4dc, F.WIN);
   city.collider(x1 - 9, z1 - 7, x1 - 0.4, z1 - 0.4, 6.8, 'building');
   city.collider(x0 + 1, z1 - 1.6, x0 + 12, z1 - 0.4, 1.4, 'wall');
+  planningBoard(city, h);
   // the door: a collider that switches off when you own the hangar (panels animated in Airport)
   const dc = city.collider(h.x - dw / 2, z0 - 0.3, h.x + dw / 2, z0 + 0.3, WH - 1.2, 'wall');
   refs.doors.push({ h, col: dc, dw, WH, z0 });
+}
+
+// Plane Races sign-up: a whiteboard on a stand against the left wall, with the course map drawn on it
+export const boardPos = (h) => ({ x: h.x - h.w / 2 + 0.55, z: h.z + h.d / 2 - 10 });
+function planningBoard(city, h) {
+  const bp = boardPos(h), d = city.D(bp.x, bp.z);
+  // local frame: +z points out of the wall (world +x), +x runs along the wall (world -z)
+  d.push(new THREE.Matrix4().makeTranslation(bp.x, 0, bp.z).multiply(new THREE.Matrix4().makeRotationY(Math.PI / 2)));
+  for (const s of [-1, 1]) { d.box(s * 1.7, 0, 0.35, 0.1, 1.0, 0.1, 0x4a4f56, F.METAL); d.box(s * 1.7, 0, 0.35, 0.5, 0.06, 0.6, 0x4a4f56, F.METAL); }
+  d.box(0, 0.95, 0.3, 3.9, 2.15, 0.1, 0x30353c, F.METAL);
+  d.box(0, 1.0, 0.36, 3.7, 2.0, 0.02, 0xf4f4ef);
+  // the map: bay, land, both runways
+  d.box(-0.3, 1.22, 0.375, 2.7, 1.42, 0.01, 0x3d7bbf);
+  d.box(-0.95, 1.22, 0.38, 1.4, 1.42, 0.01, 0x9cc77a);
+  d.box(-0.95, 2.36, 0.39, 1.2, 0.06, 0.01, 0x4a4a4a); d.box(-0.9, 2.2, 0.39, 1.0, 0.06, 0.01, 0x4a4a4a);
+  // the route in red marker, rings as yellow dots
+  const pts = [[-1.45, 2.39], [-0.75, 2.4], [-0.4, 2.15], [-0.45, 1.7], [-0.1, 1.45], [0.45, 1.6], [0.75, 2.0], [0.4, 2.3], [-0.3, 2.5], [-1.2, 2.23]];
+  for (let i = 1; i < pts.length; i++) {
+    const [ax, ay] = pts[i - 1], [bx, by] = pts[i], L = Math.hypot(bx - ax, by - ay);
+    d.push(new THREE.Matrix4().makeTranslation((ax + bx) / 2, (ay + by) / 2, 0.4).multiply(new THREE.Matrix4().makeRotationZ(Math.atan2(by - ay, bx - ax))));
+    d.box(0, -0.018, 0, L, 0.036, 0.012, 0xd62828);
+    d.pop();
+    d.box(bx, by - 0.05, 0.405, 0.1, 0.1, 0.012, 0xffd23f, F.EMIT);
+  }
+  // polaroids + sticky notes, title
+  d.box(1.35, 1.75, 0.38, 0.55, 0.45, 0.01, 0xffffff); d.box(1.35, 1.82, 0.39, 0.45, 0.32, 0.01, 0x6aa8d8);
+  d.box(1.3, 1.15, 0.38, 0.45, 0.42, 0.01, 0xffe066); d.box(1.32, 2.35, 0.38, 0.4, 0.3, 0.01, 0xff9ec7);
+  text(d, 'PLANE RACES', 0, 2.68, 0.4, textPx('PLANE RACES', 2.6, 0.26), 0xd62828, 255);
+  d.pop();
+  city.collider(bp.x - 0.1, bp.z - 2, bp.x + 0.45, bp.z + 2, 3, 'wall');
 }
 
 function tower(city, x, z) {

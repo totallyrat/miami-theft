@@ -3,6 +3,8 @@ import * as THREE from './three.js';
 import { G, clamp, lerp, smooth, angWrap, rand, pick, bus, SpatialHash } from './game.js';
 import { MODELS, vehicleGeo, bikeInfo, GeoBuilder, F, wheelSet } from './models.js';
 import { carSpec, RACE_CARS } from './tuning.js';
+import { updatePlane as flightStep, AERO, initPlane } from './flight.js';
+import { planeParts } from './models.js';
 import { MAT } from './render.js';
 import { WORLD } from './map.js';
 
@@ -61,6 +63,7 @@ export function randomTrafficType() {
 }
 
 const _col = { x: 0, z: 0, nx: 0, nz: 0, hit: 0 };
+const _fw = new THREE.Vector3(), _upv = new THREE.Vector3(), _lf = new THREE.Vector3(), _up = new THREE.Vector3(0, 1, 0);
 const _hip = new THREE.Vector3();
 const _m4 = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _v = new THREE.Vector3(), _one = new THREE.Vector3(1, 1, 1);
 let NEXT_ID = 1;
@@ -114,6 +117,7 @@ export class Vehicle {
 
   update(dt) {
     const d = this.def;
+    if (this.bumpT > 0) this.bumpT -= dt;
     if (this.static) return;
     if (this.kind === 'heli') return this.updateHeli(dt);
     if (this.kind === 'plane') return this.updatePlane(dt);
@@ -145,7 +149,7 @@ export class Vehicle {
     const fx = Math.sin(this.yaw), fz = Math.cos(this.yaw);
     const rx = -Math.cos(this.yaw), rz = Math.sin(this.yaw); // driver's right
     let vF = this.vx * fx + this.vz * fz, vR = this.vx * rx + this.vz * rz;
-    const thr = this.driver ? clamp(c.throttle, -1, 1) : 0;
+    const thr = this.driver && !this.broken ? clamp(c.throttle, -1, 1) : 0;
     // the player's steering wheel turns at a human speed (keys are all-or-nothing), and comes back quicker
     if (this.driver && this.driver.isPlayer) {
       const want = c.steer, cur = this.steerS || 0;
@@ -229,6 +233,7 @@ export class Vehicle {
         if (vn < 0) {
           this.vx -= vn * 1.25 * _col.nx; this.vz -= vn * 1.25 * _col.nz;
           impact = Math.max(impact, -vn);
+          if (-vn > 4 && this.kind === 'car') this.carImpact(cx - _col.nx * this.circR, cz - _col.nz * this.circR, _col.nx, _col.nz, -vn);
           // a glancing hit at the nose spins the car a bit
           const side = _col.nx * nrx + _col.nz * nrz;
           this.yawRate += side * Math.sign(off) * -vn * 0.08;
@@ -253,7 +258,7 @@ export class Vehicle {
       if (!this.grounded) this.pitch = smooth(this.pitch, clamp(-this.vy * 0.03, -0.35, 0.35), 3, dt);
     }
     if (this.health < this.maxHealth * 0.3 && Math.random() < dt * (this.health < this.maxHealth * 0.12 ? 10 : 3)) G.weapons && G.weapons.smoke(this.x + fx * this.def.len * 0.35, this.y + 1.0, this.z + fz * this.def.len * 0.35, 0.6, this.health < this.maxHealth * 0.12);
-    if (this.health <= 0 && !this.destroyed) { this.fireT += dt; if (this.fireT > 3.5) this.explode(); }
+    if (this.health <= 0 && !this.destroyed) this.breakdown(dt);
     if (this.horn > 0) this.horn -= dt;
     // tyre marks + smoke
     if (G.skids && this.kind === 'car' && this.grounded && !water && (this.skid || 0) > 0.3 && Math.abs(vF) > 1) {
@@ -265,6 +270,20 @@ export class Vehicle {
       if (Math.random() < this.skid * dt * 14 && G.quality.name !== 'Low') G.weapons.emit(wx1, this.y + 0.3, wz1, (Math.random() - 0.5), 1, (Math.random() - 0.5), 1.4, 0.9, 0.85, 0.85, 0.85, 0.35, -0.3, 1.8);
       if (this.driver && this.driver.isPlayer && Math.random() < dt * 4) bus.emit('sound', 'skid', this.x, this.z);
     } else this.skidLast = null;
+  }
+
+  // a car hit at a point: dent there, and a hard hit next to a wheel can rip it off
+  carImpact(wx, wz, nx, nz, speed) {
+    this.dentWorld(wx, this.y + 0.65, wz, nx, 0, nz, speed);
+    if (speed < 13) return;
+    const c = Math.cos(this.yaw), s = Math.sin(this.yaw), dx = wx - this.x, dz = wz - this.z;
+    const lx = dx * c - dz * s, lz = dx * s + dz * c;
+    for (const w of wheelSet(this.def.model)) {
+      if (Math.hypot(w.pivot[0] - lx, w.pivot[2] - lz) < 1.1 && Math.random() < (speed - 13) / 14) {
+        this.breakPart((w.front ? 'F' : 'R') + (w.left ? 'L' : 'R'), speed);
+        break;
+      }
+    }
   }
 
   // ------------------------------------------------------------ cars: power, weight, grip and brakes from carSpec()
@@ -301,7 +320,15 @@ export class Vehicle {
     if (av > 2) target = clamp(target, -latMax / av, latMax / av);
     const yk = 11 * clamp(1250 / s.mass, 0.55, 1.25); // heavier cars take longer to turn in
     this.yawRate = smooth(this.yawRate, target, c.handbrake ? 5 : yk, dt);
-    vR *= Math.exp(-(c.handbrake ? s.grip * 1.5 : s.grip * 7.4) * dt);
+    let gripK = 1;
+    if (this.lostWheels && this.lostWheels.size) {
+      // scraping on a bare hub: less grip, lots of drag, it pulls towards the missing corner, sparks
+      gripK = Math.pow(0.65, this.lostWheels.size);
+      vF -= Math.sign(vF) * Math.min(Math.abs(vF), 3.2 * this.lostWheels.size * dt);
+      for (const k of this.lostWheels) this.yawRate += (k[1] === 'L' ? 1 : -1) * Math.min(av, 18) * 0.01 * dt * 60 * 0.02;
+      if (av > 3 && Math.random() < dt * 25 && G.weapons) G.weapons.emit(this.x, this.y + 0.2, this.z, (Math.random() - 0.5) * 3, 2, (Math.random() - 0.5) * 3, 0.5, 1, 0.8, 0.3, 0.1, 0.25, -6, 0.6);
+    }
+    vR *= Math.exp(-(c.handbrake ? s.grip * 1.5 : s.grip * 7.4 * gripK) * dt);
     const spin = thr > 0.85 && av < 12 && s.pm / Math.max(av, 2) > s.trac * 1.3 ? 0.7 : 0;
     this.skid = clamp(Math.max((Math.abs(vR) - 2.2) / 3, c.handbrake && av > 5 ? 0.8 : 0, thr < -0.5 && vF > 12 ? 0.6 : 0, spin), 0, 1);
     return { vF, vR };
@@ -453,94 +480,59 @@ export class Vehicle {
     bus.emit('vehicleDestroyed', this);
   }
 
-  // ------------------------------------------------------------ aeroplanes (arcade flight model)
-  // W/S throttle, A/D bank (nose wheel on the ground), Shift pulls the nose up, Space pushes it down / brakes.
+  // ------------------------------------------------------------ aeroplanes (forces + attitude in flight.js)
   updatePlane(dt) {
-    const d = this.def, c = this.ctrl;
-    if (this.thr === undefined) { this.thr = 0; this.ap = 0; }
+    initPlane(this);
     if (this.destroyed) {
       if (!this.grounded) {
-        this.vy -= 16 * dt; this.x += this.vx * dt; this.y += this.vy * dt; this.z += this.vz * dt;
-        this.roll += dt * 1.4; this.ap = Math.max(-1.2, this.ap - dt * 0.7); this.pitch = -this.ap;
+        this.vel.y -= 16 * dt; this.x += this.vel.x * dt; this.y += this.vel.y * dt; this.z += this.vel.z * dt;
+        this.roll += dt * 1.4; this.pitch = Math.min(1.2, this.pitch + dt * 0.7);
         const gy = Math.max(-1.6, G.map.groundY(this.x, this.z));
-        if (this.y <= gy) { this.y = gy; this.grounded = true; this.vx = this.vz = this.vy = 0; if (G.weapons) G.weapons.explode(this.x, this.y + 1, this.z, 10, 160, null); }
+        if (this.y <= gy) { this.y = gy; this.grounded = true; this.vel.set(0, 0, 0); if (G.weapons) G.weapons.explode(this.x, this.y + 1, this.z, 10, 160, null); }
       }
       this.fireT += dt;
       if (this.fireT < 25 && Math.random() < dt * 8 && G.weapons) G.weapons.smoke(this.x, this.y + 1.5, this.z, 1.8, true);
       return;
     }
-    const drv = !!this.driver;
-    if (drv) this.thr = clamp(this.thr + c.throttle * dt * 0.55, 0, 1);
-    else this.thr = Math.max(0, this.thr - dt * 0.5);
-    this.rotor += dt * (5 + this.thr * 55);
-    const pin = drv ? (c.wheelie ? 1 : 0) - (c.stoppie ? 1 : 0) : 0;
-    const gyRaw = G.map.groundY(this.x, this.z), water = gyRaw < -1, gy = water ? -1.2 : gyRaw;
-    let v = this.speed;
-    const thrust = this.thr * d.acc, drag = d.acc * (v / d.max) * (v / d.max);
-    const lift = clamp((v - d.stall * 0.65) / (d.stall * 0.35), 0, 1);
-    if (this.grounded) {
-      // taxi + take-off roll (no reverse gear; Space / S at idle are the brakes)
-      v += (thrust - drag) * dt;
-      const brake = drv && this.thr < 0.05 && (c.stoppie || c.throttle < 0) ? 7 : 0;
-      v -= Math.min(v, (0.45 + v * 0.01 + brake) * dt);
-      v = Math.max(0, v);
-      this.yawRate = -(drv ? c.steer : 0) * d.steer * Math.min(1, v / 3 + 0.25) / (1 + v * 0.05);
-      this.yaw = angWrap(this.yaw + this.yawRate * dt);
-      this.roll = smooth(this.roll, 0, 6, dt);
-      this.ap = smooth(this.ap, pin > 0 && v > d.stall * 0.85 ? 0.17 : 0, 2.5, dt);
-      this.vx = Math.sin(this.yaw) * v; this.vz = Math.cos(this.yaw) * v; this.vy = 0;
-      if (this.ap > 0.08 && v > d.stall) { this.grounded = false; this.airT = 0; this.vy = Math.sin(this.ap) * v * 0.5; }
-    } else {
-      this.roll += ((drv ? c.steer * 1.15 : 0) - this.roll) * Math.min(1, dt * d.roll);
-      this.ap += pin * d.climb * dt * (0.35 + lift * 0.65);
-      if (!pin) this.ap -= this.ap * Math.min(1, dt * 0.25);
-      this.ap -= (1 - lift) * 0.9 * dt; // stalling: the nose drops
-      this.ap = clamp(this.ap, -1.35, 1.35);
-      v += (thrust - drag - 9.8 * Math.sin(this.ap) * 0.9) * dt;
-      v = Math.max(0, v);
-      this.yawRate = -9.8 * Math.tan(clamp(this.roll, -1.3, 1.3)) / Math.max(v, 18) * 1.25;
-      this.yaw = angWrap(this.yaw + this.yawRate * dt);
-      const cp = Math.cos(this.ap);
-      this.vx = Math.sin(this.yaw) * cp * v; this.vz = Math.cos(this.yaw) * cp * v;
-      this.vy = Math.sin(this.ap) * v * (0.3 + 0.7 * lift) - (1 - lift) * 9;
-      this.airT = (this.airT || 0) + dt;
+    if (this.frozen) { // lined up on a plane race grid: brakes on, you can spin the prop up
+      this.vel.set(0, 0, 0); this.speed = 0;
+      this.thr = clamp(this.thr + (this.driver && this.ctrl.throttle > 0 ? dt : -dt) * 0.8, 0, 1);
+      this.rotor += dt * (5 + this.thr * 55);
+      return;
     }
-    this.speed = v;
-    let nx = this.x + this.vx * dt, nz = this.z + this.vz * dt, ny = Math.min(this.y + this.vy * dt, 900);
-    // stay inside the map: gently turn back at the edge
+    flightStep(this, dt);
+    if (this.destroyed) return;
+    // the edge of the map turns you around
     const m = 40;
-    if (nx < WORLD.minX + m || nx > WORLD.maxX - m || nz < WORLD.minZ + m || nz > WORLD.maxZ - m) {
-      nx = clamp(nx, WORLD.minX + m, WORLD.maxX - m); nz = clamp(nz, WORLD.minZ + m, WORLD.maxZ - m);
-      const home = Math.atan2(-nx, -nz);
-      this.yaw += angWrap(home - this.yaw) * Math.min(1, dt * 1.5);
+    if (this.x < WORLD.minX + m || this.x > WORLD.maxX - m || this.z < WORLD.minZ + m || this.z > WORLD.maxZ - m) {
+      this.x = clamp(this.x, WORLD.minX + m, WORLD.maxX - m); this.z = clamp(this.z, WORLD.minZ + m, WORLD.maxZ - m);
+      const cx = -this.x, cz = -this.z, l = Math.hypot(cx, cz) || 1, sp = Math.hypot(this.vel.x, this.vel.z);
+      this.vel.x = cx / l * sp; this.vel.z = cz / l * sp;
+      this.q.premultiply(new THREE.Quaternion().setFromAxisAngle(_up, angWrap(Math.atan2(cx, cz) - this.yaw)));
     }
-    if (!this.grounded && ny <= gy + 0.02 && this.vy >= 0) ny = gy + 0.02; // lifting off
-    else if (!this.grounded && ny <= gy + 0.02) {
-      const hard = -this.vy, ok = !water && hard < 7.5 && Math.abs(this.roll) < 0.5 && this.ap > -0.3 && this.ap < 0.5;
-      if (ok) { ny = gy; this.grounded = true; this.vy = 0; bus.emit('land', this, hard); if (hard > 4) this.damage((hard - 4) * 40, null); }
-      else { this.x = nx; this.y = Math.max(gy, ny); this.z = nz; this.crashPlane(water); return; }
+    this.planeCollisions();
+    if (this.health <= 0) { if (!this.grounded && !this.broken) { this.broken = true; bus.emit('vehicleBroken', this); } this.breakdown(dt); }
+  }
+  // fuselage + wingtips against buildings, poles, the guideway: wings snap off, noses dent, fast hits are fatal
+  planeCollisions() {
+    const a = AERO[this.type] || AERO.cessna, q = this.q;
+    _fw.set(0, 0, 1).applyQuaternion(q); _upv.set(0, 1, 0).applyQuaternion(q); _lf.set(1, 0, 0).applyQuaternion(q);
+    const V = this.vel.length();
+    const pts = this.circles.map((off) => [0, a.wy * 0.6, off, null]);
+    for (const [s, part] of [[1, 'wingL'], [-1, 'wingR']]) if (this.parts[part]) { pts.push([s * a.span * 0.46, a.wy, 0.2, part]); pts.push([s * a.span * 0.25, a.wy, 0.2, part]); }
+    for (const [lx, ly, lz, part] of pts) {
+      const px = this.x + _lf.x * lx + _upv.x * ly + _fw.x * lz, py = this.y + _lf.y * lx + _upv.y * ly + _fw.y * lz, pz = this.z + _lf.z * lx + _upv.z * ly + _fw.z * lz;
+      if (py < G.map.groundY(px, pz) + 0.3 && part && !this.grounded && V > 12) { this.breakPart(part, V); continue; } // wingtip into the ground
+      if (!G.city.collideCircle(px, pz, part ? 0.5 : this.circR, py - 0.5, _col)) continue;
+      const vn = -(this.vel.x * _col.nx + this.vel.z * _col.nz);
+      if (part) { if (V > 5) this.breakPart(part, V); continue; }
+      if (vn > 34 && !this.grounded) { this.crashPlane(false); return; }
+      this.x += _col.x - px; this.z += _col.z - pz;
+      if (vn > 0) {
+        this.vel.x += _col.nx * vn * 1.3; this.vel.z += _col.nz * vn * 1.3;
+        if (vn > 3) { this.damage(vn * vn * 1.1, null); this.dentWorld(px, py, pz, _col.nx, 0, _col.nz, vn); bus.emit('crash', this, vn, null); }
+      }
     }
-    if (this.grounded) {
-      ny = gy;
-      if (water) { this.x = nx; this.y = ny; this.z = nz; this.crashPlane(true); return; }
-    }
-    // buildings, poles, the guideway: a flying plane does not bounce
-    const fx = Math.sin(this.yaw), fz = Math.cos(this.yaw), rx = -Math.cos(this.yaw), rz = Math.sin(this.yaw);
-    const tips = this.grounded ? 0 : (d.span || 0) * 0.45;
-    for (let i = -2; i < this.circles.length; i++) {
-      const off = i < 0 ? 0 : this.circles[i], side = i === -2 ? tips : i === -1 ? -tips : 0;
-      if (i < 0 && !tips) continue;
-      const cx = nx + fx * off + rx * side, cz = nz + fz * off + rz * side;
-      if (!G.city.collideCircle(cx, cz, this.circR, ny + 1.0, _col)) continue;
-      if (!this.grounded && v > 12) { this.x = nx; this.y = ny; this.z = nz; this.crashPlane(false); return; }
-      nx += _col.x - cx; nz += _col.z - cz;
-      const vn = this.vx * _col.nx + this.vz * _col.nz;
-      if (vn < 0) { this.vx -= vn * 1.2 * _col.nx; this.vz -= vn * 1.2 * _col.nz; this.speed = Math.max(0, this.speed + vn * 0.8); if (-vn > 5) this.damage(-vn * 25, null); }
-    }
-    this.x = nx; this.y = ny; this.z = nz;
-    this.pitch = -this.ap;
-    if (this.health <= 0) this.crashPlane(false);
-    else if (this.health < this.maxHealth * 0.3 && Math.random() < dt * 4 && G.weapons) G.weapons.smoke(this.x, this.y + 1.5, this.z, 0.8, this.health < this.maxHealth * 0.12);
   }
   crashPlane(water) {
     if (this.destroyed) return;
@@ -548,10 +540,85 @@ export class Vehicle {
     this.paint.setRGB(0.12, 0.11, 0.1);
     const gy = G.map.groundY(this.x, this.z);
     this.grounded = this.y <= Math.max(gy, -1.2) + 1;
-    if (water) { this.vx *= 0.2; this.vz *= 0.2; bus.emit('splash', this); }
+    if (this.vel) { if (water) this.vel.multiplyScalar(0.2); if (this.grounded) this.vel.set(0, 0, 0); }
+    if (water) bus.emit('splash', this);
     if (G.weapons && !water) G.weapons.explode(this.x, this.y + 1.2, this.z, Math.min(16, 7 + this.def.len * 0.2), 200, this.lastHitBy || null);
-    if (this.grounded) { this.vx = this.vz = this.vy = 0; }
     bus.emit('vehicleDestroyed', this);
+  }
+  toggleGear() {
+    initPlane(this);
+    if (this.grounded && this.gearDown) { G.ui && G.ui.toast("Can't raise the landing gear on the ground"); return; }
+    if (this.gearOk === false) { G.ui && G.ui.toast('The landing gear is wrecked'); return; }
+    this.gearDown = !this.gearDown;
+    bus.emit('sound', 'door', this.x, this.z);
+    if (this.driver && this.driver.isPlayer) G.ui.toast(this.gearDown ? '🛬 Gear down' : '🛫 Gear up');
+  }
+
+  // ------------------------------------------------------------ damage: dents, parts that break off, the bump, the breakdown
+  // world contact point + direction pointing INTO the vehicle
+  dentWorld(wx, wy, wz, nx, ny, nz, speed) {
+    if (speed < 3.5) return;
+    const c = Math.cos(this.yaw), s = Math.sin(this.yaw), dx = wx - this.x, dz = wz - this.z;
+    const lx = dx * c - dz * s, lz = dx * s + dz * c, ly = wy - this.y;
+    const dlx = nx * c - nz * s, dlz = nx * s + nz * c;
+    this.addDent(lx, ly, lz, dlx, ny, dlz, clamp((speed - 3) * 0.022, 0.03, 0.42));
+    this.jolt(Math.min(1, speed / 18), dlx, ny, dlz);
+  }
+  addDent(lx, ly, lz, nx, ny, nz, depth) {
+    const D = this.dents || (this.dents = []);
+    // stack onto a nearby dent instead of piling up hundreds
+    const near = D.find((d) => Math.hypot(d.p[0] - lx, d.p[1] - ly, d.p[2] - lz) < 0.6);
+    if (near) near.depth = Math.min(0.5, near.depth + depth * 0.6);
+    else { D.push({ p: [lx, ly, lz], n: [nx, ny, nz], depth }); if (D.length > 14) D.shift(); }
+    this.dentVer = (this.dentVer || 0) + 1;
+  }
+  // a visible thump: the body rocks away from the hit, the camera shakes if it's you
+  jolt(k, dx = 0, dy = 0, dz = -1) {
+    this.bumpT = 0.45; this.bumpK = k; this.bumpX = dx; this.bumpZ = dz;
+    if (this.driver && this.driver.isPlayer && G.weapons) G.weapons.shake = Math.max(G.weapons.shake, k * 0.55);
+  }
+  // wings (planes) and wheels (cars) come off and fly away as debris
+  breakPart(part, speed = 10) {
+    if (this.kind === 'plane') {
+      initPlane(this);
+      if (!this.parts[part]) return;
+      this.parts[part] = false;
+      const pp = planeParts(this.def.model), s = part === 'wingL' ? 1 : -1, a = AERO[this.type] || AERO.cessna;
+      _lf.set(1, 0, 0).applyQuaternion(this.q);
+      G.vehicles.addDebris({ key: this.def.model + ':' + part, geo: pp[part], color: this.paint.clone(), x: this.x, y: this.y, z: this.z, q: this.q.clone(),
+        vx: this.vel.x * 0.7 + _lf.x * s * 6, vy: this.vel.y * 0.7 + 4, vz: this.vel.z * 0.7 + _lf.z * s * 6, spin: [Math.random() * 4 - 2, Math.random() * 3, s * 5] });
+      this.damage(Math.min(this.health - 1, this.maxHealth * 0.25), null);
+      this.jolt(1, s, 0, 0);
+      bus.emit('sound', 'crash', this.x, this.z);
+      if (this.driver && this.driver.isPlayer) G.ui.bigText(part === 'wingL' ? 'LEFT WING GONE' : 'RIGHT WING GONE', '#ff3b3b', 'Keep it in the air!');
+      void a;
+      return;
+    }
+    if (this.kind !== 'car') return;
+    const L = this.lostWheels || (this.lostWheels = new Set());
+    if (L.has(part)) return;
+    const w = wheelSet(this.def.model).find((x) => x.key.endsWith(part) || (x.front === (part[0] === 'F') && x.left === (part[1] === 'L')));
+    if (!w) return;
+    L.add(part);
+    const c = Math.cos(this.yaw), sn = Math.sin(this.yaw);
+    const wx = this.x + w.pivot[0] * c + w.pivot[2] * sn, wz = this.z - w.pivot[0] * sn + w.pivot[2] * c;
+    const sx = (w.left ? 1 : -1);
+    G.vehicles.addDebris({ key: w.key, geo: w.geo, color: this.paint.clone(), x: wx, y: this.y + w.pivot[1], z: wz, q: new THREE.Quaternion().setFromEuler(new THREE.Euler(0, this.yaw, 0)),
+      vx: this.vx * 0.8 + sx * c * 4, vy: 3 + Math.random() * 2, vz: this.vz * 0.8 - sx * sn * 4, spin: [9, 0, Math.random() * 2] });
+    this.damage(60, null);
+    bus.emit('sound', 'crash', this.x, this.z);
+  }
+  // health hits zero: the engine dies, it smokes and blinks red for 10 seconds, then it goes up
+  breakdown(dt) {
+    if (this.destroyed || this.health > 0) return;
+    if (this.boomT === undefined) {
+      this.broken = true; this.boomT = 10;
+      bus.emit('vehicleBroken', this);
+      if (this.driver && this.driver.isPlayer) G.ui.bigText('WARNING!', '#ff3b3b', 'It\'s going to blow: get out!');
+    }
+    this.boomT -= dt;
+    if (Math.random() < dt * 9 && G.weapons) G.weapons.smoke(this.x, this.y + 1.2, this.z, 1.1, true);
+    if (this.boomT <= 0) { if (this.kind === 'plane') this.crashPlane(false); else this.explode(); }
   }
 
   // ------------------------------------------------------------ helicopter (AI only)
@@ -613,6 +680,13 @@ export class Vehicle {
 
   // full render transform including wheelie rotation about the rear (or front) axle
   bodyMatrix(out) {
+    let bp = 0, br = 0, by = 0;
+    if (this.bumpT > 0) { const t = this.bumpT; bp = Math.sin(t * 28) * t * 0.22 * this.bumpK * (this.bumpZ || -1); br = Math.sin(t * 28) * t * 0.22 * this.bumpK * -(this.bumpX || 0); by = Math.sin(t * 22) * t * 0.12 * this.bumpK; }
+    if (this.lostWheels && this.lostWheels.size) for (const k of this.lostWheels) { bp += k[0] === 'F' ? 0.05 : -0.05; br += k[1] === 'L' ? 0.06 : -0.06; by -= 0.07; }
+    if (bp || br || by) {
+      _e.set(this.pitch + bp, this.yaw, this.roll + br, 'YXZ'); _q.setFromEuler(_e); _v.set(this.x, this.y + by, this.z); out.compose(_v, _q, _one);
+      return out;
+    }
     _e.set(this.pitch, this.yaw, this.roll, 'YXZ');
     _q.setFromEuler(_e);
     _v.set(this.x, this.y, this.z);
@@ -659,6 +733,7 @@ export class VehicleRenderer {
     this.sph = new THREE.Sphere();
     this.m = new THREE.Matrix4();
     this.flash = 0;
+    this.dented = new Map(); // vehicle -> its own crumpled body mesh
   }
   mesh(key, geoFn, cap) {
     let m = this.meshes[key];
@@ -679,6 +754,20 @@ export class VehicleRenderer {
   modelGeo(model, lod) {
     if (MODELS[model]) return MODELS[model].parts[lod && MODELS[model].parts[1] ? 1 : 0].geo;
     return vehicleGeo(model);
+  }
+  drawDented(v, base, color) {
+    let e = this.dented.get(v);
+    if (!e || e.ver !== v.dentVer || e.base !== base) {
+      const mat = e ? e.mesh.material : MAT.makeLite({ paint: new THREE.Color(), physical: true });
+      if (e) { this.scene.remove(e.mesh); e.mesh.geometry.dispose(); }
+      const mesh = new THREE.Mesh(deformGeo(base, v.dents), mat);
+      mesh.matrixAutoUpdate = false; mesh.frustumCulled = false; mesh.castShadow = mesh.receiveShadow = !!G.R.ultra;
+      this.scene.add(mesh);
+      e = { mesh, ver: v.dentVer, base }; this.dented.set(v, e);
+    }
+    e.mesh.matrix.copy(this.m); e.mesh.matrixWorldNeedsUpdate = true; e.mesh.visible = true; e.used = true;
+    const u = e.mesh.material.uniforms && e.mesh.material.uniforms.uPaint;
+    if (u) u.value.copy(color);
   }
   begin(cam, dt) {
     for (const k in this.meshes) this.meshes[k].count = 0;
@@ -723,12 +812,29 @@ export class VehicleRenderer {
       this.pushRaw('rotor', () => vehicleGeo('rotor'), 4, this.m.clone().multiply(t), _white);
       return;
     }
-    this.pushRaw(key, () => this.modelGeo(d.model, lod), cap, this.m, v.paint);
+    // a broken-down car blinks red before it blows
+    const col = v.broken && !v.destroyed && Math.floor((G.t || 0) * (v.boomT < 3 ? 9 : 4)) % 2 ? _warn : v.paint;
+    // dented bodies get their own deformed copy (only up close, only a few at a time)
+    if (v.dents && v.dents.length && !lod && d2 < 75 * 75 && (this.dented.has(v) || this.dented.size < 10)) this.drawDented(v, this.modelGeo(d.model, false), col);
+    else this.pushRaw(key, () => this.modelGeo(d.model, lod), cap, this.m, col);
+    if (v.kind === 'plane') {
+      const pp = planeParts(d.model);
+      if (pp) {
+        if (!v.parts || v.parts.wingL) this.pushRaw(d.model + ':wingL', () => pp.wingL, cap, this.m, col);
+        if (!v.parts || v.parts.wingR) this.pushRaw(d.model + ':wingR', () => pp.wingR, cap, this.m, col);
+        const gt = v.gearT === undefined ? 1 : v.gearOk === false ? 0.35 : v.gearT;
+        if (gt > 0.03) {
+          _wm.copy(this.m).multiply(_tmp.makeTranslation(0, pp.gearTop, 0)).multiply(_tmp2.makeScale(1, gt, 1)).multiply(_gm.makeTranslation(0, -pp.gearTop, 0));
+          this.pushRaw(d.model + ':gear', () => pp.gear, cap, _wm, _white);
+        }
+      }
+    }
     // separate wheels that roll with the road and steer (the far LOD of imported cars has them baked in)
     if (!(lod && MODELS[d.model]) && (v.kind === 'car')) {
       const ws = wheelSet(d.model);
       for (let i = 0; i < ws.length; i++) {
         const w = ws[i];
+        if (v.lostWheels && v.lostWheels.has((w.front ? 'F' : 'R') + (w.left ? 'L' : 'R'))) continue;
         _wm.copy(this.m).multiply(_tmp.makeTranslation(w.pivot[0], w.pivot[1], w.pivot[2]));
         if (w.front && v.steerVis) _wm.multiply(_tmp2.makeRotationY(v.steerVis));
         _wm.multiply(_tmp.makeRotationX(w.front ? v.spinF || 0 : v.spinR || 0));
@@ -763,6 +869,10 @@ export class VehicleRenderer {
     }
   }
   end() {
+    for (const [v, e] of this.dented) {
+      if (!e.used) { e.mesh.visible = false; if (v.removed || v.destroyed) { this.scene.remove(e.mesh); e.mesh.geometry.dispose(); e.mesh.material.dispose(); this.dented.delete(v); } }
+      e.used = false;
+    }
     for (const k in this.meshes) {
       const m = this.meshes[k];
       if (m.count) { m.instanceMatrix.needsUpdate = true; m.instanceColor.needsUpdate = true; }
@@ -771,6 +881,38 @@ export class VehicleRenderer {
   }
 }
 const _tmp = new THREE.Matrix4(), _tmp2 = new THREE.Matrix4(), _wm = new THREE.Matrix4();
+const _dq = new THREE.Quaternion(), _dax = new THREE.Vector3(), _dv = new THREE.Vector3(), _gm = new THREE.Matrix4();
+const _warn = new THREE.Color(1.8, 0.08, 0.06);
+// crumple a copy of the body where it was hit (position-hashed so shared corners move together)
+function deformGeo(base, dents) {
+  const P = base.attributes.position.array.slice(), N = new Int8Array(base.attributes.normal.array), C = base.attributes.col.array;
+  const moved = new Uint8Array(Math.ceil(P.length / 9));
+  for (const dn of dents) {
+    const R = 0.45 + dn.depth * 2.2, R2 = R * R;
+    for (let i = 0; i < P.length; i += 3) {
+      const dx = P[i] - dn.p[0], dy = P[i + 1] - dn.p[1], dz = P[i + 2] - dn.p[2], dd = dx * dx + dy * dy + dz * dz;
+      if (dd > R2) continue;
+      const hsh = Math.abs(Math.sin(Math.round(P[i] * 40) * 12.9898 + Math.round(P[i + 1] * 40) * 78.233 + Math.round(P[i + 2] * 40) * 37.719) * 43758.5453) % 1;
+      const f = 1 - Math.sqrt(dd) / R, k = dn.depth * f * f * (0.75 + 0.5 * hsh);
+      P[i] += dn.n[0] * k; P[i + 1] += dn.n[1] * k; P[i + 2] += dn.n[2] * k;
+      moved[(i / 9) | 0] = 1;
+    }
+  }
+  for (let t = 0; t < moved.length; t++) {
+    if (!moved[t]) continue;
+    const o = t * 9;
+    const ax = P[o + 3] - P[o], ay = P[o + 4] - P[o + 1], az = P[o + 5] - P[o + 2], bx = P[o + 6] - P[o], by = P[o + 7] - P[o + 1], bz = P[o + 8] - P[o + 2];
+    let nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx;
+    const l = Math.hypot(nx, ny, nz) || 1; nx /= l; ny /= l; nz /= l;
+    for (let k = 0; k < 3; k++) { N[o + k * 3] = Math.round(nx * 127); N[o + k * 3 + 1] = Math.round(ny * 127); N[o + k * 3 + 2] = Math.round(nz * 127); }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(P, 3));
+  g.setAttribute('normal', new THREE.BufferAttribute(N, 3, true));
+  g.setAttribute('col', new THREE.BufferAttribute(C, 4, true));
+  g.computeBoundingSphere();
+  return g;
+}
 const _white = new THREE.Color(1, 1, 1), _red = new THREE.Color(2.2, 0.15, 0.15), _blue = new THREE.Color(0.2, 0.4, 2.4), _dimR = new THREE.Color(0.45, 0.08, 0.08), _dimB = new THREE.Color(0.08, 0.12, 0.5);
 let _lb = null;
 function lightBox() {
@@ -788,6 +930,7 @@ export class Vehicles {
     this.hash = new SpatialHash(12);
     this.tmp = [];
     this.doors = new Map(); // vehicle -> { open 0..1, target, delay }
+    this.debris = [];
     this.doorShapes = {};
   }
   // ------------------------------------------------------------ opening doors
@@ -880,11 +1023,35 @@ export class Vehicles {
     for (const v of L) if (!v.static || true) this.hash.insert(v, v.x, v.z);
     for (const a of L) {
       if (a.kind === 'heli') continue;
-      const near = this.hash.query(a.x, a.z, 8, this.tmp);
+      const near = this.hash.query(a.x, a.z, a.kind === 'plane' ? 40 : 8, this.tmp);
       for (const b of near) {
         if (b.id <= a.id || b.kind === 'heli') continue;
+        if (a.racer && b.racer && a.kind === 'plane' && b.kind === 'plane' && a.driver !== G.player.char && b.driver !== G.player.char) continue; // AI pilots don't wreck each other
+        if ((a.kind === 'plane' || b.kind === 'plane') && Math.abs(a.y - b.y) < 25) planePair(a, b);
         if (Math.abs(a.y - b.y) > 2) continue;
         collidePair(a, b);
+      }
+    }
+    this.updateDebris(dt);
+  }
+  // parts that broke off: tumble, bounce, slide to a stop, vanish after a while
+  addDebris(d) { d.t = 0; d.w = new THREE.Vector3(...(d.spin || [0, 0, 0])); this.debris.push(d); if (this.debris.length > 24) this.debris.shift(); }
+  updateDebris(dt) {
+    for (let i = this.debris.length - 1; i >= 0; i--) {
+      const d = this.debris[i];
+      d.t += dt;
+      if (d.t > 45) { this.debris.splice(i, 1); continue; }
+      if (d.rest) continue;
+      d.vy -= 18 * dt; d.x += d.vx * dt; d.y += d.vy * dt; d.z += d.vz * dt;
+      const wl = d.w.length();
+      if (wl > 1e-3) d.q.multiply(_dq.setFromAxisAngle(_dax.copy(d.w).multiplyScalar(1 / wl), wl * dt));
+      const gy = Math.max(G.map.groundY(d.x, d.z), -2);
+      if (d.y < gy + 0.25) {
+        d.y = gy + 0.25;
+        if (d.vy < -2) { d.vy *= -0.35; bus.emit('sound', 'crash', d.x, d.z); } else d.vy = 0;
+        d.vx *= Math.exp(-3 * dt); d.vz *= Math.exp(-3 * dt); d.w.multiplyScalar(Math.exp(-2.5 * dt));
+        if (Math.hypot(d.vx, d.vz) < 0.2 && Math.abs(d.vy) < 0.1) d.rest = true;
+        if (gy < -1) { d.vy = -0.5; if (d.y < -3) this.debris.splice(i, 1); }
       }
     }
   }
@@ -895,11 +1062,40 @@ export class Vehicles {
     if (this.doors.size) { this.updateDoors(dt); this.pushDoors(r); }
     if (G.net) G.net.renderVehicles(r);
     if (G.drones) G.drones.render(r);
+    for (const d of this.debris) { _dm.compose(_dv.set(d.x, d.y, d.z), d.q, _one); r.pushRaw(d.key, () => d.geo, 16, _dm, d.color); }
     r.end();
   }
   near(x, z, rad, out) { return this.hash.query(x, z, rad, out || []); }
 }
 
+function massOf(v) { return v.kind === 'car' ? v.spec.mass : v.kind === 'plane' ? (AERO[v.type] || AERO.cessna).m : v.kind === 'bike' ? 260 : v.def.hp * 1.5; }
+// a plane's wingtip hitting another plane (or a car) loses that wing; fuselages bump and dent
+function planePair(a, b) {
+  for (const [p, o] of [[a, b], [b, a]]) {
+    if (p.kind !== 'plane' || !p.q || p.destroyed) continue;
+    const A = AERO[p.type] || AERO.cessna;
+    _fw.set(0, 0, 1).applyQuaternion(p.q); _upv.set(0, 1, 0).applyQuaternion(p.q); _lf.set(1, 0, 0).applyQuaternion(p.q);
+    const ofw = o.q ? new THREE.Vector3(0, 0, 1).applyQuaternion(o.q) : new THREE.Vector3(Math.sin(o.yaw), 0, Math.cos(o.yaw));
+    const oy = o.y + (o.kind === 'plane' ? (AERO[o.type] || AERO.cessna).wy * 0.6 : 0.8);
+    const ovel = o.vel || new THREE.Vector3(o.vx, o.vy || 0, o.vz);
+    const rel = p.vel.clone().sub(ovel).length();
+    for (const [sgn, part] of [[1, 'wingL'], [-1, 'wingR']]) {
+      if (!p.parts[part]) continue;
+      for (const f of [0.45, 0.25]) {
+        const tx = p.x + _lf.x * sgn * A.span * f + _upv.x * A.wy, ty = p.y + _lf.y * sgn * A.span * f + _upv.y * A.wy, tz = p.z + _lf.z * sgn * A.span * f + _upv.z * A.wy;
+        // distance to the other's fuselage line
+        const rx = tx - o.x, ry = ty - oy, rz = tz - o.z;
+        const t = clamp(rx * ofw.x + ry * ofw.y + rz * ofw.z, -o.def.len / 2, o.def.len / 2);
+        const dd = Math.hypot(rx - ofw.x * t, ry - ofw.y * t, rz - ofw.z * t);
+        if (dd < o.def.wid / 2 + 0.7 && rel > 4) {
+          p.breakPart(part, rel);
+          o.damage(rel * 18, p.driver); o.dentWorld(tx, ty, tz, -(_lf.x * sgn), 0, -(_lf.z * sgn), rel);
+          break;
+        }
+      }
+    }
+  }
+}
 function collidePair(a, b) {
   const afx = Math.sin(a.yaw), afz = Math.cos(a.yaw), bfx = Math.sin(b.yaw), bfz = Math.cos(b.yaw);
   for (const oa of a.circles) for (const ob of b.circles) {
@@ -909,7 +1105,7 @@ function collidePair(a, b) {
     const d2 = dx * dx + dz * dz;
     if (d2 >= R * R || d2 < 1e-6) continue;
     const d = Math.sqrt(d2), nx = dx / d, nz = dz / d, pen = R - d;
-    const ma = a.static ? 1e9 : a.def.hp, mb = b.static ? 1e9 : b.def.hp;
+    const ma = a.static ? 1e9 : massOf(a), mb = b.static ? 1e9 : massOf(b);
     const ta = mb / (ma + mb), tb = ma / (ma + mb);
     if (!a.static) { a.x -= nx * pen * ta; a.z -= nz * pen * ta; }
     if (!b.static) { b.x += nx * pen * tb; b.z += nz * pen * tb; }
@@ -918,6 +1114,18 @@ function collidePair(a, b) {
       const j = -1.3 * rv;
       if (!a.static) { a.vx -= nx * j * ta; a.vz -= nz * j * ta; }
       if (!b.static) { b.vx += nx * j * tb; b.vz += nz * j * tb; }
+      // off-centre hits spin the cars
+      const px = (ax + bx) / 2, pz = (az + bz) / 2;
+      for (const [v, s2, t2] of [[a, -1, ta], [b, 1, tb]]) {
+        if (v.static || v.kind !== 'car') continue;
+        const rx = px - v.x, rz = pz - v.z, dvx = s2 * nx * j * t2, dvz = s2 * nz * j * t2;
+        const dw = clamp((rz * dvx - rx * dvz) * 6 / (v.def.len * v.def.len), -2.5, 2.5);
+        v.yawRate += dw; v.r = (v.r || 0) + dw;
+      }
+      if (-rv > 4) {
+        if (a.kind === 'car') a.carImpact(px, pz, -nx, -nz, -rv * tb * 1.2);
+        if (b.kind === 'car') b.carImpact(px, pz, nx, nz, -rv * ta * 1.2);
+      }
       if (-rv > 5) { a.crash(-rv * tb * 1.2, b); b.crash(-rv * ta * 1.2, a); bus.emit('vcollide', a, b, -rv); }
     }
   }
