@@ -109,6 +109,17 @@ drifts, skid marks and tyre smoke, cutscenes, and smarter traffic and police. Sw
 - **Jobs:** 11 side jobs from Rosa, Big Mike, DJ Neon and Captain Reyes, plus endless Zamazama Flex courier gigs.
 - Synthesised sound and a procedural synthwave car radio. No audio files at all.
 
+## Admin cheats
+
+Open the phone and tap **5G** in the status bar at the top **10 times** quickly. The Admin cheats window has:
+- **God mode** (no damage, no knock-downs, never wasted; a 🛡️ GOD tag shows at the top while it's on), heal, clear your wanted level
+- **Stories:** pass the next chapter (or the whole storyline) of the Main Story, San Fuerarara and The Big One, with the pay and rewards
+- **Estates:** unlock every apartment, gym membership, hangar and warehouse
+- **Vehicles:** any vehicle free into your garage (cars, bikes, the tank) or dropped right next to you (helicopters and planes too)
+- **Money:** +$10k / $100k / $1M / $10M or any amount
+
+Cheats only change your own save.
+
 ## How it stays fast on a potato 🥔
 
 - **Small downloads:** every model is decimated and quantised (int16 positions, int8 normals) into `assets/models.bin` (~1.4 MB) and `assets/people.bin` (~2.3 MB, the characters). Cars and the city have no textures at all. The people get one small JPEG atlas each (`assets/people/`, ~1.2 MB total) that streams in after the game starts; on Low they keep baked vertex colours instead. No sound files at all.
@@ -133,6 +144,7 @@ js/flight.js                  flight model (forces, stall, gear, wing loss, land
 js/airrace.js                 Plane Races (courses, rings, AI pilots) + Tony's hangar chat
 js/heists.js                  Warehouses + heists: planning board, crews, pickups, checkpoints, guards, vault, loot, payouts, online sync
 js/casinobh.js                the Flamingo Casino back of house: parking P1, deliveries P2, security B1, the vault B2
+js/admin.js                   the hidden admin cheats window (tap 5G on the phone 10 times)
 js/models.js                  binary model loader + procedural vehicles/people/props
 js/characters.js              poses, movement, instanced character rendering
 js/vehicles.js                vehicle data, car (gearbox, weight, grip) + bike physics, dents, parts breaking off, breakdowns, rendering

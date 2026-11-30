@@ -39,6 +39,7 @@ import { AutoShops } from './autoshop.js';
 import { Races } from './races.js';
 import { AirRaces } from './airrace.js';
 import { Heists } from './heists.js';
+import { Admin } from './admin.js';
 
 const $ = (id) => document.getElementById(id);
 // yield so the loading bar can paint; falls back to a timer if the tab is in the background
@@ -105,6 +106,7 @@ async function boot() {
   G.races = new Races(R.scene);
   G.airRaces = new AirRaces(R.scene);
   G.heists = new Heists(R.scene);
+  G.admin = new Admin();
   G.timeScale = 1;
   G.indoors = buildIndoors();
   // distance² to the closest player (an Ultra host keeps the world alive around everyone)

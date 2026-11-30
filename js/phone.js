@@ -38,6 +38,8 @@ export class Phone {
     this.zIntro = 0;
     for (const id in CONTACTS) this.ensureThread(id, CONTACTS[id].name, CONTACTS[id].avatar, CONTACTS[id].color);
     this.screen.addEventListener('click', (e) => this.onClick(e));
+    // the secret knock for the admin cheats: tap 5G ten times (pointerdown, so a re-render mid-tap can't eat it)
+    this.screen.addEventListener('pointerdown', (e) => { if (e.target.closest && e.target.closest('.fiveg') && G.admin) G.admin.tap(); });
     this.screen.addEventListener('input', (e) => this.onInput(e));
     this.screen.addEventListener('change', (e) => this.onInput(e));
     this.screen.addEventListener('touchstart', (e) => e.stopPropagation(), { passive: true });
@@ -122,7 +124,7 @@ export class Phone {
     this.screen.className = 'screen app-' + this.app + (dark ? ' dark' : ' light');
     const title = TITLES[this.app];
     const back = !['home', 'facetime', 'welcome'].includes(this.app);
-    this.screen.innerHTML = `<div class="island"></div><div class="status"><span>${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}</span><span>${G.net && G.net.connected ? '🌐 ' : ''}●●● 5G ▮</span></div>
+    this.screen.innerHTML = `<div class="island"></div><div class="status"><span>${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}</span><span>${G.net && G.net.connected ? '🌐 ' : ''}●●● <i class="fiveg">5G</i> ▮</span></div>
       ${back && title ? `<div class="appbar"><button data-a="back" aria-label="Back">‹</button><b>${title}</b></div>` : ''}
       <div class="body">${fn.call(this)}</div><button class="homebar" data-a="home" aria-label="Home"></button>`;
     const inp = this.screen.querySelector('input[type=text],input:not([type]),textarea');

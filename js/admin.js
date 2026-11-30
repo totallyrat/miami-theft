@@ -1,0 +1,174 @@
+// Admin cheats: tap "5G" at the top of the phone 10 times in a row. A window opens with:
+//  god mode, passing story chapters (each storyline), unlocking every estate, any vehicle for free, and money.
+// Everything here only changes your own save (online, other players are unaffected).
+import { G, bus, fmtMoney, escapeHtml } from './game.js';
+import { VEH } from './vehicles.js';
+import { AIRPORT } from './map.js';
+
+const TABS = [['god', '🛡️ God mode'], ['story', '📖 Stories'], ['estates', '🏙️ Estates'], ['cars', '🚗 Vehicles'], ['money', '💰 Money']];
+const GARAGE_KINDS = new Set(['car', 'bike', 'tank']);
+const KIND_NAME = { car: 'Cars', bike: 'Bikes', tank: 'Tanks', heli: 'Helicopters', plane: 'Planes' };
+
+export class Admin {
+  constructor() {
+    this.taps = 0; this.lastTap = 0; this.tab = 'god';
+    this.applyGod();
+  }
+  // the secret knock: 10 quick taps on "5G"
+  tap() {
+    const now = Date.now();
+    if (now - this.lastTap > 1500) this.taps = 0;
+    this.lastTap = now;
+    this.taps++;
+    if (this.taps >= 10) { this.taps = 0; this.open(); }
+    else if (this.taps >= 7) G.ui.toast(`🛠️ ${10 - this.taps}…`, 600);
+  }
+  open() {
+    if (G.phone.open) G.phone.toggle(false);
+    bus.emit('sound', 'ui');
+    this.render();
+  }
+  render() {
+    const html = `<h2>🛠️ Admin cheats</h2>
+      <div class="adm-tabs">${TABS.map(([k, l]) => `<button class="adm-tab${k === this.tab ? ' on' : ''}" data-tab="${k}">${l}</button>`).join('')}</div>
+      <div class="adm-body">${this['t_' + this.tab]()}</div>`;
+    G.ui.dialog(html, (root) => this.mount(root), true);
+  }
+  mount(root) {
+    root.querySelectorAll('[data-tab]').forEach((b) => b.addEventListener('click', () => { this.tab = b.dataset.tab; this.render(); }));
+    root.querySelectorAll('[data-do]').forEach((b) => b.addEventListener('click', () => { this.act(b.dataset.do, b.dataset.v, root); this.render(); }));
+    const inp = root.querySelector('#admmoney');
+    if (inp) {
+      G.input.blockKeys = true;
+      inp.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') { this.act('money', inp.value); this.render(); } });
+    }
+    const q = root.querySelector('#admsearch');
+    if (q) {
+      G.input.blockKeys = true;
+      q.value = this.search || '';
+      q.addEventListener('keydown', (e) => e.stopPropagation());
+      q.addEventListener('input', () => { this.search = q.value; const list = root.querySelector('.adm-cars'); if (list) list.innerHTML = this.carRows(); this.mount(root.querySelector('.adm-cars')); });
+    }
+  }
+
+  // ---------------------------------------------------------------- tabs
+  t_god() {
+    const s = G.save.data.settings;
+    return `<div class="adm-card"><div><b>God mode</b><small>You can't be hurt, knocked out or wasted. Explosions, bullets, falls and crashes do nothing to you.</small></div>
+        <button class="adm-sw${s.god ? ' on' : ''}" data-do="god">${s.god ? 'ON' : 'OFF'}</button></div>
+      <div class="adm-card"><div><b>Heal up</b><small>Full health and a fresh vest.</small></div><button class="adm-b" data-do="heal">Heal</button></div>
+      <div class="adm-card"><div><b>Lose the cops</b><small>Clears your wanted level right now.</small></div><button class="adm-b" data-do="stars" ${G.police.stars ? '' : 'disabled'}>Clear ${'★'.repeat(G.police.stars) || 'stars'}</button></div>`;
+  }
+  t_story() {
+    if (!G.story) return '<p class="muted">Stories are not loaded.</p>';
+    const busy = G.scenes && G.scenes.running || G.cutscene && G.cutscene.active;
+    return (busy ? '<p class="ar-why">⚠ Wait for the scene to finish</p>' : '') + G.story.lines.map((L) => {
+      const n = L.chapters.length, k = Math.min(L.chapter, n), cur = L.current;
+      const active = G.missions.active && G.missions.active.def.line === L.key;
+      return `<div class="adm-card"><div><b>${escapeHtml(L.name)}</b> <span class="adm-k">${k}/${n}</span>
+          <small>${L.done ? 'Complete ✓' : `Next: ${escapeHtml(cur.title)} (${fmtMoney(cur.pay)})${active ? ' · in progress' : ''}${!L.unlocked ? ' · still locked' : ''}`}</small></div>
+        <div class="adm-btns"><button class="adm-b" data-do="pass" data-v="${L.key}" ${L.done || busy ? 'disabled' : ''}>Pass chapter</button>
+        <button class="adm-b ghost" data-do="passall" data-v="${L.key}" ${L.done || busy ? 'disabled' : ''}>Pass all</button></div></div>`;
+    }).join('') + '<p class="muted">Passing a chapter pays it out, unlocks its rewards and opens the next one straight away.</p>';
+  }
+  t_estates() {
+    const d = G.save.data, homes = G.map.homes, units = homes.flatMap((h) => h.units), gyms = homes.filter((h) => h.gym);
+    const whs = G.map.pois.filter((p) => p.type === 'warehouse');
+    const row = (key, label, have, total, sub) => `<div class="adm-card"><div><b>${label}</b> <span class="adm-k">${have}/${total}</span><small>${sub}</small></div>
+      <button class="adm-b" data-do="estate" data-v="${key}" ${have >= total ? 'disabled' : ''}>${have >= total ? 'All yours ✓' : 'Unlock all'}</button></div>`;
+    return row('homes', '🏙️ Apartments', units.filter((u) => d.homes.owned.includes(u.id)).length, units.length, 'Every unit in every tower, penthouses and private garages included')
+      + row('gyms', '💪 Gym memberships', gyms.filter((h) => d.homes.gyms.includes(h.id)).length, gyms.length, 'Every resident gym')
+      + row('hangars', '🛩️ Hangars', AIRPORT.hangars.filter((h) => (d.hangars || []).includes(h.id)).length, AIRPORT.hangars.length, 'All five MIA hangars, each with its plane (opens the airfield, Plane Races)')
+      + row('warehouses', '📦 Warehouses', whs.filter((w) => (d.warehouses || []).includes(w.id)).length, whs.length, 'All the heist HQs')
+      + `<div class="row"><button class="primary" data-do="estate" data-v="all">Unlock every estate</button></div>`;
+  }
+  t_cars() {
+    const used = G.save.data.garage.filter((r) => !r.loc).length;
+    return `<p class="muted">🅿️ puts it in your garage for free (${used}/50 used, call it with the Zamazama Car app). 📍 drops it right next to you.</p>
+      <input id="admsearch" type="text" placeholder="Search vehicles…" class="adm-in">
+      <div class="adm-cars">${this.carRows()}</div>`;
+  }
+  carRows() {
+    const q = (this.search || '').toLowerCase().trim();
+    const list = Object.entries(VEH).filter(([id, d]) => !q || d.name.toLowerCase().includes(q) || id.includes(q) || (d.cls || '').toLowerCase().includes(q));
+    const kinds = ['car', 'bike', 'tank', 'heli', 'plane'];
+    let out = '';
+    for (const k of kinds) {
+      const of = list.filter(([, d]) => d.kind === k);
+      if (!of.length) continue;
+      out += `<div class="hb-sec">${KIND_NAME[k]}</div>` + of.map(([id, d]) => `<div class="adm-car"><span><b>${escapeHtml(d.name)}</b><small>${escapeHtml(d.cls || k)}${d.price ? ' · ' + fmtMoney(d.price) : ''}</small></span>
+        ${GARAGE_KINDS.has(k) ? `<button class="adm-b" data-do="garage" data-v="${id}">🅿️ Garage</button>` : ''}<button class="adm-b ghost" data-do="spawn" data-v="${id}">📍 Here</button></div>`).join('');
+    }
+    return out || '<p class="muted">Nothing matches.</p>';
+  }
+  t_money() {
+    return `<p>Balance: <b>${fmtMoney(G.save.data.money)}</b></p>
+      <div class="adm-btns">${[10000, 100000, 1000000, 10000000].map((n) => `<button class="adm-b" data-do="money" data-v="${n}">+${fmtMoney(n)}</button>`).join('')}</div>
+      <div class="adm-btns" style="margin-top:10px"><input id="admmoney" type="number" min="1" step="1000" placeholder="Any amount" class="adm-in"><button class="adm-b" data-do="moneyin">Add</button></div>`;
+  }
+
+  // ---------------------------------------------------------------- actions
+  act(what, v, root) {
+    const d = G.save.data, P = G.player;
+    switch (what) {
+      case 'god': d.settings.god = !d.settings.god; G.save.dirty(); this.applyGod(); G.ui.toast(d.settings.god ? '🛡️ God mode ON' : 'God mode off'); if (d.settings.god) this.act('heal'); break;
+      case 'heal': if (P.state === 'alive') { P.char.health = P.maxHealth(); P.char.armor = 100; } G.ui.toast('❤️ Healed'); break;
+      case 'stars': G.police.clear(); G.ui.toast('🚔 Wanted level cleared'); break;
+      case 'pass': this.pass(v); break;
+      case 'passall': { const L = G.story.by[v]; let n = 0; while (L && !L.done && n < 20) { this.pass(v); n++; } break; }
+      case 'estate': this.unlock(v); break;
+      case 'garage': {
+        const def = VEH[v];
+        const rec = def && G.save.garageAdd(v, (def.cols && def.cols[0]) || 0xffffff);
+        G.ui.toast(rec ? `🅿️ ${def.name} is in your garage (floor ${rec.floor + 1}, bay ${rec.spot + 1})` : 'Your garage is full (50 cars)');
+        if (rec) bus.emit('sound', 'cash');
+        break;
+      }
+      case 'spawn': this.spawn(v); break;
+      case 'money': { const n = Math.floor(+v); if (n > 0) { G.save.addMoney(n); G.ui.moneyPop && G.ui.moneyPop(n); bus.emit('sound', 'cash'); } break; }
+      case 'moneyin': { const inp = root && root.querySelector('#admmoney'); if (inp) this.act('money', inp.value); break; }
+    }
+  }
+  applyGod() {
+    const on = !!G.save.data.settings.god;
+    document.body.classList.toggle('godmode', on);
+  }
+  pass(key) {
+    const L = G.story && G.story.by[key], M = G.missions;
+    if (!L || L.done) return;
+    const ch = L.current;
+    if (M.active && M.active.def.line === key) M.complete();      // the chapter you're playing: finish it properly
+    else {
+      const d = G.save.data;
+      d.missions.done[ch.id] = true; d.stats.missions = (d.stats.missions || 0) + 1;
+      G.save.addMoney(ch.pay);
+      bus.emit('missionComplete', ch);                              // the storyline moves on (rewards included)
+    }
+    L.waitT = Math.min(L.waitT || 0, 0.5);                          // next chapter's marker shows up right away
+    L.armed = true;
+    G.ui.toast(`📖 ${L.name}: "${ch.title}" passed (+${fmtMoney(ch.pay)})`);
+    G.save.dirty();
+  }
+  unlock(what) {
+    const d = G.save.data;
+    let n = 0;
+    if (what === 'homes' || what === 'all') for (const h of G.map.homes) for (const u of h.units) if (!d.homes.owned.includes(u.id)) { d.homes.owned.push(u.id); n++; }
+    if (what === 'gyms' || what === 'all') for (const h of G.map.homes) if (h.gym && !d.homes.gyms.includes(h.id)) { d.homes.gyms.push(h.id); n++; }
+    if (what === 'hangars' || what === 'all') { d.hangars = d.hangars || []; for (const h of AIRPORT.hangars) if (!d.hangars.includes(h.id)) { d.hangars.push(h.id); n++; bus.emit('hangarBought', h.id); } }
+    if (what === 'warehouses' || what === 'all') { d.warehouses = d.warehouses || []; for (const w of G.map.pois) if (w.type === 'warehouse' && !d.warehouses.includes(w.id)) { d.warehouses.push(w.id); n++; } }
+    G.save.dirty();
+    bus.emit('sound', 'cash');
+    G.ui.toast(n ? `🔑 Unlocked ${n} estate${n > 1 ? 's' : ''}` : 'You already own all of those');
+  }
+  spawn(type) {
+    const def = VEH[type], P = G.player, pc = P.char;
+    if (!def) return;
+    if (P.interior || pc.vehicle) { G.ui.toast('Get out on the street first'); return; }
+    const big = def.kind === 'plane' ? def.len + 4 : def.len / 2 + 3;
+    const x = pc.x + Math.sin(pc.yaw) * big, z = pc.z + Math.cos(pc.yaw) * big;
+    const v = G.vehicles.spawn(type, x, z, pc.yaw + Math.PI / 2, (def.cols && def.cols[(Math.random() * def.cols.length) | 0]) || undefined);
+    v.keep = true;
+    G.ui.toast(`📍 ${def.name} delivered`);
+    bus.emit('sound', 'door', x, z);
+  }
+}
