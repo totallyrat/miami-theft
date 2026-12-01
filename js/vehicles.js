@@ -930,13 +930,23 @@ export class Vehicles {
     this.renderer = new VehicleRenderer(scene);
     this.hash = new SpatialHash(12);
     this.tmp = [];
-    this.doors = new Map(); // vehicle -> { open 0..1, target, delay }
+    this.doors = new Map(); // vehicle -> { open 0..1, target, delay }   (the driver's door)
+    this.pdoors = new Map(); // 'id:seat' -> { v, seat, open, target, delay }   (passengers' doors)
     this.debris = [];
     this.doorShapes = {};
   }
   // ------------------------------------------------------------ opening doors
-  door(v, open, delay = 0) {
+  // seat -1 = the driver's door; 0 front passenger, 1 rear right, 2 rear left (see ride.js)
+  door(v, open, delay = 0, seat = -1) {
     if (!v || !v.hasDoor) return;
+    if (seat >= 0) {
+      const k = v.id + ':' + seat;
+      let st = this.pdoors.get(k);
+      if (!st) { if (!open) return; st = { v, seat, open: 0, target: 1, delay: 0 }; this.pdoors.set(k, st); }
+      st.target = open ? 1 : 0; st.delay = delay;
+      if (open) bus.emit('sound', 'door', v.x, v.z);
+      return;
+    }
     let st = this.doors.get(v);
     if (!st) { if (!open) return; st = { open: 0, target: 1, delay: 0 }; this.doors.set(v, st); }
     st.target = open ? 1 : 0; st.delay = delay;
@@ -980,9 +990,21 @@ export class Vehicles {
     b.boxMM(-0.045, belt, -L + 0.07, -0.025, top - 0.05, -0.12, 0x1b2633, F.GLASS); // window
     b.boxMM(-0.02, belt - 0.16, -L + 0.12, 0.0, belt - 0.12, -L + 0.3, 0xc8c8c8, F.METAL); // handle
     sh.panel = b.build();
+    // the same panel for the left-hand side (mirrored, built the right way round)
+    const bl = new GeoBuilder();
+    bl.boxMM(0, sill, -L, 0.07, belt, 0, 0xffffff, F.PAINT);
+    bl.boxMM(0.07, sill + 0.03, -L + 0.03, 0.075, belt - 0.02, -0.03, 0x2a2a2e);
+    bl.boxMM(0.02, belt, -L, 0.05, top, -L + 0.07, 0xffffff, F.PAINT);
+    bl.boxMM(0.02, top - 0.05, -L, 0.05, top, -0.12, 0xffffff, F.PAINT);
+    bl.boxMM(0.025, belt, -L + 0.07, 0.045, top - 0.05, -0.12, 0x1b2633, F.GLASS);
+    bl.boxMM(0.0, belt - 0.16, -L + 0.12, 0.02, belt - 0.12, -L + 0.3, 0xc8c8c8, F.METAL);
+    sh.panelL = bl.build();
     const h = new GeoBuilder();                                                       // the dark doorway it leaves behind
     h.boxMM(xmax + 0.004, sill + 0.02, z0 + 0.02, xmax + 0.012, top - 0.02, z1 - 0.02, 0x141416);
     sh.hole = h.build();
+    const hl = new GeoBuilder();
+    hl.boxMM(-xmax - 0.012, sill + 0.02, z0 + 0.02, -xmax - 0.004, top - 0.02, z1 - 0.02, 0x141416);
+    sh.holeL = hl.build();
     return (this.doorShapes[key] = sh);
   }
   updateDoors(dt) {
@@ -992,6 +1014,13 @@ export class Vehicles {
       const was = st.open;
       st.open = st.target ? Math.min(1, st.open + dt * 3.2) : Math.max(0, st.open - dt * 4.2);
       if (!st.target && was > 0 && st.open === 0) { this.doors.delete(v); bus.emit('sound', 'door', v.x, v.z); }
+    }
+    for (const [k, st] of this.pdoors) {
+      if (st.v.removed || st.v.destroyed) { this.pdoors.delete(k); continue; }
+      if (st.delay > 0) { st.delay -= dt; continue; }
+      const was = st.open;
+      st.open = st.target ? Math.min(1, st.open + dt * 3.2) : Math.max(0, st.open - dt * 4.2);
+      if (!st.target && was > 0 && st.open === 0) { this.pdoors.delete(k); bus.emit('sound', 'door', st.v.x, st.v.z); }
     }
   }
   pushDoors(r) {
@@ -1003,6 +1032,19 @@ export class Vehicles {
       const e = st.open, ang = -1.2 * (e * e * (3 - 2 * e)); // ~70 degrees, eased
       _dm.copy(_m4).multiply(_dt.makeTranslation(sh.xmax, 0, sh.z1)).multiply(_dr.makeRotationY(ang));
       r.pushRaw('door:' + key, () => sh.panel, 6, _dm, v.paint);
+    }
+    // passengers: the front passenger door mirrors the driver's, rear doors swing on cars and slide back on vans
+    for (const st of this.pdoors.values()) {
+      if (st.open <= 0) continue;
+      const v = st.v, sh = this.doorShape(v), key = v.def.model, right = st.seat === 1, rear = st.seat > 0, zoff = rear ? -1.0 : 0;
+      const slide = rear && (key === 'van' || key === 'qbvan' || key === 'icecream');
+      const e = st.open, ez = e * e * (3 - 2 * e);
+      v.bodyMatrix(_m4);
+      _dm.copy(_m4).multiply(_dt.makeTranslation(0, 0, zoff));
+      r.pushRaw((right ? 'dhole:' : 'dholeL:') + key, () => (right ? sh.hole : sh.holeL), 6, _dm, _white);
+      if (slide) _dm.copy(_m4).multiply(_dt.makeTranslation((right ? 1 : -1) * (sh.xmax + 0.09 * Math.min(1, e * 4)) + (right ? 0 : 0), 0, sh.z1 + zoff - ez * (sh.len + 0.1)));
+      else _dm.copy(_m4).multiply(_dt.makeTranslation((right ? 1 : -1) * sh.xmax, 0, sh.z1 + zoff)).multiply(_dr.makeRotationY((right ? -1.2 : 1.2) * ez));
+      r.pushRaw((right ? 'door:' : 'doorL:') + key, () => (right ? sh.panel : sh.panelL), 6, _dm, v.paint);
     }
   }
   spawn(type, x, z, yaw, paint) {

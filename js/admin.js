@@ -21,7 +21,6 @@ export class Admin {
     this.lastTap = now;
     this.taps++;
     if (this.taps >= 10) { this.taps = 0; this.open(); }
-    else if (this.taps >= 5) G.ui.toast(`🛠️ ${10 - this.taps} more…`, 700);
   }
   open() {
     if (G.phone.open) G.phone.toggle(false);
@@ -80,6 +79,7 @@ export class Admin {
       + row('gyms', '💪 Gym memberships', gyms.filter((h) => d.homes.gyms.includes(h.id)).length, gyms.length, 'Every resident gym')
       + row('hangars', '🛩️ Hangars', AIRPORT.hangars.filter((h) => (d.hangars || []).includes(h.id)).length, AIRPORT.hangars.length, 'All five MIA hangars, each with its plane (opens the airfield, Plane Races)')
       + row('warehouses', '📦 Warehouses', whs.filter((w) => (d.warehouses || []).includes(w.id)).length, whs.length, 'All the heist HQs')
+      + row('bases', '⛁ Underground Bases', (G.map.bases || []).filter((B) => (d.bases || []).includes(B.id)).length, (G.map.bases || []).length, 'Both bunkers, with their 5-car garages and the Government Raid board')
       + `<div class="row"><button class="primary" data-do="estate" data-v="all">Unlock every estate</button></div>`;
   }
   t_cars() {
@@ -156,6 +156,7 @@ export class Admin {
     if (what === 'gyms' || what === 'all') for (const h of G.map.homes) if (h.gym && !d.homes.gyms.includes(h.id)) { d.homes.gyms.push(h.id); n++; }
     if (what === 'hangars' || what === 'all') { d.hangars = d.hangars || []; for (const h of AIRPORT.hangars) if (!d.hangars.includes(h.id)) { d.hangars.push(h.id); n++; bus.emit('hangarBought', h.id); } }
     if (what === 'warehouses' || what === 'all') { d.warehouses = d.warehouses || []; for (const w of G.map.pois) if (w.type === 'warehouse' && !d.warehouses.includes(w.id)) { d.warehouses.push(w.id); n++; } }
+    if (what === 'bases' || what === 'all') { d.bases = d.bases || []; for (const B of G.map.bases || []) if (!d.bases.includes(B.id)) { d.bases.push(B.id); n++; } }
     G.save.dirty();
     bus.emit('sound', 'cash');
     G.ui.toast(n ? `🔑 Unlocked ${n} estate${n > 1 ? 's' : ''}` : 'You already own all of those');

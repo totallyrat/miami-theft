@@ -146,7 +146,8 @@ export class BuddyBrain {
     // riding with you
     if (c.rideIn) {
       const rv = c.rideIn;
-      if (rv !== v || rv.destroyed) { // you got out (or it blew up): hop out beside it
+      if (rv !== v || rv.destroyed) { // you got out (or it blew up): hop out beside it (their own door)
+        if (!rv.destroyed && rv.kind === 'car') { G.vehicles.door(rv, 1, 0, c.seat || 0); G.vehicles.door(rv, 0, 0.6, c.seat || 0); }
         c.rideIn = null; c.pose.state = 'stand'; c.hidden = false; c.pose.rootPitch = 0; c.pose.rootRoll = 0;
         const sx = rv.x - Math.cos(rv.yaw) * (rv.def.wid / 2 + 0.9), sz = rv.z + Math.sin(rv.yaw) * (rv.def.wid / 2 + 0.9);
         c.x = sx; c.z = sz; c.y = Math.max(0, G.map.groundY(sx, sz)); c.vx = c.vz = 0;
@@ -166,7 +167,7 @@ export class BuddyBrain {
       const d = dist(v.x, v.z, c.x, c.z);
       const taken = this.crew.list().filter((o) => o !== c && o.rideIn === v).length;
       if (taken < capacity(v)) {
-        if (d < 4 || (d > 45 && (this.lost += dt) > 1.5)) { c.rideIn = v; c.seat = taken; this.lost = 0; return; }
+        if (d < 4 || (d > 45 && (this.lost += dt) > 1.5)) { c.rideIn = v; c.seat = taken; this.lost = 0; if (d < 4 && v.kind === 'car') { G.vehicles.door(v, 1, 0, taken); G.vehicles.door(v, 0, 0.8, taken); } return; }
         const dx = v.x - c.x, dz = v.z - c.z;
         c.physics(dt, dx / d * 6, dz / d * 6, 10); c.yaw += angDiff(Math.atan2(dx, dz), c.yaw) * Math.min(1, dt * 8);
         return;

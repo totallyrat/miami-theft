@@ -613,7 +613,7 @@ export class Homes {
   }
   openDJ() {
     G.ui.dialog(`<h2>🎧 UNDR DJ booth</h2><p class="muted">Paste a YouTube link. Everyone in the club hears it${G.net && G.net.connected ? ' (online players too)' : ''}.</p>
-      <input id="djurl" type="text" placeholder="https://youtube.com/watch?v=…" style="width:100%;padding:10px;border-radius:10px;border:0">
+      <input id="djurl" type="text" placeholder="https://youtube.com/watch?v=…" style="width:100%;padding:10px;border-radius:0;border:0">
       <div class="row" style="margin-top:10px"><button class="primary" id="djplay">▶ Play</button>${this.dj ? '<button id="djstop">■ Stop</button>' : ''}</div>`, (root) => {
       const inp = root.querySelector('#djurl');
       G.input.blockKeys = true;

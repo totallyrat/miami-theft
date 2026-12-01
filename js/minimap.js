@@ -43,7 +43,9 @@ export class Minimap {
     const X = (wx) => (wx - WORLD.minX) * S, Z = (wz) => (wz - WORLD.minZ) * S;
     const rect = (r, col) => { x.fillStyle = col; x.fillRect(X(r.x0), Z(r.z0), (r.x1 - r.x0) * S, (r.z1 - r.z0) * S); };
     x.fillStyle = '#0d5f7a'; x.fillRect(0, 0, W, H);
+    for (const L of m.wild || []) rect(L, '#3f6b3a');
     for (const L of m.land) rect(L, '#2b2e35');
+    for (const B of m.bases || []) { x.fillStyle = '#5c5a4e'; x.fillRect(X(B.x - 34), Z(B.z - 34), 68 * S, 68 * S); }
     rect(m.sand, '#c9b27a');
     rect({ x0: 1007, z0: -900, x1: 1030, z1: 900 }, '#2f6b3f');
     for (const b of m.blocks) rect({ x0: b.x0 - 3, z0: b.z0 - 3, x1: b.x1 + 3, z1: b.z1 + 3 }, b.park ? '#2f6b3f' : '#3a3e47');
@@ -338,6 +340,7 @@ export class Minimap {
       out.push({ type: 'home', tier: H.tier, cx: H.cx, cz: H.cz, name: H.name, ic: H.tier === 'high' ? '🏙' : '🏠' });
       if (H.garage) out.push({ type: 'pgarage', home: H, cx: H.garageX, cz: H.garageZ, name: H.name + ' garage' });
     }
+    for (const B of G.map.bases || []) out.push({ type: 'base', cx: B.x, cz: B.z, name: B.name, ic: '⛁' });
     return (this._extras = out);
   }
   tee(ctx, x, y, k, letter = 'T', color = '#ff5fa2') {
@@ -453,7 +456,7 @@ export class Minimap {
     if (G.story) for (const tp of G.story.pins) { const [x, y] = P(tp.x, tp.z); this.tee(ctx, x, y, 1.3, tp.letter, tp.color); ctx.fillStyle = '#fff'; ctx.font = `bold ${11 * dpr}px sans-serif`; ctx.fillText(`${tp.name}: ${tp.label}`, x, y - 20 * dpr); }
     // labels for districts
     ctx.font = `bold ${13 * dpr}px sans-serif`; ctx.fillStyle = 'rgba(255,255,255,0.55)';
-    for (const [n, x, z] of [['WYNWOOD', -350, -620], ['DOWNTOWN', -80, -60], ['BRICKELL', -100, 480], ['LITTLE HAVANA', -750, 400], ['ALLAPATTAH', -950, -450], ['MIDTOWN', -490, -170], ['COCONUT GROVE', -100, 780], ['MIAMI BEACH', 850, -500], ['SOUTH BEACH', 850, 450], ['PORT', 400, 480], ['BISCAYNE BAY', 400, -480], ['FUERA STREETS', -1470, -560]]) { const [a, b] = P(x, z); ctx.fillText(n, a, b); }
+    for (const [n, x, z] of [['WYNWOOD', -350, -620], ['DOWNTOWN', -80, -60], ['BRICKELL', -100, 480], ['LITTLE HAVANA', -750, 400], ['ALLAPATTAH', -950, -450], ['MIDTOWN', -490, -170], ['COCONUT GROVE', -100, 780], ['MIAMI BEACH', 850, -500], ['SOUTH BEACH', 850, 450], ['PORT', 400, 480], ['BISCAYNE BAY', 400, -480], ['FUERA STREETS', -1470, -560], ['THE EVERGLADES', -2320, -400], ['SOUTH DADE', -800, 1500]]) { const [a, b] = P(x, z); ctx.fillText(n, a, b); }
     if (G.net) for (const rp of G.net.remoteList()) { const [x, y] = P(rp.char.x, rp.char.z); ctx.fillStyle = rp.gangColor || '#fff'; dot(ctx, x, y, 5 * dpr); ctx.fillStyle = '#fff'; ctx.font = `${10 * dpr}px sans-serif`; ctx.fillText(rp.name, x, y - 12 * dpr); }
     const c = G.player.char;
     const [px, py] = P(c.x, c.z);

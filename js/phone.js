@@ -10,17 +10,17 @@ import { GYM_PRICE } from './buildings.js';
 import { isRaceEligible, UPGRADES, RACE_CARS, piClass, tuneValue } from './tuning.js';
 
 const APPS = [
-  { id: 'missions', name: 'Jobs', icon: '🎯', bg: 'linear-gradient(135deg,#ff5f6d,#c4161c)' },
-  { id: 'messages', name: 'Messages', icon: '💬', bg: 'linear-gradient(135deg,#5df27a,#1fb83f)' },
-  { id: 'gangs', name: 'Gangs', icon: '🦈', bg: 'linear-gradient(135deg,#b583ff,#5a1fd6)' },
+  { id: 'missions', name: 'Jobs', icon: '🎯', bg: '#c4161c' },
+  { id: 'messages', name: 'Messages', icon: '💬', bg: '#1fb83f' },
+  { id: 'gangs', name: 'Gangs', icon: '🦈', bg: '#5a1fd6' },
   { id: 'zama', name: 'Zamazama', icon: '<b class="zlogo">z<i>.</i></b>', bg: '#ffffff' },
-  { id: 'zcar', name: 'ZZ Car', icon: '🚁', bg: 'linear-gradient(135deg,#2b3a4a,#131a22)' },
-  { id: 'vinfo', name: 'Vehicle Info', icon: '🏎️', bg: 'linear-gradient(135deg,#ff4d4d,#1a1a1a)' },
+  { id: 'zcar', name: 'ZZ Car', icon: '🚁', bg: '#131a22' },
+  { id: 'vinfo', name: 'Vehicle Info', icon: '🏎️', bg: '#1a1a1a' },
   { id: 'homes', name: 'Estates', icon: '<b class="zlogo est">z<i>.</i><u>🏠</u></b>', bg: '#232f3e' },
-  { id: 'map', name: 'Maps', icon: '🗺️', bg: 'linear-gradient(135deg,#7fe0ff,#1d8fd6)' },
-  { id: 'stats', name: 'Wallet', icon: '💳', bg: 'linear-gradient(135deg,#3ddc84,#0f7a3e)' },
-  { id: 'mp', name: 'Online', icon: '🌐', bg: 'linear-gradient(135deg,#4d8dff,#123fd1)' },
-  { id: 'settings', name: 'Settings', icon: '⚙️', bg: 'linear-gradient(135deg,#a3a3ab,#5c5c66)' },
+  { id: 'map', name: 'Maps', icon: '🗺️', bg: '#1d8fd6' },
+  { id: 'stats', name: 'Wallet', icon: '💳', bg: '#0f7a3e' },
+  { id: 'mp', name: 'Online', icon: '🌐', bg: '#123fd1' },
+  { id: 'settings', name: 'Settings', icon: '⚙️', bg: '#5c5c66' },
 ];
 const DOCK = ['messages', 'missions', 'zama', 'map'];
 const GANG_COLORS = ['#ff2fa0', '#29f0ff', '#3dff8b', '#ffe14d', '#ff7b3a', '#b05cff', '#ff3b3b', '#ffffff'];
@@ -46,7 +46,6 @@ export class Phone {
       const now = Date.now();
       if (now - (this._knockAt || 0) < 80) return;
       this._knockAt = now;
-      isl.classList.add('tap'); setTimeout(() => isl.classList.remove('tap'), 140);
       G.admin.tap();
     };
     if (window.PointerEvent) this.screen.addEventListener('pointerdown', knock);
@@ -107,7 +106,7 @@ export class Phone {
     if (this.open) this.render();
   }
   updateBadge() {
-    const n = Object.values(this.threads).reduce((a, t) => a + t.unread, 0);
+    const n = Object.values(this.threads).reduce((a, t) => a + t.unread, 0) + (G.heists ? G.heists.invites.size : 0);
     document.body.classList.toggle('phone-unread', n > 0);
   }
 
@@ -151,7 +150,7 @@ export class Phone {
   }
 
   r_home() {
-    const unread = (id) => (id === 'messages' ? Object.values(this.threads).reduce((a, t) => a + t.unread, 0) : 0);
+    const unread = (id) => (id === 'messages' ? Object.values(this.threads).reduce((a, t) => a + t.unread, 0) : id === 'missions' && G.heists ? G.heists.invites.size : 0);
     const m = G.missions.active;
     const icon = (a) => `<button class="app" data-a="app" data-v="${a.id}"><span class="ai" style="background:${a.bg}">${a.icon}${unread(a.id) ? `<i class="badge">${unread(a.id)}</i>` : ''}</span><span class="al">${a.name}</span></button>`;
     const h = G.R.hour, hh = Math.floor(h), mm = Math.floor((h - hh) * 60);
@@ -165,6 +164,13 @@ export class Phone {
   r_missions() {
     const a = G.missions.active;
     let h = '';
+    // heist invites from other players: you don't need to own anything to join
+    const inv = G.heists ? [...G.heists.invites.values()] : [];
+    if (inv.length) {
+      h += `<div class="jtag">HEIST INVITES</div>` + inv.map((i) => `<div class="jcard invite"><div class="jt">🦹 ${escapeHtml(i.name)}</div>
+        <p>${escapeHtml(({ casino: 'The Flamingo Casino Heist', spree: 'Store Spree', gov: 'The Government Raid' })[i.plan.kind] || 'A heist')}${i.plan.kind !== 'spree' ? (i.plan.approach === 'loud' ? ' · Loud' : ' · Stealthy') : ''}</p>
+        <div class="row"><button class="jb" data-a="hjoin" data-v="${i.leader}" ${G.heists.job ? 'disabled' : ''}>Join lobby</button><button class="jb danger" data-a="hdecline" data-v="${i.leader}">Decline</button></div></div>`).join('');
+    }
     if (a) h += `<div class="jcard active"><div class="jtag">${a.def.story ? 'MAIN STORY' : 'ACTIVE'}</div><div class="jt">${CONTACTS[a.def.contact].avatar} ${escapeHtml(a.def.title)}</div><p>${escapeHtml(a.def.steps[a.step] ? a.def.steps[a.step].text : 'Talking to ' + CONTACTS[a.def.contact].name + '…')}</p>
       <div class="row">${a.loc ? `<button class="jb" data-a="route" data-x="${a.loc.x}" data-z="${a.loc.z}" data-l="${escapeHtml(a.loc.label || '')}">📍 Route</button>` : ''}<button class="jb danger" data-a="abandon">Abandon</button></div></div>`;
     for (const cid in CONTACTS) {
@@ -358,7 +364,7 @@ export class Phone {
     const conf = (key, price) => this.econfirm === key ? 'Tap again to buy' : fmtMoney(price);
     const mine = G.map.homes.flatMap((h) => h.units.filter(own).map((u) => ({ h, u })));
     let out = `<div class="zehead"><div class="zl">zamazama<span class="zdot">.</span><em>estates</em></div><small>Homes · gyms · hangars — buy right here, keys land instantly</small></div>
-      <div class="ztabs">${[['homes', '🏙️ Homes'], ['gyms', '💪 Gyms'], ['hangars', '🛩️ Hangars'], ['wh', '📦 Warehouses']].map(([k, l]) => `<button class="ztab${k === tab ? ' on' : ''}" data-a="etab" data-v="${k}">${l}</button>`).join('')}</div>
+      <div class="ztabs">${[['homes', '🏙️ Homes'], ['gyms', '💪 Gyms'], ['hangars', '🛩️ Hangars'], ['wh', '📦 Warehouses'], ['bases', '⛁ Bases']].map(([k, l]) => `<button class="ztab${k === tab ? ' on' : ''}" data-a="etab" data-v="${k}">${l}</button>`).join('')}</div>
       <div class="zbal">Balance <b>${fmtMoney(d.money)}</b></div>`;
     if (tab === 'homes') {
       if (mine.length) out += `<div class="hsec">Your keys</div>` + mine.map(({ h, u }) => `<div class="ecard mine"><div><b>${escapeHtml(u.name)}</b><small>${escapeHtml(h.name)} · ${SIZE_NAME[u.size]}${h.garage ? ' · 🅿️ garage' : ''}</small></div><button class="eb ghost" data-a="route" data-x="${h.doorX}" data-z="${h.doorZ}" data-l="${escapeHtml(h.name)}">Go</button></div>`).join('');
@@ -379,6 +385,16 @@ export class Phone {
           <small>${escapeHtml(G.map.districtAt(h.cx, h.cz))} · treadmills, weights, bags — training raises strength and stamina</small>
           <div class="erow"><span>Membership</span>${m ? '<span class="eown">Member ✓</span>' : `<button class="eb${this.econfirm === 'g:' + h.id ? ' arm' : ''}" data-a="egym" data-h="${h.id}">${conf('g:' + h.id, GYM_PRICE)}</button>`}</div>
           <button class="eb ghost" data-a="route" data-x="${h.doorX}" data-z="${h.doorZ}" data-l="${escapeHtml(h.name)}">📍 Route</button></div>`;
+      }
+    } else if (tab === 'bases') {
+      const own = d.bases || [];
+      out += `<div class="ehero"><b>Underground Bases</b><small>Out past the city, at the end of the new highways. Ride the round lift down (your car too): a 5-car garage, a workshop and the conference room where you plan the Government Raid.</small></div>`;
+      for (const B of G.map.bases || []) {
+        const mine = own.includes(B.id);
+        out += `<div class="ecard${mine ? ' mine' : ''}"><div class="hhead"><b>${escapeHtml(B.name)}</b><span class="etier">5 cars</span></div>
+          <small>${escapeHtml(G.map.districtAt(B.x, B.z))} · lift, garage, workshop, conference room</small>
+          <div class="erow"><span>${mine ? 'Your base' : 'Price'}</span>${mine ? '<span class="eown">Owned ✓</span>' : `<button class="eb${this.econfirm === 'b:' + B.id ? ' arm' : ''}" data-a="ebase" data-v="${B.id}">${conf('b:' + B.id, B.price)}</button>`}</div>
+          <button class="eb ghost" data-a="route" data-x="${B.x}" data-z="${B.z}" data-l="${escapeHtml(B.name)}">📍 Route</button></div>`;
       }
     } else if (tab === 'wh') {
       const whs = d.warehouses || [];
@@ -501,6 +517,8 @@ export class Phone {
       case 'abandon': G.missions.abandon(); this.render(); break;
       case 'route': G.minimap.setRoute(+b.dataset.x, +b.dataset.z, b.dataset.l, true); break;
       case 'thread': this.go('thread', v); break;
+      case 'hjoin': if (G.heists) G.heists.acceptInvite(v); break;
+      case 'hdecline': if (G.heists) { G.heists.declineInvite(v); this.render(); this.updateBadge(); } break;
       case 'tonyask': if (G.airRaces) { G.airRaces.askTony(+v); this.render(); } break;
       case 'callback': G.facetime && G.facetime.callFrom(v); break;
       case 'dm': { const p = G.net.remoteList().find((x) => x.id === v); if (p) { this.ensureThread('p:' + v, p.name, '👤', p.gangColor || '#555'); this.go('thread', 'p:' + v); } break; }
@@ -519,6 +537,18 @@ export class Phone {
       case 'etab': this.etab = v; this.econfirm = null; this.render(); break;
       case 'ebuy': { const h = G.map.homes.find((x) => x.id === b.dataset.h); if (!h || !this.estateConfirm('u:' + v)) break; G.homes.buyUnit(h, v); this.render(); break; }
       case 'egym': { const h = G.map.homes.find((x) => x.id === b.dataset.h); if (!h || !this.estateConfirm('g:' + h.id)) break; G.homes.buyGym(h); this.render(); break; }
+      case 'ebase': {
+        const B = (G.map.bases || []).find((x) => x.id === v), d = G.save.data;
+        d.bases = d.bases || [];
+        if (!B || d.bases.includes(v) || !this.estateConfirm('b:' + v)) break;
+        if (!G.save.spend(B.price)) { G.ui.toast(`You need ${fmtMoney(B.price)}`); break; }
+        d.bases.push(v); G.save.dirty();
+        bus.emit('sound', 'cash');
+        G.ui.toast(`⛁ ${B.name} is yours. Drive onto the round lift`);
+        G.minimap.setRoute(B.x, B.z, B.name, true);
+        this.render();
+        break;
+      }
       case 'ewh': {
         const w = G.map.pois.find((x) => x.type === 'warehouse' && x.id === v), d = G.save.data;
         d.warehouses = d.warehouses || [];

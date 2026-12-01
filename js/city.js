@@ -8,6 +8,8 @@ import { SIDEWALK, poiToWorld, WORLD, HIDEOUT } from './map.js';
 import { buildFueraHouse, buildFueraBlock, buildFueraEdge, buildPatio, buildTaco, buildHopCity, buildHideout, buildReserve } from './fuera.js';
 import { buildHomeExterior, buildCasinoExterior } from './buildings.js';
 import { buildArch, buildPlaza, buildSpan, text, textPx } from './archi.js';
+import { buildOutskirts } from './outskirts.js';
+import { buildGovTowerExterior } from './govbh.js';
 import { buildMetro } from './metro.js';
 import { buildAirport } from './airport.js';
 
@@ -211,6 +213,7 @@ export class City {
     this.port();
     buildHideout(this);
     buildFueraEdge(this);
+    buildOutskirts(this);
     for (const r of m.ramps) this.ramp(r);
     // world bounds
     const W = { x0: WORLD.minX + 20, x1: WORLD.maxX, z0: WORLD.minZ, z1: WORLD.maxZ };
@@ -574,7 +577,7 @@ export class City {
   // ------------------------------------------------------------ POIs
   poi(p) {
     const fn = {
-      shop: this.shop, bank: (q) => (q.giant ? buildReserve(this, q) : q.small ? this.qbank(q) : this.bank(q)), warehouse: this.warehouse, garage: this.garage, dealer: this.dealer, bikeshop: this.dealer, hospital: this.hospital,
+      shop: this.shop, bank: (q) => (q.giant ? buildReserve(this, q) : q.small ? this.qbank(q) : this.bank(q)), warehouse: this.warehouse, govtower: (q) => buildGovTowerExterior(this, q), garage: this.garage, dealer: this.dealer, bikeshop: this.dealer, hospital: this.hospital,
       police: this.policeStation, spray: this.spray, landmark: this.landmark, autoshop: this.autoShop, casino: (q) => buildCasinoExterior(this, q),
     }[p.type];
     if (fn) fn.call(this, p);

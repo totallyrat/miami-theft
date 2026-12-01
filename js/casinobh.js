@@ -131,7 +131,7 @@ function buildP2(lv) {
   P.upZone = rect(L, 27.5, -5, 33, 5);
   P.bay = rect(L, ...bay);
   P.stairs = toW(L, -30.6, -14);
-  P.check = { id: 'A', pad: rect(L, -15.4, -13.6, -12.2, -10.4), gate: rect(L, -16.6, -14, -15.4, -10), side: 'x-', post: { x: wx(L, -13), z: wz(L, -15.6), yaw: 0 } };
+  P.check = { id: 'A', pad: rect(L, -15.4, -13.6, -12.2, -10.4), gate: rect(L, -16.6, -14, -15.4, -10), side: 'x+', post: { x: wx(L, -13), z: wz(L, -15.6), yaw: 0 } };
   P.restricted = rect(L, -32, -20, -16, -8);
   P.guards = [
     { post: P.check.post, check: 'A' },
@@ -290,3 +290,6 @@ export function showLevel(boh, id) {
   boh.vaultDoor.visible = id === 'B2';
   boh.barrier.visible = id === 'P1';
 }
+
+// shared with the Government Tower (govbh.js)
+export { box, wall, solid, sign, lamp, door, camBoxes, shell, rect };

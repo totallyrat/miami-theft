@@ -2,7 +2,23 @@
 // The layout is generated from a fixed seed: every player in a multiplayer session gets the same city.
 import { Rng } from './game.js';
 
-export const WORLD = { minX: -1760, maxX: 1180, minZ: -1760, maxZ: 940 };
+export const WORLD = { minX: -2900, maxX: 1180, minZ: -1760, maxZ: 2200 };
+// Outside the city: the Everglades to the west and South Dade to the south. Grass, cypress, swamp ponds and two
+// highways that end at ROAD CLOSED barriers (ready for future expansions), plus the two Underground Bases.
+export const WILD = [
+  { name: 'glades', x0: -2900, z0: -1720, x1: -1740, z1: 900 },
+  { name: 'southdade', x0: -1740, z0: 900, x1: 140, z1: 2200 },
+  { name: 'fuerasouth', x0: -1740, z0: 600, x1: -1200, z1: 900 },
+  { name: 'fueranorth', x0: -1740, z0: -900, x1: -1200, z1: -600 },
+];
+export const HIGHWAYS = [
+  { id: 'tamiami', name: 'Tamiami Trail', dir: 'EW', at: 0, from: -2760, to: -1700, w: 22, end: [-2760, 0] },
+  { id: 'dixie', name: 'Dixie Highway', dir: 'NS', at: -490, from: 880, to: 2060, w: 22, end: [-490, 2060] },
+];
+export const BASES = [
+  { id: 'base1', name: 'Everglades Base', price: 1250000, x: -2480, z: -300, road: { dir: 'NS', at: -2480, from: -276, to: 0, w: 10, name: 'Glades Service Road' } },
+  { id: 'base2', name: 'South Dade Base', price: 1650000, x: -880, z: 1720, road: { dir: 'EW', at: 1720, from: -856, to: -490, w: 10, name: 'Homestead Service Road' } },
+];
 // Miami International Airport: landside (terminal drive, parking) south of the fence, airside (aprons, taxiway,
 // runways, hangars) north of it. Entering airside is trespassing unless you own a hangar.
 // Metrorail: elevated guideway from the airport down Le Jeune Road, along 36th Street, down Brickell Avenue
@@ -108,6 +124,8 @@ function buildRoads() {
 }
 
 export function district(x, z) {
+  if (x < -1745 || (x < -1200 && (z > 600 || (z < -600 && z > -900)))) return x < -1745 ? 'glades' : z > 0 ? 'southdade' : 'glades';
+  if (z > 905) return 'southdade';
   if (z < -900) return 'airport';
   if (x < -1200) return 'fuera';
   if (x > 650) return 'beach';
@@ -126,7 +144,7 @@ export function district(x, z) {
 export const DISTRICT_NAMES = {
   beach: 'Miami Beach', port: 'Port of Miami', star: 'Star Island', island: 'Venetian Islands', downtown: 'Downtown',
   brickell: 'Brickell', grove: 'Coconut Grove', wynwood: 'Wynwood', industrial: 'Allapattah Docks', midtown: 'Midtown', havana: 'Little Havana',
-  fuera: 'Fuera Streets', airport: 'Miami International Airport',
+  fuera: 'Fuera Streets', airport: 'Miami International Airport', glades: 'The Everglades', southdade: 'South Dade',
 };
 
 // points of interest: type, target position (snapped to a block edge facing a road), size W x D
@@ -170,7 +188,7 @@ const GARAGE_SPOTS = [[-100, -210], [850, 0], [-600, -700], [-1000, -300], [-900
 const POI_SIZE = {
   shop: [16, 12], bank: [30, 24], dealer: [44, 34], bikeshop: [32, 24], hospital: [46, 34], police: [36, 26], spray: [16, 14],
   garage: [30, 36], casino: [52, 38], club: [26, 20], cafe: [14, 12], hotel: [30, 22], chop: [22, 18], gas: [18, 26], jewel: [16, 12], bigbank: [36, 26],
-  patio: [34, 30], taco: [14, 12], hopcity: [26, 20], giantbank: [56, 44], autoshop: [30, 22], smallbank: [20, 16], warehouse: [30, 24],
+  patio: [34, 30], taco: [14, 12], hopcity: [26, 20], giantbank: [56, 44], autoshop: [30, 22], smallbank: [20, 16], warehouse: [30, 24], govtower: [44, 44],
 };
 // Corner stores, QuickBuck bank branches and the Warehouses (heist HQs): squeezed in between the existing
 // buildings with soft reservations (the lot they land on is skipped, every other building stays put)
@@ -356,6 +374,7 @@ export function buildMap() {
   for (const w of WAREHOUSES) placePoi(Object.assign({ type: 'warehouse', soft: true, avoid: true }, w));
   MORE_STORES.forEach(([sub, x, z], i) => placePoi({ id: 'st' + i, type: 'shop', sub, name: STORE_KINDS[sub], x, z, soft: true, avoid: true }));
   QB_BANKS.forEach(([x, z], i) => placePoi({ id: 'qb' + i, type: 'bank', name: 'QuickBuck', small: true, ic: 'Q', x, z, soft: true, avoid: true }));
+  placePoi({ id: 'govtower', type: 'govtower', name: 'Government Tower', ic: '🏛', x: -210, z: 55, soft: true, avoid: true });
 
   // ------------------------------------------------ lots + buildings
   const rngF = new Rng(4242); // Fuera Streets has its own dice so the rest of the city never changes
@@ -457,13 +476,42 @@ export function buildMap() {
     { x: -560, z: -823, yaw: -Math.PI / 2, w: 5, len: 8, h: 2 }, { x: 1080, z: -720, yaw: Math.PI, w: 5, len: 10, h: 3 },
   ];
 
+  // ------------------------------------------------ the outskirts: appended after the city is generated, so nothing in it moves
+  const addRoad = (r) => { const road = Object.assign({ id: roads.length }, r); roads.push(road); return road; };
+  const link = (road, pts) => {
+    for (let i = 0; i < pts.length - 1; i++) {
+      const A = getNode(pts[i][0], pts[i][1]), B = getNode(pts[i + 1][0], pts[i + 1][1]);
+      const len = Math.hypot(B.x - A.x, B.z - A.z);
+      const e = { id: edges.length, a: A.id, b: B.id, road, w: road.w, len, dx: (B.x - A.x) / len, dz: (B.z - A.z) / len, lanes: road.w >= 18 ? 2 : 1, highway: true };
+      edges.push(e); A.edges.push(e.id); B.edges.push(e.id);
+      for (const n of [A, B]) n.size = Math.max(...n.edges.map((id) => edges[id].w)) / 2 + 1.5;
+    }
+    roadRects.push(road.dir === 'NS' ? { x0: road.at - road.w / 2, x1: road.at + road.w / 2, z0: road.from - road.w / 2, z1: road.to + road.w / 2, road } : { x0: road.from - road.w / 2, x1: road.to + road.w / 2, z0: road.at - road.w / 2, z1: road.at + road.w / 2, road });
+  };
+  for (const h of HIGHWAYS) {
+    const road = addRoad(Object.assign({ highway: true }, h));
+    const pts = [];
+    for (let t = h.dir === 'EW' ? h.to : h.from; h.dir === 'EW' ? t >= h.from - 1 : t <= h.to + 1; t += h.dir === 'EW' ? -220 : 220) pts.push(h.dir === 'EW' ? [Math.max(t, h.from), h.at] : [h.at, Math.min(t, h.to)]);
+    const last = h.dir === 'EW' ? [h.from, h.at] : [h.at, h.to];
+    if (Math.hypot(pts[pts.length - 1][0] - last[0], pts[pts.length - 1][1] - last[1]) > 1) pts.push(last);
+    // the base access roads join the highway at their own junction
+    for (const b of BASES) { const r = b.road, jx = r.dir === 'NS' ? r.at : r.to, jz = r.dir === 'NS' ? r.to : r.at; if ((h.dir === 'EW' && jz === h.at) || (h.dir === 'NS' && jx === h.at)) { pts.push([jx, jz]); } }
+    pts.sort((a, b) => (h.dir === 'EW' ? b[0] - a[0] : a[1] - b[1]));
+    link(road, pts.filter((p, i) => i === 0 || Math.hypot(p[0] - pts[i - 1][0], p[1] - pts[i - 1][1]) > 1));
+  }
+  for (const b of BASES) {
+    const r = addRoad(Object.assign({ highway: true, service: true }, b.road));
+    link(r, r.dir === 'NS' ? [[r.at, r.from], [r.at, r.to]] : [[r.from, r.at], [r.to, r.at]]);
+  }
   const map = {
     roads, nodes, edges, blocks, buildings, pois, parks, bridges, ramps, land: LAND, sand: SAND, roadRects, homes, spans,
     onLandRect, inRect,
   };
   // ------------------------------------------------ queries
   // x > 4500 is the "interior dimension" (garage interiors live out there)
-  map.onLand = (x, z) => x > 4500 || onLandRect(x, z) || bridges.some((r) => inRect(r, x, z));
+  map.onLand = (x, z) => x > 4500 || onLandRect(x, z) || bridges.some((r) => inRect(r, x, z)) || WILD.some((r) => inRect(r, x, z));
+  map.wild = WILD; map.highways = HIGHWAYS; map.bases = BASES;
+  map.inWild = (x, z) => WILD.some((r) => inRect(r, x, z)) && !onLandRect(x, z);
   map.rampAt = (x, z) => {
     for (const r of ramps) {
       const dx = x - r.x, dz = z - r.z;

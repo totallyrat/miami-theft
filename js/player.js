@@ -98,6 +98,9 @@ export class Player {
     this._look = input.consumeLook();
     if (this.state !== 'alive') { this.updateDead(dt); return; }
     if (G.cutscene && G.cutscene.active) { c.animate(dt); return; } // the cutscene drives us
+    if (G.heists && G.heists.lobby.open) { c.physics(dt, 0, 0); c.animate(dt); return; } // standing in the heist lobby
+    if (G.bases && G.bases.riding) { c.animate(dt); return; } // riding a base lift
+    if (G.ride && G.ride.active) { G.ride.update(dt, input); return; } // a passenger in a friend's car
     if (this.trans) { this.updateTransition(dt); this.char.weapon = null; return; }
     if (this.activity && !c.vehicle) { this.updateActivity(dt, input); return; }
     if (input.pressed.camera) this.camMode = (this.camMode + 1) % 3;
@@ -172,6 +175,7 @@ export class Player {
     // interactions
     this.nearVehicle = lim ? null : this.findVehicle();
     if (input.pressed.enter && this.nearVehicle) this.beginEnter(this.nearVehicle);
+    else if (input.pressed.enter && G.ride) { const rc = G.ride.candidate(); if (rc) G.ride.join(rc); }
     if (input.slot >= 0) G.ui.useSlot(input.slot);
     c.animate(dt);
   }
@@ -546,7 +550,7 @@ export class Player {
   // ------------------------------------------------------------ camera
   updateCamera(dt, look, input) {
     if (this.cinematic) return; // a cutscene / auto-park owns the camera
-    const c = this.char, v = c.vehicle;
+    const c = this.char, v = c.vehicle || (G.ride && G.ride.vehicle());
     const cam = G.camera;
     const sensY = G.save.data.settings.invertY ? -1 : 1;
     if (Math.abs(look.x) + Math.abs(look.y) > 0) this.lookIdle = 0; else this.lookIdle += dt;

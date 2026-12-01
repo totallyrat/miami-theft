@@ -6,6 +6,7 @@ import * as THREE from './three.js';
 import { G, bus, clamp, lerp, angLerp, escapeHtml, dist } from './game.js';
 import { RoomCore, PROTOCOL } from './roomcore.js';
 import { Relay, BROKERS } from './relay.js';
+import { placePassenger } from './crew.js';
 import { Character, ALL_PEOPLE } from './characters.js';
 import { Vehicle, VEH } from './vehicles.js';
 import { angDiff } from './game.js';
@@ -317,6 +318,7 @@ export class Net {
       const P = G.player, c = P.char, ps = c.pose, v = c.vehicle;
       const f = (n, k = 100) => Math.round(n * k) / k;
       const msg = { t: 'st', p: [f(c.x), f(c.y), f(c.z), f(c.yaw)], a: [STATES.indexOf(ps.state), f(ps.walk), f(ps.run), ps.aim ? 1 : 0, f(ps.aimPitch || 0), ps.handsUp ? 1 : 0, f(ps.fall || 0), f(ps.phase, 10)], h: Math.round(c.health), s: G.police.stars, i: P.interior ? 1 : 0 };
+      if (G.ride && G.ride.active) msg.r = G.ride.netField();
       if (v) msg.c = [TYPES.indexOf(v.type), v.paint.getHex(), f(v.x), f(v.y), f(v.z), f(v.yaw), f(v.wheelie), f(v.roll), f(v.pitch), v.siren ? 1 : 0, f(v.speed), v.destroyed ? 1 : 0, f(v.turret || 0)];
       this.send(msg);
     }
@@ -359,6 +361,18 @@ export class Net {
         v.placeDriver(ch);
         ch.hidden = ch.hidden || v.def.kind === 'car' && !v.def.open;
       } else if (r.veh) { G.vehicles.remove(r.veh); r.veh = null; ch.vehicle = null; }
+      // riding along in somebody's car (maybe mine): sit them in that seat, open + shut that seat's door
+      const ride = c2.r || null, key = ride ? ride.join(':') : '';
+      const rideV = (rr) => (rr[0] === this.myId ? G.player.char.vehicle : this.remotes.get(rr[0]) && this.remotes.get(rr[0]).veh);
+      if (key !== (r.rideKey || '')) {
+        const was = r.ride && rideV(r.ride);
+        if (was && was.kind === 'car') { G.vehicles.door(was, 1, 0, r.ride[1]); G.vehicles.door(was, 0, 0.7, r.ride[1]); }
+        const now2 = ride && rideV(ride);
+        if (now2 && now2.kind === 'car') { G.vehicles.door(now2, 1, 0, ride[1]); G.vehicles.door(now2, 0, 0.9, ride[1]); }
+        r.rideKey = key; r.ride = ride;
+        if (!ride) { ch.pose.state = 'stand'; ch.pose.sitBlend = 0; }
+      }
+      if (ride) { const ov = rideV(ride); if (ov && !ov.destroyed) { placePassenger(ch, ov, ov.kind === 'bike' ? 0 : ride[1]); ch.hidden = !!c2.i; } }
       // name tag
       const tagVis = !ch.hidden && dist(ch.x, ch.z, G.camera.position.x, G.camera.position.z) < 120;
       const pv = this._pv || (this._pv = new THREE.Vector3());

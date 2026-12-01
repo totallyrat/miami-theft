@@ -150,6 +150,8 @@ export class Places {
     if (G.autoshops) G.autoshops.update();
     if (G.airRaces) G.airRaces.prompt();
     if (G.heists) G.heists.prompt();
+    if (G.bases) G.bases.prompt();
+    if (G.ride) G.ride.prompt();
     // the bank vault drill
     for (const s of this.shops) if (s.bank) this.updateVault(s, dt);
   }

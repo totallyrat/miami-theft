@@ -40,6 +40,8 @@ import { Races } from './races.js';
 import { AirRaces } from './airrace.js';
 import { Heists } from './heists.js';
 import { Admin } from './admin.js';
+import { Bases } from './bases.js';
+import { Ride } from './ride.js';
 
 const $ = (id) => document.getElementById(id);
 // yield so the loading bar can paint; falls back to a timer if the tab is in the background
@@ -105,6 +107,8 @@ async function boot() {
   G.autoshops = new AutoShops();
   G.races = new Races(R.scene);
   G.airRaces = new AirRaces(R.scene);
+  G.bases = new Bases(R.scene);
+  G.ride = new Ride();
   G.heists = new Heists(R.scene);
   G.admin = new Admin();
   G.timeScale = 1;
@@ -298,6 +302,7 @@ function frame(now) {
     G.airport.update(dt);
     G.races.update(dt);
     G.airRaces.update(dt);
+    G.bases.update(dt);
     G.heists.update(dt);
     G.npc.update(dt);
     G.ragdolls.update(dt);
@@ -318,6 +323,7 @@ function frame(now) {
     G._lastHour = R.hour;
   } else input.consumeLook();
   G.player.lateUpdate(paused ? 0 : dt, input);
+  if (G.heists && G.heists.lobby.open) G.heists.lobby.camera(dt);
   // interior lighting: fade to steady warm indoor light when you're inside anything
   const zone = indoorZone();
   R.indoorZone = zone;
