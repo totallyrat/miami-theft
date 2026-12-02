@@ -12,12 +12,19 @@ export const QUALITY = {
   // Ultra: PBR + shadows + bloom + interior-mapped windows + hi-res models + cutscenes + smarter AI
   // Ultra (Performance): the Ultra look on a Low/Medium budget: heavy fog, low res, half-rate small shadows, cheap bloom, FXAA
   ultraperf: { name: 'Ultra (Performance)', res: 0.62, maxDpr: 1, draw: 260, traffic: 11, peds: 12, palms: 0.5, aa: false, lodDist: 50, charDist: 80, ultra: true, perf: true, details: false, fog: 0.12 },
-  ultra: { name: 'Ultra', res: 1, maxDpr: 2, draw: 680, traffic: 26, peds: 32, palms: 1, aa: false, lodDist: 150, charDist: 220, ultra: true, details: true },
+  // maxMP: pixel budget (megapixels). A Retina iPad at full DPR is ~4 MP of PBR + shadows + bloom per frame,
+  // which is what made Ultra crawl there; 2.2 MP is about 1080p and still looks sharp on a tablet. Desktop GPUs get
+  // more room (4.6 MP covers 1440p).
+  ultra: { name: 'Ultra', res: 1, maxDpr: 2, maxMP: 2.2, maxMPDesktop: 4.6, minDyn: 0.6, draw: 680, traffic: 26, peds: 32, palms: 1, aa: false, lodDist: 150, charDist: 220, ultra: true, details: true },
 };
 
+// phones + tablets (iPadOS reports itself as a Mac with a touch screen)
+export function isMobileDevice() {
+  return /iPhone|iPad|iPod|Android/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+}
+
 export function autoQuality() {
-  const ua = navigator.userAgent;
-  const mobile = /iPhone|iPad|iPod|Android/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const mobile = isMobileDevice();
   const cores = navigator.hardwareConcurrency || 4;
   if (mobile && cores <= 4) return 'low';
   if (mobile) return 'medium';
@@ -240,6 +247,7 @@ function lerpHex(out, h1, h2, t) { ca.setHex(h1); cb.setHex(h2); out.copy(ca).le
 export class Renderer {
   constructor(canvas, qualityKey) {
     this.canvas = canvas;
+    this.mobile = isMobileDevice();
     this.setQuality(qualityKey, true);
     const r = new THREE.WebGLRenderer({ canvas, antialias: this.q.aa, powerPreference: 'high-performance', stencil: false, alpha: false });
     if (this.q.ultra && !r.capabilities.isWebGL2) { this.setQuality(this.q.perf ? 'medium' : 'high', true); this.ultraUnsupported = true; } // Ultra needs WebGL2
@@ -296,10 +304,17 @@ export class Renderer {
     U.uFogNear.value = this.q.draw * (this.q.fog !== undefined ? this.q.fog : 0.42);
   }
 
-  pixelRatio() {
-    const dpr = Math.min(window.devicePixelRatio || 1, this.q.maxDpr);
-    return clamp(dpr * this.q.res * this.dyn, 0.35, 3);
+  // the pixel ratio before dynamic resolution: device DPR, the preset's scale and its pixel budget
+  basePixelRatio() {
+    let pr = Math.min(window.devicePixelRatio || 1, this.q.maxDpr) * this.q.res;
+    const mp = this.mobile ? this.q.maxMP : this.q.maxMPDesktop || this.q.maxMP;
+    if (mp) {
+      const css = Math.max(1, window.innerWidth * window.innerHeight);
+      pr = Math.min(pr, Math.sqrt(mp * 1e6 / css));
+    }
+    return pr;
   }
+  pixelRatio() { return clamp(this.basePixelRatio() * this.dyn, 0.35, 3); }
 
   resize() {
     const w = window.innerWidth, h = window.innerHeight;
@@ -364,17 +379,38 @@ export class Renderer {
     su.uSunC.value.copy(U.uSunCol.value).multiplyScalar(h > 6 && h < 19.8 ? 1 : 0);
   }
 
-  // dynamic resolution: keeps the frame rate up on weak devices
+  // dynamic resolution: keeps the frame rate up on weak devices.
+  // Judged against the frame budget actually asked for: with the 30 FPS battery saver, 33 ms frames are on target
+  // (it used to read them as "slow" and sank to half resolution). Decides about once a second, drops faster the
+  // further behind it is, and only climbs back after a run of comfortable windows, so it doesn't bounce (every
+  // change reallocates the render targets, which is a hitch of its own).
   adapt(frameMs) {
     this.frameTimes.push(frameMs);
-    if (this.frameTimes.length < 90) return;
-    const avg = this.frameTimes.reduce((a, b) => a + b, 0) / this.frameTimes.length;
-    this.frameTimes.length = 0;
+    this.adaptT = (this.adaptT || 0) + frameMs;
+    if (this.adaptT < 1000 || this.frameTimes.length < 20) return;
+    const ft = this.frameTimes.slice().sort((a, b) => a - b);
+    const avg = ft.reduce((a, b) => a + b, 0) / ft.length;
+    const p80 = ft[Math.floor(ft.length * 0.8)];
+    this.frameTimes.length = 0; this.adaptT = 0;
     this.fps = 1000 / avg;
+    const cap = (G.save && G.save.data.settings.fpsCap) || 60;
+    const budget = 1000 / Math.min(cap, 60);
+    const minDyn = this.q.minDyn || 0.5;
     let nd = this.dyn;
-    if (avg > 24) nd = Math.max(0.5, this.dyn - 0.1);
-    else if (avg < 17.5) nd = Math.min(1, this.dyn + 0.05);
-    if (Math.abs(nd - this.dyn) > 0.001) { this.dyn = nd; this.r.setPixelRatio(this.pixelRatio()); }
+    // did the last drop help? If not, the GPU isn't the bottleneck (iOS Low Power Mode caps Safari at 30 FPS, or
+    // the CPU is busy): put the sharpness back and leave it alone for a while
+    if (this.dropCheck) {
+      const d = this.dropCheck; this.dropCheck = null;
+      if (avg > d.avg * 0.95) { this.dyn = d.dyn; this.r.setPixelRatio(this.pixelRatio()); this.holdOff = 20; return; }
+    }
+    if (this.holdOff > 0) { this.holdOff--; return; }
+    if (avg > budget * 1.3) {
+      nd = Math.max(minDyn, this.dyn * clamp(Math.sqrt(budget / avg), 0.8, 0.95)); this.goodRuns = 0;
+      if (nd < this.dyn - 0.01) this.dropCheck = { avg, dyn: this.dyn };
+    }
+    else if (p80 < budget * 1.08) { this.goodRuns = (this.goodRuns || 0) + 1; if (this.goodRuns >= 3) { nd = Math.min(1, this.dyn + 0.05); this.goodRuns = 0; } }
+    else this.goodRuns = 0;
+    if (Math.abs(nd - this.dyn) > 0.01) { this.dyn = nd; this.r.setPixelRatio(this.pixelRatio()); }
   }
 
   render(dt) {

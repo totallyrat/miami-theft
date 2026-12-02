@@ -29,24 +29,36 @@ export class GeoBuilder {
     if (Array.isArray(color)) return color;
     return [(color >> 16) & 255, (color >> 8) & 255, color & 255];
   }
+  // hot path (millions of calls while the city is built): no per-triangle allocations
   tri(a, b, c, color, flag = 255) {
     const m = this.mat;
-    const pts = [a, b, c].map((p) => { _v.set(p[0], p[1], p[2]); if (m) _v.applyMatrix4(m); return [_v.x, _v.y, _v.z]; });
-    _e1.set(pts[1][0] - pts[0][0], pts[1][1] - pts[0][1], pts[1][2] - pts[0][2]);
-    _e2.set(pts[2][0] - pts[0][0], pts[2][1] - pts[0][1], pts[2][2] - pts[0][2]);
-    _n.crossVectors(_e1, _e2);
-    if (_n.lengthSq() < 1e-12) return;
-    _n.normalize();
-    const c3 = this._c(color);
-    this._grow(3);
-    const nx = Math.round(_n.x * 127), ny = Math.round(_n.y * 127), nz = Math.round(_n.z * 127);
-    for (let i = 0; i < 3; i++) {
-      const k = this.n * 3, kc = this.n * 4;
-      this.P[k] = pts[i][0]; this.P[k + 1] = pts[i][1]; this.P[k + 2] = pts[i][2];
-      this.N[k] = nx; this.N[k + 1] = ny; this.N[k + 2] = nz;
-      this.C[kc] = c3[0]; this.C[kc + 1] = c3[1]; this.C[kc + 2] = c3[2]; this.C[kc + 3] = flag;
-      this.n++;
+    let ax = a[0], ay = a[1], az = a[2], bx = b[0], by = b[1], bz = b[2], cx = c[0], cy = c[1], cz = c[2];
+    if (m) {
+      const e = m.elements;
+      let x = ax, y = ay, z = az, w = 1 / (e[3] * x + e[7] * y + e[11] * z + e[15]);
+      ax = (e[0] * x + e[4] * y + e[8] * z + e[12]) * w; ay = (e[1] * x + e[5] * y + e[9] * z + e[13]) * w; az = (e[2] * x + e[6] * y + e[10] * z + e[14]) * w;
+      x = bx; y = by; z = bz; w = 1 / (e[3] * x + e[7] * y + e[11] * z + e[15]);
+      bx = (e[0] * x + e[4] * y + e[8] * z + e[12]) * w; by = (e[1] * x + e[5] * y + e[9] * z + e[13]) * w; bz = (e[2] * x + e[6] * y + e[10] * z + e[14]) * w;
+      x = cx; y = cy; z = cz; w = 1 / (e[3] * x + e[7] * y + e[11] * z + e[15]);
+      cx = (e[0] * x + e[4] * y + e[8] * z + e[12]) * w; cy = (e[1] * x + e[5] * y + e[9] * z + e[13]) * w; cz = (e[2] * x + e[6] * y + e[10] * z + e[14]) * w;
     }
+    const e1x = bx - ax, e1y = by - ay, e1z = bz - az, e2x = cx - ax, e2y = cy - ay, e2z = cz - az;
+    let nx = e1y * e2z - e1z * e2y, ny = e1z * e2x - e1x * e2z, nz = e1x * e2y - e1y * e2x;
+    const l2 = nx * nx + ny * ny + nz * nz;
+    if (l2 < 1e-12) return;
+    const il = 127 / Math.sqrt(l2);
+    nx = Math.round(nx * il); ny = Math.round(ny * il); nz = Math.round(nz * il);
+    let r, g, bl;
+    if (Array.isArray(color)) { r = color[0]; g = color[1]; bl = color[2]; } else { r = (color >> 16) & 255; g = (color >> 8) & 255; bl = color & 255; }
+    this._grow(3);
+    const P = this.P, N = this.N, C = this.C;
+    let k = this.n * 3, kc = this.n * 4;
+    P[k] = ax; P[k + 1] = ay; P[k + 2] = az; P[k + 3] = bx; P[k + 4] = by; P[k + 5] = bz; P[k + 6] = cx; P[k + 7] = cy; P[k + 8] = cz;
+    for (let i = 0; i < 3; i++, k += 3, kc += 4) {
+      N[k] = nx; N[k + 1] = ny; N[k + 2] = nz;
+      C[kc] = r; C[kc + 1] = g; C[kc + 2] = bl; C[kc + 3] = flag;
+    }
+    this.n += 3;
   }
   quad(a, b, c, d, color, flag) { this.tri(a, b, c, color, flag); this.tri(a, c, d, color, flag); }
   // 8 corners: bottom 0(-x,-z) 1(+x,-z) 2(+x,+z) 3(-x,+z), top 4..7 same order

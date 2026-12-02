@@ -32,8 +32,15 @@ export class City {
     this.lampPos = []; // street-lamp heads (Ultra lights the nearest ones at night)
     this.ultra = !!(G.R && G.R.ultra);
     this.extra = this.ultra && !!(G.R && G.R.q.details); // Ultra (Performance) skips the extra clutter
-    this.detailDist = quality.draw * 0.45 + CHUNK * 0.7;
+    this.interiors = [];
+    this.setDistances(quality);
     this.build();
+  }
+  // how far away the small props and the shop interiors are still drawn. Ultra's draw distance is huge, but
+  // bike racks and café tables 450 m away are sub-pixel: they only cost triangles (and shadow-map time)
+  setDistances(q) {
+    this.detailDist = q.ultra && !q.perf ? q.draw * 0.3 + CHUNK * 0.7 : q.draw * 0.45 + CHUNK * 0.7;
+    this.interiorDist = Math.min(this.detailDist, 200);
   }
 
   // ------------------------------------------------------------ helpers
@@ -46,6 +53,14 @@ export class City {
   // small props live in a separate "detail" mesh per chunk that is switched off in the distance
   D(x, z) {
     const k = 'd' + Math.floor(x / CHUNK) + ',' + Math.floor(z / CHUNK);
+    let b = this.chunkB.get(k);
+    if (!b) { b = new GeoBuilder(); this.chunkB.set(k, b); }
+    return b;
+  }
+  // shop interiors seen through the windows (Ultra): their own mesh per chunk that is drawn only up close and
+  // never goes into the sun's shadow map (they sit inside buildings, so they can't cast a visible shadow anyway)
+  I(x, z) {
+    const k = 'i' + Math.floor(x / CHUNK) + ',' + Math.floor(z / CHUNK);
     let b = this.chunkB.get(k);
     if (!b) { b = new GeoBuilder(); this.chunkB.set(k, b); }
     return b;
@@ -63,6 +78,12 @@ export class City {
       const m = this.details[i];
       const dx = m.userData.cx - cam.x, dz = m.userData.cz - cam.z;
       m.visible = dx * dx + dz * dz < d2;
+    }
+    const i2 = this.interiorDist * this.interiorDist;
+    for (let i = 0; i < this.interiors.length; i++) {
+      const m = this.interiors[i];
+      const dx = m.userData.cx - cam.x, dz = m.userData.cz - cam.z;
+      m.visible = dx * dx + dz * dz < i2;
     }
   }
   collider(x0, z0, x1, z1, h, kind = 'wall', y0 = -5) {
@@ -224,9 +245,13 @@ export class City {
     // meshes
     let tris = 0;
     const glassMat = new THREE.MeshStandardMaterial({ color: 0xcfe6f5, roughness: 0.05, metalness: 0.5, transparent: true, opacity: 0.22, depthWrite: false, side: THREE.DoubleSide });
+    // Nothing reads city vertex data back on the CPU (collisions + raycasts use the collider grid), so each array is
+    // dropped once it's on the GPU. On Ultra that's ~200 MB of JS memory: a big deal for Safari's tab limit on iPads.
+    const freeOnUpload = function () { this.array = null; };
     for (const [k, b] of this.chunkB) {
       if (!b.count) continue;
       const geo = b.build();
+      for (const n in geo.attributes) geo.attributes[n].onUpload(freeOnUpload);
       tris += b.count / 3;
       b.P = b.N = b.C = null; // free the build buffers as we go
       if (k[0] === 'g') {
@@ -241,13 +266,13 @@ export class City {
       mesh.matrixAutoUpdate = false;
       mesh.updateMatrix();
       mesh.receiveShadow = this.ultra;
-      mesh.castShadow = this.ultra && !(G.R.q.perf && k[0] === 'd'); // perf: props don't cast
+      mesh.castShadow = this.ultra && k[0] !== 'i' && !(G.R.q.perf && k[0] === 'd'); // perf: props don't cast
       this.scene.add(mesh);
       this.meshes.push(mesh);
-      if (k[0] === 'd') {
+      if (k[0] === 'd' || k[0] === 'i') {
         const [cx, cz] = k.slice(1).split(',').map(Number);
         mesh.userData.cx = (cx + 0.5) * CHUNK; mesh.userData.cz = (cz + 0.5) * CHUNK;
-        this.details.push(mesh);
+        (k[0] === 'i' ? this.interiors : this.details).push(mesh);
       }
     }
     this.chunkB.clear();

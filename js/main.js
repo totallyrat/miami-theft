@@ -117,6 +117,7 @@ async function boot() {
   G.admin = new Admin();
   G.timeScale = 1;
   G.indoors = buildIndoors();
+  window.MT = G; // console debugging (see the README): MT.save.addMoney(1e5), MT.police.set(6), MT.step(60)...
   // distance² to the closest player (an Ultra host keeps the world alive around everyone)
   G.nearestPlayerD2 = (x, z) => {
     const c = G.player.char;
@@ -133,21 +134,27 @@ async function boot() {
     const k = G.save.data.settings.quality === 'auto' ? G.autoQ : G.save.data.settings.quality;
     // Ultra swaps materials, models and the whole lighting pipeline: that needs a fresh start
     if (!!(QUALITY[k] && QUALITY[k].ultra) !== R.ultra) { G.save.write(); location.reload(); return; }
-    R.setQuality(k); G.city.detailDist = R.q.draw * 0.45 + 140;
+    R.setQuality(k); G.city.setDistances(R.q);
   };
   if (R.ultraUnsupported) setTimeout(() => G.ui.toast('Ultra needs WebGL2, which this browser lacks — using High'), 2000);
   wireEvents();
-  setLoad(1, 'Ready');
-  await nextFrame();
   // no menu: straight into Miami
   startGame();
+  // compile the shaders while the loading screen is still up (this used to run after it closed, so the first
+  // seconds in-game were a frozen frame, and Ultra compiled ~10 more the first time the street lamps came on)
+  setLoad(0.9, R.ultra ? 'Compiling shaders...' : 'Almost there...');
+  await nextFrame();
+  if (R.fx) { R.fx.update(0); R.fx.warmup(R.scene, R.camera); } // update first: the sky reflection map is part of every shader
+  else R.r.compile(R.scene, R.camera);
+  // the first real frame (shader links, geometry uploads) still runs behind the loading bar, not as a frozen picture
+  frame(performance.now());
+  setLoad(1, 'Ready');
+  await nextFrame();
   $('loading').classList.add('done');
   requestAnimationFrame(loop);
   // join links: ?join=CODE
   const qp = new URLSearchParams(location.search);
   if (qp.get('join')) setTimeout(() => G.netStart({ mode: 'join', code: qp.get('join').toUpperCase() }), 800);
-  // warm up shader programs so the first frame in-game doesn't hitch
-  R.r.compile(R.scene, R.camera);
 }
 
 function wireEvents() {
@@ -352,7 +359,7 @@ function frame(now) {
   G.facetime.update(dt);
   G.audio.update(dt);
   R.render(dt);
-  if (G.save.data.settings.quality === 'auto' || true) R.adapt(frameMs);
+  R.adapt(frameMs); // dynamic resolution runs on every preset
   input.endFrame();
 }
 

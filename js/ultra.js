@@ -3,7 +3,7 @@
 // Everything here is only created when the Ultra preset is picked, so slow devices never pay for it.
 import * as THREE from './three.js';
 import { G, clamp, lerp, smooth } from './game.js';
-import { U } from './render.js';
+import { U, MAT } from './render.js';
 
 const toLin = (c) => c.clone().convertSRGBToLinear();
 const _warm = new THREE.Color(1.0, 0.86, 0.68), _warmG = new THREE.Color(0.42, 0.33, 0.25);
@@ -302,7 +302,9 @@ export class UltraFX {
     this.R = R;
     const r = R.r;
     r.shadowMap.enabled = true;
-    r.shadowMap.type = THREE.PCFSoftShadowMap;
+    // PCF with a radius: 17 shadow-map taps per pixel. PCFSoft was 9 bilinear lookups of 9 taps each, and for
+    // almost the same soft edge
+    r.shadowMap.type = THREE.PCFShadowMap;
     r.toneMapping = THREE.NoToneMapping; // we tone map ourselves in the composite pass
     const scene = R.scene;
     scene.fog = new THREE.Fog(0xffffff, 100, 400);
@@ -316,14 +318,17 @@ export class UltraFX {
     if (perf) { sc.autoUpdate = false; this.shadowTick = 0; } // shadows refresh at half rate
     sc.camera.left = -ext; sc.camera.right = ext; sc.camera.top = ext; sc.camera.bottom = -ext;
     sc.camera.near = 1; sc.camera.far = 600;
-    sc.bias = -0.0004; sc.normalBias = 0.05;
+    sc.bias = -0.0004; sc.normalBias = 0.05; sc.radius = perf ? 1 : 1.6;
     this.shadowExt = ext;
     scene.add(this.sun); scene.add(this.sun.target);
     this.hemi = new THREE.HemisphereLight(0x8899bb, 0x443322, 0.9);
     scene.add(this.hemi);
-    // street light pool (fixed count -> no shader recompiles)
+    // street light pool (fixed count -> no shader recompiles). Every point light is paid for by every lit pixel,
+    // so 4 (the nearest) on Ultra: the 5th and 6th nearest pools barely showed
     this.lamps = [];
-    for (let i = 0; i < (this.perf ? 2 : 6); i++) { const l = new THREE.PointLight(0xffc27a, 0, 26, 2); scene.add(l); this.lamps.push(l); }
+    for (let i = 0; i < (this.perf ? 2 : 4); i++) { const l = new THREE.PointLight(0xffc27a, 0, 26, 2); scene.add(l); this.lamps.push(l); }
+    // the headlight stays in the light list at intensity 0 when it's off: switching it in and out changed the
+    // light count, which recompiled every material on screen (a stutter each time you got in a car at night)
     this.head = new THREE.SpotLight(0xfff1d6, 0, 60, 0.5, 0.5, 1.5);
     scene.add(this.head); scene.add(this.head.target);
     // environment map from the sky
@@ -335,9 +340,12 @@ export class UltraFX {
     ground.position.y = -1;
     this.envScene.add(ground);
     this.envT = 999; this.env = null;
-    // render targets
+    // render targets. MSAA only on desktops at ordinary pixel densities: a 4x half-float multisample buffer has to
+    // be written out and resolved every frame, which is a lot of memory traffic for a tablet GPU, and on a high-DPI
+    // screen the extra pixels already smooth the edges. Everyone else gets the cheap FXAA in the composite pass.
     const w = 4, h = 4;
-    this.rt = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, samples: this.perf ? 0 : 4, depthBuffer: true });
+    this.msaa = !this.perf && !R.mobile && R.basePixelRatio() < 1.4;
+    this.rt = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, samples: this.msaa ? 4 : 0, depthBuffer: true });
     this.bl = [0, 1, 2].map(() => [new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType }), new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType })]);
     this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2));
     this.quad.frustumCulled = false;
@@ -382,7 +390,7 @@ export class UltraFX {
         c += (fract(sin(dot(vUv * uRes + uTime, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) * 0.018;
         gl_FragColor = vec4(c, 1.0);
       }`, { tScene: { value: null }, tB0: { value: null }, tB1: { value: null }, tB2: { value: null }, uBloom: { value: 0.6 }, uExposure: { value: 1 }, uSat: { value: 1.12 }, uGray: { value: 0 }, uTime: { value: 0 }, uVig: { value: 0.9 }, uRes: { value: new THREE.Vector2(1, 1) }, uFxaa: { value: 0 } });
-    this.mComp.uniforms.uFxaa.value = this.perf ? 1 : 0;
+    this.mComp.uniforms.uFxaa.value = this.msaa ? 0 : 1;
     this.gray = 0;
     this.size = new THREE.Vector2();
   }
@@ -454,12 +462,20 @@ export class UltraFX {
       const fx2 = Math.sin(v.yaw), fz2 = Math.cos(v.yaw);
       this.head.position.set(v.x + fx2 * v.def.len * 0.5, v.y + 0.8, v.z + fz2 * v.def.len * 0.5);
       this.head.target.position.set(v.x + fx2 * 30, v.y - 1, v.z + fz2 * 30);
-      this.head.intensity = 160; this.head.visible = true;
-    } else { this.head.intensity = 0; this.head.visible = false; }
-    // environment map from the sky, refreshed every few seconds
+      this.head.intensity = 160;
+    } else this.head.intensity = 0;
+    // environment map from the sky. One game hour is 40 s, so every 20 s is plenty (each refresh is ~20 render
+    // passes plus a new render target: it was a small hitch every 6 s)
+    // ...but straight away when the sky jumped (sleeping until 08:00, a cutscene changing the time)
     this.envT += dt;
-    if (this.envT > (this.perf ? 15 : 6)) {
-      this.envT = 0;
+    const hr = R.hour;
+    let jumped = false;
+    if (this.envHour !== undefined) {
+      const d = (((hr - this.envHour) % 24) + 24) % 24;
+      jumped = Math.min(d, 24 - d) > 0.75 || Math.abs(night - this.envNight) > 0.12;
+    }
+    if (this.envT > (this.perf ? 30 : 20) || jumped) {
+      this.envT = 0; this.envHour = hr; this.envNight = night;
       const old = this.env;
       this.env = this.pmrem.fromScene(this.envScene, 0, 0.1, 100);
       R.scene.environment = this.env.texture;
@@ -469,6 +485,25 @@ export class UltraFX {
     this.mComp.uniforms.uExposure.value = lerp(1.0, 1.35, night);
     this.gray = smooth(this.gray, G.player && G.player.state === 'wasted' ? 0.85 : 0, 2, dt);
     this.mComp.uniforms.uGray.value = this.gray;
+  }
+
+  // Hand both light setups to the driver while the loading screen is still up: "street lamps on" (night, or inside
+  // anywhere) and "off" (outside by day) each need their own version of every lit material. Without this the
+  // first nightfall or the first shop you walked into froze the game while ~10 shaders compiled.
+  // Cars are drawn as instanced meshes that only appear when a car type first spawns, and a crash swaps in a
+  // dented copy with its own material: two invisible stand-ins get those variants compiled now as well.
+  warmup(scene, cam) {
+    const r = this.R.r;
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(9), 3));
+    geo.setAttribute('normal', new THREE.BufferAttribute(new Int8Array(9), 3, true));
+    geo.setAttribute('col', new THREE.BufferAttribute(new Uint8Array(12), 4, true));
+    const inst = new THREE.InstancedMesh(geo, MAT.inst, 1); inst.setColorAt(0, new THREE.Color(1, 1, 1));
+    const dent = new THREE.Mesh(geo, ultraLite({ paint: new THREE.Color(), physical: true }));
+    for (const m of [inst, dent]) { m.castShadow = m.receiveShadow = true; m.frustumCulled = false; scene.add(m); }
+    for (const on of [true, false]) { for (const l of this.lamps) l.visible = on; r.compile(scene, cam); }
+    for (const m of [inst, dent]) scene.remove(m);
+    dent.material.dispose(); inst.dispose(); geo.dispose();
   }
 
   pass(mat, target) {

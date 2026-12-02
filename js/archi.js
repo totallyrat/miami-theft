@@ -121,7 +121,7 @@ function ctxOf(city, bd) {
   const bk = bd.bk || [bd.x0 - 2, bd.z0 - 2, bd.x1 + 2, bd.z1 + 2];
   const c = {
     city, bd, r: new Rng(Math.floor(bd.seed * 1e9) + 7),
-    b: city.B(cx, cz), d: city.D(cx, cz), gl: city.extra ? city.Gl(cx, cz) : null,
+    b: city.B(cx, cz), d: city.D(cx, cz), gl: city.extra ? city.Gl(cx, cz) : null, in: city.ultra ? city.I(cx, cz) : null,
     ultra: city.extra, low: !city.ultra && city.q.draw < 300,
     x0: bd.x0, x1: bd.x1, z0: bd.z0, z1: bd.z1, w: bd.x1 - bd.x0, dp: bd.z1 - bd.z0, cx, cz,
     fronts, main: fronts[0] || 'S', roofs: [], top: bd.h, shopSides: [],
@@ -282,7 +282,7 @@ const INT = {
 };
 const GOODS = [0xd94b4b, 0x2a6bd2, 0xf2c14e, 0x3a9a5a, 0xffffff, 0xff8a3d, 0x8a4ad9, 0x222222];
 function interior(c, type, xa, xb, zb, zf, yc) {
-  const { d, r } = c;
+  const d = c.in || c.d, r = c.r; // Ultra: interiors get their own close-range, non-shadow-casting mesh
   const T = INT[type] || INT.empty;
   const W = xb - xa, D = zf - zb, mx = (xa + xb) / 2;
   if (W < 1.5 || D < 1.2) return;
