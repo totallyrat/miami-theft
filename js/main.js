@@ -41,7 +41,9 @@ import { AirRaces } from './airrace.js';
 import { Heists } from './heists.js';
 import { Admin } from './admin.js';
 import { Bases } from './bases.js';
+import { MilOps } from './milops.js';
 import { Ride } from './ride.js';
+import { QuickBuck } from './quickbuck.js';
 
 const $ = (id) => document.getElementById(id);
 // yield so the loading bar can paint; falls back to a timer if the tab is in the background
@@ -93,6 +95,7 @@ async function boot() {
   G.audio = new Audio();
   G.ui = new UI();
   G.minimap = new Minimap();
+  G.qb = new QuickBuck();
   G.phone = new Phone();
   G.net = new Net();
   G.facetime = new FaceTime();
@@ -110,6 +113,7 @@ async function boot() {
   G.bases = new Bases(R.scene);
   G.ride = new Ride();
   G.heists = new Heists(R.scene);
+  G.milops = new MilOps(R.scene);
   G.admin = new Admin();
   G.timeScale = 1;
   G.indoors = buildIndoors();
@@ -118,6 +122,8 @@ async function boot() {
     const c = G.player.char;
     let d = (c.x - x) ** 2 + (c.z - z) ** 2;
     if (G.net && G.net.isAuthority) for (const r of G.net.remotes.values()) { if (r.char.hidden) continue; const e = (r.char.x - x) ** 2 + (r.char.z - z) ** 2; if (e < d) d = e; }
+    const dr = G.bases && G.bases.drone;
+    if (dr) { const e = (dr.x - x) ** 2 + (dr.z - z) ** 2; if (e < d) d = e; }
     return d;
   };
   const allChars = [];
@@ -256,6 +262,7 @@ function buildIndoors() {
 }
 function indoorZone() {
   const P = G.player, pc = P.char;
+  if (G.bases && G.bases.drone) return null;                           // flying a drone over the city
   if (P.interior) return P.interior;                                   // garages, UNDR
   const at = G.homes && G.homes.at;
   if (at) return at.dest.k === 'roof' ? null : at.fl;                    // flats + gyms (the roof is outside)
@@ -304,6 +311,7 @@ function frame(now) {
     G.airRaces.update(dt);
     G.bases.update(dt);
     G.heists.update(dt);
+    G.milops.update(dt);
     G.npc.update(dt);
     G.ragdolls.update(dt);
     G.police.update(dt);
@@ -324,6 +332,7 @@ function frame(now) {
   } else input.consumeLook();
   G.player.lateUpdate(paused ? 0 : dt, input);
   if (G.heists && G.heists.lobby.open) G.heists.lobby.camera(dt);
+  else if (G.bases) G.bases.camera(dt);
   // interior lighting: fade to steady warm indoor light when you're inside anything
   const zone = indoorZone();
   R.indoorZone = zone;

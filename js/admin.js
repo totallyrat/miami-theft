@@ -4,6 +4,8 @@
 import { G, bus, fmtMoney, escapeHtml } from './game.js';
 import { VEH } from './vehicles.js';
 import { AIRPORT } from './map.js';
+import { UPGRADES } from './bases.js';
+import { CHAPTERS } from './milops.js';
 
 const TABS = [['god', '🛡️ God mode'], ['story', '📖 Stories'], ['estates', '🏙️ Estates'], ['cars', '🚗 Vehicles'], ['money', '💰 Money']];
 const GARAGE_KINDS = new Set(['car', 'bike', 'tank']);
@@ -68,7 +70,15 @@ export class Admin {
           <small>${L.done ? 'Complete ✓' : `Next: ${escapeHtml(cur.title)} (${fmtMoney(cur.pay)})${active ? ' · in progress' : ''}${!L.unlocked ? ' · still locked' : ''}`}</small></div>
         <div class="adm-btns"><button class="adm-b" data-do="pass" data-v="${L.key}" ${L.done || busy ? 'disabled' : ''}>Pass chapter</button>
         <button class="adm-b ghost" data-do="passall" data-v="${L.key}" ${L.done || busy ? 'disabled' : ''}>Pass all</button></div></div>`;
-    }).join('') + '<p class="muted">Passing a chapter pays it out, unlocks its rewards and opens the next one straight away.</p>';
+    }).join('') + this.milCard(busy) + '<p class="muted">Passing a chapter pays it out, unlocks its rewards and opens the next one straight away.</p>';
+  }
+  milCard(busy) {
+    const d = G.save.data, n = CHAPTERS.length, k = Math.min(d.milStory || 0, n), done = k >= n, cur = CHAPTERS[Math.min(k, n - 1)];
+    const active = G.missions.active && G.missions.active.def.mil;
+    return `<div class="adm-card"><div><b>🎖️ Military Ops</b> <span class="adm-k">${k}/${n}</span>
+        <small>${done ? 'Complete ✓' : `Next: ${escapeHtml(cur.title)} (${fmtMoney(cur.pay)})${active ? ' · in progress' : ''}${!(d.bases || []).length ? ' · starts at your base' : ''}`}</small></div>
+      <div class="adm-btns"><button class="adm-b" data-do="milpass" ${done || busy ? 'disabled' : ''}>Pass chapter</button>
+      <button class="adm-b ghost" data-do="milpassall" ${done || busy ? 'disabled' : ''}>Pass all</button></div></div>`;
   }
   t_estates() {
     const d = G.save.data, homes = G.map.homes, units = homes.flatMap((h) => h.units), gyms = homes.filter((h) => h.gym);
@@ -79,7 +89,8 @@ export class Admin {
       + row('gyms', '💪 Gym memberships', gyms.filter((h) => d.homes.gyms.includes(h.id)).length, gyms.length, 'Every resident gym')
       + row('hangars', '🛩️ Hangars', AIRPORT.hangars.filter((h) => (d.hangars || []).includes(h.id)).length, AIRPORT.hangars.length, 'All five MIA hangars, each with its plane (opens the airfield, Plane Races)')
       + row('warehouses', '📦 Warehouses', whs.filter((w) => (d.warehouses || []).includes(w.id)).length, whs.length, 'All the heist HQs')
-      + row('bases', '⛁ Underground Bases', (G.map.bases || []).filter((B) => (d.bases || []).includes(B.id)).length, (G.map.bases || []).length, 'Both bunkers, with their 5-car garages and the Government Raid board')
+      + row('bases', '⛁ Underground Bases', (G.map.bases || []).filter((B) => (d.bases || []).includes(B.id)).length, (G.map.bases || []).length, 'Both bunkers, with their 5-car garages and the planning board')
+      + row('baseups', '🛸 Base upgrades', (G.map.bases || []).reduce((s, B) => s + ((d.baseUps || {})[B.id] || []).length, 0), (G.map.bases || []).length * UPGRADES.length, 'Drone Room, Underground Hangar, Living Area, Gym and the tunnels, in both bases')
       + `<div class="row"><button class="primary" data-do="estate" data-v="all">Unlock every estate</button></div>`;
   }
   t_cars() {
@@ -117,6 +128,8 @@ export class Admin {
       case 'pass': this.pass(v); break;
       case 'passall': { const L = G.story.by[v]; let n = 0; while (L && !L.done && n < 20) { this.pass(v); n++; } break; }
       case 'estate': this.unlock(v); break;
+      case 'milpass': this.milPass(); break;
+      case 'milpassall': { let n = 0; while ((d.milStory || 0) < CHAPTERS.length && n++ < 10) if (!this.milPass()) break; break; }
       case 'garage': {
         const def = VEH[v];
         const rec = def && G.save.garageAdd(v, (def.cols && def.cols[0]) || 0xffffff);
@@ -149,6 +162,19 @@ export class Admin {
     G.ui.toast(`📖 ${L.name}: "${ch.title}" passed (+${fmtMoney(ch.pay)})`);
     G.save.dirty();
   }
+  milPass() {
+    const d = G.save.data, M = G.missions, ch = Math.min(CHAPTERS.length, (d.milStory || 0) + 1), C = CHAPTERS[ch - 1];
+    if ((d.milStory || 0) >= CHAPTERS.length) return false;
+    if (M.active && M.active.def.mil === ch) M.complete();          // the chapter you're playing: finish it properly
+    else {
+      d.milStory = ch; d.missions.done['mil' + ch] = true; d.stats.missions = (d.stats.missions || 0) + 1;
+      G.save.addMoney(C.pay);
+      if (G.qb) G.qb.log(C.pay, 'Colonel Hayes', `Military Ops: ${C.title}`);
+    }
+    G.ui.toast(`🎖️ Military Ops: "${C.title}" passed (+${fmtMoney(C.pay)})`);
+    G.save.dirty();
+    return true;
+  }
   unlock(what) {
     const d = G.save.data;
     let n = 0;
@@ -157,6 +183,14 @@ export class Admin {
     if (what === 'hangars' || what === 'all') { d.hangars = d.hangars || []; for (const h of AIRPORT.hangars) if (!d.hangars.includes(h.id)) { d.hangars.push(h.id); n++; bus.emit('hangarBought', h.id); } }
     if (what === 'warehouses' || what === 'all') { d.warehouses = d.warehouses || []; for (const w of G.map.pois) if (w.type === 'warehouse' && !d.warehouses.includes(w.id)) { d.warehouses.push(w.id); n++; } }
     if (what === 'bases' || what === 'all') { d.bases = d.bases || []; for (const B of G.map.bases || []) if (!d.bases.includes(B.id)) { d.bases.push(B.id); n++; } }
+    if (what === 'baseups' || what === 'all') {
+      d.baseUps = d.baseUps || {};
+      for (const B of G.map.bases || []) {
+        const u = d.baseUps[B.id] = Array.isArray(d.baseUps[B.id]) ? d.baseUps[B.id] : [];
+        for (const up of UPGRADES) if (!u.includes(up.id)) { u.push(up.id); n++; }
+        bus.emit('baseUpgrade', B.id, null);
+      }
+    }
     G.save.dirty();
     bus.emit('sound', 'cash');
     G.ui.toast(n ? `🔑 Unlocked ${n} estate${n > 1 ? 's' : ''}` : 'You already own all of those');

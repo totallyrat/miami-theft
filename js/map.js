@@ -16,8 +16,11 @@ export const HIGHWAYS = [
   { id: 'dixie', name: 'Dixie Highway', dir: 'NS', at: -490, from: 880, to: 2060, w: 22, end: [-490, 2060] },
 ];
 export const BASES = [
-  { id: 'base1', name: 'Everglades Base', price: 1250000, x: -2480, z: -300, road: { dir: 'NS', at: -2480, from: -276, to: 0, w: 10, name: 'Glades Service Road' } },
-  { id: 'base2', name: 'South Dade Base', price: 1650000, x: -880, z: 1720, road: { dir: 'EW', at: 1720, from: -856, to: -490, w: 10, name: 'Homestead Service Road' } },
+  // strip: the private airstrip of the Underground Hangar upgrade (its plane lift sits at the strip's base end)
+  { id: 'base1', name: 'Everglades Base', price: 1250000, x: -2480, z: -300, road: { dir: 'NS', at: -2480, from: -276, to: 0, w: 10, name: 'Glades Service Road' },
+    strip: { x0: -2870, x1: -2542, z0: -313, z1: -287, pad: [-2531, -300], yaw: -Math.PI / 2 } },
+  { id: 'base2', name: 'South Dade Base', price: 1650000, x: -880, z: 1720, road: { dir: 'EW', at: 1720, from: -856, to: -490, w: 10, name: 'Homestead Service Road' },
+    strip: { x0: -1270, x1: -942, z0: 1707, z1: 1733, pad: [-931, 1720], yaw: -Math.PI / 2 } },
 ];
 // Miami International Airport: landside (terminal drive, parking) south of the fence, airside (aprons, taxiway,
 // runways, hangars) north of it. Entering airside is trespassing unless you own a hangar.

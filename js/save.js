@@ -27,12 +27,15 @@ function defaults() {
     named: false,
     homes: { owned: [], gyms: [] },   // apartment unit ids, gym membership building ids
     hangars: [],                       // MIA hangar ids (Zamazama Estates)
-    warehouses: [],                    // Warehouse (heist HQ) ids (Zamazama Estates)
-    bases: [],                         // Underground Base ids (Zamazama Estates)
+    warehouses: [],                    // Warehouse (heist HQ) ids (Dark Estates)
+    bases: [],                         // Underground Base ids (Dark Estates)
+    baseUps: {},                       // base id -> upgrades bought for it (living, gym, drone, hangar, tunnel)
     fitness: { str: 0, sta: 0 },
     story: 0,                          // Tony main story chapter
     gangStory: 0,                      // San Fuerarara chapter
     rebaStory: 0,                      // Reba McReba chapter
+    milStory: 0,                       // Military Ops chapters done (base owners)
+    qb: [],                            // QuickBuck activity feed
     casino: { chips: 0, wheelDay: -1, won: 0, lost: 0 },
   };
 }

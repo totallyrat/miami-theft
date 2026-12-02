@@ -9,6 +9,10 @@ import { QUALITY } from './render.js';
 const $ = (id) => document.getElementById(id);
 const _v = new THREE.Vector3();
 
+// prompts that want the use button held down (vault consoles, loot, vents, locks, drills): on a touch screen
+// the Use button becomes a big HOLD button for these
+const HOLD_RX = /hold|grabbing|clipping|syncing|holding|unscrewing|picking|drilling|together on|waiting for your crew/i;
+
 export class UI {
   constructor() {
     this.el = {
@@ -259,7 +263,7 @@ export class UI {
     }
     // prompt (interactions + vehicles)
     let ptxt = null, key = 'E';
-    if (G.places.prompt) ptxt = G.places.prompt.text;
+    if (G.places.prompt) { ptxt = G.places.prompt.text; if (G.isTouch) ptxt = ptxt.replace(/Hold E\b/g, 'Hold 👆').replace(/\(E\)/g, ''); }
     else if (!c.vehicle && P.nearVehicle && P.state === 'alive') { const v = P.nearVehicle; ptxt = (v.driver ? 'Steal ' : 'Enter ') + v.def.name; key = 'F'; }
     if (ptxt !== this._ptxt || key !== this._pkey) {
       this._ptxt = ptxt; this._pkey = key;
@@ -290,7 +294,9 @@ export class UI {
     // wheelie gauge
     this.updateTrick(v);
     // touch context
-    G.input.setContext({ veh: !!v, bike: !!(v && (v.kind === 'bike' || v.def.hop || v.kind === 'plane')), plane: !!(v && v.kind === 'plane'), gun: P.isGun() && !v, near: !v && !!P.nearVehicle, use: !!(G.places.prompt && G.places.prompt.fn) || P.equipped === 'drill', foot: !v });
+    const pr = G.places.prompt, holdP = !!(pr && !pr.fn && HOLD_RX.test(pr.text));
+    const dr = !!(G.bases && G.bases.drone); // flying a drone: the plane buttons climb/sink, the car button lands
+    G.input.setContext({ hold: holdP, veh: !!v || dr, bike: !!(v && (v.kind === 'bike' || v.def.hop || v.kind === 'plane')) || dr, plane: !!(v && v.kind === 'plane') || dr, gun: P.isGun() && !v && !dr, near: !v && !!P.nearVehicle, use: !!(pr && pr.fn) || holdP || P.equipped === 'drill', foot: !v && !dr });
     this.updateSpeech(dt);
   }
 

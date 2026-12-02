@@ -16,8 +16,8 @@ const LOOKS = {
 };
 
 // contacts with a real (textured) character model: their FaceTime shows the actual person
-const REAL = { tony: 'tony', rosa: 'cit09', mike: 'cit03', neon: 'cit10', reyes: 'cop', zz: 'cit12', santo: 'boss', chato: 'homie2', reba: 'reba', pixel: 'cit03', wheels: 'cit10', knuckles: 'crew' };
-const BG = { tony: 'mansion', rosa: 'garage', mike: 'bikes', neon: 'club', reyes: 'office', zz: 'warehouse', santo: 'street', chato: 'street', reba: 'docks', pixel: 'docks', wheels: 'docks', knuckles: 'docks' };
+const REAL = { tony: 'tony', rosa: 'cit09', mike: 'cit03', neon: 'cit10', reyes: 'cop', zz: 'cit12', santo: 'boss', chato: 'homie2', reba: 'reba', pixel: 'cit03', wheels: 'cit10', knuckles: 'crew', colonel: 'cit04' };
+const BG = { tony: 'mansion', rosa: 'garage', mike: 'bikes', neon: 'club', reyes: 'office', zz: 'warehouse', santo: 'street', chato: 'street', reba: 'docks', pixel: 'docks', wheels: 'docks', knuckles: 'docks', colonel: 'office' };
 
 function texMat(model) {
   const m = new THREE.ShaderMaterial({
@@ -184,7 +184,7 @@ export class FaceTime {
     // calling a contact back: they tell you what they've got
     const m = G.missions.contactMissions(id).find((x) => !x.done && !x.locked);
     const C = CONTACTS[id];
-    const line = G.story && G.story.lineFor(id) ? G.story.lineFor(id) : id === 'zz' ? "Zamazama Flex dispatch! There's always a gig. Check the Jobs app." : m ? `Hey. I've got something for you: "${m.m.title}". Sign up in your Jobs app if you're in.` : `You've done everything I asked. Respect. Enjoy Miami.`;
+    const line = id === 'colonel' && G.milops ? G.milops.callLine() : G.story && G.story.lineFor(id) ? G.story.lineFor(id) : id === 'zz' ? "Zamazama Flex dispatch! There's always a gig. Check the Jobs app." : m ? `Hey. I've got something for you: "${m.m.title}". Sign up in your Jobs app if you're in.` : `You've done everything I asked. Respect. Enjoy Miami.`;
     this.call(id, line, null);
     void C;
   }

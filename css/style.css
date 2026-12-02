@@ -692,3 +692,58 @@ body.inlobby #hud, body.inlobby #phone, body.inlobby #touch { visibility: hidden
 #lobbypanel .lp-inv p, #lobbypanel .lp-wait { padding: 8px 18px; opacity: 0.8; margin: 0; }
 #lobbypanel .lp-go { display: block; width: calc(100% - 36px); margin: 16px 18px 8px; padding: 14px; border: 0; background: var(--gta-green); color: #000; font: inherit; font-weight: 700; font-size: 18px; letter-spacing: 2px; cursor: pointer; }
 #lobbypanel .lp-wide { display: block; width: calc(100% - 36px); margin: 6px 18px; padding: 10px; border: 0; background: rgba(255, 255, 255, 0.12); color: #fff; font: inherit; font-weight: 700; letter-spacing: 1px; cursor: pointer; }
+/* touch: hold-to-use prompts (vault consoles, loot, vents, locks) turn the Use button into a big HOLD button */
+#touch.ctx-hold .tbtn[data-act=use] { width: 92px; height: 92px; right: 140px; bottom: 80px; font-size: 0; background: rgba(0, 0, 0, 0.7); border: 3px solid #fff; }
+#touch.ctx-hold .tbtn[data-act=use]::after { content: 'HOLD'; font-size: 20px; font-weight: 800; letter-spacing: 2px; color: #fff; }
+#touch.ctx-hold .tbtn[data-act=use].held, #touch.ctx-hold .tbtn[data-act=use]:active { background: #fff; }
+#touch.ctx-hold .tbtn[data-act=use]:active::after { color: #000; }
+
+/* ---------- QuickBuck (phone app, replaces Wallet) */
+#phone .screen.app-stats { background: #f3f7f4; color: #111; }
+.qbicon { font: 900 22px/1 -apple-system, sans-serif; color: #fff; } .qbicon i { font-style: normal; color: #ffd23f; }
+.qbhead { background: #10b65a; color: #fff; border-radius: 18px; padding: 14px 16px; margin: 2px 0 12px; }
+.qblogo { font-weight: 800; font-size: 20px; letter-spacing: -0.5px; margin-bottom: 6px; } .qblogo b { color: #ffd23f; }
+.qbhead small { display: block; opacity: 0.85; font-size: 11px; }
+.qbbal { font-size: 34px; font-weight: 800; letter-spacing: -1px; margin: 2px 0; }
+.qbsec { font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #6b7a70; margin: 12px 4px 6px; }
+.qbsend { display: flex; gap: 6px; flex-wrap: wrap; }
+.qbp { border: 1px solid #cfe3d6; background: #fff; border-radius: 16px; padding: 7px 12px; font-weight: 600; color: #111; }
+.qbp.on { background: #10b65a; color: #fff; border-color: #10b65a; }
+.qbamt { display: flex; gap: 6px; margin-top: 8px; }
+.qbamt input { flex: 1; margin: 0 !important; border: 1px solid #cfe3d6 !important; border-radius: 14px !important; background: #fff !important; }
+.qbamt button { border: 0; background: #10b65a; color: #fff; font-weight: 700; border-radius: 14px; padding: 0 16px; }
+.qbhint { display: block; color: #7d8a82; margin: 0 4px; }
+.qbfeed { background: #fff; border-radius: 14px; overflow: hidden; }
+.qbrow { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-bottom: 1px solid #eef2ef; }
+.qbrow > div { flex: 1; min-width: 0; } .qbrow b { display: block; font-size: 14px; } .qbrow small { color: #7d8a82; font-size: 11px; }
+.qbrow i { font-style: normal; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; font-weight: 800; background: #e2f6ea; color: #10b65a; }
+.qbrow i.out { background: #f7e4e4; color: #c23b3b; }
+.qbrow span { font-weight: 700; } .qbrow span.in { color: #10b65a; } .qbrow span.out { color: #c23b3b; }
+#phone .screen.app-stats .wl { background: #fff; color: #111; }
+/* ---------- Dark Estates (phone app) */
+#phone .screen.app-dark { background: #0b0b0d; color: #e8e8e8; }
+.dkicon { font: 900 20px/1 Georgia, serif; color: #fff; letter-spacing: -1px; } .dkicon i { font-style: normal; color: #d64545; }
+.dkhead { border-radius: 16px; padding: 12px; margin-bottom: 8px; background: #16161a; border: 1px solid #2a2a30; }
+.dkl { font: 900 22px Georgia, serif; letter-spacing: 1px; color: #fff; } .dkl b { color: #d64545; margin-left: 4px; }
+.dkhead small { display: block; font-size: 11px; opacity: 0.7; margin-top: 4px; }
+.ztabs.dk .ztab { background: #1c1c22; color: #ccc; } .ztabs.dk .ztab.on { background: #d64545; color: #fff; }
+.zbal.dk { color: #999; } .zbal.dk b { color: #fff; }
+.ehero.dk { background: #2a1416; }
+.ecard.dk { background: #16161a; border-color: #2a2a30; color: #e8e8e8; } .ecard.dk small { color: #9a9aa2; } .ecard.dk.mine { border-color: #d64545; }
+.ecard.dk .erow span small { display: block; }
+
+/* ---------------------------------------------------------------- base lift: whose base (riding along with a friend) */
+#liftpick { position: fixed; right: calc(14px + var(--sar, 0px)); top: 50%; transform: translateY(-50%); z-index: 9; background: var(--panel); border: 1px solid var(--line); border-left: 3px solid #ff8a00; padding: 10px 12px; min-width: 180px; backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); }
+#liftpick small { display: block; font-size: 10px; letter-spacing: 0.14em; opacity: 0.6; }
+#liftpick b { display: block; font-size: 15px; margin: 2px 0 8px; }
+#liftpick div { display: flex; gap: 6px; }
+#liftpick button { flex: 1; padding: 9px 10px; background: rgba(255, 255, 255, 0.06); border: 1px solid var(--line); color: #fff; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; border-radius: 0; }
+#liftpick button.on { background: #ff8a00; border-color: #ff8a00; color: #111; }
+
+/* ---------------------------------------------------------------- Drone Room: the drone's HUD */
+#dronehud { position: absolute; left: 50%; top: calc(12px + var(--sat, 0px)); transform: translateX(-50%); display: flex; align-items: center; gap: 14px; background: var(--panel); border: 1px solid var(--line); border-bottom: 2px solid #29f0ff; padding: 7px 14px; font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+#dronehud b { color: #29f0ff; letter-spacing: 0.16em; font-size: 12px; }
+#dronehud small { opacity: 0.6; font-size: 11px; }
+#dronehud.low { border-bottom-color: #ff3b3b; }
+#dronehud.low span:first-of-type { color: #ff3b3b; }
+@media (max-width: 640px) { #dronehud { gap: 9px; font-size: 12px; padding: 6px 10px; } #dronehud small { display: none; } }

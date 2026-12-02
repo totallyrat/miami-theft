@@ -18,13 +18,14 @@ const APPS = [
   { id: 'vinfo', name: 'Vehicle Info', icon: '🏎️', bg: '#1a1a1a' },
   { id: 'homes', name: 'Estates', icon: '<b class="zlogo est">z<i>.</i><u>🏠</u></b>', bg: '#232f3e' },
   { id: 'map', name: 'Maps', icon: '🗺️', bg: '#1d8fd6' },
-  { id: 'stats', name: 'Wallet', icon: '💳', bg: '#0f7a3e' },
+  { id: 'stats', name: 'QuickBuck', icon: '<b class="qbicon">Q<i>$</i></b>', bg: '#10b65a' },
+  { id: 'dark', name: 'Dark Estates', icon: '<b class="dkicon">D<i>E</i></b>', bg: '#0b0b0d' },
   { id: 'mp', name: 'Online', icon: '🌐', bg: '#123fd1' },
   { id: 'settings', name: 'Settings', icon: '⚙️', bg: '#5c5c66' },
 ];
 const DOCK = ['messages', 'missions', 'zama', 'map'];
 const GANG_COLORS = ['#ff2fa0', '#29f0ff', '#3dff8b', '#ffe14d', '#ff7b3a', '#b05cff', '#ff3b3b', '#ffffff'];
-const TITLES = { missions: 'Jobs', messages: 'Messages', gangs: 'Gangs', zcar: 'Zamazama Car', stats: 'Wallet', mp: 'Online', settings: 'Settings', homes: 'Zamazama Estates', vinfo: 'Vehicle Info' };
+const TITLES = { missions: 'Jobs', messages: 'Messages', gangs: 'Gangs', zcar: 'Zamazama Car', stats: 'QuickBuck', dark: 'Dark Estates', mp: 'Online', settings: 'Settings', homes: 'Zamazama Estates', vinfo: 'Vehicle Info' };
 const SIZE_NAME = { S: 'Studio', M: '1 bed', L: '2 bed', XL: 'Penthouse' };
 
 export class Phone {
@@ -130,7 +131,7 @@ export class Phone {
     this._scrollKey = key;
     const fn = this['r_' + this.app] || this.r_home;
     const h = G.R.hour, hh = Math.floor(h), mm = Math.floor((h - hh) * 60);
-    const dark = !['messages', 'thread', 'zama', 'settings', 'track', 'homes'].includes(this.app);
+    const dark = !['messages', 'thread', 'zama', 'settings', 'track', 'homes', 'stats'].includes(this.app);
     this.screen.className = 'screen app-' + this.app + (dark ? ' dark' : ' light');
     const title = TITLES[this.app];
     const back = !['home', 'facetime', 'welcome'].includes(this.app);
@@ -168,7 +169,7 @@ export class Phone {
     const inv = G.heists ? [...G.heists.invites.values()] : [];
     if (inv.length) {
       h += `<div class="jtag">HEIST INVITES</div>` + inv.map((i) => `<div class="jcard invite"><div class="jt">🦹 ${escapeHtml(i.name)}</div>
-        <p>${escapeHtml(({ casino: 'The Flamingo Casino Heist', spree: 'Store Spree', gov: 'The Government Raid' })[i.plan.kind] || 'A heist')}${i.plan.kind !== 'spree' ? (i.plan.approach === 'loud' ? ' · Loud' : ' · Stealthy') : ''}</p>
+        <p>${escapeHtml(({ casino: 'The Flamingo Casino Heist', spree: 'Store Spree', gov: 'The Government Raid', mil: 'Military Ops' })[i.plan.kind] || 'A heist')}${i.plan.kind === 'casino' || i.plan.kind === 'gov' ? (i.plan.approach === 'loud' ? ' · Loud' : ' · Stealthy') : i.plan.kind === 'mil' ? ` · Chapter ${i.plan.ch || 1}` : ''}</p>
         <div class="row"><button class="jb" data-a="hjoin" data-v="${i.leader}" ${G.heists.job ? 'disabled' : ''}>Join lobby</button><button class="jb danger" data-a="hdecline" data-v="${i.leader}">Decline</button></div></div>`).join('');
     }
     if (a) h += `<div class="jcard active"><div class="jtag">${a.def.story ? 'MAIN STORY' : 'ACTIVE'}</div><div class="jt">${CONTACTS[a.def.contact].avatar} ${escapeHtml(a.def.title)}</div><p>${escapeHtml(a.def.steps[a.step] ? a.def.steps[a.step].text : 'Talking to ' + CONTACTS[a.def.contact].name + '…')}</p>
@@ -298,15 +299,7 @@ export class Phone {
     return h;
   }
 
-  r_stats() {
-    const s = G.save.data.stats, d = G.save.data;
-    return `<div class="bankcard"><span>MIAMI CREDIT UNION</span><b>${fmtMoney(d.money)}</b><small>${escapeHtml(d.name).toUpperCase()} · •••• 3305</small></div>
-      <div class="wl"><div class="ws">Career</div>
-      <div class="wrow">Total earned <b>${fmtMoney(s.earned)}</b></div><div class="wrow">Stores robbed <b>${s.robberies}</b></div><div class="wrow">Vaults cracked <b>${s.vaults}</b></div>
-      <div class="wrow">Longest wheelie <b>${s.bestWheelie || 0}s</b></div><div class="wrow">Jobs done <b>${s.missions}</b></div><div class="wrow">Cars owned <b>${d.garage.length}</b></div>
-      <div class="wrow">🦩 Tony <b>${Math.min(d.story || 0, 8)}/8</b></div><div class="wrow">🟢 San Fuerarara <b>${Math.min(d.gangStory || 0, 7)}/7</b></div><div class="wrow">💎 Reba <b>${Math.min(d.rebaStory || 0, 6)}/6</b></div><div class="wrow">Homes <b>${d.homes.owned.length}</b></div><div class="wrow">Hangars <b>${(d.hangars || []).length}</b></div></div>
-      <div class="wl"><div class="ws">Fitness</div><div class="wrow">💪 Strength <b>${d.fitness.str}/100</b></div><div class="wrow">🏃 Stamina <b>${d.fitness.sta}/100</b></div><div class="wrow">❤️ Max health <b>${G.player.maxHealth()}</b></div></div>`;
-  }
+  r_stats() { return G.qb ? G.qb.html(this.qbTo) : ''; }
 
   r_mp() {
     const n = G.net;
@@ -357,6 +350,37 @@ export class Phone {
   }
 
   // Zamazama Estates: apartments, gym memberships and airport hangars, bought right in the app
+  // Dark Estates: the illegal side of real estate. Warehouses (heists), Underground Bases (+ upgrades)
+  r_dark() {
+    const d = G.save.data, tab = this.dtab || 'bases';
+    const conf = (key, price) => this.econfirm === key ? 'Tap again to buy' : fmtMoney(price);
+    let out = `<div class="dkhead"><div class="dkl">DARK<b>ESTATES</b></div><small>Property for people who don't fill in forms. Cash, no questions.</small></div>
+      <div class="ztabs dk">${[['bases', '⛁ Bases'], ['wh', '📦 Warehouses']].map(([k, l]) => `<button class="ztab${k === tab ? ' on' : ''}" data-a="dtab" data-v="${k}">${l}</button>`).join('')}</div>
+      <div class="zbal dk">Balance <b>${fmtMoney(d.money)}</b></div>`;
+    if (tab === 'bases') {
+      const own = d.bases || [], ups = d.baseUps || {};
+      out += `<div class="ehero dk"><b>Underground Bases</b><small>Out past the city, at the end of the new highways. Ride the round lift down (your car too): a 5-car garage, a workshop and the conference room where you plan the Government Raid and Military Ops. Upgrade them below.</small></div>`;
+      for (const B of G.map.bases || []) {
+        const mine = own.includes(B.id), have = ups[B.id] || [];
+        out += `<div class="ecard dk${mine ? ' mine' : ''}"><div class="hhead"><b>${escapeHtml(B.name)}</b><span class="etier">5 cars</span></div>
+          <small>${escapeHtml(G.map.districtAt(B.x, B.z))} · lift, garage, workshop, conference room</small>
+          <div class="erow"><span>${mine ? 'Your base' : 'Price'}</span>${mine ? '<span class="eown">Owned ✓</span>' : `<button class="eb${this.econfirm === 'b:' + B.id ? ' arm' : ''}" data-a="ebase" data-v="${B.id}">${conf('b:' + B.id, B.price)}</button>`}</div>
+          ${mine ? (G.bases ? G.bases.UPGRADES : []).map((u) => `<div class="erow"><span>${u.icon} ${escapeHtml(u.name)}<small>${escapeHtml(u.desc)}</small></span>${have.includes(u.id) ? '<span class="eown">Installed ✓</span>' : `<button class="eb${this.econfirm === 'u:' + B.id + u.id ? ' arm' : ''}" data-a="eupg" data-b="${B.id}" data-v="${u.id}">${conf('u:' + B.id + u.id, u.price)}</button>`}</div>`).join('') : ''}
+          <button class="eb ghost" data-a="route" data-x="${B.x}" data-z="${B.z}" data-l="${escapeHtml(B.name)}">📍 Route</button></div>`;
+      }
+    } else {
+      const whs = d.warehouses || [];
+      out += `<div class="ehero dk"><b>Warehouses · heist HQs</b><small>Plan heists at the board inside: the Flamingo Casino vault (Loud or Stealthy) and Store Sprees, solo, with a bot crew or with your online friends.</small></div>`;
+      for (const w of G.map.pois.filter((p) => p.type === 'warehouse')) {
+        const mineW = whs.includes(w.id);
+        out += `<div class="ecard dk${mineW ? ' mine' : ''}"><div class="hhead"><b>${escapeHtml(w.name)}</b><span class="etier">${w.W}×${w.D} m</span></div>
+          <small>${escapeHtml(G.map.districtAt(w.cx, w.cz))} · roller door, planning room, gun lockers</small>
+          <div class="erow"><span>${mineW ? 'Your warehouse' : 'Price'}</span>${mineW ? '<span class="eown">Owned ✓</span>' : `<button class="eb${this.econfirm === 'w:' + w.id ? ' arm' : ''}" data-a="ewh" data-v="${w.id}">${conf('w:' + w.id, w.price)}</button>`}</div>
+          <button class="eb ghost" data-a="route" data-x="${Math.round(w.walkDoor[0])}" data-z="${Math.round(w.walkDoor[1])}" data-l="${escapeHtml(w.name)}">📍 Route</button></div>`;
+      }
+    }
+    return out;
+  }
   r_homes() {
     const d = G.save.data, H = G.homes, tab = this.etab || 'homes';
     const own = (u) => d.homes.owned.includes(u.id);
@@ -364,7 +388,7 @@ export class Phone {
     const conf = (key, price) => this.econfirm === key ? 'Tap again to buy' : fmtMoney(price);
     const mine = G.map.homes.flatMap((h) => h.units.filter(own).map((u) => ({ h, u })));
     let out = `<div class="zehead"><div class="zl">zamazama<span class="zdot">.</span><em>estates</em></div><small>Homes · gyms · hangars — buy right here, keys land instantly</small></div>
-      <div class="ztabs">${[['homes', '🏙️ Homes'], ['gyms', '💪 Gyms'], ['hangars', '🛩️ Hangars'], ['wh', '📦 Warehouses'], ['bases', '⛁ Bases']].map(([k, l]) => `<button class="ztab${k === tab ? ' on' : ''}" data-a="etab" data-v="${k}">${l}</button>`).join('')}</div>
+      <div class="ztabs">${[['homes', '🏙️ Homes'], ['gyms', '💪 Gyms'], ['hangars', '🛩️ Hangars']].map(([k, l]) => `<button class="ztab${k === tab ? ' on' : ''}" data-a="etab" data-v="${k}">${l}</button>`).join('')}</div>
       <div class="zbal">Balance <b>${fmtMoney(d.money)}</b></div>`;
     if (tab === 'homes') {
       if (mine.length) out += `<div class="hsec">Your keys</div>` + mine.map(({ h, u }) => `<div class="ecard mine"><div><b>${escapeHtml(u.name)}</b><small>${escapeHtml(h.name)} · ${SIZE_NAME[u.size]}${h.garage ? ' · 🅿️ garage' : ''}</small></div><button class="eb ghost" data-a="route" data-x="${h.doorX}" data-z="${h.doorZ}" data-l="${escapeHtml(h.name)}">Go</button></div>`).join('');
@@ -385,26 +409,6 @@ export class Phone {
           <small>${escapeHtml(G.map.districtAt(h.cx, h.cz))} · treadmills, weights, bags — training raises strength and stamina</small>
           <div class="erow"><span>Membership</span>${m ? '<span class="eown">Member ✓</span>' : `<button class="eb${this.econfirm === 'g:' + h.id ? ' arm' : ''}" data-a="egym" data-h="${h.id}">${conf('g:' + h.id, GYM_PRICE)}</button>`}</div>
           <button class="eb ghost" data-a="route" data-x="${h.doorX}" data-z="${h.doorZ}" data-l="${escapeHtml(h.name)}">📍 Route</button></div>`;
-      }
-    } else if (tab === 'bases') {
-      const own = d.bases || [];
-      out += `<div class="ehero"><b>Underground Bases</b><small>Out past the city, at the end of the new highways. Ride the round lift down (your car too): a 5-car garage, a workshop and the conference room where you plan the Government Raid.</small></div>`;
-      for (const B of G.map.bases || []) {
-        const mine = own.includes(B.id);
-        out += `<div class="ecard${mine ? ' mine' : ''}"><div class="hhead"><b>${escapeHtml(B.name)}</b><span class="etier">5 cars</span></div>
-          <small>${escapeHtml(G.map.districtAt(B.x, B.z))} · lift, garage, workshop, conference room</small>
-          <div class="erow"><span>${mine ? 'Your base' : 'Price'}</span>${mine ? '<span class="eown">Owned ✓</span>' : `<button class="eb${this.econfirm === 'b:' + B.id ? ' arm' : ''}" data-a="ebase" data-v="${B.id}">${conf('b:' + B.id, B.price)}</button>`}</div>
-          <button class="eb ghost" data-a="route" data-x="${B.x}" data-z="${B.z}" data-l="${escapeHtml(B.name)}">📍 Route</button></div>`;
-      }
-    } else if (tab === 'wh') {
-      const whs = d.warehouses || [];
-      out += `<div class="ehero"><b>Warehouses · heist HQs</b><small>Own one and plan heists at the board inside: the Flamingo Casino vault (Loud or Stealthy) and Store Sprees, solo, with a bot crew or with your online friends.</small></div>`;
-      for (const w of G.map.pois.filter((p) => p.type === 'warehouse')) {
-        const mineW = whs.includes(w.id);
-        out += `<div class="ecard${mineW ? ' mine' : ''}"><div class="hhead"><b>${escapeHtml(w.name)}</b><span class="etier">${w.W}×${w.D} m</span></div>
-          <small>${escapeHtml(G.map.districtAt(w.cx, w.cz))} · roller door, planning room, gun lockers</small>
-          <div class="erow"><span>${mineW ? 'Your warehouse' : 'Price'}</span>${mineW ? '<span class="eown">Owned ✓</span>' : `<button class="eb${this.econfirm === 'w:' + w.id ? ' arm' : ''}" data-a="ewh" data-v="${w.id}">${conf('w:' + w.id, w.price)}</button>`}</div>
-          <button class="eb ghost" data-a="route" data-x="${Math.round(w.walkDoor[0])}" data-z="${Math.round(w.walkDoor[1])}" data-l="${escapeHtml(w.name)}">📍 Route</button></div>`;
       }
     } else {
       out += `<div class="ehero"><b>Miami International · private hangars</b><small>Owning any hangar opens the airfield gates for you (no more trespassing), parks a plane inside, ready to fly, and lets you start Plane Races from the planning board. Short on cash? Ask Tony nicely in Messages 😉</small></div>`;
@@ -537,6 +541,21 @@ export class Phone {
       case 'etab': this.etab = v; this.econfirm = null; this.render(); break;
       case 'ebuy': { const h = G.map.homes.find((x) => x.id === b.dataset.h); if (!h || !this.estateConfirm('u:' + v)) break; G.homes.buyUnit(h, v); this.render(); break; }
       case 'egym': { const h = G.map.homes.find((x) => x.id === b.dataset.h); if (!h || !this.estateConfirm('g:' + h.id)) break; G.homes.buyGym(h); this.render(); break; }
+      case 'dtab': this.dtab = v; this.econfirm = null; this.render(); break;
+      case 'qbto': this.qbTo = v; this.render(); break;
+      case 'qbsend': { const inp = this.screen.querySelector('#qbamt'); if (inp && G.qb && G.qb.send(this.qbTo, (inp.value || '').replace(/[^0-9]/g, ''))) { this.qbTo = null; } this.render(); break; }
+      case 'eupg': {
+        const bid = b.dataset.b, B = (G.map.bases || []).find((x) => x.id === bid), u = G.bases && G.bases.UPGRADES.find((x) => x.id === v), d = G.save.data;
+        d.baseUps = d.baseUps || {}; const have = d.baseUps[bid] || (d.baseUps[bid] = []);
+        if (!B || !u || have.includes(v) || !(d.bases || []).includes(bid) || !this.estateConfirm('u:' + bid + v)) break;
+        if (!G.save.spend(u.price)) { G.ui.toast(`You need ${fmtMoney(u.price)}`); break; }
+        have.push(v); G.save.dirty();
+        bus.emit('sound', 'cash'); bus.emit('baseUpgrade', bid, v);
+        G.ui.toast(`${u.icon} ${u.name} installed at ${B.name}`);
+        if (G.qb) G.qb.log(u.price, 'Dark Estates', `${u.name} · ${B.name}`, 'out');
+        this.render();
+        break;
+      }
       case 'ebase': {
         const B = (G.map.bases || []).find((x) => x.id === v), d = G.save.data;
         d.bases = d.bases || [];

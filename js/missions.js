@@ -19,6 +19,7 @@ export const CONTACTS = {
   santo: { name: 'El Santo', avatar: '🟢', color: '#2bd46a', bio: 'Runs San Fuerarara. Never raises his voice. Never has to.', story: true },
   chato: { name: 'Chato', avatar: '🛞', color: '#8be04e', bio: 'San Fuerarara. Lowriders, loyalty, bad jokes.', story: true },
   reba: { name: 'Reba McReba', avatar: '💎', color: '#29f0ff', bio: 'Nobody has ever caught her. Nobody has ever seen her twice.', story: true },
+  colonel: { name: 'Colonel Hayes', avatar: '🎖️', color: '#b8d06a', bio: 'Military Ops. Officially at a budget meeting in Virginia.', story: true },
 };
 
 // location helpers
@@ -438,10 +439,11 @@ export class Missions {
     G.ui.bigText('MISSION PASSED', '#ffd23f', `+${fmtMoney(def.pay)}`);
     bus.emit('sound', 'passed');
     let paid = false;
-    const give = () => { if (paid) return; paid = true; G.save.addMoney(def.pay); G.ui.moneyPop(def.pay); };
+    const give = () => { if (paid) return; paid = true; G.save.addMoney(def.pay); G.ui.moneyPop(def.pay); if (G.qb) G.qb.log(def.pay, (CONTACTS[def.contact] || {}).name || 'Job payout', def.title); };
     // Ultra: they come and hand you the money in person. Otherwise they FaceTime you.
     // (story chapters that end in a scene already did their goodbyes: just the money)
-    if (def.noPayout) give();
+    if (def.payout) def.payout(); // Military Ops: a briefcase, or QuickBuck after a FaceTime
+    else if (def.noPayout) give();
     else if (!(G.cutscene.enabled && def.contact !== 'zz' && G.cutscene.payout(def, give))) {
       give();
       if (def.contact === 'zz') G.phone.message(def.contact, `${def.outro} (+${fmtMoney(def.pay)})`, null);
@@ -467,6 +469,7 @@ export class Missions {
     G.ui.bigText('MISSION FAILED', '#ff3b3b', reason);
     G.ui.objective(null); G.ui.missionTimer(-1);
     bus.emit('sound', 'failed');
+    bus.emit('missionFailed', a.def, reason);
   }
   abandon() { if (this.active) this.fail('Abandoned.'); }
   killWave(a, s, loc, first) {

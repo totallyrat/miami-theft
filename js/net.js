@@ -187,6 +187,8 @@ export class Net {
       case 'look': { const r = this.remotes.get(m.id); if (r && m.look) { const L = m.look; r.char.setModel(L.model || 'male'); r.char.paint = L.shirt; r.char.paint2 = L.pants; r.char.skin = L.skin; } break; }
       case 'name': { const r = this.remotes.get(m.id); if (r) { r.name = m.name; this.refreshGangColors(); } break; }
       case 'heist': if (G.heists) G.heists.onNet(m); break;
+      case 'qbpay': if (G.qb) G.qb.onNet(m); break;
+      case 'blift': if (G.bases) G.bases.onNet(m); break;
       case 'dj':
         if (!G.homes) break;
         if (m.vid) { G.homes.playerDJ = false; G.homes.setDJ(m.vid, false); if (G.player.interior === G.homes.club) G.ui.toast(`🎧 ${m.by} is on the decks in UNDR`); }
@@ -272,6 +274,8 @@ export class Net {
   nameOf(id) { if (id === this.myId) return G.save.data.name + ' (you)'; const r = this.remotes.get(id); return r ? r.name : '???'; }
   garageOwner(idx) { if (idx === this.garageIndex) return 'you'; for (const r of this.remotes.values()) if (r.garage === idx) return r.name; return null; }
 
+  // which interior I'm in (heist levels, bases, garages, the club) so players in the same one can see each other
+  roomKey() { const I = G.player.interior; return I ? String(I.netKey || I.name || 'room').slice(0, 48) : 0; }
   onState(m) {
     const r = this.remotes.get(m.id);
     if (!r) return;
@@ -317,7 +321,7 @@ export class Net {
       this.sendT = 1 / SEND_HZ;
       const P = G.player, c = P.char, ps = c.pose, v = c.vehicle;
       const f = (n, k = 100) => Math.round(n * k) / k;
-      const msg = { t: 'st', p: [f(c.x), f(c.y), f(c.z), f(c.yaw)], a: [STATES.indexOf(ps.state), f(ps.walk), f(ps.run), ps.aim ? 1 : 0, f(ps.aimPitch || 0), ps.handsUp ? 1 : 0, f(ps.fall || 0), f(ps.phase, 10)], h: Math.round(c.health), s: G.police.stars, i: P.interior ? 1 : 0 };
+      const msg = { t: 'st', p: [f(c.x), f(c.y), f(c.z), f(c.yaw)], a: [STATES.indexOf(ps.state), f(ps.walk), f(ps.run), ps.aim ? 1 : 0, f(ps.aimPitch || 0), ps.handsUp ? 1 : 0, f(ps.fall || 0), f(ps.phase, 10)], h: Math.round(c.health), s: G.police.stars, i: this.roomKey() };
       if (G.ride && G.ride.active) msg.r = G.ride.netField();
       if (v) msg.c = [TYPES.indexOf(v.type), v.paint.getHex(), f(v.x), f(v.y), f(v.z), f(v.yaw), f(v.wheelie), f(v.roll), f(v.pitch), v.siren ? 1 : 0, f(v.speed), v.destroyed ? 1 : 0, f(v.turret || 0)];
       this.send(msg);
@@ -329,7 +333,9 @@ export class Net {
       if (!b.length) continue;
       let a = b[0], c2 = b[b.length - 1];
       for (let i = 0; i < b.length - 1; i++) if (b[i].rt <= now && b[i + 1].rt >= now) { a = b[i]; c2 = b[i + 1]; break; }
-      const t = c2.rt > a.rt ? clamp((now - a.rt) / (c2.rt - a.rt), 0, 1) : 1;
+      // a jump of more than a block between two updates is a teleport (lifts, tunnels, interiors): snap, don't streak
+      const jump = Math.abs(c2.p[0] - a.p[0]) + Math.abs(c2.p[2] - a.p[2]) > 60;
+      const t = jump ? 1 : c2.rt > a.rt ? clamp((now - a.rt) / (c2.rt - a.rt), 0, 1) : 1;
       const ch = r.char;
       const st = STATES[c2.a[0]] || 'stand', down = st === 'dead' || st === 'ragdoll';
       if (down && !ch.rag && !ch.hidden && !c2.c && G.ragdolls) { ch.vx = (c2.p[0] - a.p[0]) * 8; ch.vz = (c2.p[2] - a.p[2]) * 8; G.ragdolls.start(ch, [0, 1.5, 0], 'upper'); }
@@ -338,7 +344,7 @@ export class Net {
       const P = ch.pose, A = c2.a;
       P.state = st; P.walk = A[1]; P.run = A[2]; P.aim = !!A[3]; P.aimPitch = A[4]; P.handsUp = !!A[5]; P.fall = A[6]; P.phase = lerp(a.a[7], A[7], t);
       ch.dead = P.state === 'dead'; ch.health = c2.h;
-      ch.hidden = !!c2.i;
+      ch.hidden = !!c2.i && c2.i !== this.roomKey(); // inside somewhere else: don't draw them (same room: you see each other)
       r.stars = c2.s;
       // vehicle
       if (c2.c) {
@@ -372,7 +378,7 @@ export class Net {
         r.rideKey = key; r.ride = ride;
         if (!ride) { ch.pose.state = 'stand'; ch.pose.sitBlend = 0; }
       }
-      if (ride) { const ov = rideV(ride); if (ov && !ov.destroyed) { placePassenger(ch, ov, ov.kind === 'bike' ? 0 : ride[1]); ch.hidden = !!c2.i; } }
+      if (ride) { const ov = rideV(ride); if (ov && !ov.destroyed) { placePassenger(ch, ov, ov.kind === 'bike' ? 0 : ride[1]); ch.hidden = !!c2.i && c2.i !== this.roomKey(); } }
       // name tag
       const tagVis = !ch.hidden && dist(ch.x, ch.z, G.camera.position.x, G.camera.position.z) < 120;
       const pv = this._pv || (this._pv = new THREE.Vector3());

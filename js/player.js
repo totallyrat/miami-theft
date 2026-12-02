@@ -582,6 +582,9 @@ export class Player {
       }
     }
     if (this.interior) dist = Math.min(dist, this.interior.camMax || 3.2);
+    // riding a base lift: in close, looking down at you, inside the shaft and never under the platform
+    const lh = G.bases && G.bases.camHint;
+    if (lh) { dist = Math.min(dist, lh.dist); if (this.lookIdle > 0.6) this.camPitch = smooth(this.camPitch, lh.pitch, 0.6 + lh.k * 2.4, dt); }
     const fl = c.floorRef;
     if (fl && !fl.open) dist = Math.min(dist, 2.9);
     const foc = this.camFocus;
@@ -603,7 +606,11 @@ export class Player {
     const hit = G.city.raycast(tx, ty, tz, dx, dy, dz, d + 0.4);
     if (hit < d + 0.4) d = Math.max(0.6, hit - 0.4);
     let cx = tx + dx * d, cy = ty + dy * d, cz = tz + dz * d;
-    const g = fl ? fl.y : G.map.groundY(cx, cz);
+    if (lh) {
+      const ex = cx - lh.center[0], ez = cz - lh.center[1], rr = Math.hypot(ex, ez), lim = lh.r + (1 - lh.k) * 30;
+      if (rr > lim) { cx = lh.center[0] + ex / rr * lim; cz = lh.center[1] + ez / rr * lim; }
+    }
+    const g = lh ? lh.floor : fl ? fl.y : G.map.groundY(cx, cz);
     if (cy < g + 0.4) cy = g + 0.4;
     if (fl && !fl.open && cy > fl.y + 2.75) cy = fl.y + 2.75; // under the ceiling
     // shake

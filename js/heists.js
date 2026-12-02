@@ -30,7 +30,8 @@ export const LINEUPS = [
   { id: 'reba', name: "Reba's People", icon: '💎', desc: 'Knuckles and Pixel, on loan from Reba McReba. Solid all round.', cut: 0.09, speed: 1.0,
     members: [{ id: 'knuckles', name: 'Knuckles', model: 'crew', gun: 'shotgun', at: [470, 380] }, { id: 'pixel', name: 'Pixel', model: 'homie3', gun: 'pistol', at: [-300, -650] }] },
 ];
-const JOBS = { casino: 'The Flamingo Casino Heist', spree: 'Store Spree', gov: 'The Government Raid' };
+const JOBS = { casino: 'The Flamingo Casino Heist', spree: 'Store Spree', gov: 'The Government Raid', mil: 'Military Ops' };
+export { JOBS };
 const fmtT = (t) => `${Math.floor(Math.max(0, t) / 60)}:${String(Math.floor(Math.max(0, t) % 60)).padStart(2, '0')}`;
 const inRect = (r, x, z, m = 0) => x > r.x0 - m && x < r.x1 + m && z > r.z0 - m && z < r.z1 + m;
 
@@ -204,6 +205,7 @@ export class Heists {
   openBoard(w, kinds = ['casino', 'spree']) {
     const st = this.plan || (this.plan = { kind: 'casino', approach: 'stealth', crew: 'solo', lineup: 'pros' });
     if (!kinds.includes(st.kind)) st.kind = kinds[0];
+    const M = G.milops, mil = () => st.kind === 'mil';
     const net = G.net && G.net.connected, others = net ? G.net.remoteList() : [];
     const why = G.police.stars > 0 ? 'Lose the cops first' : G.missions && G.missions.active ? 'Finish your job first' : (G.races && G.races.active) || (G.airRaces && G.airRaces.active) ? 'You are in a race' : null;
     const opt = (key, val, label, sub, dis) => `<button class="hb-o${st[key] === val ? ' on' : ''}" data-k="${key}" data-v="${val}" ${dis ? 'disabled' : ''}><b>${label}</b><small>${sub}</small></button>`;
@@ -212,7 +214,8 @@ export class Heists {
       <div class="hb-sec">The job</div><div class="hb-row">
         ${kinds.includes('casino') ? opt('kind', 'casino', '🎰 The Flamingo Casino', 'The vault, two floors under the delivery garage. Up to ~$1M in cash, gold and diamonds.') : ''}
         ${kinds.includes('spree') ? opt('kind', 'spree', '🛒 Store Spree', `Hit ${SPREE_N} stores in a row, then get back here. Quick money, plenty of heat.`) : ''}
-        ${kinds.includes('gov') ? opt('kind', 'gov', '🏛 The Government Raid', 'The vault under the Government Tower: gold, bearer bonds, classified drives. Up to ~$3M and $600k bags. Harder security, and your fake IDs only get you past the lobby.') : ''}</div>
+        ${kinds.includes('gov') ? opt('kind', 'gov', '🏛 The Government Raid', 'The vault under the Government Tower: gold, bearer bonds, classified drives. Up to ~$3M and $600k bags. Harder security, and your fake IDs only get you past the lobby.') : ''}
+        ${kinds.includes('mil') && M ? opt('kind', 'mil', `🎖️ Military Ops · ${escapeHtml(M.boardTitle())}`, escapeHtml(M.boardText())) : ''}</div>
       ${st.kind === 'casino' ? `<div class="hb-sec">Approach</div><div class="hb-row">
         ${opt('approach', 'stealth', '🤫 Stealthy', 'Staff uniforms + a QuickBuck van. In through the delivery garage, past three security checks. Don\'t run, keep your gun away, stand on the pads.')}
         ${opt('approach', 'loud', '💥 Loud', 'Rifles and shotguns from the lockers. In the front door, shoot your way down to the vault. Expect the whole Miami PD.')}</div>` : ''}
@@ -220,16 +223,22 @@ export class Heists {
         ${opt('approach', 'stealth', '🕴️ Stealthy', 'Suits, fake IDs for the lobby check, a black SUV. Past that you have no clearance: unscrew vents, pick the fire door, time the lasers, stay out of sight. Your way.')}
         ${opt('approach', 'loud', '💥 Loud', 'Gear from the base lockers, in the front door. Three floors of armed security and SWAT when the vault clock runs out.')}</div>` : ''}
       <div class="hb-sec">Crew</div><div class="hb-row">
-        ${opt('crew', 'solo', '🙋 Solo', 'No setup. You carry one bag and work the two vault consoles yourself with a sync relay.')}
-        ${opt('crew', 'bots', '🧑‍🤝‍🧑 Bot crew', 'Pick a line-up, then pick everyone up around town first. They carry bags too (and take a cut).')}
+        ${opt('crew', 'solo', '🙋 Solo', mil() ? 'Just you and whatever the Colonel needs done.' : 'No setup. You carry one bag and work the two vault consoles yourself with a sync relay.')}
+        ${mil() ? '' : opt('crew', 'bots', '🧑‍🤝‍🧑 Bot crew', 'Pick a line-up, then pick everyone up around town first. They carry bags too (and take a cut).')}
         ${opt('crew', 'online', '🌐 Online crew', net ? `Opens a lobby: invite anyone in your session (${others.length} online), they don't need to own anything. No roles: everyone does everything.` : 'Host or join a game first (Phone → Online).', !net)}</div>
-      ${st.crew === 'bots' ? `<div class="hb-row">${LINEUPS.map((l) => opt('lineup', l.id, `${l.icon} ${l.name}`, `${l.members.map((m) => m.name).join(', ')} · ${Math.round(l.cut * 100)}% each · ${escapeHtml(l.desc)}`)).join('')}</div>` : ''}
+      ${st.crew === 'bots' && !mil() ? `<div class="hb-row">${LINEUPS.map((l) => opt('lineup', l.id, `${l.icon} ${l.name}`, `${l.members.map((m) => m.name).join(', ')} · ${Math.round(l.cut * 100)}% each · ${escapeHtml(l.desc)}`)).join('')}</div>` : ''}
       ${why ? `<p class="ar-why">⚠ ${escapeHtml(why)}</p>` : ''}
-      <div class="row"><button class="primary" id="hbgo" ${why ? 'disabled' : ''}>Start: ${escapeHtml(JOBS[st.kind])}${st.kind === 'casino' ? ` (${st.approach === 'loud' ? 'Loud' : 'Stealthy'})` : ''}</button></div>`;
+      <div class="row"><button class="primary" id="hbgo" ${why ? 'disabled' : ''}>Start: ${mil() && M ? `Military Ops · ${escapeHtml(M.boardTitle())}` : escapeHtml(JOBS[st.kind])}${st.kind === 'casino' ? ` (${st.approach === 'loud' ? 'Loud' : 'Stealthy'})` : ''}</button></div>`;
     const mount = (root) => {
       root.querySelectorAll('.hb-o').forEach((b) => b.addEventListener('click', () => { st[b.dataset.k] = b.dataset.v; G.ui.dialog(render(), mount, true); }));
       const go = root.querySelector('#hbgo');
-      if (go) go.addEventListener('click', () => { G.ui.closeDialog(); if (st.crew === 'online') this.hostLobby(w, Object.assign({}, st)); else this.start(w, Object.assign({}, st)); });
+      if (go) go.addEventListener('click', () => {
+        G.ui.closeDialog();
+        if (mil() && st.crew === 'bots') st.crew = 'solo';
+        const plan = Object.assign({}, st);
+        if (mil() && M) plan.ch = M.chapter;
+        if (st.crew === 'online') this.hostLobby(w, plan); else this.start(w, plan);
+      });
     };
     void L;
     G.ui.dialog(render(), mount, true);
@@ -243,6 +252,7 @@ export class Heists {
   // ================================================================ start
   start(w, plan, asMember = null) {
     if (this.job) return;
+    if (plan.kind === 'mil') { if (G.milops) G.milops.start(w, plan, asMember); return; }
     const d = G.save.data;
     const J = this.job = {
       kind: plan.kind, approach: plan.approach, loud: (plan.kind === 'casino' || plan.kind === 'gov') && plan.approach === 'loud', crew: plan.crew, lineup: plan.lineup, opened: new Set(), picked: new Set(),
@@ -265,17 +275,21 @@ export class Heists {
       }
     }
     if (J.kind === 'spree' && !J.stores) J.stores = this.pickStores(w);
+    // a base's getaway car waits down in the base, by the lift (you ride it up); a warehouse's outside
+    const down = w.base && G.bases ? G.bases.vanSpot(w.id) : null;
+    const vs = down ? [down.x, down.z] : w.vanSpot, vyaw = down ? down.yaw : (w.yaw || 0);
+    J.vanDown = !!down;
     // stealth: everyone changes into staff uniforms; the QuickBuck van waits outside the roller door
     if (J.kind === 'gov' && !J.loud) {
       this.disguise(true);
-      if (!J.member) { J.van = G.vehicles.spawn('suv', w.vanSpot[0], w.vanSpot[1], w.yaw || 0, 0x101216); J.van.keep = true; J.van.heist = true; }
+      if (!J.member) { J.van = G.vehicles.spawn('suv', vs[0], vs[1], vyaw, 0x101216); J.van.keep = true; J.van.heist = true; }
       J.stage = J.member ? 'drive' : 'van';
     } else if (J.kind === 'casino' && !J.loud) {
       this.disguise(true);
       if (!J.member) { J.van = G.vehicles.spawn('qbvan', w.vanSpot[0], w.vanSpot[1], w.yaw); J.van.keep = true; J.van.heist = true; }
       J.stage = J.member ? 'drive' : 'van';
     } else if (J.loud) {
-      if (!J.member) { J.van = G.vehicles.spawn('suv', w.vanSpot[0], w.vanSpot[1], w.yaw, 0x1a1a1a); J.van.keep = true; J.van.heist = true; }
+      if (!J.member) { J.van = G.vehicles.spawn('suv', vs[0], vs[1], vyaw, 0x1a1a1a); J.van.keep = true; J.van.heist = true; }
       J.stage = 'gear';
     } else J.stage = 'rob';
     if (J.crew === 'bots' && !J.member) {
@@ -287,7 +301,7 @@ export class Heists {
     G.ui.bigText(JOBS[J.kind].toUpperCase(), '#ff2fa0', this.isHeist(J) ? (J.loud ? 'Loud' : 'Stealthy') : `${SPREE_N} stores`);
     if (!J.member) {
       if (J.crew === 'online') this.net({ ev: 'start', plan: { kind: J.kind, approach: J.approach, stores: J.stores }, wh: w.id, name: J.leaderName });
-      if (J.kind === 'gov') this.say(J.loud ? 'Gear\'s in the lockers. We go in the front door of the Government Tower and down to the vault. They will fight.' : 'Suits on. The IDs get us past the lobby, nothing more. Vents, back doors, shadows. The SUV is up top.');
+      if (J.kind === 'gov') this.say(J.loud ? 'Gear\'s in the lockers. We go in the front door of the Government Tower and down to the vault. They will fight.' : `Suits on. The IDs get us past the lobby, nothing more. Vents, back doors, shadows. The SUV is ${J.vanDown ? 'down here by the lift: we ride it up' : 'up top'}.`);
       else this.say(J.kind === 'casino' ? (J.loud ? 'Gear is in the lockers. Load up, then we hit the Flamingo through the front door.' : 'Uniforms are on. The QuickBuck van is outside: it gets us into the delivery garage under the casino.') : `${SPREE_N} stores, one after another. In, out, next one. Then back here.`);
     }
     d.stats.heists = (d.stats.heists || 0) + 0;
@@ -849,7 +863,7 @@ export class Heists {
     let cuts = 0;
     if (J.crew === 'bots' && J.lineupDef) { cuts = Math.round(total * J.lineupDef.cut * J.bots.length); lines.push(`${J.lineupDef.name}: ${J.bots.map((b) => b.m.name).join(', ')} take ${fmtMoney(cuts)}`); }
     const mine = Math.max(0, total - cuts);
-    if (mine > 0) G.save.addMoney(mine);
+    if (mine > 0) { G.save.addMoney(mine); if (G.qb) G.qb.log(mine, 'Heist payout', JOBS[J.kind]); }
     d.stats.heists = (d.stats.heists || 0) + 1;
     d.stats.heistTake = (d.stats.heistTake || 0) + mine;
     G.save.dirty();
@@ -902,6 +916,7 @@ export class Heists {
   }
   lobbyState(host, leaderId, leaderName, plan, whName, members) {
     const casino = plan.kind === 'casino', gov = plan.kind === 'gov';
+    if (plan.kind === 'mil' && G.milops) return Object.assign({ host, leaderId, leaderName, plan, whName, members }, G.milops.lobbyInfo(plan));
     return {
       host, leaderId, leaderName, plan, whName, members,
       title: JOBS[plan.kind], sub: casino || gov ? (plan.approach === 'loud' ? 'Loud' : 'Stealthy') : `${SPREE_N} stores`,
@@ -932,13 +947,15 @@ export class Heists {
       case 'invite': case 'inviteall': {
         if (!H) break;
         const ids = act === 'invite' ? [v] : G.net.remoteList().map((p) => p.id).filter((id) => !H.members.some((m) => m.id === id));
-        for (const id of ids) { G.net.send({ t: 'heist', to: id, ev: 'invite', lead: G.net.myId, plan: H.plan, wh: H.w.id, name: G.save.data.name || 'A friend' }); this.invitedOut.add(id); }
+        const ups = H.w.base && G.bases ? G.bases.ups(H.w.id) : null;
+        for (const id of ids) { G.net.send({ t: 'heist', to: id, ev: 'invite', lead: G.net.myId, plan: H.plan, wh: H.w.id, ups, name: G.save.data.name || 'A friend' }); this.invitedOut.add(id); }
         G.ui.toast(`📨 Invite${ids.length > 1 ? 's' : ''} sent`);
         this.showHostLobby();
         break;
       }
       case 'start': {
         if (!H) break;
+        if (H.plan.kind === 'mil') H.plan.mates = H.members.map((m) => m.id); // the crew keeps each other in step
         for (const m of H.members) if (m.id !== G.net.myId) G.net.send({ t: 'heist', to: m.id, ev: 'go', lead: G.net.myId, plan: H.plan, wh: H.w.id, name: G.save.data.name || 'Host' });
         this.lobby.close();
         this.host = null;
@@ -965,17 +982,34 @@ export class Heists {
     this.member = { leader: leaderId, name: inv.name, plan: inv.plan, wh: inv.wh };
     G.net.send({ t: 'heist', to: leaderId, ev: 'accept', lead: leaderId, name: G.save.data.name || 'Friend', look: G.save.data.look });
     if (G.phone.open) G.phone.toggle(false);
+    this.moveToHQ(leaderId, inv.name, inv.wh, inv.ups);
     const w = this.whById(inv.wh) || { name: 'their HQ' };
     this.lobby.show(this.lobbyState(false, leaderId, inv.name, inv.plan, w.name, [{ id: leaderId, name: inv.name, look: this.lookOf(leaderId) }, { id: G.net.myId, name: G.save.data.name || 'You', look: G.save.data.look }]));
   }
   declineInvite(leaderId) { this.invites.delete(leaderId); }
+  // joining someone's lobby puts you in their warehouse / their copy of the base, so the job starts there
+  moveToHQ(leaderId, leaderName, whId, ups) {
+    const w = this.whById(whId), P = G.player, pc = P.char;
+    if (!w) return;
+    if (G.ride && G.ride.active) G.ride.drop();
+    if (pc.vehicle) P.exitVehicle(false);
+    P.activity = null; P.aiming = false;
+    if (this.level) { this.showAll(null); this.level = null; P.interior = null; }
+    if (G.homes && G.homes.at) G.homes.leaveAll();
+    if (G.garage && G.garage.interior) G.garage.close();
+    G.ui.fade();
+    if (w.base && G.bases) { G.bases.visit(G.bases.byId(w.id), { owner: leaderId, name: leaderName || 'Host', ups: Array.isArray(ups) ? ups : [] }); return; }
+    if (G.bases) G.bases.exitQuiet();
+    P.interior = null;
+    if (w.board) P.spawnAt(w.board[0] + rand(-1, 1), w.board[1] + rand(-0.6, 0.6), w.yaw || 0);
+  }
   lobbyNet(m) {
     const from = m.from, me = G.net && G.net.myId;
     switch (m.ev) {
       case 'invite': {
         if (this.job) return true;
-        this.invites.set(from, { leader: from, name: m.name || 'A friend', plan: m.plan, wh: m.wh, t: Date.now() });
-        const title = JOBS[m.plan.kind] + (m.plan.kind !== 'spree' ? (m.plan.approach === 'loud' ? ' (Loud)' : ' (Stealthy)') : '');
+        this.invites.set(from, { leader: from, name: m.name || 'A friend', plan: m.plan, wh: m.wh, ups: m.ups || null, t: Date.now() });
+        const title = (JOBS[m.plan.kind] || 'A job') + (m.plan.kind === 'casino' || m.plan.kind === 'gov' ? (m.plan.approach === 'loud' ? ' (Loud)' : ' (Stealthy)') : '');
         G.ui.toast(`📨 ${m.name || 'A friend'} invited you to ${title}. Open Jobs to join`, 5000);
         bus.emit('sound', 'ping');
         G.phone.updateBadge && G.phone.updateBadge();
@@ -1020,7 +1054,7 @@ export class Heists {
         const w = this.whById(m.wh);
         if (!w) return true;
         this.start(w, Object.assign({ crew: 'online' }, m.plan), { leader: from, name: m.name });
-        if (this.job) { this.job.mates.set(from, m.name || 'Host'); this.net({ ev: 'join', name: G.save.data.name || 'Friend' }); if (m.plan.approach === 'loud' && m.plan.kind !== 'spree') this.grabGear(); }
+        if (this.job && m.plan.kind !== 'mil') { this.job.mates.set(from, m.name || 'Host'); this.net({ ev: 'join', name: G.save.data.name || 'Friend' }); if (m.plan.approach === 'loud' && m.plan.kind !== 'spree') this.grabGear(); }
         return true;
       }
     }
@@ -1028,6 +1062,7 @@ export class Heists {
   }
   onNet(m) {
     const J = this.job, from = m.from;
+    if (typeof m.ev === 'string' && m.ev[0] === 'm' && m.ev !== 'members' && G.milops && G.milops.onNet(m)) return; // Military Ops crews
     if (this.lobbyNet(m)) return;
     if (!J || J.crew !== 'online' || (m.lead && J.leader && m.lead !== J.leader)) return;
     switch (m.ev) {
@@ -1089,10 +1124,12 @@ export class Heists {
   govObjective(J, pts, T, home) {
     const L = this.level, solo = J.crew === 'solo' || (J.crew === 'online' && !J.mates.size);
     switch (J.stage) {
-      case 'van': return { t: 'Take the lift up and get in the black SUV', at: J.van ? [J.van.x, J.van.z] : null, label: 'Black SUV' };
+      case 'van': return { t: J.vanDown ? 'Get in the black SUV by the lift (friends: F to ride along), then take the lift up' : 'Get in the black SUV', at: J.van ? [J.van.x, J.van.z] : null, label: 'Black SUV' };
       case 'gear': return { t: 'Grab the gear from the lockers in the conference room', at: null };
       case 'pickup': { const b = J.bots.find((x) => !x.picked); return b ? { t: `Pick up ${b.m.name} (${J.bots.filter((x) => x.picked).length}/${J.bots.length})`, at: [b.char.x, b.char.z], label: b.m.name } : { t: 'Everyone\'s in' }; }
-      case 'drive': case 'assault': return { t: J.loud ? 'Get to the Government Tower and storm the front doors' : 'Get to the Government Tower and walk in the front doors', at: T.entry, label: 'Government Tower' };
+      case 'drive': case 'assault':
+        if (G.bases && G.bases.at && G.bases.at.id === J.wh.id) return { t: J.member ? 'Ride along in the SUV (F) and up the lift' : 'Drive the SUV onto the lift and take it up', at: null };
+        return { t: J.loud ? 'Get to the Government Tower and storm the front doors' : 'Get to the Government Tower and walk in the front doors', at: T.entry, label: 'Government Tower' };
       case 'home': return { t: G.police.stars ? `Lose the cops, then get back to ${home}` : `Get back to ${J.wh.name}`, at: J.wh.vanSpot, label: J.wh.name };
     }
     if (J.vault === 'open') return { t: `Bag what you can, then get out! Bag ${fmtMoney(J.bag)} / ${fmtMoney(this.bagCap())}` };

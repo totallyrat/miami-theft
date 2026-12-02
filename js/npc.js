@@ -408,7 +408,8 @@ export class NPCs {
     if (this.spawnT <= 0 && !(G.net && G.net.ultraClient)) {
       this.spawnT = 0.25;
       // an Ultra host keeps a world alive around every player
-      let ax = px, az = pz;
+      const dr = G.bases && G.bases.drone;
+      let ax = dr ? dr.x : px, az = dr ? dr.z : pz;
       if (G.net && G.net.isAuthority && Math.random() < 0.6) { const rs = [...G.net.remotes.values()].filter((r) => !r.char.hidden); if (rs.length) { const r = rs[(Math.random() * rs.length) | 0]; ax = r.char.x; az = r.char.z; } }
       const cam = { x: G.camera.position.x, z: G.camera.position.z, fx: 0, fz: 0 };
       const d = G.camera.getWorldDirection(this._dir || (this._dir = new (G.THREE.Vector3)()));
@@ -416,7 +417,7 @@ export class NPCs {
       let traffic = 0, peds = 0, parked = 0;
       for (const v of G.vehicles.list) { if (v.traffic && v.driver && v.driver.brain instanceof DriverBrain) traffic++; if (v.parked && !v.driver) parked++; }
       for (const c of this.chars) if (c.isPed && !c.dead) peds++;
-      const busy = G.player.interior ? 0 : 1;
+      const busy = G.player.interior && !dr ? 0 : 1;
       const mul = G.net && G.net.isAuthority ? 1 + G.net.remotes.size * 0.6 : 1;
       if (traffic < q.traffic * busy * mul) this.spawnTraffic(ax, az, cam);
       if (parked < Math.ceil(q.traffic * 0.45) * busy * mul) this.spawnParked(ax, az);

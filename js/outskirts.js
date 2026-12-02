@@ -29,6 +29,9 @@ export function buildOutskirts(city) {
   const nearRoad = (x, z, pad) => roadRects.some((r) => inR(r, x, z, pad));
   const nearBase = (x, z, r) => BASES.some((b) => Math.hypot(b.x - x, b.z - z) < r);
   const inCity = (x, z) => m.onLandRect(x, z);
+  // the base compounds and the plane-lift shafts at the airstrips get their own ground
+  const HOLES = BASES.flatMap((B) => [{ x0: B.x - 34, x1: B.x + 34, z0: B.z - 34, z1: B.z + 34 }, ...(B.strip ? [{ x0: B.strip.pad[0] - PADH, x1: B.strip.pad[0] + PADH, z0: B.strip.pad[1] - PADH, z1: B.strip.pad[1] + PADH }] : [])]);
+  const onStrip = (x, z, pad) => BASES.some((B) => B.strip && inR({ x0: B.strip.x0 - 14, x1: B.strip.pad[0] + PADH + 2, z0: B.strip.z0, z1: B.strip.z1 }, x, z, pad));
 
   // ---- ground: a patchwork of greens and dirt, sand along the water
   for (const W of WILD) {
@@ -36,7 +39,7 @@ export function buildOutskirts(city) {
       const x1 = Math.min(W.x1, x + 100), z1 = Math.min(W.z1, z + 100);
       const col = GRASS[(Math.abs(Math.floor(x / 100) * 7 + Math.floor(z / 100) * 13)) % GRASS.length];
       // the base compounds get their own ground (with the lift shaft cut into it)
-      for (const r of BASES.reduce((pcs, B) => pcs.flatMap((q) => rectMinus(q, { x0: B.x - 34, x1: B.x + 34, z0: B.z - 34, z1: B.z + 34 })), [{ x0: x, z0: z, x1, z1 }])) city.groundRect(r.x0, r.z0, r.x1, r.z1, 0, col);
+      for (const r of HOLES.reduce((pcs, h) => pcs.flatMap((q) => rectMinus(q, h)), [{ x0: x, z0: z, x1, z1 }])) city.groundRect(r.x0, r.z0, r.x1, r.z1, 0, col);
     }
     city.seawall(W.x0, W.z0, W.x1, W.z0, 0, -1); city.seawall(W.x1, W.z0, W.x1, W.z1, 1, 0);
     city.seawall(W.x0, W.z1, W.x1, W.z1, 0, 1); city.seawall(W.x0, W.z0, W.x0, W.z1, -1, 0);
@@ -47,7 +50,7 @@ export function buildOutskirts(city) {
   // dirt patches
   for (let i = 0; i < 120; i++) {
     const W = WILD[i % 2], x = rng.range(W.x0 + 30, W.x1 - 60), z = rng.range(W.z0 + 30, W.z1 - 60), w = rng.range(12, 40), d = rng.range(12, 40);
-    if (nearRoad(x + w / 2, z + d / 2, 20) || nearBase(x, z, 60)) continue;
+    if (nearRoad(x + w / 2, z + d / 2, 20) || nearBase(x, z, 60) || onStrip(x + w / 2, z + d / 2, 25)) continue;
     city.groundRect(x, z, x + w, z + d, 0.012, DIRT);
   }
 
@@ -55,7 +58,7 @@ export function buildOutskirts(city) {
   const ponds = [];
   for (let i = 0; i < 16; i++) {
     const x = rng.range(-2850, -1800), z = rng.range(-1650, 850), r = rng.range(14, 34);
-    if (nearRoad(x, z, r + 15) || nearBase(x, z, r + 70)) continue;
+    if (nearRoad(x, z, r + 15) || nearBase(x, z, r + 70) || onStrip(x, z, r + 20)) continue;
     ponds.push([x, z, r]);
     const b = city.D(x, z), N = 18;
     for (let k = 0; k < N; k++) {
@@ -74,7 +77,7 @@ export function buildOutskirts(city) {
       const n = noise(x, z);
       if (n < -0.2 || rng.next() > dens * (0.45 + n * 0.4)) continue;
       const tx = x + rng.range(-9, 9), tz = z + rng.range(-9, 9);
-      if (inCity(tx, tz) || nearRoad(tx, tz, 9) || nearBase(tx, tz, 52) || inPond(tx, tz) || tx < -2880 || tz > 2170 || tx > 115) continue;
+      if (inCity(tx, tz) || nearRoad(tx, tz, 9) || nearBase(tx, tz, 52) || onStrip(tx, tz, 16) || inPond(tx, tz) || tx < -2880 || tz > 2170 || tx > 115) continue;
       const kind = W.name === 'glades' ? (rng.chance(0.6) ? 'cypress' : rng.chance(0.5) ? 'oak' : 'palm') : rng.chance(0.45) ? 'oak' : rng.chance(0.5) ? 'palm' : 'cypress';
       tree(city, kind, tx, tz, rng);
       if (rng.chance(0.35)) { const b = city.D(tx, tz); b.box(tx + rng.range(-4, 4), 0, tz + rng.range(-4, 4), rng.range(1.2, 2.4), rng.range(0.6, 1.1), rng.range(1.2, 2.4), GREENS[rng.int(0, 3)]); }
@@ -85,6 +88,36 @@ export function buildOutskirts(city) {
   for (const h of HIGHWAYS) highway(city, h, rng);
   for (const B of BASES) serviceRoad(city, B.road);
   for (const B of BASES) compound(city, B);
+  for (const B of BASES) if (B.strip) airstrip(city, B);
+}
+
+// ---- the Underground Hangar's private airstrip: asphalt, markings, edge lights, a windsock, the plane-lift shaft
+const PADH = 11;
+function airstrip(city, B) {
+  const st = B.strip, [px, pz] = st.pad, b = city.B(px, pz), D = 12;
+  const zc = (st.z0 + st.z1) / 2;
+  city.groundRect(st.x0, st.z0, st.x1, st.z1, 0.015, ASPH);
+  for (let x = st.x0 + 20; x < st.x1 - 30; x += 24) city.groundRect(x, zc - 0.25, x + 12, zc + 0.25, 0.02, 0xf2f2f2);
+  for (const z of [st.z0 + 0.8, st.z1 - 1.3]) city.groundRect(st.x0 + 6, z, st.x1 - 4, z + 0.5, 0.02, 0xf2f2f2);
+  for (let k = 0; k < 6; k++) { const z = st.z0 + 3 + k * 3.6; city.groundRect(st.x0 + 6, z, st.x0 + 26, z + 1.6, 0.02, 0xf2f2f2); }
+  for (let x = st.x0 + 4; x < st.x1; x += 30) for (const z of [st.z0 - 0.6, st.z1 + 0.6]) { const d = city.D(x, z); d.box(x, 0, z, 0.3, 0.35, 0.3, 0x222222); d.box(x, 0.35, z, 0.25, 0.15, 0.25, 0x3dff8b, F.EMIT); }
+  // the windsock by the lift
+  { const wx = px + 4, wz = st.z1 + 8, d = city.D(wx, wz); d.box(wx, 0, wz, 0.15, 6, 0.15, 0x9aa0a6, F.METAL); d.cyl(wx - 0.2, 5.6, wz, 0.35, 2.2, 8, 0xff6a1a, F.EMIT, 'x', 0.15); city.collider(wx - 0.1, wz - 0.1, wx + 0.1, wz + 0.1, 6, 'pole'); }
+  // the square shaft under the plane lift (walls face in), hazard frame round the hole
+  const x0 = px - PADH, x1 = px + PADH, z0 = pz - PADH, z1 = pz + PADH;
+  b.quad([x0, 0, z0], [x0, -D, z0], [x1, -D, z0], [x1, 0, z0], 0x3a3d42);
+  b.quad([x1, 0, z1], [x1, -D, z1], [x0, -D, z1], [x0, 0, z1], 0x3a3d42);
+  b.quad([x0, 0, z1], [x0, -D, z1], [x0, -D, z0], [x0, 0, z0], 0x3a3d42);
+  b.quad([x1, 0, z0], [x1, -D, z0], [x1, -D, z1], [x1, 0, z1], 0x3a3d42);
+  b.quad([x0, -D, z1], [x1, -D, z1], [x1, -D, z0], [x0, -D, z0], 0x15161a);
+  for (const y of [-3, -6.5, -10]) { b.boxMM(x0 + 0.02, y, z0 + 0.02, x1 - 0.02, y + 0.15, z0 + 0.06, 0xfff0d8, F.EMIT); b.boxMM(x0 + 0.02, y, z1 - 0.06, x1 - 0.02, y + 0.15, z1 - 0.02, 0xfff0d8, F.EMIT); }
+  for (let k = 0; k < 22; k++) {
+    const t0 = x0 - 1 + k * (2 * PADH + 2) / 22, t1 = t0 + (2 * PADH + 2) / 22, c = k % 2 ? 0x111111 : 0xffd23f;
+    b.boxMM(t0, 0.02, z0 - 1, t1, 0.05, z0, c, F.EMIT); b.boxMM(t0, 0.02, z1, t1, 0.05, z1 + 1, c, F.EMIT);
+    const s0 = z0 - 1 + k * (2 * PADH + 2) / 22, s1 = s0 + (2 * PADH + 2) / 22;
+    b.boxMM(x0 - 1, 0.02, s0, x0, 0.05, s1, c, F.EMIT); b.boxMM(x1, 0.02, s0, x1 + 1, 0.05, s1, c, F.EMIT);
+  }
+  city.groundRect(x1 + 1, pz - 6, B.x - 34, pz + 6, 0.012, 0x8a7a58);
 }
 
 function tree(city, kind, x, z, rng) {
@@ -192,8 +225,10 @@ function compound(city, B) {
     const ci = (a, y = 0) => [x + Math.cos(a) * PAD, y, z + Math.sin(a) * PAD];
     b.quad(ci(a1), sq(a1), sq(a0), ci(a0), GND);
     // the shaft below the pad (walls face inwards), dark at the bottom
-    b.quad(ci(a0, 0), ci(a0, -7), ci(a1, -7), ci(a1, 0), 0x3a3d42);
-    b.tri([x, -7, z], ci(a1, -7), ci(a0, -7), 0x15161a);
+    b.quad(ci(a0, 0), ci(a0, -12), ci(a1, -12), ci(a1, 0), 0x3a3d42);
+    b.tri([x, -12, z], ci(a1, -12), ci(a0, -12), 0x15161a);
+    const cr = (a, y) => [x + Math.cos(a) * (PAD - 0.03), y, z + Math.sin(a) * (PAD - 0.03)];
+    for (const ry of [-2.4, -5.6, -8.8]) b.quad(cr(a0, ry + 0.14), cr(a0, ry), cr(a1, ry), cr(a1, ry + 0.14), k % 2 ? 0xfff0d8 : 0xff8a1f, F.EMIT);
   }
   // the lift ring: concrete with a yellow/black edge
   const N = 32;
