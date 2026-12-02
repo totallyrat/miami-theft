@@ -16,11 +16,15 @@ const PORT = +(process.argv[2] || process.env.PORT || 8080);
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.bin': 'application/octet-stream', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.md': 'text/plain; charset=utf-8' };
 
 // ---------------------------------------------------------------- static files
+// only the game itself is served: never dotfiles/dot-folders (.git!), the server, the tools or the source models
+const PRIVATE = new Set(['server', 'tools', 'Models', 'node_modules']);
 const server = http.createServer((req, res) => {
-  let p = decodeURIComponent((req.url || '/').split('?')[0]);
+  let p;
+  try { p = decodeURIComponent((req.url || '/').split('?')[0]); } catch (e) { res.writeHead(400); res.end('bad request'); return; } // "/%" used to crash the server
   if (p === '/') p = '/index.html';
   const file = path.normalize(path.join(ROOT, p));
-  if (!file.startsWith(ROOT + path.sep) || p.includes('/server/') || p.includes('/tools/') || p.includes('/Models/')) { res.writeHead(403); res.end('forbidden'); return; }
+  const parts = path.relative(ROOT, file).split(path.sep);
+  if (!file.startsWith(ROOT + path.sep) || parts.some((s) => s.startsWith('.')) || PRIVATE.has(parts[0])) { res.writeHead(403); res.end('forbidden'); return; }
   fs.readFile(file, (err, data) => {
     if (err) { res.writeHead(404); res.end('not found'); return; }
     res.writeHead(200, { 'Content-Type': MIME[path.extname(file).toLowerCase()] || 'application/octet-stream', 'Cache-Control': 'no-cache' });

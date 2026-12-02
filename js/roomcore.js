@@ -74,7 +74,7 @@ export class RoomCore {
         const to = this.players.get(msg.to);
         if (!to) return;
         if (p.gangId && p.gangId === to.gangId) return;                  // no friendly fire in gangs
-        this.send(msg.to, { t: 'hit', from: id, dmg: Math.min(+msg.dmg || 0, 300), w: msg.w, veh: !!msg.veh });
+        this.send(msg.to, { t: 'hit', from: id, dmg: Math.max(0, Math.min(+msg.dmg || 0, 300)), w: msg.w, veh: !!msg.veh });
         break;
       }
       case 'chat': {
