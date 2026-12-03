@@ -222,10 +222,23 @@ export class Player {
         const s = (1 - dot) * (1 + dl / 60);
         if (dot > 0.965 && s < bestS && (o.hostile || o.isCop || o.cashier || o.remote || o.target)) { bestS = s; best = o; }
       }
-      if (best) { tx = best.x; ty = best.y + 1.25; tz = best.z; this.aimTarget = best; }
+      // shootable props (security cameras, LUMEN's core): same snap
+      for (const tg of G.weapons.targets) {
+        if (!tg.on || !tg.assist) continue;
+        const dx = tg.x - cam.position.x, dy = tg.y - cam.position.y, dz = tg.z - cam.position.z, dl = Math.hypot(dx, dy, dz);
+        if (dl > 60 || dl < 1) continue;
+        const dot = (dx * _d.x + dy * _d.y + dz * _d.z) / dl, s = (1 - dot) * (1 + dl / 60);
+        if (dot > 0.975 && s < bestS) { bestS = s; best = tg; }
+      }
+      if (best) { tx = best.x; ty = best.isTarget ? best.y : best.y + 1.25; tz = best.z; this.aimTarget = best; }
     }
     if (!this.aimTarget) {
-      const hit = G.city.raycast(cam.position.x, cam.position.y, cam.position.z, _d.x, _d.y, _d.z, 80);
+      let hit = G.city.raycast(cam.position.x, cam.position.y, cam.position.z, _d.x, _d.y, _d.z, 80);
+      for (const tg of G.weapons.targets) { // converge on a prop under the crosshair, not the wall behind it
+        if (!tg.on) continue;
+        const ex = tg.x - cam.position.x, ey = tg.y - cam.position.y, ez = tg.z - cam.position.z, t = ex * _d.x + ey * _d.y + ez * _d.z;
+        if (t > 0 && t < hit && ex * ex + ey * ey + ez * ez - t * t < tg.r * tg.r) hit = t;
+      }
       if (hit < 80) { tx = cam.position.x + _d.x * hit; ty = cam.position.y + _d.y * hit; tz = cam.position.z + _d.z * hit; }
     }
     const ox = c.x, oy = c.y + 1.45, oz = c.z;

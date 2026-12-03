@@ -275,7 +275,7 @@ export class UI {
       this._robT -= dt;
       const s = this._rob;
       this.el.progress.style.display = 'block';
-      this.el.progress.querySelector('.label').textContent = s.drill ? '🪛 Drilling the vault' : `💰 Robbing ${s.name} — keep aiming!`;
+      this.el.progress.querySelector('.label').textContent = s.label || (s.drill ? '🪛 Drilling the vault' : `💰 Robbing ${s.name} — keep aiming!`);
       this.el.progress.querySelector('i').style.width = (s.progress * 100) + '%';
     } else if (P.activity && P.activity.progress) {
       const a = P.activity;

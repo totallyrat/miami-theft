@@ -5,7 +5,8 @@
 import * as THREE from './three.js';
 import { Rng } from './game.js';
 import { F } from './models.js';
-import { WILD, HIGHWAYS, BASES } from './map.js';
+import { WILD, HIGHWAYS, BASES, VOSS } from './map.js';
+import { buildVossExterior } from './vossbunker.js';
 import { text, textPx } from './archi.js';
 
 const GRASS = [0x5c9346, 0x5f9649, 0x62984a, 0x5a9044], DIRT = 0x8a7a58, SAND = 0xe8d39c, ASPH = 0x34373c, BARK = 0x5a4430;
@@ -27,7 +28,7 @@ export function buildOutskirts(city) {
   const dens = city.ultra ? 1 : (city.q.palms || 0.45) > 0.6 ? 0.7 : 0.5;
   const roadRects = m.roadRects.filter((r) => r.road.highway);
   const nearRoad = (x, z, pad) => roadRects.some((r) => inR(r, x, z, pad));
-  const nearBase = (x, z, r) => BASES.some((b) => Math.hypot(b.x - x, b.z - z) < r);
+  const nearBase = (x, z, r) => BASES.some((b) => Math.hypot(b.x - x, b.z - z) < r) || (x > VOSS.track.x0 - 6 && x < VOSS.x1 + r * 0.4 && z > VOSS.z0 - r * 0.4 && z < VOSS.z1 + r * 0.4) || (x > VOSS.track.x0 - 6 && x < VOSS.x0 && Math.abs(z - VOSS.z) < 14);
   const inCity = (x, z) => m.onLandRect(x, z);
   // the base compounds and the plane-lift shafts at the airstrips get their own ground
   const HOLES = BASES.flatMap((B) => [{ x0: B.x - 34, x1: B.x + 34, z0: B.z - 34, z1: B.z + 34 }, ...(B.strip ? [{ x0: B.strip.pad[0] - PADH, x1: B.strip.pad[0] + PADH, z0: B.strip.pad[1] - PADH, z1: B.strip.pad[1] + PADH }] : [])]);
@@ -89,6 +90,7 @@ export function buildOutskirts(city) {
   for (const B of BASES) serviceRoad(city, B.road);
   for (const B of BASES) compound(city, B);
   for (const B of BASES) if (B.strip) airstrip(city, B);
+  buildVossExterior(city);
 }
 
 // ---- the Underground Hangar's private airstrip: asphalt, markings, edge lights, a windsock, the plane-lift shaft
@@ -151,12 +153,14 @@ function highway(city, h, rng) {
   seg(s0, s1, -w / 2, w / 2, 0.01, ASPH);
   // guardrails both sides (gaps where the base road joins), light poles, reflector posts
   const gaps = BASES.map((B) => (ns ? (B.road.dir === 'EW' && B.road.to === a ? B.road.at : null) : (B.road.dir === 'NS' && B.road.to === a ? B.road.at : null))).filter((v) => v !== null);
+  const gapsE = ns && h.id === 'dixie' ? [VOSS.z] : []; // the gravel track to Site 9 leaves on the +1 side
   const lo = Math.min(s0, s1), hi = Math.max(s0, s1);
   for (const side of [-1, 1]) {
     const off = side * (w / 2 + 2);
     for (let t = lo; t < hi; t += 30) {
       const t1 = Math.min(hi, t + 30);
       if (gaps.some((g) => g > t - 8 && g < t1 + 8 && side === -1)) continue; // both base roads join from the -1 side
+      if (gapsE.some((g) => g > t - 8 && g < t1 + 8 && side === 1)) continue;
       const x0 = ns ? a + off - 0.15 : t, x1 = ns ? a + off + 0.15 : t1, z0 = ns ? t : a + off - 0.15, z1 = ns ? t1 : a + off + 0.15;
       const b = city.D((x0 + x1) / 2, (z0 + z1) / 2);
       b.boxMM(x0, 0.45, z0, x1, 0.75, z1, 0xb9bec4, F.METAL);

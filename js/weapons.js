@@ -18,6 +18,7 @@ export class Weapons {
     this.scene = scene;
     this.projectiles = [];
     this.shake = 0;
+    this.targets = []; // shootable things that aren't people or cars: { x, y, z, r, on, hit(dmg, shooter, kind) }
     // ---------------------------------------------------------- particles (one Points draw for all)
     const geo = new THREE.BufferGeometry();
     this.pPos = new Float32Array(MAXP * 3);
@@ -109,6 +110,9 @@ export class Weapons {
         hit.veh.damage(w.dmg * 0.8 * (opts.dmgMul || 1), shooter);
         bus.emit('hitVehicle', hit.veh, shooter);
         this.sparks(ex, ey, ez, 4);
+      } else if (hit.target) {
+        hit.target.hit(w.dmg * (opts.dmgMul || 1), shooter, wid);
+        this.sparks(ex, ey, ez, 6);
       } else if (hit.t < w.range) {
         this.sparks(ex, ey, ez, 3, [0.9, 0.85, 0.7]);
       }
@@ -145,6 +149,15 @@ export class Weapons {
       if (py < c.y - 0.1 || py > c.y + (lying ? 0.7 : 1.85)) continue;
       if (t2 < best.t) best = { t: t2, char: c, veh: null };
     }
+    for (const tg of this.targets) {
+      if (!tg.on) continue;
+      const ex = tg.x - ox, ey = tg.y - oy, ez = tg.z - oz, t = ex * dx + ey * dy + ez * dz;
+      if (t < 0 || t > best.t + tg.r) continue;
+      const d2 = ex * ex + ey * ey + ez * ez - t * t;
+      if (d2 > tg.r * tg.r) continue;
+      const th = Math.max(0, t - Math.sqrt(tg.r * tg.r - d2));
+      if (th < best.t) best = { t: th, char: null, veh: null, target: tg };
+    }
     const vs = G.vehicles.list;
     for (let i = 0; i < vs.length; i++) {
       const v = vs[i];
@@ -176,6 +189,7 @@ export class Weapons {
         bus.emit('hitChar', c, dmg * k, source, 'explosion', (c.x - x) / (d || 1), (c.z - z) / (d || 1));
       }
     }
+    for (const tg of this.targets) if (tg.on && Math.hypot(tg.x - x, tg.y - y, tg.z - z) < radius + tg.r) tg.hit(dmg, source, 'explosion');
     for (const v of G.vehicles.list) {
       const d = Math.hypot(v.x - x, v.z - z);
       if (d < radius * 1.3 && Math.abs(v.y - y) < radius) {

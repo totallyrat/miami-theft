@@ -48,14 +48,11 @@ export class Save {
       if (raw) {
         const d = JSON.parse(raw);
         const def = defaults();
-        this.data = Object.assign(def, d);
-        this.data.inv = Object.assign(def.inv, d.inv || {});
-        this.data.settings = Object.assign(def.settings, d.settings || {});
-        this.data.stats = Object.assign(def.stats, d.stats || {});
-        this.data.missions = Object.assign(def.missions, d.missions || {});
-        this.data.homes = Object.assign(def.homes, d.homes || {});
-        this.data.fitness = Object.assign(def.fitness, d.fitness || {});
-        this.data.casino = Object.assign(def.casino, d.casino || {});
+        // nested objects: the save's keys on top of the defaults (merge BEFORE the top-level assign replaces them,
+        // or a save from before a setting existed ends up with it undefined)
+        const nested = {};
+        for (const k of ['inv', 'settings', 'stats', 'missions', 'homes', 'fitness', 'casino']) nested[k] = Object.assign(def[k], d[k] || {});
+        this.data = Object.assign(def, d, nested);
         if (d.named === undefined) this.data.named = !!d.name && !/^Player\d+$/.test(d.name);
         this.data.garage = (d.garage || def.garage).filter((r) => VEH[r.type]);
         for (const r of this.data.garage) { r.out = false; r.parking = false; } // everything is back home after a restart

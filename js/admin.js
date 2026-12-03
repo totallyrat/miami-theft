@@ -70,7 +70,7 @@ export class Admin {
           <small>${L.done ? 'Complete ✓' : `Next: ${escapeHtml(cur.title)} (${fmtMoney(cur.pay)})${active ? ' · in progress' : ''}${!L.unlocked ? ' · still locked' : ''}`}</small></div>
         <div class="adm-btns"><button class="adm-b" data-do="pass" data-v="${L.key}" ${L.done || busy ? 'disabled' : ''}>Pass chapter</button>
         <button class="adm-b ghost" data-do="passall" data-v="${L.key}" ${L.done || busy ? 'disabled' : ''}>Pass all</button></div></div>`;
-    }).join('') + this.milCard(busy) + '<p class="muted">Passing a chapter pays it out, unlocks its rewards and opens the next one straight away.</p>';
+    }).join('') + this.milCard(busy) + this.aiCard(busy) + '<p class="muted">Passing a chapter pays it out, unlocks its rewards and opens the next one straight away.</p>';
   }
   milCard(busy) {
     const d = G.save.data, n = CHAPTERS.length, k = Math.min(d.milStory || 0, n), done = k >= n, cur = CHAPTERS[Math.min(k, n - 1)];
@@ -79,6 +79,14 @@ export class Admin {
         <small>${done ? 'Complete ✓' : `Next: ${escapeHtml(cur.title)} (${fmtMoney(cur.pay)})${active ? ' · in progress' : ''}${!(d.bases || []).length ? ' · starts at your base' : ''}`}</small></div>
       <div class="adm-btns"><button class="adm-b" data-do="milpass" ${done || busy ? 'disabled' : ''}>Pass chapter</button>
       <button class="adm-b ghost" data-do="milpassall" ${done || busy ? 'disabled' : ''}>Pass all</button></div></div>`;
+  }
+  // The AI Takedown only happens once: this puts it back on the board (to see the other ending)
+  aiCard(busy) {
+    const d = G.save.data, A = G.aitakedown;
+    if (!A) return '';
+    const st = d.aiDone === 'spared' ? 'Done ✓ · you let Voss go' : d.aiDone === 'shot' ? 'Done ✓ · you shot Voss' : A.run ? 'In progress' : 'Not done yet · it\'s on your warehouse heist board';
+    return `<div class="adm-card"><div><b>🤖 The AI Takedown</b><small>${st}</small></div>
+      <div class="adm-btns"><button class="adm-b ghost" data-do="aireset" ${!d.aiDone || busy || A.run ? 'disabled' : ''}>Reset (play again)</button></div></div>`;
   }
   t_estates() {
     const d = G.save.data, homes = G.map.homes, units = homes.flatMap((h) => h.units), gyms = homes.filter((h) => h.gym);
@@ -129,6 +137,7 @@ export class Admin {
       case 'passall': { const L = G.story.by[v]; let n = 0; while (L && !L.done && n < 20) { this.pass(v); n++; } break; }
       case 'estate': this.unlock(v); break;
       case 'milpass': this.milPass(); break;
+      case 'aireset': delete d.aiDone; delete d.missions.done.aitakedown; G.save.dirty(); if (G.billboards) G.billboards.paintAds(); G.ui.toast('🤖 The AI Takedown is back on your heist board'); break;
       case 'milpassall': { let n = 0; while ((d.milStory || 0) < CHAPTERS.length && n++ < 10) if (!this.milPass()) break; break; }
       case 'garage': {
         const def = VEH[v];

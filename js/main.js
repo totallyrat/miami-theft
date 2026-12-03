@@ -44,6 +44,8 @@ import { Bases } from './bases.js';
 import { MilOps } from './milops.js';
 import { Ride } from './ride.js';
 import { QuickBuck } from './quickbuck.js';
+import { Billboards } from './billboards.js';
+import { AITakedown } from './aitakedown.js';
 
 const $ = (id) => document.getElementById(id);
 // yield so the loading bar can paint; falls back to a timer if the tab is in the background
@@ -114,6 +116,8 @@ async function boot() {
   G.ride = new Ride();
   G.heists = new Heists(R.scene);
   G.milops = new MilOps(R.scene);
+  G.billboards = new Billboards(R.scene);
+  G.aitakedown = new AITakedown(R.scene);
   G.admin = new Admin();
   G.timeScale = 1;
   G.indoors = buildIndoors();
@@ -278,11 +282,12 @@ function indoorZone() {
 }
 
 // debug: advance the game manually (works even when the tab is in the background)
-G.step = (n = 1, ms = 1000 / 60) => { for (let i = 0; i < n; i++) frame(last + ms); };
+G.step = (n = 1, ms = 1000 / 60) => { for (let i = 0; i < n; i++) frame(last + ms); last = performance.now(); }; // re-sync so the next real frame isn't "in the past"
 
 function frame(now) {
   const cap = G.save.data.settings.fpsCap || 60;
   const elapsed = now - last;
+  if (!(elapsed > 0)) return; // a frame stamped before a manual G.step: skip it (never run a zero or negative dt)
   if (cap < 60 && elapsed < 1000 / cap - 2) return;
   const frameMs = Math.min(elapsed, 250);
   last = now;
@@ -328,6 +333,8 @@ function frame(now) {
     G.casino.update(dt);
     G.drones.update(dt);
     G.missions.update(dt);
+    G.billboards.update(dt);
+    G.aitakedown.update(dt);
     G.story.update(dt);
     G.cutscene.update(dt);
     G.scenes.update(dt);

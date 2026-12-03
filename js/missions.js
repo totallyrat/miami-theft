@@ -20,6 +20,10 @@ export const CONTACTS = {
   chato: { name: 'Chato', avatar: '🛞', color: '#8be04e', bio: 'San Fuerarara. Lowriders, loyalty, bad jokes.', story: true },
   reba: { name: 'Reba McReba', avatar: '💎', color: '#29f0ff', bio: 'Nobody has ever caught her. Nobody has ever seen her twice.', story: true },
   colonel: { name: 'Colonel Hayes', avatar: '🎖️', color: '#b8d06a', bio: 'Military Ops. Officially at a budget meeting in Virginia.', story: true },
+  // The AI Takedown (aitakedown.js)
+  pixel: { name: 'Pixel', avatar: '💻', color: '#7cff6b', bio: "Reba's hacker. Three monitors, no sleep, very small target.", story: true },
+  voss: { name: 'Adrian Voss', avatar: '🛰️', color: '#aab4ff', bio: 'Founder of Voss Dynamics. Built LUMEN. Says "disrupt" a lot.', story: true },
+  lumen: { name: 'LUMEN', avatar: '👁️', color: '#ff2a4a', bio: 'The city that thinks for you.', story: true },
 };
 
 // location helpers
@@ -242,6 +246,8 @@ export class Missions {
   cleanupStep() {
     const a = this.active;
     if (!a || !a.stepData) return;
+    const cs = a.def.steps[a.step];
+    if (cs && cs.onEnd && !a.stepData.ended) { a.stepData.ended = true; cs.onEnd(a); }
     if (a.stepData.pickup) G.places.pickups = G.places.pickups.filter((k) => k !== a.stepData.pickup);
   }
 
@@ -356,7 +362,7 @@ export class Missions {
       case 'hack': {
         const d = dist(a.loc.x, a.loc.z, pc.x, pc.z);
         if (d < 30) a.stepData.prog = Math.min(1, a.stepData.prog + dt / s.seconds);
-        G.ui.robProgress({ name: s.label || 'Hacking', progress: a.stepData.prog });
+        G.ui.robProgress({ label: `💻 ${s.label || 'Hacking'}… stay close`, progress: a.stepData.prog });
         G.ui.objective(d < 30 ? `${s.text} ${Math.floor(a.stepData.prog * 100)}%` : 'Get back to the terminal. They need cover!');
         a.stepData.spawnT -= dt;
         if (a.stepData.spawnT <= 0 && s.enemies) { a.stepData.spawnT = s.every || 9; this.spawnAttackers(a, s, s.enemies); }
@@ -380,6 +386,7 @@ export class Missions {
         G.ui.objective(`${s.text}: ${Math.ceil(Math.max(0, a.stepData.left))}s`);
         if (a.stepData.left <= 0) { G.ui.missionTimer(-1); this.next(); }
         break;
+      case 'custom': if (s.update && s.update(a, dt)) this.next(); break; // scripted step: update() returns true when done
       case 'undr': if (G.homes && G.homes.club && P.interior === G.homes.club) this.next(); break;
       case 'dance':
         if (P.activity && P.activity.type === 'dance') a.stepData.acc = (a.stepData.acc || 0) + dt;
@@ -418,7 +425,7 @@ export class Missions {
   updateMarker() {
     const a = this.active;
     const s = a && a.def.steps[a.step];
-    if (!a || !a.loc || !s || ['lose', 'stars', 'wheelie', 'survive', 'dance', 'follow', 'loot', 'defend'].includes(s.type) || (s.type === 'steal') || (s.type === 'scene' && a.stepData.started)) { this.marker.visible = false; return; }
+    if (!a || !a.loc || !s || s.noMarker || ['lose', 'stars', 'wheelie', 'survive', 'dance', 'follow', 'loot', 'defend'].includes(s.type) || (s.type === 'steal') || (s.type === 'scene' && a.stepData.started)) { this.marker.visible = false; return; }
     this.marker.visible = true;
     this.marker.position.set(a.loc.x, Math.max(0, G.map.groundY(a.loc.x, a.loc.z)) + 0.05, a.loc.z);
     this.markerR = s.type === 'race' ? 9 : s.vehicle || s.type === 'bring' || s.type === 'passenger' || s.type === 'destroy' ? 6 : 2.5;

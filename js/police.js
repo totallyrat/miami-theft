@@ -291,7 +291,7 @@ export class Police {
     this.flash = false;
     this.wheelieWarn = 0;
     bus.on('npcKilled', (c, from) => {
-      if (!from || !from.isPlayer) return;
+      if (!from || !from.isPlayer || c.noCrime) return; // noCrime: private security on private land (Ironveil)
       if (c.isCop) { this.copKills++; this.crime('killCop'); }
       else this.crime('kill', c.x, c.z);
     });

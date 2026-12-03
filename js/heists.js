@@ -30,7 +30,7 @@ export const LINEUPS = [
   { id: 'reba', name: "Reba's People", icon: '💎', desc: 'Knuckles and Pixel, on loan from Reba McReba. Solid all round.', cut: 0.09, speed: 1.0,
     members: [{ id: 'knuckles', name: 'Knuckles', model: 'crew', gun: 'shotgun', at: [470, 380] }, { id: 'pixel', name: 'Pixel', model: 'homie3', gun: 'pistol', at: [-300, -650] }] },
 ];
-const JOBS = { casino: 'The Flamingo Casino Heist', spree: 'Store Spree', gov: 'The Government Raid', mil: 'Military Ops' };
+const JOBS = { casino: 'The Flamingo Casino Heist', spree: 'Store Spree', gov: 'The Government Raid', mil: 'Military Ops', ai: 'The AI Takedown' };
 export { JOBS };
 const fmtT = (t) => `${Math.floor(Math.max(0, t) / 60)}:${String(Math.floor(Math.max(0, t) % 60)).padStart(2, '0')}`;
 const inRect = (r, x, z, m = 0) => x > r.x0 - m && x < r.x1 + m && z > r.z0 - m && z < r.z1 + m;
@@ -122,7 +122,7 @@ export class Heists {
       for (const w of this.whs) {
         if (!w.board) continue;
         if (dist(pc.x, pc.z, w.board[0], w.board[1]) < 2.2) {
-          if ((G.save.data.warehouses || []).includes(w.id)) G.places.setPrompt(J ? '🗂️ Heist board: cancel the job' : '🗂️ Heist board: plan a job', () => (J ? this.confirmCancel() : this.openBoard(w)));
+          if ((G.save.data.warehouses || []).includes(w.id)) G.places.setPrompt(J ? '🗂️ Heist board: cancel the job' : '🗂️ Heist board: plan a job', () => (J ? this.confirmCancel() : this.openBoard(w, G.aitakedown && G.aitakedown.available() ? ['casino', 'spree', 'ai'] : undefined)));
           else G.places.setPrompt(`🗂️ ${w.name} is for sale: Zamazama Estates → Warehouses (${fmtMoney(w.price)})`, null);
         }
         if (J && J.stage === 'gear' && J.wh === w && dist(pc.x, pc.z, w.locker[0], w.locker[1]) < 2.2) G.places.setPrompt('🔫 Grab the gear (rifle, shotgun, armor)', () => this.grabGear());
@@ -205,7 +205,7 @@ export class Heists {
   openBoard(w, kinds = ['casino', 'spree']) {
     const st = this.plan || (this.plan = { kind: 'casino', approach: 'stealth', crew: 'solo', lineup: 'pros' });
     if (!kinds.includes(st.kind)) st.kind = kinds[0];
-    const M = G.milops, mil = () => st.kind === 'mil';
+    const M = G.milops, mil = () => st.kind === 'mil', ai = () => st.kind === 'ai';
     const net = G.net && G.net.connected, others = net ? G.net.remoteList() : [];
     const why = G.police.stars > 0 ? 'Lose the cops first' : G.missions && G.missions.active ? 'Finish your job first' : (G.races && G.races.active) || (G.airRaces && G.airRaces.active) ? 'You are in a race' : null;
     const opt = (key, val, label, sub, dis) => `<button class="hb-o${st[key] === val ? ' on' : ''}" data-k="${key}" data-v="${val}" ${dis ? 'disabled' : ''}><b>${label}</b><small>${sub}</small></button>`;
@@ -215,18 +215,19 @@ export class Heists {
         ${kinds.includes('casino') ? opt('kind', 'casino', '🎰 The Flamingo Casino', 'The vault, two floors under the delivery garage. Up to ~$1M in cash, gold and diamonds.') : ''}
         ${kinds.includes('spree') ? opt('kind', 'spree', '🛒 Store Spree', `Hit ${SPREE_N} stores in a row, then get back here. Quick money, plenty of heat.`) : ''}
         ${kinds.includes('gov') ? opt('kind', 'gov', '🏛 The Government Raid', 'The vault under the Government Tower: gold, bearer bonds, classified drives. Up to ~$3M and $600k bags. Harder security, and your fake IDs only get you past the lobby.') : ''}
-        ${kinds.includes('mil') && M ? opt('kind', 'mil', `🎖️ Military Ops · ${escapeHtml(M.boardTitle())}`, escapeHtml(M.boardText())) : ''}</div>
+        ${kinds.includes('mil') && M ? opt('kind', 'mil', `🎖️ Military Ops · ${escapeHtml(M.boardTitle())}`, escapeHtml(M.boardText())) : ''}
+        ${kinds.includes('ai') && G.aitakedown ? opt('kind', 'ai', '🤖 The AI Takedown', escapeHtml(G.aitakedown.boardText())) : ''}</div>
       ${st.kind === 'casino' ? `<div class="hb-sec">Approach</div><div class="hb-row">
         ${opt('approach', 'stealth', '🤫 Stealthy', 'Staff uniforms + a QuickBuck van. In through the delivery garage, past three security checks. Don\'t run, keep your gun away, stand on the pads.')}
         ${opt('approach', 'loud', '💥 Loud', 'Rifles and shotguns from the lockers. In the front door, shoot your way down to the vault. Expect the whole Miami PD.')}</div>` : ''}
       ${st.kind === 'gov' ? `<div class="hb-sec">Approach</div><div class="hb-row">
         ${opt('approach', 'stealth', '🕴️ Stealthy', 'Suits, fake IDs for the lobby check, a black SUV. Past that you have no clearance: unscrew vents, pick the fire door, time the lasers, stay out of sight. Your way.')}
         ${opt('approach', 'loud', '💥 Loud', 'Gear from the base lockers, in the front door. Three floors of armed security and SWAT when the vault clock runs out.')}</div>` : ''}
-      <div class="hb-sec">Crew</div><div class="hb-row">
+      ${ai() ? `<div class="hb-sec">Crew</div><div class="hb-row"><button class="hb-o on" disabled><b>🙋 Solo only</b><small>LUMEN listens to every phone in Miami. A crew is a crowd, and a crowd is easy to find. This one is just you, and it only happens once.</small></button></div>` : `<div class="hb-sec">Crew</div><div class="hb-row">
         ${opt('crew', 'solo', '🙋 Solo', mil() ? 'Just you and whatever the Colonel needs done.' : 'No setup. You carry one bag and work the two vault consoles yourself with a sync relay.')}
         ${mil() ? '' : opt('crew', 'bots', '🧑‍🤝‍🧑 Bot crew', 'Pick a line-up, then pick everyone up around town first. They carry bags too (and take a cut).')}
-        ${opt('crew', 'online', '🌐 Online crew', net ? `Opens a lobby: invite anyone in your session (${others.length} online), they don't need to own anything. No roles: everyone does everything.` : 'Host or join a game first (Phone → Online).', !net)}</div>
-      ${st.crew === 'bots' && !mil() ? `<div class="hb-row">${LINEUPS.map((l) => opt('lineup', l.id, `${l.icon} ${l.name}`, `${l.members.map((m) => m.name).join(', ')} · ${Math.round(l.cut * 100)}% each · ${escapeHtml(l.desc)}`)).join('')}</div>` : ''}
+        ${opt('crew', 'online', '🌐 Online crew', net ? `Opens a lobby: invite anyone in your session (${others.length} online), they don't need to own anything. No roles: everyone does everything.` : 'Host or join a game first (Phone → Online).', !net)}</div>`}
+      ${st.crew === 'bots' && !mil() && !ai() ? `<div class="hb-row">${LINEUPS.map((l) => opt('lineup', l.id, `${l.icon} ${l.name}`, `${l.members.map((m) => m.name).join(', ')} · ${Math.round(l.cut * 100)}% each · ${escapeHtml(l.desc)}`)).join('')}</div>` : ''}
       ${why ? `<p class="ar-why">⚠ ${escapeHtml(why)}</p>` : ''}
       <div class="row"><button class="primary" id="hbgo" ${why ? 'disabled' : ''}>Start: ${mil() && M ? `Military Ops · ${escapeHtml(M.boardTitle())}` : escapeHtml(JOBS[st.kind])}${st.kind === 'casino' ? ` (${st.approach === 'loud' ? 'Loud' : 'Stealthy'})` : ''}</button></div>`;
     const mount = (root) => {
@@ -237,7 +238,8 @@ export class Heists {
         if (mil() && st.crew === 'bots') st.crew = 'solo';
         const plan = Object.assign({}, st);
         if (mil() && M) plan.ch = M.chapter;
-        if (st.crew === 'online') this.hostLobby(w, plan); else this.start(w, plan);
+        if (ai()) plan.crew = 'solo';
+        if (plan.crew === 'online') this.hostLobby(w, plan); else this.start(w, plan);
       });
     };
     void L;
@@ -253,6 +255,7 @@ export class Heists {
   start(w, plan, asMember = null) {
     if (this.job) return;
     if (plan.kind === 'mil') { if (G.milops) G.milops.start(w, plan, asMember); return; }
+    if (plan.kind === 'ai') { if (G.aitakedown && !asMember) G.aitakedown.start(w); return; } // solo, once
     const d = G.save.data;
     const J = this.job = {
       kind: plan.kind, approach: plan.approach, loud: (plan.kind === 'casino' || plan.kind === 'gov') && plan.approach === 'loud', crew: plan.crew, lineup: plan.lineup, opened: new Set(), picked: new Set(),

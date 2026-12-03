@@ -22,6 +22,9 @@ export const BASES = [
   { id: 'base2', name: 'South Dade Base', price: 1650000, x: -880, z: 1720, road: { dir: 'EW', at: 1720, from: -856, to: -490, w: 10, name: 'Homestead Service Road' },
     strip: { x0: -1270, x1: -942, z0: 1707, z1: 1733, pad: [-931, 1720], yaw: -Math.PI / 2 } },
 ];
+// Voss Dynamics' Site 9 in South Dade: a fenced compound east of the Dixie Highway with a bunker under it, where
+// LUMEN's servers live (The AI Takedown, aitakedown.js). A gravel track leaves the highway at z = VOSS.z.
+export const VOSS = { x: -300, z: 1560, x0: -352, x1: -248, z0: 1516, z1: 1604, door: [-302.2, 1551], track: { x0: -479, x1: -352, z0: 1555, z1: 1565 } };
 // Miami International Airport: landside (terminal drive, parking) south of the fence, airside (aprons, taxiway,
 // runways, hangars) north of it. Entering airside is trespassing unless you own a hangar.
 // Metrorail: elevated guideway from the airport down Le Jeune Road, along 36th Street, down Brickell Avenue
