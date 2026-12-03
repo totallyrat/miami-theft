@@ -7,7 +7,7 @@ import { WEAPONS } from './weapons.js';
 import { QUALITY } from './render.js';
 import { AIRPORT } from './map.js';
 import { GYM_PRICE } from './buildings.js';
-import { isRaceEligible, UPGRADES, RACE_CARS, piClass, tuneValue } from './tuning.js';
+import { isRaceEligible, upgradesFor, RACE_CARS, piClass, tuneValue } from './tuning.js';
 
 const APPS = [
   { id: 'missions', name: 'Jobs', icon: '🎯', bg: '#c4161c' },
@@ -437,7 +437,7 @@ export class Phone {
     if (c.vehicle) return c.vehicle;
     let best = null, bd = 9;
     for (const v of G.vehicles.near(c.x, c.z, 9, [])) {
-      if (v.destroyed || v.kind !== 'car' || v.noEnter) continue;
+      if (v.destroyed || (v.kind !== 'car' && v.kind !== 'bike') || v.noEnter) continue;
       const d = dist(v.x, v.z, c.x, c.z);
       if (d < bd) { bd = d; best = v; }
     }
@@ -445,9 +445,10 @@ export class Phone {
   }
   r_vinfo() {
     const v = this.infoVehicle();
-    if (!v) return `<div class="vi"><div class="vi-empty">🔎<b>No car nearby</b><small>Walk up to a car, or get in one, to see its stats. Only <b>Race Eligible</b> cars can enter races and be tuned.</small></div>
+    if (!v) return `<div class="vi"><div class="vi-empty">🔎<b>No car or bike nearby</b><small>Walk up to a car or bike, or get on one, to see its stats. Only <b>Race Eligible</b> cars can enter car races and be tuned; every bike can enter <b>Bike Races</b> and be tuned.</small></div>
       <div class="vi-sec">Race Eligible cars</div>${Object.keys(RACE_CARS).map((k) => `<div class="vi-row"><span>${escapeHtml(VEH[k].name)}</span><small>${VEH[k].price ? fmtMoney(VEH[k].price) : ''}</small></div>`).join('')}</div>`;
-    const d = v.def, sp = v.spec, race = isRaceEligible(v.type), mine = !!v.ownedRec;
+    const d = v.def, sp = v.spec, bike = v.kind === 'bike', race = bike || isRaceEligible(v.type), mine = !!v.ownedRec;
+    if (bike) return this.bikeInfo(v);
     const bar = (k) => `<span class="vi-bar"><i style="width:${Math.round(Math.max(0.04, Math.min(1, k)) * 100)}%"></i></span>`;
     let h = `<div class="vi"><div class="vi-head"><div><b>${escapeHtml(d.name)}</b><small>${escapeHtml(d.cls)}${mine ? ' · yours' : ''}</small></div>`;
     if (!race) return h + `<span class="vi-no">Not Race Eligible</span></div><p class="vi-note">Races only use real 3D-modelled cars: ${Object.keys(RACE_CARS).map((k) => escapeHtml(VEH[k].name)).join(', ')}.</p>
@@ -463,14 +464,37 @@ export class Phone {
       <div class="vi-grid"><span>Drive<b>${sp.drive}</b></span><span>Gears<b>${sp.gears}</b></span><span>Redline<b>${sp.redline}</b></span><span>${sp.turbo ? 'Boost' : 'Aspiration'}<b>${sp.turbo === 2 ? 'Twin turbo' : sp.turbo ? 'Turbo' : 'Natural'}</b></span></div>`;
     h += `<div class="vi-sec">Upgrades</div>`;
     const tune = mine ? v.ownedRec.tune || {} : {};
-    h += UPGRADES.map((u) => { const lv = tune[u.id] | 0; return `<div class="vi-row"><span>${u.icon} ${u.name}</span><small class="${lv ? 'on' : ''}">${escapeHtml(u.levels[lv][0])}</small></div>`; }).join('');
+    h += upgradesFor(d).map((u) => { const lv = tune[u.id] | 0; return `<div class="vi-row"><span>${u.icon} ${u.name}</span><small class="${lv ? 'on' : ''}">${escapeHtml(u.levels[lv][0])}</small></div>`; }).join('');
     if (mine) {
       const shops = G.map.pois.filter((p) => p.type === 'autoshop');
       const c = G.player.char;
       const near = shops.sort((a, b) => dist(a.doorX, a.doorZ, c.x, c.z) - dist(b.doorX, b.doorZ, c.x, c.z))[0];
-      h += `<p class="vi-note">Parts fitted: ${fmtMoney(tuneValue(v.ownedRec.tune))}. Drive into an Auto Shop to tune it.</p>`;
+      h += `<p class="vi-note">Parts fitted: ${fmtMoney(tuneValue(v.ownedRec.tune, d))}. Drive into an Auto Shop to tune it.</p>`;
       if (near) h += `<button class="vi-btn" data-a="route" data-x="${near.doorX}" data-z="${near.doorZ}" data-l="${escapeHtml(near.name)}">🔧 Route to ${escapeHtml(near.name)}</button>`;
     } else h += `<p class="vi-note">${d.price ? `Buy one at Sunset Motors (${fmtMoney(d.price)}) to tune it at an Auto Shop.` : 'You can only tune cars you own.'}</p>`;
+    return h + '</div>';
+  }
+
+  // Vehicle Info for a bike: every bike is Bike Race eligible and tunable
+  bikeInfo(v) {
+    const d = v.def, sp = v.spec, mine = !!v.ownedRec, pc = piClass(sp.pi);
+    const bar = (k) => `<span class="vi-bar"><i style="width:${Math.round(Math.max(0.04, Math.min(1, k)) * 100)}%"></i></span>`;
+    let h = `<div class="vi"><div class="vi-head"><div><b>${escapeHtml(d.name)}</b><small>${escapeHtml(d.cls)}${mine ? ' · yours' : ''}</small></div>
+      <span class="vi-pi" style="--c:${pc.color}"><i>${pc.letter}</i>${sp.pi}</span></div><div class="vi-badge">🏍️ BIKE RACE ELIGIBLE</div>
+      <div class="vi-stat"><span>Top speed</span>${bar(sp.vmax / 85)}<b>${Math.round(sp.vmax * 3.6)} km/h</b></div>
+      <div class="vi-stat"><span>0-100 km/h</span>${bar((8 - Math.min(8, sp.t100)) / 7)}<b>${sp.t100 >= 59 ? '—' : sp.t100.toFixed(1) + ' s'}</b></div>
+      <div class="vi-stat"><span>Power</span>${bar(sp.hp / 250)}<b>${sp.pedal ? 'legs' : sp.hp + ' hp'}</b></div>
+      <div class="vi-stat"><span>Weight</span>${bar(1 - sp.mass / 330)}<b>${Math.round(sp.mass)} kg</b></div>
+      <div class="vi-stat"><span>Grip</span>${bar((sp.grip - 1.1) / 1.4)}<b>${sp.grip.toFixed(2)} g</b></div>
+      <div class="vi-stat"><span>Braking</span>${bar((22 - sp.stop100) / 12)}<b>${Math.round(sp.stop100)} m</b></div>
+      <div class="vi-sec">Upgrades</div>`;
+    const tune = mine ? v.ownedRec.tune || {} : {};
+    h += upgradesFor(d).map((u) => { const lv = tune[u.id] | 0; return `<div class="vi-row"><span>${u.icon} ${u.name}</span><small class="${lv ? 'on' : ''}">${escapeHtml(u.levels[lv][0])}</small></div>`; }).join('');
+    if (mine) {
+      const c = G.player.char, near = G.map.pois.filter((p) => p.type === 'autoshop').sort((a, b) => dist(a.doorX, a.doorZ, c.x, c.z) - dist(b.doorX, b.doorZ, c.x, c.z))[0];
+      h += `<p class="vi-note">Parts fitted: ${fmtMoney(tuneValue(v.ownedRec.tune, d))}. Ride into an Auto Shop to tune it.</p>`;
+      if (near) h += `<button class="vi-btn" data-a="route" data-x="${near.doorX}" data-z="${near.doorZ}" data-l="${escapeHtml(near.name)}">🔧 Route to ${escapeHtml(near.name)}</button>`;
+    } else h += `<p class="vi-note">${d.price ? `Buy one at a bike shop (${fmtMoney(d.price)}), or park this one in your garage, to tune it.` : 'Park it in your garage to make it yours, then tune it at an Auto Shop.'}</p>`;
     return h + '</div>';
   }
 

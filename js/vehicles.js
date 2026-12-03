@@ -2,7 +2,7 @@
 import * as THREE from './three.js';
 import { G, clamp, lerp, smooth, angWrap, rand, pick, bus, SpatialHash } from './game.js';
 import { MODELS, vehicleGeo, bikeInfo, GeoBuilder, F, wheelSet } from './models.js';
-import { carSpec, RACE_CARS } from './tuning.js';
+import { RACE_CARS, specFor } from './tuning.js';
 import { updatePlane as flightStep, AERO, initPlane } from './flight.js';
 import { planeParts } from './models.js';
 import { MAT } from './render.js';
@@ -106,12 +106,12 @@ export class Vehicle {
     if (d.kind === 'bike') { this.bike = bikeInfo(d.model); this.circles = [-0.5, 0.5]; }
   }
 
-  // driving stats (power, weight, grip, brakes, gears) incl. Auto Shop upgrades on cars you own
+  // driving stats (power, weight, grip, brakes, gears) incl. Auto Shop upgrades on cars + bikes you own
   get spec() {
     const t = (this.ownedRec && this.ownedRec.tune) || this.tune || null;
     if (this._spec && this._specT === t && (!t || this._specV === t.v)) return this._spec;
     this._specT = t; this._specV = t && t.v;
-    return (this._spec = carSpec(this.def, t));
+    return (this._spec = specFor(this.def, t));
   }
   get forwardX() { return Math.sin(this.yaw); }
   get forwardZ() { return Math.cos(this.yaw); }
@@ -170,13 +170,15 @@ export class Vehicle {
       const res = this.carDrive(dt, thr, vF, vR);
       vF = res.vF; vR = res.vR;
     } else if (groundedish) {
-      const max = d.max * (this.health < d.hp * 0.25 ? 0.6 : 1);
+      const bs = bike ? this.spec : null; // (a bike's Auto Shop parts)
+      const acc = bs ? bs.acc : d.acc;
+      const max = (bs ? bs.max : d.max) * (this.health < d.hp * 0.25 ? 0.6 : 1);
       if (thr > 0) {
         if (vF < -0.5) vF += 20 * thr * dt;
-        else vF += d.acc * thr * dt * Math.max(0, 1 - (vF / max) * (vF / max));
+        else vF += acc * thr * dt * Math.max(0, 1 - (vF / max) * (vF / max));
       } else if (thr < 0) {
-        if (vF > 0.5) vF += 22 * thr * dt;
-        else if (vF > -max * 0.35) vF += d.acc * 0.6 * thr * dt;
+        if (vF > 0.5) vF += (bs ? bs.brake : 22) * thr * dt;
+        else if (vF > -max * 0.35) vF += acc * 0.6 * thr * dt;
       } else {
         vF -= Math.sign(vF) * Math.min(Math.abs(vF), (1.2 + Math.abs(vF) * 0.06) * dt);
       }
@@ -185,15 +187,15 @@ export class Vehicle {
       // car's wheel). A bike's sideways grip limits the turn rate: lots of it at town speeds (quick turns at
       // junctions, U-turns), fading to ~1.6 g from 30 m/s (108 km/h) up, so it stays calm flat out
       const av = Math.abs(vF);
-      let steerMax = d.steer / (1 + av * (bike ? 0.05 : 0.045));
+      let steerMax = d.steer * (bs ? bs.steerMul : 1) / (1 + av * (bike ? 0.05 : 0.045));
       if (bike && Math.abs(this.wheelie) > 0.15) steerMax *= 0.35;
       const sa = this.steerS * steerMax;
       let target = -(vF / this.wheelbase) * Math.tan(sa);
       const town = bike ? 1 - clamp((av - 14) / 16, 0, 1) : 0; // 1 up to 50 km/h, 0 from 108 km/h
-      if (bike && av > 2) { const lat = (15.5 + 12.5 * town) / av; target = clamp(target, -lat, lat); }
+      if (bike && av > 2) { const lat = (15.5 + 12.5 * town) * bs.gripMul / av; target = clamp(target, -lat, lat); }
       this.yawRate = smooth(this.yawRate, target, c.handbrake ? 6 : bike ? 8 + 4 * town : 12, dt);
       // lateral grip (handbrake = drift)
-      const grip = c.handbrake && !bike ? d.grip * 0.18 : d.grip;
+      const grip = c.handbrake && !bike ? d.grip * 0.18 : d.grip * (bs ? bs.gripMul : 1);
       vR *= Math.exp(-grip * dt);
       const sp = Math.abs(vF);
       this.skid = !bike ? clamp(Math.max((Math.abs(vR) - 2.2) / 3, c.handbrake && sp > 5 ? 0.8 : 0, thr < -0.5 && vF > 12 ? 0.6 : 0, thr > 0.85 && sp < 7 && d.acc > 12 ? 0.7 : 0), 0, 1) : 0;
@@ -207,6 +209,7 @@ export class Vehicle {
     this.vx = nfx * vF + nrx * vR; this.vz = nfz * vF + nrz * vR;
     this.speed = vF;
     if (this.kind === 'car') this.drivetrain(dt, vF, thr);
+    else if (bike) this.rollWheels(dt, this.fallen > 0 ? vF * 0.3 : vF, this.ctrl.handbrake && thr <= 0);
     // integrate position
     let nx = this.x + this.vx * dt, nz = this.z + this.vz * dt;
     // ground + ramps + water
@@ -365,6 +368,14 @@ export class Vehicle {
     this.spinF = (this.spinF + (vF + (rearDriven ? 0 : burn)) * dt / this.wheelR) % (Math.PI * 2);
     this.spinR = this.ctrl.handbrake ? this.spinR : (this.spinR + (vF + (rearDriven ? burn : 0)) * dt / this.wheelR) % (Math.PI * 2);
     this.steerVis = -this.steerS * Math.min(0.6, this.def.steer * 0.85);
+  }
+
+  // wheels turn with the road (bikes, and other players' cars + bikes whose physics run on their screen)
+  rollWheels(dt, vF, lockRear = false) {
+    if (!this.wheelR) { const ws = wheelSet(this.def.model); this.wheelR = (ws[0] && ws[0].r) || 0.34; }
+    const a = vF * dt / this.wheelR;
+    this.spinF = ((this.spinF || 0) + a) % (Math.PI * 2);
+    if (!lockRear) this.spinR = ((this.spinR || 0) + a) % (Math.PI * 2);
   }
 
   // ------------------------------------------------------------ Ultra car physics
@@ -838,13 +849,13 @@ export class VehicleRenderer {
       }
     }
     // separate wheels that roll with the road and steer (the far LOD of imported cars has them baked in)
-    if (!(lod && MODELS[d.model]) && (v.kind === 'car')) {
+    if (!(lod && MODELS[d.model]) && (v.kind === 'car' || v.kind === 'bike')) {
       const ws = wheelSet(d.model);
       for (let i = 0; i < ws.length; i++) {
         const w = ws[i];
         if (v.lostWheels && v.lostWheels.has((w.front ? 'F' : 'R') + (w.left ? 'L' : 'R'))) continue;
         _wm.copy(this.m).multiply(_tmp.makeTranslation(w.pivot[0], w.pivot[1], w.pivot[2]));
-        if (w.front && v.steerVis) _wm.multiply(_tmp2.makeRotationY(v.steerVis));
+        if (w.front && v.steerVis && v.kind === 'car') _wm.multiply(_tmp2.makeRotationY(v.steerVis));
         _wm.multiply(_tmp.makeRotationX(w.front ? v.spinF || 0 : v.spinR || 0));
         const g = w.geo;
         this.pushRaw(w.key, () => g, cap * 2, _wm, v.paint);

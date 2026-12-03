@@ -2,12 +2,14 @@
 // to get there in a Race Eligible car. Barricades close the side streets, chevron boards and a floating arrow
 // show where to turn, and the minimap only shows the next checkpoint (no GPS). Opponents are AI drivers in
 // Race Eligible cars tuned to roughly your car's performance index.
+// Bike Races are their own thing: a separate "Miami Bike Race" chat on its own schedule, their own routes, any
+// bike can enter (never against cars), and the riders are matched to your bike's PI.
 import * as THREE from './three.js';
 import { G, bus, clamp, dist, angDiff, rand, pick, fmtMoney, escapeHtml } from './game.js';
 import { GeoBuilder, F } from './models.js';
 import { MAT } from './render.js';
 import { Character, randomPedLook } from './characters.js';
-import { carSpec, isRaceEligible, RACE_CARS, UPGRADES, piClass } from './tuning.js';
+import { specFor, upgradesFor, isRaceEligible, RACE_CARS, piClass } from './tuning.js';
 import { text } from './archi.js';
 import { VEH } from './vehicles.js';
 
@@ -19,7 +21,27 @@ const RACES = [
   { id: 'ocean', name: 'Ocean Drive Loop', type: 'circuit', laps: 2, pts: [[800, -330], [1000, -330], [1000, 330], [800, 330]] },
   { id: 'wynwood', name: 'Wynwood Warehouse Dash', type: 'sprint', pts: [[-1040, -770], [-380, -770], [-380, -550], [110, -550], [110, -880]] },
 ];
+const rev = (pts) => pts.slice().reverse();
+// bike routes: the same closed-off streets run the other way, circuits get an extra lap
+const BIKE_RACES = [
+  { id: 'b_biscayne', name: 'Biscayne Wheelie Run', type: 'sprint', pts: rev(RACES[0].pts) },
+  { id: 'b_causeway', name: 'Causeway Moto Sprint', type: 'sprint', pts: rev(RACES[1].pts) },
+  { id: 'b_havana', name: 'Little Havana Twisties', type: 'circuit', laps: 3, pts: rev(RACES[2].pts) },
+  { id: 'b_downtown', name: 'Downtown Moto GP', type: 'circuit', laps: 3, pts: rev(RACES[3].pts) },
+  { id: 'b_ocean', name: 'Ocean Drive Night Ride', type: 'circuit', laps: 3, pts: rev(RACES[4].pts) },
+  { id: 'b_wynwood', name: 'Wynwood Alley Cat', type: 'sprint', pts: rev(RACES[5].pts) },
+];
 const CREW = [['Dani', '🏎️'], ['Kenji', '🔥'], ['Marisol', '💜'], ['Tito', '🦈'], ['Rook', '⚡'], ['Vee', '🌴'], ['Benny', '🐊']];
+const BIKE_CREW = [['Nico', '🏍️'], ['Shay', '💨'], ['Paz', '🌶️'], ['Moto Mo', '🛞'], ['Jade', '🐍'], ['Ricky Wheelz', '🤸'], ['Lula', '🌙']];
+const KINDS = {
+  car: { thread: 'race', crew: CREW, races: RACES, icon: '🏁', label: 'Race', what: 'Race Eligible cars only',
+    hype: ['I\'m in 🔥', 'Bringing the new turbo 😈', 'Don\'t be late this time', 'Last one there buys the cafecitos ☕', 'Pull up!'] },
+  bike: { thread: 'bikerace', crew: BIKE_CREW, races: BIKE_RACES, icon: '🏍️', label: 'Bike race', what: 'any bike, no cars',
+    hype: ['I\'m in 🏍️', 'Fresh slicks on the Ninjette 😈', 'Wheelies on the straights or it doesn\'t count', 'Last one there buys the cafecitos ☕', 'BMX gang let\'s gooo 🚲'] },
+};
+// bikes the AI riders pick from (every bike but the police one)
+let BIKE_TYPES = null;
+const bikeTypes = () => BIKE_TYPES || (BIKE_TYPES = Object.keys(VEH).filter((k) => VEH[k].kind === 'bike' && !VEH[k].police));
 const WINDOW = 300;            // seconds to get to the start after the pin drops
 const RING = 12;               // start circle radius: stop inside it for HOLD seconds to join
 const HOLD = 5;
@@ -103,7 +125,8 @@ class RaceBrain {
   }
   update(dt) {
     const v = this.v, M = this.mgr, R = M.race;
-    if (!R || v.destroyed || v.driver !== this.char) return;
+    if (!R || v.destroyed) return;
+    if (v.driver !== this.char) { if (v.kind === 'bike') this.remount(dt); return; }
     const route = R.route, c = v.ctrl;
     c.handbrake = false;
     if (M.state !== 'racing' || this.done) { c.throttle = this.done && v.speed > 1 ? -0.6 : 0; c.steer = 0; c.handbrake = !this.done; return; }
@@ -117,7 +140,8 @@ class RaceBrain {
     const want = Math.atan2(tp.x - v.x, tp.z - v.z);
     // speed: corners ahead set the limit (brake in time), straights are flat out
     let target = spec.vmax * this.skill;
-    const brake = spec.brake * 9.81 * 0.7;
+    // (a bike's spec has its braking in m/s^2 and its cornering from the lean limit: see vehicles.js)
+    const brake = (spec.bike ? spec.brake : spec.brake * 9.81) * 0.7, lat = spec.bike ? 15.5 * spec.gripMul : spec.grip * 9.81;
     for (const cn of route.corners) {
       const dS = cn.s - this.s;
       if (dS < -cn.R * 1.6) continue;
@@ -125,7 +149,7 @@ class RaceBrain {
       // the inside of the turn is tighter than the middle of the road
       const side = Math.sign(cn.th) * this.off;
       const R = Math.max(5, cn.R + side * 0.9);
-      const vc = Math.sqrt(spec.grip * 9.81 * R) * (0.8 + 0.12 * this.skill);
+      const vc = Math.sqrt(lat * R) * (0.8 + 0.12 * this.skill);
       target = Math.min(target, Math.sqrt(vc * vc + 2 * brake * Math.max(0, dS - 3)));
     }
     // keep it close: a little rubber band towards the player
@@ -145,6 +169,20 @@ class RaceBrain {
     const err = target - sp;
     c.throttle = err > 1 ? 1 : err < -2 ? -1 : 0.25;
   }
+  // a rider who came off: lie there for a moment, get up, pick the bike up back on the course, carry on
+  remount(dt) {
+    const v = this.v, ch = this.char, M = this.mgr, R = M.race;
+    if (ch.dead || v.driver || M.state !== 'racing' || this.done) return; // (somebody else took the bike: out of the race)
+    if (ch.pose.state === 'ragdoll') { ch.knockT -= dt; ch.physics(dt, 0, 0, 3); if (ch.knockT <= 0) { ch.pose.state = 'stand'; ch.pose.fall = 0; } }
+    this.time += dt;
+    this.downT = (this.downT || 0) + dt;
+    if (this.downT < 3.5 || ch.pose.state === 'ragdoll') return;
+    const route = R.route, s = Math.max(0, route.project(v.x, v.z, this.s).s - 4), p = route.at(s, this.off);
+    v.x = p.x; v.z = p.z; v.y = G.map.groundY(p.x, p.z); v.yaw = Math.atan2(p.dx, p.dz);
+    v.vx = v.vz = v.vy = 0; v.speed = 0; v.yawRate = 0; v.fallen = 0; v.roll = 0; v.wheelie = 0; v.wv = 0;
+    v.driver = ch; ch.vehicle = v; ch.hidden = false; ch.knockT = 0;
+    this.s = s; this.downT = 0; this.stuck = 0; this.rev = 0;
+  }
 }
 
 // --------------------------------------------------------------- the race manager
@@ -153,9 +191,12 @@ export class Races {
     this.scene = scene;
     this.state = 'idle';
     this.nextT = 100;                // first race shortly after you start playing
+    this.nextB = 220;                // bike races keep their own schedule
+    this.kind = 'car';               // what the current pin / race is for
     this.event = null; this.race = null;
     this.last = null;
     G.phone.ensureThread('race', 'Miami Race', '🏁', '#ff4d4d');
+    G.phone.ensureThread('bikerace', 'Miami Bike Race', '🏍️', '#ffb020');
     this.hud = document.createElement('div'); this.hud.id = 'racehud'; this.hud.style.display = 'none';
     document.getElementById('hud').appendChild(this.hud);
     // marker for the next checkpoint (gate + floating arrow), rebuilt per race
@@ -187,37 +228,46 @@ export class Races {
   get active() { return !!this.race && (this.state === 'grid' || this.state === 'racing'); }
   // the race's edges: traffic doesn't spawn on them
   blocks(e) { return !!(this.race && this.race.edgeSet.has(e.id)); }
-  say(from, text, link) { const m = CREW.find((c) => c[0] === from); G.phone.message('race', (m ? m[1] + ' ' : '') + text, link, from); }
+  say(from, text, link, kind = this.kind) { const K = KINDS[kind], m = K.crew.find((c) => c[0] === from); G.phone.message(K.thread, (m ? m[1] + ' ' : '') + text, link, from); }
+  crew(kind = this.kind) { return KINDS[kind].crew; }
+  // after a race (or a no-show) of one kind: its next one is a while off, and the other kind doesn't pile straight on
+  rest() {
+    if (this.kind === 'bike') { this.nextB = rand(330, 520); this.nextT = Math.max(this.nextT, 90); }
+    else { this.nextT = rand(330, 520); this.nextB = Math.max(this.nextB, 90); }
+  }
 
   // ---------------------------------------------- schedule + announcement
-  announce() {
-    const defs = RACES.filter((r) => r.id !== this.last);
+  announce(kind = 'car') {
+    const K = KINDS[kind];
+    const defs = K.races.filter((r) => r.id !== this.last);
     const def = pick(defs);
     const route = buildRoute(def);
-    if (!route) { this.nextT = 60; return; }
-    this.last = def.id;
+    if (!route) { if (kind === 'bike') this.nextB = 60; else this.nextT = 60; return; }
+    this.last = def.id; this.kind = kind;
     const n0 = route.N[0], n1 = route.N[1];
     const L = Math.hypot(n1.x - n0.x, n1.z - n0.z), dx = (n1.x - n0.x) / L, dz = (n1.z - n0.z) / L;
     const sx = n0.x + dx * ((n0.size || 9) + 18), sz = n0.z + dz * ((n0.size || 9) + 18);
-    this.event = { def, route, x: sx, z: sz, dx, dz, t: WINDOW };
+    this.event = { def, route, x: sx, z: sz, dx, dz, t: WINDOW, kind, icon: K.icon };
     this.state = 'announced';
-    const host = pick(CREW)[0];
-    const kind = def.type === 'circuit' ? `${def.laps} laps` : `${(route.len / 1000).toFixed(1)} km sprint`;
-    this.say(host, `Race tonight: ${def.name} (${kind}). Pin's on the map: stop inside the circle for 5 seconds to line up. We go in 5 minutes, Race Eligible cars only.`, { x: Math.round(sx), z: Math.round(sz), label: '🏁 ' + def.name });
-    setTimeout(() => this.state === 'announced' && this.say(pick(CREW.filter((c) => c[0] !== host))[0], pick(['I\'m in 🔥', 'Bringing the new turbo 😈', 'Don\'t be late this time', 'Last one there buys the cafecitos ☕', 'Pull up!'])), 2500);
+    const host = pick(K.crew)[0];
+    const len = def.type === 'circuit' ? `${def.laps} laps` : `${(route.len / 1000).toFixed(1)} km sprint`;
+    this.say(host, `${K.label} tonight: ${def.name} (${len}). Pin's on the map: stop inside the circle for 5 seconds to line up. We go in 5 minutes, ${K.what}.`, { x: Math.round(sx), z: Math.round(sz), label: K.icon + ' ' + def.name });
+    setTimeout(() => this.state === 'announced' && this.event && this.event.kind === kind && this.say(pick(K.crew.filter((c) => c[0] !== host))[0], pick(K.hype), null, kind), 2500);
   }
   missed() {
     this.ring.visible = false; this.hud.style.display = 'none'; this.hold = 0;
-    this.say(pick(CREW)[0], pick(['No-show? We started without you 🏁', 'Race is on, you missed it. Next time 👀', 'Too slow to even make it to the start 😂']));
-    this.event = null; this.state = 'idle'; this.nextT = rand(330, 520);
+    this.say(pick(this.crew())[0], pick([`No-show? We started without you ${KINDS[this.kind].icon}`, 'Race is on, you missed it. Next time 👀', 'Too slow to even make it to the start 😂']));
+    this.event = null; this.state = 'idle'; this.rest();
   }
 
   // ---------------------------------------------- per frame
   update(dt) {
     const P = G.player, pc = P.char, v = pc.vehicle;
     if (this.state === 'idle') {
-      this.nextT -= dt;
-      if (this.nextT <= 0) { if ((G.missions && G.missions.active) || (G.airRaces && G.airRaces.active)) this.nextT = 45; else this.announce(); }
+      this.nextT -= dt; this.nextB -= dt;
+      const busy = (G.missions && G.missions.active) || (G.airRaces && G.airRaces.active);
+      if (this.nextT <= 0) { if (busy) this.nextT = 45; else this.announce('car'); }
+      else if (this.nextB <= 0) { if (busy) this.nextB = 45; else this.announce('bike'); }
       return;
     }
     if (this.state === 'announced') {
@@ -228,9 +278,12 @@ export class Races {
       const d = dist(px, pz, e.x, e.z), inside = d < RING;
       // stop inside the circle in a Race Eligible car for a few seconds to join
       let why = null;
+      const bikeRace = e.kind === 'bike';
       if (inside) {
-        if (!v) why = 'Get in a Race Eligible car to race';
-        else if (v.kind !== 'car' || !isRaceEligible(v.type)) why = `The ${v.def.name} isn't Race Eligible (see the Vehicle Info app)`;
+        if (!v) why = bikeRace ? 'Get on a bike to race' : 'Get in a Race Eligible car to race';
+        else if (bikeRace && v.kind !== 'bike') why = 'Bike Race: bikes only (any bike)';
+        else if (!bikeRace && v.kind === 'bike') why = 'Bikes race in Bike Races (watch the Miami Bike Race chat)';
+        else if (!bikeRace && (v.kind !== 'car' || !isRaceEligible(v.type))) why = `The ${v.def.name} isn't Race Eligible (see the Vehicle Info app)`;
         else if (G.police.stars > 0) why = 'Lose the cops first';
         else if (G.missions && G.missions.active) why = 'Finish your job first';
       }
@@ -245,12 +298,12 @@ export class Races {
       const m = Math.max(0, e.t), clock = `${Math.floor(m / 60)}:${String(Math.floor(m % 60)).padStart(2, '0')}`;
       if (inside) {
         this.hud.style.display = 'block';
-        this.hud.innerHTML = why ? `<div class="rh-join bad">🏁 ${escapeHtml(why)}</div>`
-          : still ? `<div class="rh-join">🏁 ${escapeHtml(e.def.name)} starts in <b>${Math.ceil(HOLD - this.hold)}</b><span class="rh-bar"><i style="width:${Math.round(this.hold / HOLD * 100)}%"></i></span></div>`
-          : `<div class="rh-join">🏁 Stop inside the circle to join <b>${escapeHtml(e.def.name)}</b></div>`;
+        this.hud.innerHTML = why ? `<div class="rh-join bad">${e.icon} ${escapeHtml(why)}</div>`
+          : still ? `<div class="rh-join">${e.icon} ${escapeHtml(e.def.name)} starts in <b>${Math.ceil(HOLD - this.hold)}</b><span class="rh-bar"><i style="width:${Math.round(this.hold / HOLD * 100)}%"></i></span></div>`
+          : `<div class="rh-join">${e.icon} Stop inside the circle to join <b>${escapeHtml(e.def.name)}</b></div>`;
       } else if (d < 220) {
         this.hud.style.display = 'block';
-        this.hud.innerHTML = `<div class="rh-join">🏁 ${escapeHtml(e.def.name)} · ${Math.round(d)} m · <b>${clock}</b> left</div>`;
+        this.hud.innerHTML = `<div class="rh-join">${e.icon} ${escapeHtml(e.def.name)} · ${Math.round(d)} m · <b>${clock}</b> left</div>`;
       } else this.hud.style.display = 'none';
       if (this.hold >= HOLD) { this.hold = 0; this.ring.visible = false; this.join(); }
       return;
@@ -280,7 +333,8 @@ export class Races {
     me.time += dt;
     const route = R.route;
     // you have to stay in your race car
-    if (!v || v !== me.v || v.destroyed) { me.away += dt; if (me.away > 8 || (me.v && me.v.destroyed)) return this.end('dnf'); }
+    // (off your bike: time to pick yourself up and get back on)
+    if (!v || v !== me.v || v.destroyed) { me.away += dt; if (me.away > (R.kind === 'bike' ? 15 : 8) || (me.v && me.v.destroyed)) return this.end('dnf'); }
     else me.away = 0;
     const car = me.v;
     // checkpoints in order: every intersection of the route
@@ -304,7 +358,8 @@ export class Races {
     if (!e || !v) return;
     const route = e.route;
     G.minimap.clearRoute();
-    const R = this.race = { route, def: e.def, t: 0, count: 0, racers: [], results: [], meshes: [], colliders: [], edgeSet: new Set(), doneT: 0 };
+    const R = this.race = { route, def: e.def, kind: e.kind, t: 0, count: 0, racers: [], results: [], meshes: [], colliders: [], edgeSet: new Set(), doneT: 0 };
+    const bike = e.kind === 'bike';
     R.player = { v, s: 0, cp: 0, lap: 1, time: 0, done: false, away: 0, lost: 0, isPlayer: true, name: G.save.data.name || 'You' };
     // checkpoints: every node after the start, lap markers at the start/finish node of a circuit
     R.cps = [];
@@ -325,23 +380,27 @@ export class Races {
     this.buildCourse(R);
     // grid: two columns, the player somewhere in the middle
     const slots = [];
+    const gap = bike ? 5.5 : 8, lat = bike ? 2.2 : 2.6;
     for (let k = 0; k < AI_N + 1; k++) {
       const row = Math.floor(k / 2), side = k % 2 ? -1 : 1;
-      slots.push({ x: e.x - e.dx * row * 8 - e.dz * side * 2.6, z: e.z - e.dz * row * 8 + e.dx * side * 2.6 });
+      slots.push({ x: e.x - e.dx * row * gap - e.dz * side * lat, z: e.z - e.dz * row * gap + e.dx * side * lat });
     }
     const mySlot = 2 + Math.floor(Math.random() * 2);
     const yaw = Math.atan2(e.dx, e.dz);
-    const place = (car, s) => { car.x = s.x; car.z = s.z; car.yaw = yaw; car.vx = car.vz = car.vy = 0; car.speed = 0; car.yawRate = 0; car.r = 0; car.frozen = true; };
+    const place = (car, s) => {
+      car.x = s.x; car.z = s.z; car.yaw = yaw; car.vx = car.vz = car.vy = 0; car.speed = 0; car.yawRate = 0; car.r = 0; car.frozen = true;
+      if (car.kind === 'bike') { car.fallen = 0; car.roll = 0; car.wheelie = 0; car.wv = 0; }
+    };
     place(v, slots[mySlot]);
     R.player.s = route.project(v.x, v.z, 0).s;
-    // opponents: Race Eligible cars tuned to about your performance index
+    // opponents: Race Eligible cars (or bikes) tuned to about your performance index
     const myPI = v.spec.pi;
-    const names = CREW.slice().sort(() => Math.random() - 0.5);
+    const names = KINDS[e.kind].crew.slice().sort(() => Math.random() - 0.5);
     const n = G.quality && G.quality.name === 'Low' ? 3 : AI_N;
     let k = 0;
     for (let i = 0; i < slots.length && k < n; i++) {
       if (i === mySlot) continue;
-      const { type, tune } = this.matchCar(myPI);
+      const { type, tune } = this.matchCar(myPI, e.kind);
       const car = G.vehicles.spawn(type, slots[i].x, slots[i].z, yaw);
       car.tune = tune; car.keep = true; car.racer = true;
       place(car, slots[i]);
@@ -358,17 +417,17 @@ export class Races {
     }
     this.event = null;
     this.state = 'grid';
-    G.ui.bigText(e.def.name.toUpperCase(), '#ff4d4d', route.def.type === 'circuit' ? `${route.laps} laps` : 'Sprint');
-    G.ui.toast('🏁 Follow the arrows and the yellow dot on your minimap. No GPS in a race!', 5000);
+    G.ui.bigText(e.def.name.toUpperCase(), bike ? '#ffb020' : '#ff4d4d', (bike ? 'Bike Race · ' : '') + (route.def.type === 'circuit' ? `${route.laps} laps` : 'Sprint'));
+    G.ui.toast(`${e.icon} Follow the arrows and the yellow dot on your minimap. No GPS in a race!`, 5000);
   }
-  // pick a car + upgrades whose PI lands near the target
-  matchCar(target) {
+  // pick a car (or bike) + upgrades whose PI lands near the target
+  matchCar(target, kind = 'car') {
     let best = null;
-    const types = Object.keys(RACE_CARS);
+    const types = kind === 'bike' ? bikeTypes() : Object.keys(RACE_CARS);
     for (let i = 0; i < 60; i++) {
       const type = pick(types), tune = {};
-      for (const u of UPGRADES) tune[u.id] = Math.random() < 0.55 ? Math.floor(Math.random() * u.levels.length) : 0;
-      const pi = carSpec(VEH[type], tune).pi;
+      for (const u of upgradesFor(VEH[type])) tune[u.id] = Math.random() < 0.55 ? Math.floor(Math.random() * u.levels.length) : 0;
+      const pi = specFor(VEH[type], tune).pi;
       const d = Math.abs(pi - target + rand(-25, 25));
       if (!best || d < best.d) best = { type, tune, d };
     }
@@ -511,12 +570,14 @@ export class Races {
     else G.ui.bigText(pos === 1 ? 'YOU WIN!' : `${pos}${['st', 'nd', 'rd'][pos - 1] || 'th'} PLACE`, pos === 1 ? '#3dff8b' : '#ffd23f', `${fmtTime(R.player.finishT || R.player.time)}${prize ? ' · ' + fmtMoney(prize) : ''}`);
     if (prize) { G.save.addMoney(prize); bus.emit('sound', 'cash'); }
     const lines = st.slice(0, 6).map((a, i) => `${i + 1}. ${a.isPlayer ? 'You' : a.name}${R.results.find((r) => r.who === a) ? ' ' + fmtTime(R.results.find((r) => r.who === a).time) : ''}`);
+    const kind = R.kind, crew = this.crew(kind);
     setTimeout(() => {
-      this.say(pick(CREW)[0], `${R.def.name} results: ${lines.join(' · ')}`);
-      if (how !== 'dnf' && pos === 1) this.say(pick(CREW)[0], pick(['Okay okay, you got lucky 😤', 'Rematch next race!', 'Who tuned that thing?? 👀']));
+      this.say(pick(crew)[0], `${R.def.name} results: ${lines.join(' · ')}`, null, kind);
+      if (how !== 'dnf' && pos === 1) this.say(pick(crew)[0], pick(['Okay okay, you got lucky 😤', 'Rematch next race!', 'Who tuned that thing?? 👀']), null, kind);
     }, 1500);
-    G.save.data.stats.races = (G.save.data.stats.races || 0) + 1;
-    if (pos === 1 && how !== 'dnf') G.save.data.stats.raceWins = (G.save.data.stats.raceWins || 0) + 1;
+    const st0 = G.save.data.stats, k0 = kind === 'bike' ? 'bikeRaces' : 'races', k1 = kind === 'bike' ? 'bikeRaceWins' : 'raceWins';
+    st0[k0] = (st0[k0] || 0) + 1;
+    if (pos === 1 && how !== 'dnf') st0[k1] = (st0[k1] || 0) + 1;
     G.save.dirty();
   }
   cleanup() {
@@ -531,7 +592,7 @@ export class Races {
       if (!v.removed) G.vehicles.remove(v);
     }
     if (R.player.v) R.player.v.frozen = false;
-    this.race = null; this.state = 'idle'; this.nextT = rand(330, 520);
+    this.race = null; this.state = 'idle'; this.rest();
     this.gate.visible = this.arrow.visible = false;
     this.hud.style.display = 'none';
   }

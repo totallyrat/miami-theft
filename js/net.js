@@ -363,6 +363,7 @@ export class Net {
         v.turret = C[12] || 0;
         const fx = Math.sin(v.yaw), fz = Math.cos(v.yaw);
         v.vx = fx * v.speed; v.vz = fz * v.speed;
+        if (v.kind === 'car' || v.kind === 'bike') v.rollWheels(dt, v.speed || 0);
         if (C[11] && !v.destroyed) { v.destroyed = true; v.paint.setRGB(0.12, 0.11, 0.1); }
         v.driver = ch; ch.vehicle = v;
         v.placeDriver(ch);

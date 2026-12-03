@@ -501,9 +501,28 @@ const BUILDERS = {
 function bikeBase(b, o) {
   const wb = o.wb || 1.4, r = o.r || 0.33, w = o.tw || 0.12;
   const fz = wb / 2, rz = -wb / 2;
+  if (b.bikeWheels) { // drawn separately so they can spin (and the front one steer)
+    b.bikeWheels.push({ z: fz, r, w, front: true }, { z: rz, r, w: w + 0.04, front: false });
+    return { fz, rz, r };
+  }
   b.cyl(-w / 2, r, fz, r, w, 10, 0x151515, 255, 'x'); b.cyl(-w / 2 - 0.01, r, fz, r * 0.55, w + 0.02, 6, 0x9a9a9a, 255, 'x');
   b.cyl(-w / 2, r, rz, r, w + 0.04, 10, 0x151515, 255, 'x'); b.cyl(-w / 2 - 0.01, r, rz, r * 0.55, w + 0.06, 6, 0x9a9a9a, 255, 'x');
   return { fz, rz, r };
+}
+// one bike wheel about its own axle (axis x): tyre, hub, and spokes on both sides so you can see it turn
+function bikeWheelGeo(r, w) {
+  const b = new GeoBuilder();
+  b.cyl(-w / 2, 0, 0, r, w, 12, 0x151515, F.RUBBER, 'x');
+  b.cyl(-w / 2 - 0.01, 0, 0, r * 0.58, w + 0.02, 8, 0x9a9a9a, F.METAL, 'x');
+  for (const s of [1, -1]) {
+    const xs = s * (w / 2 + 0.014);
+    for (let k = 0; k < 3; k++) {
+      b.push(new THREE.Matrix4().makeRotationX(k * Math.PI / 3));
+      b.box(xs, -r * 0.55, -r * 0.05, 0.006, r * 1.1, r * 0.1, 0x2a2a2a, F.METAL);
+      b.pop();
+    }
+  }
+  return b.build();
 }
 const BIKES = {
   scooter(b) {
@@ -648,7 +667,11 @@ export function vehicleGeo(name) {
       return { key: geos[k].key, pivot: [wd.x, wd.y, wd.z], front: wd.z > 0, left, r: wd.r, geo: geos[k].geo };
     });
   }
-  else if (BIKES[name]) BIKE_INFO[name] = BIKES[name](b);
+  else if (BIKES[name]) {
+    b.bikeWheels = [];
+    BIKE_INFO[name] = BIKES[name](b);
+    WHEELSETS[name] = b.bikeWheels.map((wd) => ({ key: name + (wd.front ? ':bwF' : ':bwR'), pivot: [0, wd.r, wd.z], front: wd.front, left: false, r: wd.r, geo: bikeWheelGeo(wd.r, wd.w) }));
+  }
   else throw new Error('no model ' + name);
   GEO[name] = b.build();
   return GEO[name];

@@ -112,9 +112,68 @@ export function perfIndex(sp) {
 export const CLASSES = [['D', 0, '#4dabf7'], ['C', 300, '#51cf66'], ['B', 450, '#fcc419'], ['A', 600, '#ff922b'], ['S', 750, '#f03e3e']];
 export function piClass(pi) { let c = CLASSES[0]; for (const k of CLASSES) if (pi >= k[1]) c = k; return { letter: c[0], color: c[2] }; }
 
+// ---------------------------------------------------------------- bikes
+// Every bike can race (in Bike Races, never against cars) and be tuned. Same Auto Shop parts at 60% of the car
+// price; a pedal bike only takes the parts that make sense without an engine.
+export const isBikeRaceEligible = (def) => !!def && def.kind === 'bike';
+const PEDAL = { bmx: true };
+const BIKE_BASE = { bmx: [0, 11], scooter: [4, 95], dirt: [30, 115], chopper: [75, 310], naked: [80, 190], sport: [100, 175], superbike: [200, 200], policebike: [110, 260] }; // [hp, kg]
+export function upgradesFor(def) { return def && PEDAL[def.id] ? UPGRADES.filter((u) => u.id !== 'engine' && u.id !== 'turbo' && u.id !== 'trans') : UPGRADES; }
+export function partPrice(def, u, lv) { const p = u.levels[lv][1]; return def && def.kind === 'bike' ? Math.round(p * 0.6 / 100) * 100 : p; }
+
+const BCACHE = new Map();
+export function bikeSpec(def, tune) {
+  const ups = upgradesFor(def);
+  const key = def.id + '|' + (tune ? ups.map((u) => tune[u.id] | 0).join('') : '');
+  let sp = BCACHE.get(key);
+  if (sp) return sp;
+  const fx = { power: 1, mass: 1, grip: 0, brake: 0, accel: 1, steer: 1, turbo: 0 }, installed = {};
+  if (tune) for (const u of ups) {
+    const lv = tune[u.id] | 0;
+    if (!lv || !u.levels[lv]) continue;
+    installed[u.id] = lv;
+    const e = u.levels[lv][2] || {};
+    if (e.power) fx.power *= e.power;
+    if (e.mass) fx.mass *= e.mass;
+    if (e.grip) fx.grip += e.grip;
+    if (e.brake) fx.brake += e.brake;
+    if (e.accel) fx.accel *= e.accel;
+    if (e.steer) fx.steer *= e.steer;
+    if (e.turbo) fx.turbo = e.turbo;
+  }
+  const [hp, kg] = BIKE_BASE[def.id] || [Math.round(def.acc * def.max * 0.12), 200];
+  const gripMul = 1 + fx.grip * 1.1;
+  sp = {
+    id: def.id, bike: true, race: true, pedal: !!PEDAL[def.id], installed, turbo: fx.turbo,
+    hp: Math.round(hp * fx.power), mass: kg * fx.mass,
+    max: def.max * Math.cbrt(fx.power / fx.mass), // more power against the same drag: a higher top end
+    // (the launch is grip/wheelie limited: power shows up mostly at the top end, the pull gains up to +12 m/s^2)
+    acc: Math.min(def.acc * (1 + (fx.power * fx.accel / fx.mass - 1) * 0.4), def.acc + 12),
+    brake: 22 * (1 + fx.brake * 0.8), // m/s^2
+    gripMul, steerMul: fx.steer, grip: 0.16 * (def.grip || 10) * gripMul, // (g, for the stats)
+  };
+  // the physics: dv/dt = acc * (1 - (v/max)^2)
+  let v = 0, t = 0;
+  while (v < 27.78 && t < 60) { v += sp.acc * (1 - (v / sp.max) ** 2) * 0.02; t += 0.02; if (sp.max <= 27.8 && v >= sp.max * 0.995) { t = 60; break; } }
+  sp.t100 = t;
+  v = 0; for (let k = 0; k < 900; k++) v += sp.acc * Math.max(0, 1 - (v / sp.max) ** 2) * 0.05;
+  sp.vmax = v; sp.top = sp.max;
+  sp.stop100 = 27.78 * 27.78 / (2 * sp.brake);
+  sp.pi = bikePI(sp);
+  sp.cls = piClass(sp.pi);
+  BCACHE.set(key, sp);
+  return sp;
+}
+export function bikePI(sp) {
+  const s = 0.4 * nrm(sp.vmax, 10, 90) + 0.3 * nrm(8 - Math.min(sp.t100, 8), 0, 7) + 0.15 * nrm(sp.grip, 1.2, 2.6) + 0.15 * nrm(sp.brake / G0, 1.8, 3.6);
+  return Math.round(100 + 899 * s);
+}
+// stats for anything you can race: cars -> carSpec, bikes -> bikeSpec
+export const specFor = (def, tune) => (def.kind === 'bike' ? bikeSpec(def, tune) : carSpec(def, tune));
+
 // value of everything installed (for the Vehicle Info app)
-export function tuneValue(tune) {
+export function tuneValue(tune, def) {
   let v = 0;
-  if (tune) for (const u of UPGRADES) { const lv = tune[u.id] | 0; for (let i = 1; i <= lv; i++) v += u.levels[i][1]; }
+  if (tune) for (const u of upgradesFor(def)) { const lv = tune[u.id] | 0; for (let i = 1; i <= lv; i++) v += partPrice(def, u, i); }
   return v;
 }

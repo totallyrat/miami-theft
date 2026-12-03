@@ -390,7 +390,9 @@ export class NPCs {
           }
           if (sp > 6 && c.isPlayer) { G.player.runOver(v, sp); v.vx *= 0.9; v.vz *= 0.9; continue; } // never fatal for you
           if (sp > 6) {
-            const dmg = (sp - 5) * 7;
+            let dmg = (sp - 5) * 7;
+            if (c.racer) dmg = Math.min(dmg, Math.max(0, c.health - 25)); // race riders wear leathers: a spill (or the pack behind) doesn't kill them
+            if (c.racer && c.pose.state === 'ragdoll' && !dmg) continue;
             bus.emit('hitChar', c, dmg, v.driver || null, 'car', v.vx / sp, v.vz / sp);
             if (!c.dead || true) c.knock(v.vx * 0.7 + rand(-2, 2), v.vz * 0.7 + rand(-2, 2), 1.8);
             bus.emit('runOver', c, v);

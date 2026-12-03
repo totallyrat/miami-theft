@@ -3,7 +3,7 @@ import * as THREE from './three.js';
 import { G, bus, fmtMoney, clamp, escapeHtml } from './game.js';
 import { WEAPONS } from './weapons.js';
 import { VEH } from './vehicles.js';
-import { carSpec, piClass } from './tuning.js';
+import { carSpec, bikeSpec, piClass } from './tuning.js';
 import { QUALITY } from './render.js';
 
 const $ = (id) => document.getElementById(id);
@@ -132,6 +132,7 @@ export class UI {
         <div class="vcard" data-id="${d.id}">
           <div class="vhead"><b>${escapeHtml(d.name)}</b><span class="cls">${d.cls}</span></div>
           ${d.race ? (() => { const sp = carSpec(d), pc = piClass(sp.pi); return `<span class="rbadge">🏁 Race Eligible · <b style="color:#fff">${pc.letter} ${sp.pi}</b> · ${sp.hp} hp · 0-100 ${sp.t100.toFixed(1)}s</span>`; })() : ''}
+          ${d.kind === 'bike' ? (() => { const sp = bikeSpec(d), pc = piClass(sp.pi); return `<span class="rbadge">🏍️ Bike Races · <b style="color:#fff">${pc.letter} ${sp.pi}</b> · ${Math.round(sp.vmax * 3.6)} km/h${sp.t100 < 59 ? ` · 0-100 ${sp.t100.toFixed(1)}s` : ''}</span>`; })() : ''}
           <div class="stats">Speed ${bar(d.max, 80)} Accel ${bar(d.acc, 24)} Grip ${bar(d.grip, 12)}${d.kind === 'bike' ? `<div class="wr">Wheelie pay: <b>$${d.trick}/s</b> · balance: ${d.margin > 0.45 ? 'easy' : d.margin > 0.33 ? 'medium' : 'hard'}</div>` : ''}</div>
           <div class="swatches">${d.cols.slice(0, 8).map((c, i) => `<i data-c="${c}" class="${i === 0 ? 'on' : ''}" style="background:#${c.toString(16).padStart(6, '0')}"></i>`).join('')}</div>
           <button class="buy">${fmtMoney(d.price)}</button>
