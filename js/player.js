@@ -66,10 +66,20 @@ export class Player {
     bus.emit('invChanged');
   }
   cycleWeapon(dir) {
-    const order = ['fist', 'pistol', 'smg', 'shotgun', 'rifle', 'rpg', 'drill'].filter((w) => (w === 'drill' ? this.inv().drill : this.hasWeapon(w)));
+    const inCar = !!(this.vehicle || (G.ride && G.ride.active));
+    // in a car, on a bike or riding along: only the guns you can shoot from there (with ammo)
+    const order = inCar ? ['pistol', 'smg', 'shotgun', 'rifle'].filter((w) => this.driveByOk(w))
+      : ['fist', 'pistol', 'smg', 'shotgun', 'rifle', 'rpg', 'drill'].filter((w) => (w === 'drill' ? this.inv().drill : this.hasWeapon(w)));
+    if (!order.length) { if (inCar) G.ui.toast('🔫 No gun with ammo for a drive-by'); return; }
     let i = order.indexOf(this.equipped);
-    i = (i + dir + order.length) % order.length;
+    i = i < 0 ? (dir > 0 ? 0 : order.length - 1) : (i + dir + order.length) % order.length;
     this.equip(order[i]);
+    if (inCar) { this.dbRestore = null; G.ui.toast(`${WEAPONS[order[i]].icon} ${WEAPONS[order[i]].name}`, 900); } // you chose it: you keep it when you get out
+  }
+  // pick a weapon from the bar / number keys while in a vehicle: guns you can fire from it, or put it away
+  equipInCar(id) {
+    if (id !== 'fist' && !this.driveByOk(id)) { G.ui.toast(WEAPONS[id] && WEAPONS[id].rocket ? '🚀 Not from inside a vehicle' : id === 'drill' ? 'Not while driving' : '🔫 No ammo for that one'); return; }
+    this.equip(id); this.dbRestore = null;
   }
   isGun() { const w = WEAPONS[this.equipped]; return !!w && !w.melee; }
 
@@ -107,8 +117,12 @@ export class Player {
     if (this.trans) { this.updateTransition(dt); this.char.weapon = null; return; }
     if (this.activity && !c.vehicle) { this.updateActivity(dt, input); return; }
     if (input.pressed.camera) this.camMode = (this.camMode + 1) % 3;
-    if (input.pressed.nextWeapon && !this.vehicle && !this.limited) this.cycleWeapon(1);
-    if (input.pressed.prevWeapon && !this.vehicle && !this.limited) this.cycleWeapon(-1);
+    // switching weapons works mid-drive too (cars and bikes); on a bike / plane / lowrider the gamepad bumpers lean
+    // instead, so there it's the D-pad, Q / X, the mouse wheel or the bar
+    const cv = c.vehicle, lean = cv && (cv.kind === 'bike' || cv.kind === 'plane' || cv.def.hop) && input.bumperWeapon;
+    const canCycle = !this.limited && !lean && (!cv || cv.kind === 'car' || cv.kind === 'bike');
+    if (input.pressed.nextWeapon && canCycle) this.cycleWeapon(1);
+    if (input.pressed.prevWeapon && canCycle) this.cycleWeapon(-1);
     if (c.vehicle) this.updateDriving(dt, input);
     else this.updateFoot(dt, input);
     this.updateTricks(dt);
@@ -455,8 +469,10 @@ export class Player {
     if (v.destroyed || v.removed) { this.exitVehicle(false); return; }
     const mv = input.move;
     v.ctrl.throttle = mv.y;
-    // bikes: a softer curve near the centre of the stick (fine corrections on touch / gamepad); keys stay full lock
-    v.ctrl.steer = v.kind === 'bike' ? Math.sign(mv.x) * Math.pow(Math.min(1, Math.abs(mv.x)), 1.6) : mv.x;
+    // bikes at speed: a softer curve near the centre of the stick (fine corrections on touch / gamepad), straight
+    // response in town so a quick flick still turns you; keys stay full lock
+    const ex = 1 + 0.6 * clamp((Math.abs(v.speed) - 10) / 15, 0, 1);
+    v.ctrl.steer = v.kind === 'bike' ? Math.sign(mv.x) * Math.pow(Math.min(1, Math.abs(mv.x)), ex) : mv.x;
     v.ctrl.handbrake = v.kind !== 'bike' && !!input.held.jump;
     v.ctrl.wheelie = (v.kind === 'bike' || v.kind === 'plane' || !!v.def.hop) && input.wheelieHeld;
     v.ctrl.stoppie = (v.kind === 'bike' || v.kind === 'plane' || !!v.def.hop) && input.stoppieHeld;
@@ -470,30 +486,29 @@ export class Player {
       return;
     }
     if (input.slot >= 0) G.ui.useSlot(input.slot);
-    this.updateDriveBy(dt, input, v, false);
+    this.updateDriveBy(dt, input, v);
   }
 
   // drive-bys: hold aim / fire in a car or on a bike, or riding along in a friend's car. The camera stays yours and
   // the shot goes where the crosshair is, like on foot: you turn in the seat and stick your arm out of the window.
-  // A driver keeps one hand on the wheel (SMG or pistol); a passenger can use anything but the rocket launcher.
-  driveByGun(v, pass) {
+  // Any gun but the rocket launcher, driving or riding along: the one in your hand, else the best one you have ammo for.
+  driveByOk(id) { const w = WEAPONS[id], s = this.inv().weapons[id]; return !!w && !w.melee && !w.rocket && !!s && (s.mag > 0 || s.reserve > 0); }
+  driveByGun(v) {
     if (!v || !(v.kind === 'car' || v.kind === 'bike') || this.limited) return null;
-    const inv = this.inv().weapons;
-    const ok = (id) => { const w = WEAPONS[id], s = inv[id]; return !!w && !w.melee && !w.rocket && (pass || !w.twoHand) && !!s && (s.mag > 0 || s.reserve > 0); };
-    if (ok(this.equipped)) return this.equipped;
-    for (const id of pass ? ['smg', 'rifle', 'shotgun', 'pistol'] : ['smg', 'pistol']) if (ok(id)) return id;
+    if (this.driveByOk(this.equipped)) return this.equipped;
+    for (const id of ['smg', 'rifle', 'shotgun', 'pistol']) if (this.driveByOk(id)) return id;
     return null;
   }
-  updateDriveBy(dt, input, v, pass) {
+  updateDriveBy(dt, input, v) {
     const c = this.char, P = c.pose;
     this.fireCd -= dt;
     if (this.reloadT > 0) { this.reloadT -= dt; if (this.reloadT <= 0) this.finishReload(); }
     const want = input.aimHeld || input.fireHeld;
-    const id = want ? this.driveByGun(v, pass) : null;
+    const id = want ? this.driveByGun(v) : null;
     if (!id) {
       if (want && input.firePressed && !(this.dbHintT > G.t) && v && (v.kind === 'car' || v.kind === 'bike')) {
         this.dbHintT = G.t + 6;
-        G.ui.toast(pass ? '🔫 No gun with ammo for a drive-by' : '🔫 Drive-bys need a pistol or an SMG with ammo (one hand stays on the wheel)');
+        G.ui.toast('🔫 No gun with ammo for a drive-by');
       }
       if (this.aiming) { this.aiming = false; P.aimTwist = 0; this.aimTarget = null; }
       P.aim = false; c.weapon = null;

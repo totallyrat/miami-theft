@@ -87,7 +87,12 @@ export class Ride {
     }
     placePassenger(c, v, v.kind === 'bike' ? 0 : R.seat);
     c.hidden = false;
-    if (R.phase === 'seated') P.updateDriveBy(dt, input, v, true); // drive-bys while they drive
+    if (R.phase === 'seated') {
+      if (input.pressed.nextWeapon) P.cycleWeapon(1);
+      if (input.pressed.prevWeapon) P.cycleWeapon(-1);
+      if (input.slot >= 0) G.ui.useSlot(input.slot);
+      P.updateDriveBy(dt, input, v); // drive-bys while they drive
+    }
     if (R.phase === 'seated' && input.pressed.enter) { P.endDriveBy(); this.leave(); }
     if (R.phase === 'out' && R.t > 0.45) {
       const dp = v.kind === 'bike' ? { x: -1.0, z: -0.5 } : seatDoor(v, R.seat), [dx, dz] = toWorld(v, dp.x * 1.25, dp.z);

@@ -67,7 +67,9 @@ export class UI {
     if (s.id === 'medkit') return P.useMedkit();
     if (s.id === 'armor') return P.useArmor();
     if (s.id === 'snack') return P.useSnack();
-    if (P.vehicle) { this.toast('Can\'t switch weapons while driving'); return; }
+    const pv = P.vehicle;
+    if (pv && pv.kind !== 'car' && pv.kind !== 'bike') { this.toast('Can\'t switch weapons in here'); return; }
+    if (pv || (G.ride && G.ride.active)) { P.equipInCar(s.id); return; } // mid-drive: guns you can fire from the seat
     P.equip(s.id);
   }
 
@@ -297,7 +299,7 @@ export class UI {
     const pr = G.places.prompt, holdP = !!(pr && !pr.fn && HOLD_RX.test(pr.text));
     const dr = !!(G.bases && G.bases.drone); // flying a drone: the plane buttons climb/sink, the car button lands
     const rv = G.ride && G.ride.active ? G.ride.vehicle() : null; // riding along in a friend's car
-    const vgun = !dr && !!(v || rv) && !!P.driveByGun(v || rv, !v); // drive-by buttons
+    const vgun = !dr && !!(v || rv) && !!P.driveByGun(v || rv); // drive-by buttons
     G.input.setContext({ hold: holdP, veh: !!v || dr, bike: !!(v && (v.kind === 'bike' || v.def.hop || v.kind === 'plane')) || dr, plane: !!(v && v.kind === 'plane') || dr, gun: P.isGun() && !v && !dr && !rv, vgun, pass: !!rv, near: !v && !rv && !!P.nearVehicle, use: !!(pr && pr.fn) || holdP || P.equipped === 'drill', foot: !v && !dr && !rv });
     this.updateSpeech(dt);
   }

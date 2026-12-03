@@ -154,7 +154,9 @@ export class Vehicle {
     // the player's steering wheel turns at a human speed (keys are all-or-nothing), and comes back quicker
     if (this.driver && this.driver.isPlayer) {
       const want = c.steer, cur = this.steerS || 0;
-      const rate = Math.abs(want) < Math.abs(cur) || want * cur < 0 ? 6.5 : 3.4;
+      // (a bike's bars snap over quicker at town speeds: tight turns at junctions)
+      const quick = this.kind === 'bike' ? 1 + 1.2 * (1 - clamp((Math.abs(vF) - 6) / 16, 0, 1)) : 1;
+      const rate = (Math.abs(want) < Math.abs(cur) || want * cur < 0 ? 6.5 : 3.4) * quick;
       this.steerS = cur + clamp(want - cur, -rate * dt, rate * dt);
     } else this.steerS = c.steer;
     const water = this.y < -0.8;
@@ -180,13 +182,16 @@ export class Vehicle {
       }
       if (c.handbrake && !bike) vF -= Math.sign(vF) * Math.min(Math.abs(vF), 9 * dt);
       // steering (bicycle model), less lock at speed. Uses the eased steering (the player's input ramps in like a
-      // car's wheel), and a bike only grips so much sideways: ~1.6 g, so no more 180s in a second at full speed
-      let steerMax = d.steer / (1 + Math.abs(vF) * (bike ? 0.05 : 0.045));
+      // car's wheel). A bike's sideways grip limits the turn rate: lots of it at town speeds (quick turns at
+      // junctions, U-turns), fading to ~1.6 g from 30 m/s (108 km/h) up, so it stays calm flat out
+      const av = Math.abs(vF);
+      let steerMax = d.steer / (1 + av * (bike ? 0.05 : 0.045));
       if (bike && Math.abs(this.wheelie) > 0.15) steerMax *= 0.35;
       const sa = this.steerS * steerMax;
       let target = -(vF / this.wheelbase) * Math.tan(sa);
-      if (bike && Math.abs(vF) > 2) { const lat = 15.5 / Math.abs(vF); target = clamp(target, -lat, lat); }
-      this.yawRate = smooth(this.yawRate, target, c.handbrake ? 6 : bike ? 8 : 12, dt);
+      const town = bike ? 1 - clamp((av - 14) / 16, 0, 1) : 0; // 1 up to 50 km/h, 0 from 108 km/h
+      if (bike && av > 2) { const lat = (15.5 + 12.5 * town) / av; target = clamp(target, -lat, lat); }
+      this.yawRate = smooth(this.yawRate, target, c.handbrake ? 6 : bike ? 8 + 4 * town : 12, dt);
       // lateral grip (handbrake = drift)
       const grip = c.handbrake && !bike ? d.grip * 0.18 : d.grip;
       vR *= Math.exp(-grip * dt);

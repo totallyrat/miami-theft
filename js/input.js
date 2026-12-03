@@ -164,8 +164,10 @@ export class Input {
       this.gpFire = B(7); this.gpAim = B(6);
       if (B(7) && !prev[7]) this.firePressed = true;
       edge(0, 'jump'); edge(3, 'enter'); edge(2, 'use'); edge(1, 'sprint'); edge(9, 'phone'); edge(8, 'map'); edge(10, 'gear');
-      if (B(5) && !prev[5]) this.press('nextWeapon');
-      if (B(4) && !prev[4]) this.press('prevWeapon');
+      if (B(5) && !prev[5]) { this.press('nextWeapon'); this.bumperWeapon = true; } // (on a bike these lean instead)
+      if (B(4) && !prev[4]) { this.press('prevWeapon'); this.bumperWeapon = true; }
+      if (B(15) && !prev[15]) this.press('nextWeapon'); // D-pad ← → switch weapons too, also on a bike
+      if (B(14) && !prev[14]) this.press('prevWeapon');
       this.gpWheelie = B(4); this.gpStoppie = B(5); // LB / RB lean back / forward on bikes
       this.gpPrev = gp.buttons.map((b) => b.pressed);
     }
@@ -184,6 +186,7 @@ export class Input {
   endFrame() {
     for (const k in this.pressed) this.pressed[k] = false;
     this.firePressed = false;
+    this.bumperWeapon = false;
     this.slot = -1;
   }
 }
