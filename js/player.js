@@ -97,6 +97,9 @@ export class Player {
     const c = this.char;
     this._look = input.consumeLook();
     if (this.state !== 'alive') { this.updateDead(dt); return; }
+    // dead is dead, whatever you were doing: riding in a friend's car, on a base lift, getting in a car...
+    // (those all return early below, so the check at the bottom never saw a passenger's health hit 0)
+    if (c.health <= 0 && !(G.cutscene && G.cutscene.active)) { this.wasted(); return; }
     if (G.cutscene && G.cutscene.active) { c.animate(dt); return; } // the cutscene drives us
     if (G.heists && G.heists.lobby.open) { c.physics(dt, 0, 0); c.animate(dt); return; } // standing in the heist lobby
     if (G.bases && G.bases.riding) { c.animate(dt); return; } // riding a base lift
@@ -119,7 +122,7 @@ export class Player {
   // after vehicles have moved: seat the driver and place the camera (no one-frame lag)
   lateUpdate(dt, input) {
     const c = this.char, v = c.vehicle;
-    if (v && this.state === 'alive') { v.placeDriver(c); c.pose.state = v.kind === 'bike' ? 'bike' : 'sit'; }
+    if (v && this.state === 'alive') { v.placeDriver(c); c.pose.state = v.kind === 'bike' ? 'bike' : 'sit'; if (this.aiming) c.hidden = false; } // leaning out for a drive-by
     this.updateCamera(dt, this._look || { x: 0, y: 0 }, input);
   }
 
@@ -212,9 +215,9 @@ export class Player {
     this.aimTarget = null;
     if (this.aiming && (G.isTouch || G.save.data.settings.aimAssist)) {
       let best = null, bestS = 0.2;
-      const list = G.allChars();
+      const list = G.allChars(), myV = c.vehicle || (G.ride && G.ride.vehicle());
       for (const o of list) {
-        if (o === c || o.dead || o.hidden || o.friendly) continue;
+        if (o === c || o.dead || o.hidden || o.friendly || (myV && (o.vehicle === myV || o.rideVeh === myV))) continue;
         const dx = o.x - cam.position.x, dy = o.y + 1.2 - cam.position.y, dz = o.z - cam.position.z;
         const dl = Math.hypot(dx, dy, dz);
         if (dl > 55 || dl < 1) continue;
@@ -427,6 +430,7 @@ export class Player {
     v.ctrl.throttle = 0; v.ctrl.steer = 0; v.ctrl.handbrake = true; v.ctrl.wheelie = false; v.ctrl.stoppie = false;
     v.siren = false;
     c.hidden = false;
+    this.endDriveBy();
     c.pose.state = 'stand'; c.pose.rootPitch = 0; c.pose.rootRoll = 0; c.pose.rootY = 0; c.pose.sitBlend = 1; c.pose.mount = 0;
     this.trans = null;
     // driver door first, then passenger side, then on top of the roof as a last resort
@@ -451,7 +455,8 @@ export class Player {
     if (v.destroyed || v.removed) { this.exitVehicle(false); return; }
     const mv = input.move;
     v.ctrl.throttle = mv.y;
-    v.ctrl.steer = mv.x;
+    // bikes: a softer curve near the centre of the stick (fine corrections on touch / gamepad); keys stay full lock
+    v.ctrl.steer = v.kind === 'bike' ? Math.sign(mv.x) * Math.pow(Math.min(1, Math.abs(mv.x)), 1.6) : mv.x;
     v.ctrl.handbrake = v.kind !== 'bike' && !!input.held.jump;
     v.ctrl.wheelie = (v.kind === 'bike' || v.kind === 'plane' || !!v.def.hop) && input.wheelieHeld;
     v.ctrl.stoppie = (v.kind === 'bike' || v.kind === 'plane' || !!v.def.hop) && input.stoppieHeld;
@@ -465,7 +470,53 @@ export class Player {
       return;
     }
     if (input.slot >= 0) G.ui.useSlot(input.slot);
-    this.aiming = false; c.pose.aim = false;
+    this.updateDriveBy(dt, input, v, false);
+  }
+
+  // drive-bys: hold aim / fire in a car or on a bike, or riding along in a friend's car. The camera stays yours and
+  // the shot goes where the crosshair is, like on foot: you turn in the seat and stick your arm out of the window.
+  // A driver keeps one hand on the wheel (SMG or pistol); a passenger can use anything but the rocket launcher.
+  driveByGun(v, pass) {
+    if (!v || !(v.kind === 'car' || v.kind === 'bike') || this.limited) return null;
+    const inv = this.inv().weapons;
+    const ok = (id) => { const w = WEAPONS[id], s = inv[id]; return !!w && !w.melee && !w.rocket && (pass || !w.twoHand) && !!s && (s.mag > 0 || s.reserve > 0); };
+    if (ok(this.equipped)) return this.equipped;
+    for (const id of pass ? ['smg', 'rifle', 'shotgun', 'pistol'] : ['smg', 'pistol']) if (ok(id)) return id;
+    return null;
+  }
+  updateDriveBy(dt, input, v, pass) {
+    const c = this.char, P = c.pose;
+    this.fireCd -= dt;
+    if (this.reloadT > 0) { this.reloadT -= dt; if (this.reloadT <= 0) this.finishReload(); }
+    const want = input.aimHeld || input.fireHeld;
+    const id = want ? this.driveByGun(v, pass) : null;
+    if (!id) {
+      if (want && input.firePressed && !(this.dbHintT > G.t) && v && (v.kind === 'car' || v.kind === 'bike')) {
+        this.dbHintT = G.t + 6;
+        G.ui.toast(pass ? '🔫 No gun with ammo for a drive-by' : '🔫 Drive-bys need a pistol or an SMG with ammo (one hand stays on the wheel)');
+      }
+      if (this.aiming) { this.aiming = false; P.aimTwist = 0; this.aimTarget = null; }
+      P.aim = false; c.weapon = null;
+      return;
+    }
+    if (id !== this.equipped) { if (!this.dbRestore) this.dbRestore = this.equipped; this.equip(id); }
+    this.aiming = true;
+    c.weapon = id; c._wShown = id; P.aim = true; P.twoHand = false;
+    this.updateAimDir();
+    const d = this.aimDir;
+    P.aimTwist = clamp(angDiff(Math.atan2(d.x, d.z), v.yaw), -1.35, 1.35);
+    P.aimPitch = clamp(Math.asin(clamp(d.y, -1, 1)), -0.7, 0.9);
+    if (input.pressed.reload) this.startReload();
+    const w = WEAPONS[id];
+    if ((w.auto ? input.fireHeld : input.firePressed) && this.fireCd <= 0) this.shoot(w);
+  }
+  // out of the car (or a friend's): arm back in, and the gun you had before the drive-by back in your hand
+  endDriveBy() {
+    const P = this.char.pose;
+    this.aiming = false; P.aim = false; P.aimTwist = 0; this.aimTarget = null;
+    const r = this.dbRestore;
+    this.dbRestore = null;
+    if (r && r !== this.equipped && (r === 'drill' ? this.inv().drill : this.hasWeapon(r))) this.equip(r);
   }
 
   // ------------------------------------------------------------ tricks: wheelies pay the bills
@@ -521,6 +572,7 @@ export class Player {
   }
   wasted() {
     if (this.vehicle) this.exitVehicle(false);
+    this.trans = null; // died half-way into / out of a car: the respawn mustn't finish getting in
     this.char.die(); this.state = 'wasted'; this.stateT = 0;
     if (G.cutscene && G.cutscene.enabled) G.cutscene.wasted();
     this.endTrick();
@@ -531,6 +583,7 @@ export class Player {
   busted() {
     if (this.state !== 'alive') return;
     if (this.vehicle) this.exitVehicle(false);
+    this.trans = null;
     this.state = 'busted'; this.stateT = 0;
     this.char.pose.handsUp = true; this.char.vx = this.char.vz = 0;
     // Ultra: get cuffed and driven off (the respawn waits for the cutscene)
@@ -549,15 +602,33 @@ export class Player {
     if (this.stateT > 4.5) {
       const busted = this.state === 'busted';
       const pois = G.map.pois.filter((p) => p.type === (busted ? 'police' : 'hospital'));
+      const [mx, mz] = this.mapPos();
       let best = pois[0], bd = 1e18;
-      for (const p of pois) { const d = (p.doorX - c.x) ** 2 + (p.doorZ - c.z) ** 2; if (d < bd) { bd = d; best = p; } }
+      for (const p of pois) { const d = (p.doorX - mx) ** 2 + (p.doorZ - mz) ** 2; if (d < bd) { bd = d; best = p; } }
       const fee = busted ? Math.min(Math.floor(G.save.data.money * 0.1), 5000) : Math.min(G.save.data.money, 250);
       G.save.addMoney(-fee);
       G.ui.toast(busted ? `👮 Released from custody. Bail: ${fmtMoney(fee)}` : `🏥 Patched up at ${best.name}. Bill: ${fmtMoney(fee)}`);
       c.pose.handsUp = false;
+      this.leaveInteriors();
       this.spawnAt(best.doorX + Math.sin(best.yaw) * 3, best.doorZ + Math.cos(best.yaw) * 3, best.yaw);
       bus.emit('playerRespawn', busted);
     }
+  }
+  // where you are on the map, even from inside one of the far-off "interior dimensions" (heist floors, garages, bases)
+  mapPos() {
+    const I = this.interior, c = this.char;
+    const a = I && (I.anchor || (I.poi && I.poi.doorX !== undefined ? [I.poi.doorX, I.poi.doorZ] : null));
+    return a || [c.x, c.z];
+  }
+  // waking up in hospital / walking out of custody: out of every interior, and out of a friend's car
+  leaveInteriors() {
+    if (G.ride && G.ride.active) G.ride.cur = null;
+    if (G.heists) G.heists.dropLevel();
+    if (G.garage && G.garage.interior) G.garage.close();
+    if (G.bases && G.bases.at) G.bases.exitQuiet();
+    if (G.homes && G.homes.at) G.homes.leaveAll();
+    this.interior = null;
+    this.char.floorRef = null;
   }
 
   // ------------------------------------------------------------ camera
@@ -573,7 +644,7 @@ export class Player {
     if (v) {
       // chase cam swings back behind the car when you stop looking around
       const sp = Math.hypot(v.vx, v.vz);
-      if (this.lookIdle > 1.2 && (sp > 3 || this.lookIdle > 3)) {
+      if (this.lookIdle > 1.2 && (sp > 3 || this.lookIdle > 3) && !this.aiming) {
         const behind = v.speed < -2 ? v.yaw + Math.PI : v.yaw;
         this.camYaw += angDiff(behind, this.camYaw) * Math.min(1, dt * 2.4);
         this.camPitch = smooth(this.camPitch, 0.18, 1.5, dt);
@@ -582,7 +653,8 @@ export class Player {
       dist = [big * 0.75 + 3.6, big * 0.5 + 2.2, big * 1.2 + 6][this.camMode] + Math.min(sp * 0.05, 2);
       height = 1.3 + big * 0.12;
       tx = v.x; ty = v.y + height; tz = v.z;
-      if (input.held.lookBack) { this.camYaw = v.yaw + Math.PI; }
+      if (this.aiming) { ty += 0.9; dist *= 0.85; } // drive-by: the crosshair sits above the roof, not on it
+      if (input.held.lookBack && !this.aiming) { this.camYaw = v.yaw + Math.PI; }
     } else {
       const aim = this.aiming;
       dist = aim ? 2.1 : [4.4, 3.0, 7.0][this.camMode];
@@ -632,7 +704,7 @@ export class Player {
     cam.position.set(cx, cy, cz);
     this.camLook.set(tx, ty + (v ? 0 : 0.05), tz);
     cam.lookAt(this.camLook);
-    const fovT = v ? 66 + clamp(Math.abs(v.speed) * 0.25, 0, 14) : this.aiming ? 52 : 65;
+    const fovT = v ? (this.aiming ? 58 : 66) + clamp(Math.abs(v.speed) * 0.25, 0, 14) : this.aiming ? 52 : 65;
     if (Math.abs(cam.fov - fovT) > 0.2) { cam.fov = smooth(cam.fov, fovT, 4, dt); cam.updateProjectionMatrix(); }
     cam.updateMatrixWorld();
   }

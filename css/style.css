@@ -126,6 +126,14 @@ body.touch.ingame #touch { display: block; }
 #touch.ctx-veh .tbtn[data-act=enter] { right: 0; bottom: 150px; }
 #touch.ctx-veh .tbtn[data-act=jump] { right: 0; bottom: 0; width: 74px; height: 74px; }
 #touch.ctx-plane .tbtn[data-act=gear] { display: grid; right: 84px; bottom: 150px; }
+/* drive-bys: fire between the handbrake / wheelie and the horn / stoppie, the aim toggle above it */
+#touch.ctx-vgun .tbtn[data-act=fire], #touch.ctx-vgun .tbtn[data-act=aim] { display: grid; }
+#touch.ctx-veh.ctx-vgun .tbtn[data-act=fire] { right: 84px; bottom: 76px; width: 62px; height: 62px; font-size: 26px; }
+#touch.ctx-veh.ctx-bike.ctx-vgun .tbtn[data-act=fire] { right: 106px; bottom: 68px; }
+#touch.ctx-veh.ctx-vgun .tbtn[data-act=aim] { right: 84px; bottom: 150px; }
+/* riding along with a friend: on-foot gun layout, the door button where the car one is */
+#touch.ctx-pass .tbtn[data-act=enter] { display: grid; right: 0; bottom: 150px; }
+#touch.ctx-pass.ctx-vgun .tbtn[data-act=reload] { display: grid; }
 #touch .plane-only { display: none; } #touch.ctx-plane .plane-only { display: inline; } #touch.ctx-plane .nplane { display: none; }
 #touch .veh-only { display: none; } #touch.ctx-veh .veh-only { display: inline; } #touch.ctx-veh .foot-only { display: none; }
 body.touch #invbar .slot { width: 48px; height: 48px; }

@@ -252,7 +252,7 @@ export class CharRenderer {
     writePose(b, c, i);
     // whatever is in their hands
     const wid = c._wShown || null;
-    if (wid && this.weapons && !c.vehicle) this.weapons.push(wid, b.world[4], b.handY);
+    if (wid && this.weapons && (!c.vehicle || c.pose.aim)) this.weapons.push(wid, b.world[4], b.handY); // (drive-bys: out of the window)
     if (c.pose.phoneOut && this.weapons && !c.vehicle) this.weapons.push('phone', b.world[2], b.handY);
     const p = c.paint, p2 = c.paint2, sk = c.skin;
     if (p) { b.paint.array[i * 3] = p[0]; b.paint.array[i * 3 + 1] = p[1]; b.paint.array[i * 3 + 2] = p[2]; }

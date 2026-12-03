@@ -296,7 +296,9 @@ export class UI {
     // touch context
     const pr = G.places.prompt, holdP = !!(pr && !pr.fn && HOLD_RX.test(pr.text));
     const dr = !!(G.bases && G.bases.drone); // flying a drone: the plane buttons climb/sink, the car button lands
-    G.input.setContext({ hold: holdP, veh: !!v || dr, bike: !!(v && (v.kind === 'bike' || v.def.hop || v.kind === 'plane')) || dr, plane: !!(v && v.kind === 'plane') || dr, gun: P.isGun() && !v && !dr, near: !v && !!P.nearVehicle, use: !!(pr && pr.fn) || holdP || P.equipped === 'drill', foot: !v && !dr });
+    const rv = G.ride && G.ride.active ? G.ride.vehicle() : null; // riding along in a friend's car
+    const vgun = !dr && !!(v || rv) && !!P.driveByGun(v || rv, !v); // drive-by buttons
+    G.input.setContext({ hold: holdP, veh: !!v || dr, bike: !!(v && (v.kind === 'bike' || v.def.hop || v.kind === 'plane')) || dr, plane: !!(v && v.kind === 'plane') || dr, gun: P.isGun() && !v && !dr && !rv, vgun, pass: !!rv, near: !v && !rv && !!P.nearVehicle, use: !!(pr && pr.fn) || holdP || P.equipped === 'drill', foot: !v && !dr && !rv });
     this.updateSpeech(dt);
   }
 

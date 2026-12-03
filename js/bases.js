@@ -578,7 +578,7 @@ export class Bases {
   enter(B, v, inst, rel) {
     const I = this.ensure(B), P = G.player, pc = P.char;
     this.at = B; this.inst = { owner: inst.owner, name: inst.name, ups: (inst.ups || []).slice() };
-    I.netKey = this.instKey(B, this.inst);
+    I.netKey = this.instKey(B, this.inst); I.anchor = [B.x, B.z];
     I.mesh.visible = true; B.inPad.visible = true;
     P.interior = I;
     if (rel) {

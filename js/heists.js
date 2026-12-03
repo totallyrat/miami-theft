@@ -107,7 +107,14 @@ export class Heists {
   whById(id) { return this.whs.find((w) => w.id === id) || (G.bases ? G.bases.sites().find((b) => b.id === id) : null); }
   // the casino's levels and the tower's live in two builders; ids never clash
   lvl(id) { return GLEVELS[id] ? this.ensureGov().levels[id] : this.ensureBOH().levels[id]; }
-  ensureGov() { if (!this.gbh) this.gbh = buildGovBH(this.scene); return this.gbh; }
+  ensureGov() {
+    if (!this.gbh) {
+      this.gbh = buildGovBH(this.scene);
+      const T = this.tower, a = T && (T.entry || [T.cx, T.cz]);
+      if (a) for (const lv of Object.values(this.gbh.levels)) lv.anchor = a;
+    }
+    return this.gbh;
+  }
   vaultId(J = this.job) { return J && J.kind === 'gov' ? 'GV' : 'B2'; }
   site(J = this.job) { return J && J.kind === 'gov' ? this.ensureGov() : this.ensureBOH(); }
   bagCap(J = this.job) { return J && J.kind === 'gov' ? GOV_BAG : BAG; }
@@ -393,6 +400,7 @@ export class Heists {
   portals() {
     const C = this.casino, gate = C && C.garageGate, P = G.player, pc = P.char, v = pc.vehicle;
     if (!gate || this.portalCd > 0 || P.state !== 'alive') return;
+    if (G.ride && G.ride.active) return; // a passenger goes wherever the driver goes (ride.js follows them)
     const px = v ? v.x : pc.x, pz = v ? v.z : pc.z;
     if (!this.level) {
       const r = { x0: Math.min(gate.a[0], gate.b[0]), x1: Math.max(gate.a[0], gate.b[0]), z0: Math.min(gate.a[1], gate.b[1]), z1: Math.max(gate.a[1], gate.b[1]) };
@@ -416,21 +424,49 @@ export class Heists {
     if (J.loud) return true;
     return J.member || (v && v === J.van) || J.stage === 'inside' || J.stage === 'escape';
   }
-  ensureBOH() { if (!this.boh) this.boh = buildBOH(this.scene); return this.boh; }
+  ensureBOH() {
+    if (!this.boh) {
+      this.boh = buildBOH(this.scene);
+      const C = this.casino, a = C && (C.garageGate ? C.garageGate.out : [C.cx, C.cz]);
+      if (a) for (const lv of Object.values(this.boh.levels)) lv.anchor = a; // where these floors are on the map (respawns)
+    }
+    return this.boh;
+  }
   goLevel(id, from) {
     const P = G.player, pc = P.char, v = pc.vehicle, lv = this.lvl(id);
     const spot = lv.pts[from];
     if (!spot) return;
-    G.ui.fade(); bus.emit('sound', from === 'fromLobby' || from === 'fromFloor' ? 'elevator' : 'door', pc.x, pc.z);
+    bus.emit('sound', from === 'fromLobby' || from === 'fromFloor' ? 'elevator' : 'door', pc.x, pc.z);
+    if (v) { v.x = spot.x; v.z = spot.z; v.y = 0; v.yaw = spot.yaw; v.vx = v.vz = 0; v.vy = 0; v.speed = 0; v.yawRate = 0; P.camYaw = spot.yaw; }
+    else P.spawnAt(spot.x, spot.z, spot.yaw);
+    this.setLevel(id);
+  }
+  // load a floor without moving you: goLevel above, or riding in a friend's car that just drove in / down a ramp
+  setLevel(id) {
+    const P = G.player, lv = this.lvl(id);
+    G.ui.fade();
     this.showAll(id);
     const prev = this.level;
     this.level = id; this.portalCd = 1.2;
     P.interior = lv;
-    if (v) { v.x = spot.x; v.z = spot.z; v.y = 0; v.yaw = spot.yaw; v.vx = v.vz = 0; v.vy = 0; v.speed = 0; v.yawRate = 0; P.camYaw = spot.yaw; }
-    else P.spawnAt(spot.x, spot.z, spot.yaw);
     G.minimap.clearRoute();
     G.ui.toast(`${GLEVELS[id] ? '🏛' : '🅿️'} ${lv.name}`, 1800);
     this.onLevel(id, prev);
+  }
+  // out of the casino / tower floors without moving you (respawning, a friend driving you back out to the street)
+  dropLevel() {
+    if (!this.level) return;
+    this.showAll(null);
+    this.level = null; this.portalCd = 2;
+    G.player.interior = null;
+    const J = this.job;
+    if (this.isHeist(J) && (J.vault !== 'closed' || J.bag > 0) && J.stage !== 'home') J.stage = 'escape';
+  }
+  // the floor a network room key names ('P2 · Deliveries'): what a driver's state says they're in
+  levelByName(name) {
+    if (!name || typeof name !== 'string') return null;
+    for (const L of [LEVELS, GLEVELS]) for (const k in L) if (L[k].label === name) return k;
+    return null;
   }
   leaveBOH(where) {
     const P = G.player, pc = P.char, v = pc.vehicle, C = this.casino;
@@ -997,7 +1033,7 @@ export class Heists {
     if (G.ride && G.ride.active) G.ride.drop();
     if (pc.vehicle) P.exitVehicle(false);
     P.activity = null; P.aiming = false;
-    if (this.level) { this.showAll(null); this.level = null; P.interior = null; }
+    this.dropLevel();
     if (G.homes && G.homes.at) G.homes.leaveAll();
     if (G.garage && G.garage.interior) G.garage.close();
     G.ui.fade();

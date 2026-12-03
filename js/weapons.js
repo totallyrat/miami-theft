@@ -132,9 +132,11 @@ export class Weapons {
     // ground
     if (dy < -0.001) { const tg = (0.05 - oy) / dy; if (tg > 0 && tg < best.t) best.t = tg; }
     const chars = G.allChars ? G.allChars() : [];
+    // the shooter's own ride: the car they drive, or the one they're a passenger in (drive-bys)
+    const iv = ignore ? ignore.vehicle || ignore.rideVeh || (ignore.isPlayer && G.ride && G.ride.vehicle()) || null : null;
     for (let i = 0; i < chars.length; i++) {
       const c = chars[i];
-      if (c === ignore || c.dead || c.hidden || (ignore && ignore.vehicle && c.vehicle === ignore.vehicle)) continue;
+      if (c === ignore || c.dead || c.hidden || (iv && (c.vehicle === iv || c.rideVeh === iv))) continue;
       const cx = c.x - ox, cz = c.z - oz;
       const t = cx * dx + cz * dz;
       if (t < 0 || t > best.t + 1) continue;
@@ -161,7 +163,7 @@ export class Weapons {
     const vs = G.vehicles.list;
     for (let i = 0; i < vs.length; i++) {
       const v = vs[i];
-      if (ignore && v === ignore.vehicle) continue;
+      if (iv && v === iv) continue;
       const t = rayVehicle(ox, oy, oz, dx, dy, dz, v);
       if (t < best.t) best = { t, char: null, veh: v };
     }

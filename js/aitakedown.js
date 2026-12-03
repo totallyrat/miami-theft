@@ -330,6 +330,7 @@ export class AITakedown {
   ensureBunker() {
     if (!this.lv) {
       this.lv = buildVossBunker(this.scene, G.billboards.aiTex);
+      this.lv.anchor = VOSS.door; // where the bunker is on the map (respawns)
       const B = this.lv.blast, S = this.lv.sdoor, P = this.lv.pts;
       B.col = G.city.collider(P.blast.x - 2.6, P.blast.z - 0.3, P.blast.x + 2.6, P.blast.z + 0.3, 4.4, 'wall', -1);
       S.col = G.city.collider(P.serverDoor.x - 3.2, P.serverDoor.z - 0.3, P.serverDoor.x + 3.2, P.serverDoor.z + 0.3, 4.2, 'wall', -1);

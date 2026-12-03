@@ -14,7 +14,12 @@ export function seatDoor(v, seat) {
 const toWorld = (v, lx, lz) => { const c = Math.cos(v.yaw), s = Math.sin(v.yaw); return [v.x + lx * c + lz * s, v.z - lx * s + lz * c]; };
 
 export class Ride {
-  constructor() { this.cur = null; this.t = 0; }
+  constructor() {
+    this.cur = null; this.t = 0;
+    // wasted / busted in their car: you're out of it (the respawn happens far away; never snap back into the seat)
+    const out = () => { if (this.cur && this.cur.v.kind === 'car') G.vehicles.door(this.cur.v, 0, 0.3, this.cur.seat); this.cur = null; G.player.endDriveBy(); };
+    bus.on('playerWasted', out); bus.on('playerBusted', out);
+  }
   get active() { return !!this.cur; }
   vehicle() { return this.cur ? this.cur.v : null; }
   // every remote player's car near you with a free seat, and who's already sitting where
@@ -66,6 +71,10 @@ export class Ride {
     R.t += dt;
     const v = R.v, gone = !v || v.removed || v.destroyed || R.r.veh !== v;
     if (gone || P.state !== 'alive') { this.drop(); return; }
+    // the driver went somewhere (into the casino garage, down the ramp, back out to the street): you go too
+    const room = R.r.room || 0;
+    if (room !== G.net.roomKey() && !this.follow(room)) return;
+    if (!room || room === G.net.roomKey()) R.last = [c.x, c.z];
     if (R.phase === 'in') {
       // step to the door, then slide into the seat
       const dp = v.kind === 'bike' ? { x: -0.8, z: -0.5 } : seatDoor(v, R.seat), [dx, dz] = toWorld(v, dp.x, dp.z);
@@ -78,10 +87,12 @@ export class Ride {
     }
     placePassenger(c, v, v.kind === 'bike' ? 0 : R.seat);
     c.hidden = false;
-    if (R.phase === 'seated' && input.pressed.enter) this.leave();
+    if (R.phase === 'seated') P.updateDriveBy(dt, input, v, true); // drive-bys while they drive
+    if (R.phase === 'seated' && input.pressed.enter) { P.endDriveBy(); this.leave(); }
     if (R.phase === 'out' && R.t > 0.45) {
       const dp = v.kind === 'bike' ? { x: -1.0, z: -0.5 } : seatDoor(v, R.seat), [dx, dz] = toWorld(v, dp.x * 1.25, dp.z);
       this.cur = null;
+      P.endDriveBy();
       c.pose.state = 'stand'; c.pose.sitBlend = 0; c.pose.rootPitch = 0; c.pose.rootRoll = 0;
       c.x = dx; c.z = dz; c.y = Math.max(0, G.map.groundY(dx, dz)); c.vx = v.vx * 0.3; c.vz = v.vz * 0.3;
       if (v.kind === 'car') G.vehicles.door(v, 0, 0.25, R.seat);
@@ -89,11 +100,27 @@ export class Ride {
     }
     c.animate(dt);
   }
+  // load whatever the driver's state says they're in. false: we can't follow, so you got out
+  follow(room) {
+    const H = G.heists, B = G.bases, here = G.net.roomKey();
+    // the base lifts carry passengers themselves (bases.js); a lift ride in progress isn't a room change
+    if (B && (B.ride || B.at) || String(room).startsWith('base:') || String(here).startsWith('base:')) return true;
+    const id = H && H.levelByName(room);
+    if (id) { H.setLevel(id); return true; }
+    if (!room && H && H.level) { H.dropLevel(); return true; }
+    // somewhere we can't go (their own garage): you hop out where the car was
+    const R = this.cur, c = G.player.char;
+    this.drop();
+    if (R && R.last) { c.x = R.last[0]; c.z = R.last[1]; c.y = Math.max(0, G.map.groundY(c.x, c.z)); }
+    G.ui.toast(`🚗 ${R ? R.r.name : 'They'} drove somewhere you can't follow. You hopped out`);
+    return false;
+  }
   // the car vanished (driver left, crashed, logged off): you end up standing next to where it was
   drop() {
     const R = this.cur, c = G.player.char;
     this.cur = null;
     if (!R) return;
+    G.player.endDriveBy();
     c.pose.state = 'stand'; c.pose.sitBlend = 0; c.hidden = false;
     c.y = Math.max(0, G.map.groundY(c.x, c.z));
   }

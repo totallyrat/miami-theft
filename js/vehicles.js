@@ -179,12 +179,14 @@ export class Vehicle {
         vF -= Math.sign(vF) * Math.min(Math.abs(vF), (1.2 + Math.abs(vF) * 0.06) * dt);
       }
       if (c.handbrake && !bike) vF -= Math.sign(vF) * Math.min(Math.abs(vF), 9 * dt);
-      // steering (bicycle model), less lock at speed
-      let steerMax = d.steer / (1 + Math.abs(vF) * (bike ? 0.035 : 0.045));
+      // steering (bicycle model), less lock at speed. Uses the eased steering (the player's input ramps in like a
+      // car's wheel), and a bike only grips so much sideways: ~1.6 g, so no more 180s in a second at full speed
+      let steerMax = d.steer / (1 + Math.abs(vF) * (bike ? 0.05 : 0.045));
       if (bike && Math.abs(this.wheelie) > 0.15) steerMax *= 0.35;
-      const sa = c.steer * steerMax;
-      const target = -(vF / this.wheelbase) * Math.tan(sa);
-      this.yawRate = smooth(this.yawRate, target, c.handbrake ? 6 : 12, dt);
+      const sa = this.steerS * steerMax;
+      let target = -(vF / this.wheelbase) * Math.tan(sa);
+      if (bike && Math.abs(vF) > 2) { const lat = 15.5 / Math.abs(vF); target = clamp(target, -lat, lat); }
+      this.yawRate = smooth(this.yawRate, target, c.handbrake ? 6 : bike ? 8 : 12, dt);
       // lateral grip (handbrake = drift)
       const grip = c.handbrake && !bike ? d.grip * 0.18 : d.grip;
       vR *= Math.exp(-grip * dt);

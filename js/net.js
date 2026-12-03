@@ -321,7 +321,7 @@ export class Net {
       this.sendT = 1 / SEND_HZ;
       const P = G.player, c = P.char, ps = c.pose, v = c.vehicle;
       const f = (n, k = 100) => Math.round(n * k) / k;
-      const msg = { t: 'st', p: [f(c.x), f(c.y), f(c.z), f(c.yaw)], a: [STATES.indexOf(ps.state), f(ps.walk), f(ps.run), ps.aim ? 1 : 0, f(ps.aimPitch || 0), ps.handsUp ? 1 : 0, f(ps.fall || 0), f(ps.phase, 10)], h: Math.round(c.health), s: G.police.stars, i: this.roomKey() };
+      const msg = { t: 'st', p: [f(c.x), f(c.y), f(c.z), f(c.yaw)], a: [STATES.indexOf(ps.state), f(ps.walk), f(ps.run), ps.aim ? 1 : 0, f(ps.aimPitch || 0), ps.handsUp ? 1 : 0, f(ps.fall || 0), f(ps.phase, 10), f(ps.aim ? ps.aimTwist || 0 : 0)], h: Math.round(c.health), s: G.police.stars, i: this.roomKey() };
       if (G.ride && G.ride.active) msg.r = G.ride.netField();
       if (v) msg.c = [TYPES.indexOf(v.type), v.paint.getHex(), f(v.x), f(v.y), f(v.z), f(v.yaw), f(v.wheelie), f(v.roll), f(v.pitch), v.siren ? 1 : 0, f(v.speed), v.destroyed ? 1 : 0, f(v.turret || 0)];
       this.send(msg);
@@ -342,9 +342,10 @@ export class Net {
       if (!ch.rag) { ch.x = lerp(a.p[0], c2.p[0], t); ch.y = lerp(a.p[1], c2.p[1], t); ch.z = lerp(a.p[2], c2.p[2], t); ch.yaw = angLerp(a.p[3], c2.p[3], t); }
       else if (!down) { G.ragdolls.stop(ch, false); ch.x = c2.p[0]; ch.y = c2.p[1]; ch.z = c2.p[2]; }
       const P = ch.pose, A = c2.a;
-      P.state = st; P.walk = A[1]; P.run = A[2]; P.aim = !!A[3]; P.aimPitch = A[4]; P.handsUp = !!A[5]; P.fall = A[6]; P.phase = lerp(a.a[7], A[7], t);
+      P.state = st; P.walk = A[1]; P.run = A[2]; P.aim = !!A[3]; P.aimPitch = A[4]; P.aimTwist = A[8] || 0; P.handsUp = !!A[5]; P.fall = A[6]; P.phase = lerp(a.a[7], A[7], t);
       ch.dead = P.state === 'dead'; ch.health = c2.h;
       ch.hidden = !!c2.i && c2.i !== this.roomKey(); // inside somewhere else: don't draw them (same room: you see each other)
+      r.room = c2.i || 0; // (a passenger in their car follows them in and out: ride.js)
       r.stars = c2.s;
       // vehicle
       if (c2.c) {
@@ -365,7 +366,7 @@ export class Net {
         if (C[11] && !v.destroyed) { v.destroyed = true; v.paint.setRGB(0.12, 0.11, 0.1); }
         v.driver = ch; ch.vehicle = v;
         v.placeDriver(ch);
-        ch.hidden = ch.hidden || v.def.kind === 'car' && !v.def.open;
+        ch.hidden = ch.hidden || v.def.kind === 'car' && !v.def.open && !P.aim; // (leaning out for a drive-by: visible)
       } else if (r.veh) { G.vehicles.remove(r.veh); r.veh = null; ch.vehicle = null; }
       // riding along in somebody's car (maybe mine): sit them in that seat, open + shut that seat's door
       const ride = c2.r || null, key = ride ? ride.join(':') : '';
@@ -378,7 +379,8 @@ export class Net {
         r.rideKey = key; r.ride = ride;
         if (!ride) { ch.pose.state = 'stand'; ch.pose.sitBlend = 0; }
       }
-      if (ride) { const ov = rideV(ride); if (ov && !ov.destroyed) { placePassenger(ch, ov, ov.kind === 'bike' ? 0 : ride[1]); ch.hidden = !!c2.i && c2.i !== this.roomKey(); } }
+      ch.rideVeh = null;
+      if (ride) { const ov = rideV(ride); if (ov && !ov.destroyed) { placePassenger(ch, ov, ov.kind === 'bike' ? 0 : ride[1]); ch.hidden = !!c2.i && c2.i !== this.roomKey(); ch.rideVeh = ov; P.aim = !!A[3]; } }
       // name tag
       const tagVis = !ch.hidden && dist(ch.x, ch.z, G.camera.position.x, G.camera.position.z) < 120;
       const pv = this._pv || (this._pv = new THREE.Vector3());
