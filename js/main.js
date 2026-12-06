@@ -37,6 +37,7 @@ import { Metro } from './metro.js';
 import { Airport } from './airport.js';
 import { AutoShops } from './autoshop.js';
 import { Races } from './races.js';
+import { Groups } from './groups.js';
 import { AirRaces } from './airrace.js';
 import { Heists } from './heists.js';
 import { Admin } from './admin.js';
@@ -111,6 +112,7 @@ async function boot() {
   G.airport = new Airport(R.scene);
   G.autoshops = new AutoShops();
   G.races = new Races(R.scene);
+  G.groups = new Groups();
   G.airRaces = new AirRaces(R.scene);
   G.bases = new Bases(R.scene);
   G.ride = new Ride();
@@ -320,6 +322,7 @@ function frame(now) {
     G.metro.update(dt);
     G.airport.update(dt);
     G.races.update(dt);
+    G.groups.update(dt);
     G.airRaces.update(dt);
     G.bases.update(dt);
     G.heists.update(dt);

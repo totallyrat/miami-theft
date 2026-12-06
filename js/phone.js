@@ -8,6 +8,8 @@ import { QUALITY } from './render.js';
 import { AIRPORT } from './map.js';
 import { GYM_PRICE } from './buildings.js';
 import { isRaceEligible, upgradesFor, RACE_CARS, piClass, tuneValue } from './tuning.js';
+import { ALL_ROUTES, routeLen, fmtTime } from './races.js';
+import { RACE_GROUP_PRICE } from './groups.js';
 
 const APPS = [
   { id: 'missions', name: 'Jobs', icon: '🎯', bg: '#c4161c' },
@@ -16,6 +18,7 @@ const APPS = [
   { id: 'zama', name: 'Zamazama', icon: '<b class="zlogo">z<i>.</i></b>', bg: '#ffffff' },
   { id: 'zcar', name: 'ZZ Car', icon: '🚁', bg: '#131a22' },
   { id: 'vinfo', name: 'Vehicle Info', icon: '🏎️', bg: '#1a1a1a' },
+  { id: 'race', name: 'Race', icon: '🏁', bg: '#d81e2a' },
   { id: 'homes', name: 'Estates', icon: '<b class="zlogo est">z<i>.</i><u>🏠</u></b>', bg: '#232f3e' },
   { id: 'map', name: 'Maps', icon: '🗺️', bg: '#1d8fd6' },
   { id: 'stats', name: 'QuickBuck', icon: '<b class="qbicon">Q<i>$</i></b>', bg: '#10b65a' },
@@ -25,7 +28,12 @@ const APPS = [
 ];
 const DOCK = ['messages', 'missions', 'zama', 'map'];
 const GANG_COLORS = ['#ff2fa0', '#29f0ff', '#3dff8b', '#ffe14d', '#ff7b3a', '#b05cff', '#ff3b3b', '#ffffff'];
-const TITLES = { missions: 'Jobs', messages: 'Messages', gangs: 'Gangs', zcar: 'Zamazama Car', stats: 'QuickBuck', dark: 'Dark Estates', mp: 'Online', settings: 'Settings', homes: 'Zamazama Estates', vinfo: 'Vehicle Info' };
+const TITLES = { missions: 'Jobs', messages: 'Messages', gangs: 'Gangs', zcar: 'Zamazama Car', stats: 'QuickBuck', dark: 'Dark Estates', mp: 'Online', settings: 'Settings', homes: 'Zamazama Estates', vinfo: 'Vehicle Info', race: 'Race', raceg: 'Race group', newgroup: 'New group', ginfo: 'Group info' };
+// where the back arrow goes
+const BACK = { thread: 'messages', newgroup: 'messages', ginfo: 'thread', racek: 'race', raceg: 'race', track: 'zama' };
+const RKIND = { car: { name: 'Miami Race', icon: '🏁', thread: 'race' }, bike: { name: 'Miami Bike Race', icon: '🏍️', thread: 'bikerace' } };
+const clockStr = (s) => { s = Math.max(0, Math.ceil(s)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+const hhmm = (h) => { h = ((h % 24) + 24) % 24; const m = Math.floor((h % 1) * 60); return `${String(Math.floor(h)).padStart(2, '0')}:${String(m).padStart(2, '0')}`; };
 const SIZE_NAME = { S: 'Studio', M: '1 bed', L: '2 bed', XL: 'Penthouse' };
 
 export class Phone {
@@ -90,15 +98,32 @@ export class Phone {
     th.msgs.push({ from: from || 'them', text, link, t: Date.now() });
     if (th.msgs.length > 60) th.msgs.shift();
     th.last = Date.now();
-    const viewing = this.open && this.app === 'thread' && this.thread === threadId;
+    this.notify(th, text, 1);
+  }
+  // something new landed in a thread (already added): unread dot, toast, the phone buzzes
+  notify(th, preview, n = 1) {
+    const viewing = this.open && this.app === 'thread' && this.thread === th.id;
     if (!viewing) {
-      th.unread++;
-      G.ui.toast(`📱 ${th.avatar} ${th.name}: ${text.length > 70 ? text.slice(0, 70) + '…' : text}`, 4200);
+      th.unread += n;
+      G.ui.toast(`📱 ${th.avatar} ${th.name}: ${preview.length > 70 ? preview.slice(0, 70) + '…' : preview}`, 4200);
       bus.emit('sound', 'ping');
       this.root.classList.add('ring'); setTimeout(() => this.root.classList.remove('ring'), 900);
     }
     this.updateBadge();
-    if (this.open && this.app !== 'facetime') this.render();
+    this.refresh();
+  }
+  // redraw what's on screen without stealing the keyboard: an open thread only swaps its bubbles
+  refresh() {
+    if (!this.open || this.app === 'facetime') return;
+    if (this.app === 'thread' && this.threads[this.thread] && this.swapBubbles(this.threads[this.thread])) return;
+    this.renderLive();
+  }
+  swapBubbles(th) {
+    const box = this.screen.querySelector('.msgs');
+    if (!box) return false;
+    box.innerHTML = this.bubbles(th);
+    box.scrollTop = box.scrollHeight;
+    return true;
   }
   myMessage(threadId, text, link) {
     const th = this.threads[threadId];
@@ -116,7 +141,7 @@ export class Phone {
     this.tick -= dt;
     if (this.tick <= 0) {
       this.tick = this.app === 'track' ? 0.25 : 1;
-      const live = this.app === 'zama' || this.app === 'zcar' ? G.drones.orders.length > 0 : ['home', 'mp', 'track', 'vinfo'].includes(this.app);
+      const live = this.app === 'zama' || this.app === 'zcar' ? G.drones.orders.length > 0 : ['home', 'mp', 'track', 'vinfo', 'race', 'racek', 'raceg', 'ginfo', 'newgroup'].includes(this.app);
       if (live) this.renderLive();
     }
     if (this.app === 'facetime' && G.facetime) G.facetime.updateUI();
@@ -127,22 +152,24 @@ export class Phone {
   render() {
     // keep the scroll position when the same page re-renders (live updates used to jump you back to the top)
     const ob = this.screen.querySelector('.body'), key = this.app + ':' + (this.zshop || '') + ':' + (this.thread || '');
-    if (ob && this._scrollKey === key) this._scroll = ob.scrollTop; else this._scroll = 0;
+    const keep = {};
+    if (ob && this._scrollKey === key) { this._scroll = ob.scrollTop; for (const el of this.screen.querySelectorAll('input[id]')) if (el.type === 'text' && el.value) keep[el.id] = el.value; } else this._scroll = 0;
     this._scrollKey = key;
     const fn = this['r_' + this.app] || this.r_home;
     const h = G.R.hour, hh = Math.floor(h), mm = Math.floor((h - hh) * 60);
-    const dark = !['messages', 'thread', 'zama', 'settings', 'track', 'homes', 'stats'].includes(this.app);
+    const dark = !['messages', 'thread', 'zama', 'settings', 'track', 'homes', 'stats', 'newgroup', 'ginfo'].includes(this.app);
     this.screen.className = 'screen app-' + this.app + (dark ? ' dark' : ' light');
-    const title = TITLES[this.app];
+    const title = this.app === 'racek' ? RKIND[this.rkind || 'car'].name : TITLES[this.app];
     const back = !['home', 'facetime', 'welcome'].includes(this.app);
     this.screen.innerHTML = `<div class="island"></div><div class="status"><span>${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}</span><span>${G.net && G.net.connected ? '🌐 ' : ''}●●● 5G ▮</span></div>
       ${back && title ? `<div class="appbar"><button data-a="back" aria-label="Back">‹</button><b>${title}</b></div>` : ''}
       <div class="body">${fn.call(this)}</div><button class="homebar" data-a="home" aria-label="Home"></button>`;
+    for (const id in keep) { const el = this.screen.querySelector('#' + id); if (el && !el.value) el.value = keep[id]; }
     const inp = this.screen.querySelector('input[type=text],input:not([type]),textarea');
     if (inp) {
       inp.addEventListener('focus', () => (G.input.blockKeys = true));
       inp.addEventListener('blur', () => (G.input.blockKeys = false));
-      inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); const b = this.screen.querySelector('[data-a=send],[data-a=welcome],[data-a=rename]'); if (b) b.click(); } e.stopPropagation(); });
+      inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); const b = this.screen.querySelector('[data-a=send],[data-a=welcome],[data-a=rename],[data-a=ngcreate],[data-a=rgcreate]'); if (b) b.click(); } e.stopPropagation(); });
     }
     const body = this.screen.querySelector('.msgs');
     if (body) body.scrollTop = body.scrollHeight;
@@ -198,13 +225,14 @@ export class Phone {
       this.ensureThread('all', 'Everyone (server)', '🌐', '#1e6bff');
       if (G.net.myGang()) this.ensureThread('gang', 'Gang chat', '🦈', G.net.myGang().color);
     }
-    const items = Object.values(this.threads).filter((t) => t.msgs.length || t.id === 'tony' || t.id === 'all' || t.id === 'gang' || t.id.startsWith('p:')).sort((a, b) => b.last - a.last);
-    let h = `<div class="ios-title">Messages</div><div class="ilist">` + items.map((t) => `<button class="thread" data-a="thread" data-v="${t.id}"><span class="av" style="background:${t.color}">${t.avatar}</span><div><b>${escapeHtml(t.name)}</b><small>${escapeHtml(t.msgs.length ? t.msgs[t.msgs.length - 1].text.slice(0, 50) : 'Say hi 👋')}</small></div>${t.unread ? `<i class="dot"></i>` : ''}</button>`).join('') + '</div>';
+    const items = Object.values(this.threads).filter((t) => t.msgs.length || t.id === 'tony' || t.id === 'all' || t.id === 'gang' || t.id.startsWith('p:') || t.id.startsWith('g:')).sort((a, b) => b.last - a.last);
+    const on = G.net && G.net.connected;
+    let h = `<div class="ios-title mtitle">Messages${on ? '<button class="gnew" data-a="newgroup">✎ New group</button>' : ''}</div><div class="ilist">` + items.map((t) => `<button class="thread" data-a="thread" data-v="${t.id}"><span class="av" style="background:${t.color}">${t.avatar}</span><div><b>${escapeHtml(t.name)}</b><small>${escapeHtml(t.msgs.length ? (t.group && t.msgs[t.msgs.length - 1].from !== 'sys' ? (t.msgs[t.msgs.length - 1].from === 'me' ? 'You' : t.msgs[t.msgs.length - 1].from) + ': ' : '') + t.msgs[t.msgs.length - 1].text.slice(0, 50) : 'Say hi 👋')}</small></div>${t.unread ? `<i class="dot"></i>` : ''}</button>`).join('') + '</div>';
     if (G.net && G.net.connected) {
       const others = G.net.remoteList();
       if (others.length) h += `<div class="ios-sub">PLAYERS ONLINE</div><div class="ilist">` + others.map((p) => `<button class="thread" data-a="dm" data-v="${p.id}"><span class="av" style="background:${p.gangColor || '#8e8e93'}">👤</span><div><b>${escapeHtml(p.name)}</b><small>${p.gang ? escapeHtml(p.gang) : 'No gang'}</small></div></button>`).join('') + '</div>';
     }
-    return items.length ? h : '<div class="ios-title">Messages</div><p class="muted center">No messages yet. Sign up for a job!</p>';
+    return items.length || on ? h : '<div class="ios-title">Messages</div><p class="muted center">No messages yet. Sign up for a job!</p>';
   }
 
   // quick replies in Tony's thread: ask him for a hangar (the nicest one works)
@@ -218,12 +246,48 @@ export class Phone {
     const t = this.threads[this.thread];
     if (!t) return '';
     t.unread = 0; this.updateBadge();
-    const canSend = t.id === 'all' || t.id === 'gang' || t.id.startsWith('p:');
-    const bubbles = t.msgs.map((m) => `<div class="bubble ${m.from === 'me' ? 'me' : ''}">${m.from !== 'me' && m.from !== 'them' ? `<b>${escapeHtml(m.from)}</b>` : ''}${escapeHtml(m.text)}${m.link ? `<button class="loc" data-a="route" data-x="${m.link.x}" data-z="${m.link.z}" data-l="${escapeHtml(m.link.label || '')}"><span class="pin">📍</span><span><b>${escapeHtml(m.link.label || 'Location')}</b><small>Tap to route</small></span></button>` : ''}</div>`).join('');
-    return `<div class="thead"><span class="av" style="background:${t.color}">${t.avatar}</span><b>${escapeHtml(t.name)}</b>${CONTACTS[t.id] ? `<button class="ft" data-a="callback" data-v="${t.id}" title="FaceTime">📹</button>` : ''}</div>
-      <div class="msgs">${bubbles || '<p class="muted center">No messages yet</p>'}</div>
+    const g = t.group && G.groups ? G.groups.get(t.group) : null;
+    const canSend = t.id === 'all' || t.id === 'gang' || t.id.startsWith('p:') || !!g;
+    const sub = g ? `<small>${g.members.map((m) => escapeHtml(m.uid === G.groups.myUid() ? 'You' : m.name)).join(', ')}</small>` : '';
+    return `<div class="thead"><button class="tback" data-a="back" aria-label="Back">‹</button><span class="av" style="background:${t.color}">${t.avatar}</span><b>${escapeHtml(t.name)}</b>${sub}${CONTACTS[t.id] ? `<button class="ft" data-a="callback" data-v="${t.id}" title="FaceTime">📹</button>` : ''}${g ? `<button class="ft gi" data-a="ginfo" title="Group info">ⓘ</button>` : ''}</div>
+      <div class="msgs">${this.bubbles(t)}</div>
       ${t.id === 'tony' ? this.tonyReplies() : ''}
       ${canSend ? `<div class="composer"><button data-a="shareloc" title="Share location">📍</button><input id="chatin" type="text" maxlength="200" placeholder="iMessage"><button data-a="send" class="send">↑</button></div>` : ''}`;
+  }
+
+  bubbles(t) {
+    return t.msgs.map((m) => m.from === 'sys' ? `<div class="sysmsg">${escapeHtml(m.text)}</div>` : `<div class="bubble ${m.from === 'me' ? 'me' : ''}">${m.from !== 'me' && m.from !== 'them' ? `<b>${escapeHtml(m.from)}</b>` : ''}${escapeHtml(m.text)}${m.link ? `<button class="loc" data-a="route" data-x="${m.link.x}" data-z="${m.link.z}" data-l="${escapeHtml(m.link.label || '')}"><span class="pin">📍</span><span><b>${escapeHtml(m.link.label || 'Location')}</b><small>Tap to route</small></span></button>` : ''}</div>`).join('') || '<p class="muted center">No messages yet</p>';
+  }
+
+  // ------------------------------------------------------------ group chats (Messages)
+  r_newgroup() {
+    if (!G.net || !G.net.connected) return `<p class="muted center">Group chats are made online: go to the <b>Online</b> app, host or join, then come back.</p>`;
+    const ppl = G.groups.people(), sel = this.ngSel || (this.ngSel = new Set());
+    return `<div class="ios-sub">GROUP NAME</div><input id="ngname" type="text" maxlength="24" placeholder="e.g. Biscayne Boys">
+      <div class="ios-sub">ADD PEOPLE (ONLINE NOW)</div><div class="ilist">${ppl.map((p) => `<button class="thread pick ${sel.has(p.uid) ? 'on' : ''}" data-a="ngpick" data-v="${p.uid}"><span class="av" style="background:#8e8e93">👤</span><div><b>${escapeHtml(p.name)}</b></div><i class="chk">${sel.has(p.uid) ? '✓' : ''}</i></button>`).join('') || '<p class="muted">Nobody else is online right now.</p>'}</div>
+      <button class="ibtn" data-a="ngcreate" ${sel.size ? '' : 'disabled'}>Create group${sel.size ? ` (${sel.size + 1})` : ''}</button>
+      <p class="muted">Everyone in it keeps the chat on their phone. Messages sent while someone's offline reach them the next time you play together.</p>`;
+  }
+  // the members of a group chat (Messages ⓘ, and the Race app's group page)
+  groupMembers(g) {
+    const own = G.groups.isOwner(g), me = G.groups.myUid();
+    let h = `<div class="ilist">` + g.members.map((m) => `<div class="thread mem"><span class="av" style="background:${g.color}">👤</span><div><b>${escapeHtml(m.uid === me ? 'You' : m.name)}${m.uid === g.owner ? ' 👑' : ''}</b><small>${G.groups.online(m.uid) ? '<span class="on-dot"></span>Online' : 'Offline'}</small></div>${own && m.uid !== me ? `<button class="ib2" data-a="gremove" data-v="${m.uid}">Remove</button>` : ''}</div>`).join('') + '</div>';
+    if (own) {
+      const ppl = G.groups.people(g);
+      h += `<div class="ios-sub">ADD PEOPLE (ONLINE NOW)</div>` + (ppl.length ? `<div class="ilist">${ppl.map((p) => `<div class="thread mem"><span class="av" style="background:#8e8e93">👤</span><div><b>${escapeHtml(p.name)}</b></div><button class="ib2 add" data-a="gadd" data-v="${p.uid}">Add</button></div>`).join('')}</div>` : `<p class="muted">${G.net && G.net.connected ? 'Everyone online is already in it.' : 'Go online to add friends.'}</p>`);
+    }
+    return h;
+  }
+  leaveBtn(g) {
+    const own = G.groups.isOwner(g), arm = this.gconfirm === g.id;
+    return `<button class="ibtn danger" data-a="grpleave" data-v="${g.id}">${arm ? 'Tap again to confirm' : own ? (g.race ? 'Delete Race group (no refund)' : 'Delete group') : 'Leave group'}</button>`;
+  }
+  r_ginfo() {
+    const t = this.threads[this.thread], g = t && t.group && G.groups.get(t.group);
+    if (!g) return '<p class="muted center">This group is gone.</p>';
+    return `<div class="thead"><span class="av" style="background:${g.color}">${g.race ? '🏁' : '👥'}</span><b>${escapeHtml(g.name)}</b><small>${g.race ? 'Race group · ' : ''}${g.members.length} members · made by ${escapeHtml(g.owner === G.groups.myUid() ? 'you' : g.ownerName)}</small></div>
+      ${g.race ? `<button class="ibtn" data-a="raceg" data-v="${g.id}">🏁 Open in the Race app</button>` : ''}
+      <div class="ios-sub">MEMBERS</div>${this.groupMembers(g)}${this.leaveBtn(g)}`;
   }
 
   r_gangs() {
@@ -498,6 +562,63 @@ export class Phone {
     return h + '</div>';
   }
 
+  // ------------------------------------------------------------ Race app
+  // the two crews (countdown to the next race, the schedule, your stats) and your Race groups
+  raceCard(kind) {
+    const RC = G.races, K = RKIND[kind], live = RC.live(kind);
+    return `<button class="rcard ${kind}" data-a="racek" data-v="${kind}"><span class="rc-ic">${K.icon}</span><div><b>${K.name}</b>${live ? `<small class="rc-live">● LIVE · ${escapeHtml(live.def.name)} · ${clockStr(live.t)} to line up</small>` : `<small>Next race in <b class="rc-t">${clockStr(RC.nextIn(kind))}</b></small>`}</div><i>›</i></button>`;
+  }
+  routeBtn(e, label = '📍 Route to the start') { return `<button class="rbtn" data-a="route" data-x="${Math.round(e.x)}" data-z="${Math.round(e.z)}" data-l="${escapeHtml(e.icon + ' ' + e.def.name)}">${label}</button>`; }
+  r_race() {
+    const gs = G.groups.raceGroups(), money = G.save.data.money;
+    let h = `<div class="r-title">Race</div>${this.raceCard('car')}${this.raceCard('bike')}<div class="r-sub">YOUR RACE GROUPS</div>`;
+    h += gs.map((g) => { const e = G.groups.pinFor(g.id); return `<button class="rcard grp" data-a="raceg" data-v="${g.id}"><span class="rc-ic">🏆</span><div><b>${escapeHtml(g.name)}</b><small>${g.members.length} member${g.members.length > 1 ? 's' : ''} · ${G.groups.isOwner(g) ? 'yours' : 'by ' + escapeHtml(g.ownerName)}${e ? ` · <span class="rc-live">● ${escapeHtml(e.def.name)} ${clockStr(e.t)}</span>` : ''}</small></div><i>›</i></button>`; }).join('') || '<p class="muted">Not in a Race group yet.</p>';
+    h += `<div class="rnew"><b>Start a Race group · ${fmtMoney(RACE_GROUP_PRICE)}</b><small>Your own racing crew with its own group chat. No schedule: you host races on any route whenever you like, everyone in the group gets the pin and lines up, and the results go in the chat.</small>
+      <input id="rgname" type="text" maxlength="24" placeholder="Group name (e.g. Brickell Night Runners)"><button class="rbtn" data-a="rgcreate" ${money < RACE_GROUP_PRICE ? 'disabled' : ''}>${money < RACE_GROUP_PRICE ? `You need ${fmtMoney(RACE_GROUP_PRICE)}` : `Create for ${fmtMoney(RACE_GROUP_PRICE)}`}</button></div>`;
+    return h;
+  }
+  r_racek() {
+    const kind = this.rkind || 'car', RC = G.races, K = RKIND[kind], live = RC.live(kind);
+    let h = '';
+    // top: the live countdown. What race it is stays secret until the crew posts it in the chat
+    if (live) h += `<div class="r-count live"><small>● LIVE NOW · LINE UP WITHIN</small><b>${clockStr(live.t)}</b><div class="r-det">${escapeHtml(live.def.name)} · ${routeLen(live.def)}</div>${this.routeBtn(live)}</div>`;
+    h += `<div class="r-count ${live ? 'small' : ''}"><small>${live ? 'THE ONE AFTER' : 'NEXT RACE IN'}</small><b>${clockStr(RC.nextIn(kind))}</b><div class="r-det">🔒 The route drops in the <a data-a="thread" data-v="${K.thread}">${K.name}</a> chat</div></div>`;
+    h += `<div class="r-sub">SCHEDULE</div><div class="r-sched">${RC.schedule(kind).map((x, i) => `<div class="r-slot"><b>${hhmm(x.hour)}</b><span>${K.icon} ${i === 0 ? 'Next race' : 'Race'} · 🔒</span><small>in ${clockStr(x.in)}</small></div>`).join('')}</div>`;
+    h += `<p class="muted">Times are on the phone clock. When one drops you get 5 min to reach the start${kind === 'bike' ? ' on any bike' : ' in a Race Eligible car'}.</p>`;
+    h += this.raceStats(RC.stats(kind), kind, 'YOUR STATS');
+    return h;
+  }
+  raceStats(S, kind, label) {
+    const best = ALL_ROUTES.filter((r) => (kind === 'group' || r.kind === kind) && S.best[r.id]);
+    return `<div class="r-sub">${label}</div><div class="r-stats"><span><b>${S.n}</b>Races</span><span><b>${S.wins}</b>Wins</span><span><b>${S.podiums}</b>Podiums</span><span><b>${S.dnf}</b>DNF</span><span><b>${S.n ? Math.round(S.wins / S.n * 100) : 0}%</b>Win rate</span>${kind === 'group' ? '' : `<span><b>${fmtMoney(S.won)}</b>Winnings</span>`}</div>
+      <div class="r-best">${best.length ? best.map((r) => `<div><span>${r.kind === 'bike' ? '🏍️' : '🏁'} ${escapeHtml(r.name)}</span><b>${fmtTime(S.best[r.id])}</b></div>`).join('') : '<small>No finishes yet: best times show up here.</small>'}</div>`;
+  }
+  r_raceg() {
+    const g = G.groups.get(this.rgroup);
+    if (!g || !G.groups.isMember(g.id)) return '<p class="muted center">This group is gone.</p>';
+    const own = G.groups.isOwner(g), e = G.groups.pinFor(g.id), RC = G.races;
+    let h = `<div class="r-head"><span>🏆</span><b>${escapeHtml(g.name)}</b><small>${own ? 'Your Race group' : 'Run by ' + escapeHtml(g.ownerName)} · ${g.members.length} member${g.members.length > 1 ? 's' : ''}</small></div>
+      <button class="rbtn ghost" data-a="gchat" data-v="${g.id}">💬 Group chat</button>`;
+    const R = RC.race, H = G.groups.hostRace;
+    if (e) {
+      const L = e.hosted.lined;
+      h += `<div class="r-count live"><small>● ${own ? 'YOUR RACE' : escapeHtml(e.hosted.hostName) + '\'S RACE'} · STARTS IN</small><b>${clockStr(e.t)}</b>
+        <div class="r-det">${escapeHtml(e.def.name)} · ${routeLen(e.def)} · ${e.kind === 'bike' ? 'any bike' : 'Race Eligible cars'}</div>
+        <div class="r-lined">${L.length ? `On the line (${L.length}): ${L.map((r) => escapeHtml(r[1])).join(', ')}` : 'Nobody on the line yet'}</div>
+        ${this.routeBtn(e)}${own ? `<div class="row"><button class="rbtn go" data-a="rstart">Start now</button><button class="rbtn ghost" data-a="rcancel">Call it off</button></div>` : ''}</div>`;
+    } else if ((R && R.hosted && R.hosted.gid === g.id) || (H && H.gid === g.id)) {
+      h += `<div class="r-count"><small>RACE ON</small><b>🏁</b><div class="r-det">${escapeHtml((R && R.hosted && R.hosted.gid === g.id ? R.def : H.def).name)} · results go in the chat</div></div>`;
+    } else if (own) {
+      h += `<div class="r-sub">HOST A RACE · ANY ROUTE</div>`;
+      for (const kind of ['car', 'bike']) h += `<div class="r-routes">${ALL_ROUTES.filter((r) => r.kind === kind).map((r) => `<button class="r-route ${kind} ${this.rconfirm === r.id ? 'arm' : ''}" data-a="rhost" data-v="${r.id}"><b>${RKIND[kind].icon} ${escapeHtml(r.name)}</b><small>${this.rconfirm === r.id ? 'Tap again to host' : `${routeLen(r)} · ${kind === 'bike' ? 'bikes' : 'cars'}`}</small></button>`).join('')}</div>`;
+      h += `<p class="muted">Everyone in the group who's online gets the pin and a message from you. Whoever lines up races (no AI); tap Start when they're there, or it goes by itself after 5 min. On your own? You race the street crew.</p>`;
+    } else h += `<p class="muted">No race up right now. ${escapeHtml(g.ownerName)} hosts them: you'll get a message and a pin when one's on.</p>`;
+    h += `<div class="r-sub">MEMBERS</div>${this.groupMembers(g)}`;
+    h += this.raceStats(RC.stats('group'), 'group', 'YOUR RACE GROUP STATS');
+    h += this.leaveBtn(g);
+    return h;
+  }
+
   r_facetime() { return G.facetime ? G.facetime.html() : ''; }
 
   // ------------------------------------------------------------ input
@@ -536,7 +657,7 @@ export class Phone {
         if (!this.resetArm) { this.resetArm = true; this.render(); setTimeout(() => { this.resetArm = false; }, 4000); break; }
         G.started = false; G.save.reset(); location.reload();
         break;
-      case 'back': this.go(this.app === 'thread' ? 'messages' : this.app === 'track' ? 'zama' : 'home'); break;
+      case 'back': { const to = this.app === 'thread' && this.ret ? this.ret : BACK[this.app] || 'home'; if (this.app === 'thread') this.ret = null; this.gconfirm = null; this.go(to); break; }
       case 'app': this.zshop = null; this.go(v); break;
       case 'track': this.trackOrder = null; this.go('track'); break;
       case 'trackthis': this.trackOrder = G.drones.orders[+v]; this.render(); break;
@@ -544,7 +665,28 @@ export class Phone {
       case 'startzz': { const m = this.zzOffer; this.zzOffer = null; G.missions.start(m); break; }
       case 'abandon': G.missions.abandon(); this.render(); break;
       case 'route': G.minimap.setRoute(+b.dataset.x, +b.dataset.z, b.dataset.l, true); break;
-      case 'thread': this.go('thread', v); break;
+      case 'thread': this.ret = this.app === 'racek' || this.app === 'raceg' ? this.app : null; this.go('thread', v); break;
+      // group chats + the Race app
+      case 'newgroup': if (!G.net || !G.net.connected) break; this.ngSel = new Set(); this.go('newgroup'); break;
+      case 'ngpick': { const sel = this.ngSel || (this.ngSel = new Set()); if (sel.has(v)) sel.delete(v); else sel.add(v); this.render(); break; }
+      case 'ngcreate': { const inp = this.screen.querySelector('#ngname'); const g = G.groups.create(inp ? inp.value : '', [...(this.ngSel || [])]); if (g) { this.ngSel = null; this.ret = null; this.go('thread', 'g:' + g.id); } break; }
+      case 'ginfo': this.gconfirm = null; this.go('ginfo'); break;
+      case 'gchat': this.ret = this.app; this.go('thread', 'g:' + v); break;
+      case 'gadd': G.groups.add(this.app === 'raceg' ? this.rgroup : this.threads[this.thread].group, v); this.render(); break;
+      case 'gremove': G.groups.remove(this.app === 'raceg' ? this.rgroup : this.threads[this.thread].group, v); this.render(); break;
+      case 'grpleave': {
+        if (this.gconfirm !== v) { this.gconfirm = v; this.render(); clearTimeout(this.gconfirmT); this.gconfirmT = setTimeout(() => { this.gconfirm = null; if (this.open) this.render(); }, 4000); break; }
+        this.gconfirm = null; const g = G.groups.get(v); G.groups.leave(v); this.go(g && g.race ? 'race' : 'messages'); break;
+      }
+      case 'racek': this.rkind = v; this.go('racek'); break;
+      case 'raceg': this.rgroup = v; this.gconfirm = null; this.go('raceg'); break;
+      case 'rgcreate': { const inp = this.screen.querySelector('#rgname'); const g = G.groups.create(inp ? inp.value : '', [], true); if (g) { bus.emit('sound', 'cash'); this.rgroup = g.id; this.go('raceg'); } break; }
+      case 'rhost': {
+        if (this.rconfirm !== v) { this.rconfirm = v; this.render(); clearTimeout(this.rconfirmT); this.rconfirmT = setTimeout(() => { this.rconfirm = null; if (this.open && this.app === 'raceg') this.render(); }, 4000); break; }
+        this.rconfirm = null; if (G.groups.host(this.rgroup, v)) bus.emit('sound', 'ping'); this.render(); break;
+      }
+      case 'rstart': { const e = G.groups.hosting(this.rgroup); if (e) G.groups.hostStart(e); this.render(); break; }
+      case 'rcancel': { const e = G.groups.hosting(this.rgroup); if (e) G.groups.cancel(e); this.render(); break; }
       case 'hjoin': if (G.heists) G.heists.acceptInvite(v); break;
       case 'hdecline': if (G.heists) { G.heists.declineInvite(v); this.render(); this.updateBadge(); } break;
       case 'tonyask': if (G.airRaces) { G.airRaces.askTony(+v); this.render(); } break;
@@ -556,6 +698,8 @@ export class Phone {
         const link = a === 'shareloc' ? { x: Math.round(c.x), z: Math.round(c.z), label: G.save.data.name + ' @ ' + G.map.districtAt(c.x, c.z) } : null;
         const text = a === 'shareloc' ? '📍 Here I am' : (inp && inp.value.trim());
         if (!text) break;
+        const th = this.threads[this.thread];
+        if (th && th.group) { G.groups.say(th.group, text, link); if (inp) inp.value = ''; this.swapBubbles(th) || this.render(); break; }
         if (G.net && G.net.connected) G.net.chat(this.thread, text, link);
         this.myMessage(this.thread, text, link);
         if (inp) inp.value = '';

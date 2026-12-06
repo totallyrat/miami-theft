@@ -266,7 +266,7 @@ export class Minimap {
     }
     // races: the pin while it's announced, the next checkpoint (+ the one after) as dots during the race
     const RC = G.races;
-    if (RC && RC.event) { const [x, y] = this.worldToMini(RC.event.x, RC.event.z, c.x, c.z, rot, sc, cx, cy); const e = clampEdge(x, y, w, h, 10 * this.dpr); this.flag(ctx, e[0], e[1], 1); }
+    if (RC) for (const pn of RC.pins()) { const [x, y] = this.worldToMini(pn.x, pn.z, c.x, c.z, rot, sc, cx, cy); const e = clampEdge(x, y, w, h, 10 * this.dpr); this.flag(ctx, e[0], e[1], 1); }
     if (RC && RC.race && RC.state !== 'done') {
       const me = RC.race.player, a = RC.race.cps[me.cp], b2 = RC.race.cps[me.cp + 1];
       if (b2) { const [x, y] = this.worldToMini(b2.x, b2.z, c.x, c.z, rot, sc, cx, cy); ctx.fillStyle = 'rgba(255,210,63,0.55)'; edgeDot(ctx, x, y, w, h, 3.5 * this.dpr); }
@@ -449,7 +449,7 @@ export class Minimap {
     for (const p of G.map.pois) { const [x, y] = P(p.cx, p.cz); this.icon(ctx, x, y, p, 1); }
     for (const p of this.extras()) { const [x, y] = P(p.cx, p.cz); this.icon(ctx, x, y, p, 1); }
     const RC = G.races;
-    if (RC && RC.event) { const [x, y] = P(RC.event.x, RC.event.z); this.flag(ctx, x, y, 1.4); ctx.fillStyle = '#fff'; ctx.font = `bold ${11 * dpr}px sans-serif`; const t = Math.max(0, RC.event.t); ctx.fillText(`${RC.event.icon || '🏁'} ${RC.event.def.name} · ${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`, x, y - 22 * dpr); }
+    if (RC) for (const pn of RC.pins()) { const [x, y] = P(pn.x, pn.z); this.flag(ctx, x, y, 1.4); ctx.fillStyle = '#fff'; ctx.font = `bold ${11 * dpr}px sans-serif`; const t = Math.max(0, pn.t); ctx.fillText(`${pn.icon} ${pn.name} · ${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`, x, y - 22 * dpr); }
     if (RC && RC.race && RC.state !== 'done') { const a = RC.race.cps[RC.race.player.cp]; if (a) { const [x, y] = P(a.x, a.z); ctx.fillStyle = '#ffd23f'; dot(ctx, x, y, 7 * dpr); } }
     const AR = G.airRaces && G.airRaces.race;
     if (AR && G.airRaces.state !== 'done') { const r = AR.course.rings[AR.player.k]; if (r) { const [x, y] = P(r.x, r.z); ctx.fillStyle = '#ffd23f'; dot(ctx, x, y, 7 * dpr); } }

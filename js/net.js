@@ -176,13 +176,15 @@ export class Net {
         this.connected = true; this.myId = m.id; this.garageIndex = m.garage;
         this.setAuthority(m.authority || null);
         for (const p of m.players) this.addRemote(p);
+        if (G.groups) for (const p of m.players) G.groups.hello(p.id, true); // who's who (for group chats + Race groups)
         if (m.dj && G.homes) G.homes.setDJ(m.dj, false);
         G.ui.toast(`🌐 Connected! Your garage is #${m.garage + 1}`);
         bus.emit('netChanged');
         break;
       case 'full': G.ui.toast('🌐 That game is full (10/10)'); this.leave(); break;
       case 'join': this.addRemote(m.p); G.ui.toast(`🌐 ${m.p.name} joined`); bus.emit('netChanged'); break;
-      case 'leave': { const r = this.remotes.get(m.id); if (r) G.ui.toast(`🌐 ${r.name} left`); this.removeRemote(m.id); bus.emit('netChanged'); break; }
+      case 'leave': { const r = this.remotes.get(m.id); if (r) G.ui.toast(`🌐 ${r.name} left`); if (G.groups) G.groups.onLeave(m.id); this.removeRemote(m.id); bus.emit('netChanged'); break; }
+      case 'whoami': case 'grp': if (G.groups) G.groups.onNet(m); break;
       case 'st': this.onState(m); break;
       case 'look': { const r = this.remotes.get(m.id); if (r && m.look) { const L = m.look; r.char.setModel(L.model || 'male'); r.char.paint = L.shirt; r.char.paint2 = L.pants; r.char.skin = L.skin; } break; }
       case 'name': { const r = this.remotes.get(m.id); if (r) { r.name = m.name; this.refreshGangColors(); } break; }
