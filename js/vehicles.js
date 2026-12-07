@@ -54,6 +54,7 @@ export const VEH = {
   superbike: { name: 'Hyperion R1', model: 'superbike', kind: 'bike', cls: 'Bikes', price: 42000, max: 70, acc: 24, grip: 11, steer: 0.6, len: 2.1, wid: 0.8, hp: 500, traffic: 0, cols: [0x111111, 0xffffff, 0x29f0ff, 0xff2fa0], trick: 20, bal: 1.15, margin: 0.28, lift: 14, gk: 7.5, damp: 2.2 },
   policebike: { name: 'Police Bike', model: 'policebike', kind: 'bike', cls: 'Emergency', price: 0, max: 50, acc: 15, grip: 10, steer: 0.62, len: 2.1, wid: 0.8, hp: 500, traffic: 0, cols: [0xffffff], police: true, trick: 8, bal: 1.15, margin: 0.4, lift: 11, gk: 6.5, damp: 2.8 },
   // ---------------------------------------------------- helicopters you can fly (your receptionist sends one: offices.js)
+  secvan: { name: 'Sentinel Armored Truck', model: 'armored', kind: 'car', cls: 'Utility', price: 0, max: 30, acc: 7, grip: 6.6, steer: 0.5, len: 6.2, wid: 2.3, hp: 3400, traffic: 0, cols: [0x9aa0a6, 0xe9e7e1], seat: [0.5, 1.0, 1.95], armored: true },
   halcyon: { name: 'Halcyon AH-4', model: 'exheli', kind: 'heli', fly: true, cls: 'Aircraft', price: 0, max: 46, acc: 9, grip: 1, steer: 1, len: 9.6, wid: 2.4, hp: 1800, traffic: 0, cols: [0x14161c, 0xf4f6f5, 0x1d3f8a, 0x7a1f2b], seat: [0.45, 1.22, 0.72], climb: 9, sink: 8 },
 };
 for (const k in VEH) { VEH[k].id = k; if (RACE_CARS[k]) { VEH[k].max = RACE_CARS[k].top; VEH[k].race = true; } }

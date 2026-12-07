@@ -100,7 +100,7 @@ export class Offices {
         <div class="stats">${escapeHtml(G.map.districtAt(H.cx, H.cz))} · ${Math.round(H.h)} m tall · 🅿️ ${escapeHtml(T.garage)} · 🚁 helipad<br><small>${escapeHtml(T.where)}</small></div>
         ${own ? '<button class="buy" disabled>Your office ✓</button>' : `<button class="buy" data-off="${H.id}">${fmtMoney(H.price)}${trade ? ` <small>(−${fmtMoney(trade)} for ${escapeHtml(cur.name)})</small>` : ''}</button>`}</div>`;
     }).join('');
-    G.ui.dialog(`<h2>🏢 Offices</h2><p class="muted">Same office upstairs in all three: reception, the planning screen (the Island Raid and the Security Van Takedown are coming soon), a lounge and bar, and Marisol, who'll send you a helicopter or a car. The tower decides the location and the garage. One office at a time: moving trades your old one in at half price.</p><div class="dealer">${cards}</div><p class="muted">You have ${fmtMoney(d.money)}.</p>`, (root) => {
+    G.ui.dialog(`<h2>🏢 Offices</h2><p class="muted">Same office upstairs in all three: reception, the planning screen (the Island Raid and the Security Van Takedown), a lounge and bar, and Marisol, who'll send you a helicopter or a car. The tower decides the location and the garage. One office at a time: moving trades your old one in at half price.</p><div class="dealer">${cards}</div><p class="muted">You have ${fmtMoney(d.money)}.</p>`, (root) => {
       root.querySelectorAll('[data-off]').forEach((b) => b.addEventListener('click', () => { if (this.buy(b.dataset.off)) G.ui.closeDialog(); }));
     }, true);
   }
@@ -404,10 +404,14 @@ export class Offices {
     x.fillStyle = '#29f0ff'; x.font = 'bold 34px Arial'; x.textAlign = 'left'; x.fillText('OPERATIONS', 34, 56);
     x.fillStyle = '#ffffff'; x.font = 'bold 40px Arial';
     x.fillText('🏝  ISLAND RAID', 34, 128); x.fillText('🚚  SECURITY VAN TAKEDOWN', 34, 228);
+    const d = G.save.data, ir = d.islandRaids || 0, vj = d.vanJobs || 0;
     x.fillStyle = '#ffd27a'; x.font = '26px Arial';
-    x.fillText('COMING SOON · Andresk\'s island, up to 4 crew, stealth or loud', 34, 166);
-    x.fillText('COMING SOON · take down an armored truck anywhere in Miami', 34, 266);
-    void o;
+    x.fillText(`Andresk's island · up to 4 crew · ${ir ? `done ${ir}× · next $600k – $1.5M` : 'first take $2,000,000'}`, 34, 166);
+    x.fillText(`Sentinel armored trucks · $300k – $600k · ${vj ? `done ${vj}×` : 'ready'}`, 34, 266);
+    x.fillStyle = '#3dff8b'; x.font = 'bold 24px Arial'; x.textAlign = 'right';
+    x.fillText('LIVE', 990, 56);
+    if (o.earned) { x.fillStyle = '#ffffff'; x.font = '22px Arial'; x.fillText(`Made here: $${Math.round(o.earned).toLocaleString('en-US')}`, 990, 92); }
+    x.textAlign = 'left';
   }
   refreshScreen() { const U = this.upDoors.cur && this.upDoors[this.upDoors.cur.id]; if (U && U.screen) redrawTex(U.screen.material.map, (x) => this.drawScreen(x)); }
 
@@ -416,7 +420,7 @@ export class Offices {
     switch (s.k) {
       case 'oelev': G.places.setPrompt('🛗 Elevator', () => this.openElevator(H, 'office')); break;
       case 'reception': G.places.setPrompt('🛎️ Talk to Marisol', () => this.talk()); break;
-      case 'screen': G.places.setPrompt('🗂️ Planning screen (coming soon)', () => this.openPlanning(H)); break;
+      case 'screen': G.places.setPrompt('🗂️ Planning screen: Island Raid · Security Van', () => this.openPlanning(H)); break;
       case 'desk': G.places.setPrompt('💼 Your desk', () => this.openDesk(H)); break;
       case 'safe': G.places.setPrompt('🔒 The office safe', () => { const o = G.save.data.office || {}; G.ui.toast(`🔒 ${fmtMoney(o.earned || 0)} made from this office's jobs so far`); }); break;
       case 'pad': if (G.homes.at && G.homes.at.dest.k === 'roof') G.places.setPrompt('🚁 Call Marisol: a helicopter to this pad', () => this.requestHeli()); break;
@@ -456,8 +460,8 @@ export class Offices {
   openDesk(H) {
     const o = G.save.data.office || {}, T = this.tier(H);
     G.ui.dialog(`<h2>💼 ${escapeHtml(this.company())}</h2><p class="muted">${escapeHtml(H.name)} · ${escapeHtml(G.map.districtAt(H.cx, H.cz))} · ${T.stars}</p>
-      <div class="dealer"><div class="vcard"><div class="vhead"><b>The books</b></div><div class="stats">Office jobs: the Island Raid and the Security Van Takedown are coming soon<br>Made from office jobs: ${fmtMoney(o.earned || 0)}</div></div>
-      <div class="vcard"><div class="vhead"><b>Perks</b></div><div class="stats">🅿️ ${escapeHtml(T.garage)}<br>🚁 Helicopter Dropoff + 🚘 Car Service from Marisol (Messages, FaceTime, or in person)<br>🗂️ The planning screen: Island Raid + Security Van Takedown (coming soon)</div></div></div>
+      <div class="dealer"><div class="vcard"><div class="vhead"><b>The books</b></div><div class="stats">🏝 Island Raids: ${G.save.data.islandRaids || 0}<br>🚚 Security Van Takedowns: ${G.save.data.vanJobs || 0}<br>Made from office jobs: ${fmtMoney(o.earned || 0)}</div></div>
+      <div class="vcard"><div class="vhead"><b>Perks</b></div><div class="stats">🅿️ ${escapeHtml(T.garage)}<br>🚁 Helicopter Dropoff + 🚘 Car Service from Marisol (Messages, FaceTime, or in person)<br>🗂️ The planning screen: Island Raid + Security Van Takedown<br>⚓ Cutler Point Port: ${G.save.data.port ? 'yours (the Moray)' : 'not yet (Estates → Offices)'}</div></div></div>
       <div class="row"><button class="primary" data-move>Move offices…</button><button data-close>Close</button></div>`, (root) => {
       root.querySelector('[data-move]').addEventListener('click', () => this.openLeasing(H));
     });
@@ -472,7 +476,8 @@ export class Offices {
     }
     G.heists.openBoard(this.hq(H), kinds);
   }
-  // what the heist board + the office jobs get as their "HQ"
+  // what the heist board + the office jobs get as their "HQ" (and the lobby, by id)
+  hqById(id) { const H = this.list.find((x) => x.id === id); return H ? this.hq(H) : null; }
   hq(H) {
     const fr = frameOf(H), fx = Math.sin(H.yaw), fz = Math.cos(H.yaw);
     return { id: H.id, name: H.name, office: true, H, yaw: H.yaw, vanSpot: [H.doorX + fx * 6, H.doorZ + fz * 6], walkDoor: [H.doorX, H.doorZ], door: poiToWorld(fr, 0, H.D / 2 + 1) };
@@ -515,7 +520,13 @@ export class Offices {
     switch (id) {
       case 'heli': return this.requestHeli(true);
       case 'car': return this.requestCar(true);
-      case 'board': void o; return ['Nothing live yet. There\'s a file on a man called Andresk and his private island, and somebody keeps asking about armored trucks.', 'Both are coming soon. I\'ll let you know the moment the board lights up.'];
+      case 'board': {
+        void o;
+        const d = G.save.data, first = !(d.islandRaids > 0);
+        return [`Two jobs on the screen. Andresk's vault on Cayo Negro: ${first ? 'two million the first time' : 'somewhere between six hundred thousand and a million and a half, he restocks'}. Up to four of you, quiet or loud.`,
+          d.port ? 'The Moray is fuelled at Cutler Point, if you want the quiet way in.' : 'If you buy Cutler Point Port, there\'s a submarine that comes with it. Best way onto that island.',
+          'And Sentinel armored trucks, three to six hundred thousand a run. Shoot the driver, run it off the road, or a rocket. Your call.'];
+      }
       default: return pick(SMALLTALK);
     }
   }
@@ -553,9 +564,9 @@ export class Offices {
   // ------------------------------------------------------------ Helicopter Dropoff
   // it flies in from out of town, comes straight down on a clear spot near you (your roof pad if you're up there),
   // the pilot jumps out and runs, and it's yours. Friends can hop in the back.
-  requestHeli(lines) {
+  requestHeli(lines, force) {
     const say = (t) => (lines ? [t] : (G.ui.toast('🛎️ ' + t, 4200), null));
-    if (!this.mine()) return say('Lease an office first and I\'ll keep a helicopter on call for you.');
+    if (!this.mine() && !force) return say('Lease an office first and I\'ll keep a helicopter on call for you.');
     if (this.dropCd > 0) return say(`The pilot's still on his way back. Give him ${Math.ceil(this.dropCd)} seconds.`);
     if (this.drop && this.drop.v && !this.drop.v.removed && this.drop.v.auto) return say('It\'s already on its way. Look up!');
     const spot = this.landingSpot();

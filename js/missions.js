@@ -97,7 +97,7 @@ export const MISSIONS = [
 ];
 
 // ---------------------------------------------------------------- hostile gang member
-class HostileBrain {
+export class HostileBrain {
   constructor(c) { this.char = c; this.fireCd = rand(0.8, 1.8); this.alert = false; }
   onHurt() { this.alert = true; }
   update(dt) {

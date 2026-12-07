@@ -440,6 +440,42 @@ const BUILDERS = {
     b.box(0, 0.5, -2.62, W - 0.2, 1.5, 0.04, 0x8a8f96, F.METAL);
     b.box(0, 0.6, -2.66, 0.04, 1.3, 0.02, 0x3a3f46);
   },
+  // Sentinel armoured truck (Security Van Takedown): a short cab with real windows (you see the driver and the guard
+  // through them: shoot the driver), a riveted steel box, double back doors, amber roof lights, dual rear wheels
+  armored(b) {
+    const L = 6.2, W = 2.3, H = 2.8, cz = 0.85, GOLDC = 0xc9a75a;
+    b.boxMM(-W / 2 + 0.08, 0.42, -L / 2 + 0.1, W / 2 - 0.08, 0.66, L / 2 - 0.1, DARK);                     // chassis
+    b.boxMM(-W / 2, 0.66, -L / 2, W / 2, H, cz, 0xffffff, F.PAINT);                                          // the box
+    b.boxMM(-W / 2 - 0.01, 0.66, -L / 2 - 0.01, W / 2 + 0.01, 0.82, cz, 0x2a2d33, F.METAL);                  // armoured skirt
+    for (const sx of [1, -1]) {
+      b.box(sx * (W / 2 + 0.01), 1.55, -1.1, 0.02, 0.3, 3.7, GOLDC, F.METAL, { top: false, bottom: false });      // gold band
+      b.box(sx * (W / 2 + 0.02), 2.1, -1.1, 0.02, 0.5, 1.5, 0x1d2430, 255, { top: false, bottom: false });        // the plate
+      b.box(sx * (W / 2 + 0.03), 2.1, -1.1, 0.02, 0.3, 1.2, GOLDC, F.EMIT, { top: false, bottom: false });
+      for (let z = -2.7; z < 0.7; z += 0.55) b.box(sx * (W / 2 + 0.01), 2.62, z, 0.03, 0.04, 0.04, 0x8a8f96, F.METAL, { top: false, bottom: false }); // rivets
+    }
+    // the cab: lower body, windscreen, side windows, roof
+    b.boxMM(-W / 2 + 0.04, 0.66, cz, W / 2 - 0.04, 1.42, L / 2, 0xffffff, F.PAINT);
+    b.hexa([[-W / 2 + 0.06, 1.42, L / 2 - 0.14], [W / 2 - 0.06, 1.42, L / 2 - 0.14], [W / 2 - 0.06, 1.42, L / 2 - 0.02], [-W / 2 + 0.06, 1.42, L / 2 - 0.02],
+      [-W / 2 + 0.08, 2.3, L / 2 - 0.62], [W / 2 - 0.08, 2.3, L / 2 - 0.62], [W / 2 - 0.08, 2.3, L / 2 - 0.5], [-W / 2 + 0.08, 2.3, L / 2 - 0.5]], GLASS, GF, { top: false });
+    b.boxMM(-W / 2 + 0.05, 1.42, cz + 0.05, W / 2 - 0.05, 2.3, L / 2 - 0.62, GLASS, GF, { top: false, bottom: false, front: false, back: false });
+    b.boxMM(-W / 2 + 0.04, 2.3, cz, W / 2 - 0.04, 2.42, L / 2 - 0.5, 0xffffff, F.PAINT);
+    for (const sx of [1, -1]) b.boxMM(sx * (W / 2 - 0.04) - 0.03, 1.42, cz + 1.0, sx * (W / 2 - 0.04) + 0.03, 2.3, cz + 1.08, 0x2a2d33); // B-pillar
+    b.boxMM(-W / 2 + 0.12, 0.5, L / 2 - 0.05, W / 2 - 0.12, 0.92, L / 2 + 0.12, 0x2a2d33, F.METAL);          // bull bar
+    b.boxMM(-0.6, 0.95, L / 2 - 0.02, 0.6, 1.3, L / 2 + 0.01, 0x111111);                                         // grille
+    // back doors: two armoured leaves, a seam, handles, the step
+    b.boxMM(-W / 2 + 0.1, 0.85, -L / 2 - 0.04, W / 2 - 0.1, H - 0.12, -L / 2 + 0.01, 0x9aa0a6, F.METAL);
+    b.boxMM(-0.02, 0.88, -L / 2 - 0.07, 0.02, H - 0.15, -L / 2 - 0.03, 0x3a3f46);
+    for (const sx of [1, -1]) b.boxMM(sx * 0.18 - 0.05, 1.6, -L / 2 - 0.1, sx * 0.18 + 0.05, 1.9, -L / 2 - 0.04, 0x2a2d33, F.METAL);
+    b.boxMM(-W / 2 + 0.2, 0.55, -L / 2 - 0.3, W / 2 - 0.2, 0.62, -L / 2, 0x2a2d33, F.METAL);
+    // roof: amber beacons, a vent
+    for (const sx of [1, -1]) b.box(sx * 0.7, H, -2.6, 0.24, 0.16, 0.24, 0xffa020, F.EMIT);
+    b.box(0, 2.42, cz + 0.5, 1.4, 0.12, 0.2, 0xffa020, F.EMIT);
+    b.box(0, H, -0.8, 0.9, 0.14, 0.9, 0x8a8f96, F.METAL);
+    lights(b, L + 0.1, W, 1.05);
+    cabinInterior(b, { W, bodyH: 1.42, roofH: 2.3, cabF: L / 2 - 0.15, cabR: cz, seatZ: 1.95, seatX: 0.5, seatCol: 0x30343a });
+    wheels4(b, L, W, 0.5, 0.36, 2.0, -1.55);
+    for (const sx of [1, -1]) b.wheel(sx * (W / 2 - 0.18 + 0.04), 0.5, -2.35, 0.5, 0.36, 0x1a1a1a, 0xb0b0b0, 8);
+  },
   icecream(b) {
     BUILDERS.van(b);
     b.cyl(0, 2.3, -0.6, 0.03, 0.9, 8, 0xd9a35b, 255, 'y', 0.38);

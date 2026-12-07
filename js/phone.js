@@ -5,7 +5,7 @@ import { ZSHOPS, itemOwned } from './drones.js';
 import { VEH } from './vehicles.js';
 import { WEAPONS } from './weapons.js';
 import { QUALITY } from './render.js';
-import { AIRPORT } from './map.js';
+import { AIRPORT, PORT } from './map.js';
 import { GYM_PRICE } from './buildings.js';
 import { isRaceEligible, upgradesFor, RACE_CARS, piClass, tuneValue } from './tuning.js';
 import { ALL_ROUTES, routeLen, fmtTime } from './races.js';
@@ -468,13 +468,20 @@ export class Phone {
       }
     } else if (tab === 'offices' && G.offices) {
       const O = G.offices, cur = O.mine();
-      out += `<div class="ehero"><b>Run it like a business</b><small>One office at a time. Same office upstairs in every tower: Marisol at the front desk (Helicopter Dropoff, Car Service), the planning screen (the Island Raid and the Security Van Takedown are coming soon), a lounge and bar. The tower decides the location and the garage. Moving trades your old office in at half price.</small></div>`;
+      out += `<div class="ehero"><b>Run it like a business</b><small>One office at a time. Same office upstairs in every tower: Marisol at the front desk (Helicopter Dropoff, Car Service), the planning screen (the Island Raid and the Security Van Takedown), a lounge and bar. The tower decides the location and the garage. Moving trades your old office in at half price.</small></div>`;
       for (const h of O.list) {
         const T = O.tier(h), m = cur === h, trade = cur && !m ? Math.round(cur.price * 0.5) : 0;
         out += `<div class="ecard${m ? ' mine' : ''}"><div class="hhead"><b>${escapeHtml(h.name)}</b><span class="etier">${T.stars}</span></div>
           <small>${escapeHtml(G.map.districtAt(h.cx, h.cz))} · ${Math.round(h.h)} m · 🅿️ ${escapeHtml(T.garage)} · 🚁 helipad<br>${escapeHtml(T.where)}</small>
           <div class="erow"><span>${m ? 'Your office' : trade ? `Price (−${fmtMoney(trade)} trade-in)` : 'Price'}</span>${m ? '<span class="eown">Yours ✓</span>' : `<button class="eb${this.econfirm === 'o:' + h.id ? ' arm' : ''}" data-a="eoffice" data-v="${h.id}">${conf('o:' + h.id, h.price - trade)}</button>`}</div>
           <button class="eb ghost" data-a="route" data-x="${h.doorX}" data-z="${h.doorZ}" data-l="${escapeHtml(h.name)}">📍 Route to lobby</button></div>`;
+      }
+      if (G.port) {
+        const own = G.port.owned();
+        out += `<div class="hsec">Port</div><div class="ecard${own ? ' mine' : ''}"><div class="hhead"><b>⚓ ${escapeHtml(PORT.name)}</b><span class="etier">🌊 sub</span></div>
+          <small>South Dade coast, off the Dixie Highway. Two piers and a covered pen with the Moray, a submarine you can't drive but your crew can: the quiet way onto Andresk's island and back in the Island Raid. Separate from the Port of Miami.</small>
+          <div class="erow"><span>${own ? 'Your port' : 'Price'}</span>${own ? '<span class="eown">Yours ✓</span>' : `<button class="eb${this.econfirm === 'p:port' ? ' arm' : ''}" data-a="eport" data-v="port">${conf('p:port', PORT.price)}</button>`}</div>
+          <button class="eb ghost" data-a="route" data-x="${PORT.office.door[0]}" data-z="${PORT.office.door[1]}" data-l="${escapeHtml(PORT.name)}">📍 Route to the port</button></div>`;
       }
     } else if (tab === 'gyms') {
       out += `<div class="hsec">Resident gyms · open to members</div>`;
@@ -722,6 +729,7 @@ export class Phone {
       case 'etab': this.etab = v; this.econfirm = null; this.render(); break;
       case 'ebuy': { const h = G.map.homes.find((x) => x.id === b.dataset.h); if (!h || !this.estateConfirm('u:' + v)) break; G.homes.buyUnit(h, v); this.render(); break; }
       case 'eoffice': { if (!G.offices || !this.estateConfirm('o:' + v)) break; G.offices.buy(v); this.render(); break; }
+      case 'eport': { if (!G.port || G.port.owned() || !this.estateConfirm('p:port')) break; if (G.save.data.money < PORT.price) { G.ui.toast(`You need ${fmtMoney(PORT.price)}`); break; } G.port.buy(); this.render(); break; }
       case 'egym': { const h = G.map.homes.find((x) => x.id === b.dataset.h); if (!h || !this.estateConfirm('g:' + h.id)) break; G.homes.buyGym(h); this.render(); break; }
       case 'dtab': this.dtab = v; this.econfirm = null; this.render(); break;
       case 'qbto': this.qbTo = v; this.render(); break;

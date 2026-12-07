@@ -46,6 +46,18 @@ export class Minimap {
     for (const L of m.wild || []) rect(L, '#3f6b3a');
     for (const L of m.land) rect(L, '#2b2e35');
     for (const B of m.bases || []) { x.fillStyle = '#5c5a4e'; x.fillRect(X(B.x - 34), Z(B.z - 34), 68 * S, 68 * S); }
+    // Cutler Point Port + Cayo Negro (Andresk's island)
+    if (m.port) { const P = m.port; rect({ x0: P.x0, z0: P.z0, x1: 140, z1: P.z1 }, '#5d6068'); for (const r of P.piers) rect(r, '#8f96a1'); }
+    if (m.island) {
+      const I = m.island;
+      for (const r of I.rects) rect(r, '#c9b27a');
+      for (const r of I.rects) rect({ x0: r.x0 + 9, z0: r.z0 + 9, x1: r.x1 - 9, z1: r.z1 - 9 }, '#3f6b3a');
+      rect(I.dock, '#8a6a48'); rect(I.house, '#d8d4cc');
+      x.fillStyle = '#ffffff'; x.font = `bold ${Math.max(9, 22 * S)}px sans-serif`; x.textAlign = 'center';
+      x.fillText('CAYO NEGRO', X(I.x), Z(1806));
+      if (m.port) x.fillText('⚓', X((m.port.x0 + 140) / 2), Z(m.port.road.at) + 4);
+      x.textAlign = 'left';
+    }
     rect(m.sand, '#c9b27a');
     rect({ x0: 1007, z0: -900, x1: 1030, z1: 900 }, '#2f6b3f');
     for (const b of m.blocks) rect({ x0: b.x0 - 3, z0: b.z0 - 3, x1: b.x1 + 3, z1: b.z1 + 3 }, b.park ? '#2f6b3f' : '#3a3e47');

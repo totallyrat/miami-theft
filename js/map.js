@@ -25,6 +25,28 @@ export const BASES = [
 // Voss Dynamics' Site 9 in South Dade: a fenced compound east of the Dixie Highway with a bunker under it, where
 // LUMEN's servers live (The AI Takedown, aitakedown.js). A gravel track leaves the highway at z = VOSS.z.
 export const VOSS = { x: -300, z: 1560, x0: -352, x1: -248, z0: 1516, z1: 1604, door: [-302.2, 1551], track: { x0: -479, x1: -352, z0: 1555, z1: 1565 } };
+// Cutler Point Port: a private deep-water port on the South Dade coast (Estates → Offices → Port), nothing to do
+// with the Port of Miami. A covered berth between two piers holds a submarine you can't drive, but the crew can:
+// it's the quiet way onto Cayo Negro and back (islandraid.js). Cutler Point Road leaves Dixie Highway at z = 1325.
+export const PORT = {
+  id: 'port-cutler', name: 'Cutler Point Port', price: 1200000, x0: 34, x1: 140, z0: 1264, z1: 1388,
+  piers: [{ x0: 140, x1: 238, z0: 1306, z1: 1316 }, { x0: 140, x1: 238, z0: 1334, z1: 1344 }],
+  sub: { x: 194, z: 1325 }, board: [176, 1313.5], office: { x: 108, z: 1284, door: [108, 1291.6] },
+  road: { dir: 'EW', at: 1325, from: -490, to: 34, w: 10, name: 'Cutler Point Road' },
+};
+// Cayo Negro: Andresk's private island out in the bay, south-east of Cutler Point. Plain land rects like the city
+// (flat, y = 0, so you can swim up to it and climb out anywhere). Built by island.js, raided in islandraid.js.
+export const ISLAND = {
+  name: 'Cayo Negro', x: 744, z: 1650,
+  rects: [{ x0: 652, x1: 832, z0: 1522, z1: 1778 }, { x0: 640, x1: 866, z0: 1582, z1: 1722 }],
+  dock: { x0: 717, x1: 727, z0: 1470, z1: 1522 },
+  house: { x0: 712, x1: 792, z0: 1676, z1: 1716, front: [752, 1674.6], back: [793.4, 1690] },
+  towers: [[668, 1540], [816, 1764]],
+  pad: [846, 1652], lz: [744, 1764], grotto: { x: 628, z: 1618, ledge: [648, 1618] },
+  boatQuay: [557, 318], // the Port of Miami's east quay, where Andresk's supply boat loads
+};
+const ISLES = [...PORT.piers, ...ISLAND.rects, ISLAND.dock];
+
 // Miami International Airport: landside (terminal drive, parking) south of the fence, airside (aprons, taxiway,
 // runways, hangars) north of it. Entering airside is trespassing unless you own a hangar.
 // Metrorail: elevated guideway from the airport down Le Jeune Road, along 36th Street, down Brickell Avenue
@@ -140,6 +162,8 @@ function buildRoads() {
 }
 
 export function district(x, z) {
+  if (z > 1440 && x > 560) return 'cayo';
+  if (z > 1240 && z < 1400 && x > 20 && x < 245) return 'cutler';
   if (x < -1745 || (x < -1200 && (z > 600 || (z < -600 && z > -900)))) return x < -1745 ? 'glades' : z > 0 ? 'southdade' : 'glades';
   if (z > 905) return 'southdade';
   if (z < -900) return 'airport';
@@ -161,6 +185,7 @@ export const DISTRICT_NAMES = {
   beach: 'Miami Beach', port: 'Port of Miami', star: 'Star Island', island: 'Venetian Islands', downtown: 'Downtown',
   brickell: 'Brickell', grove: 'Coconut Grove', wynwood: 'Wynwood', industrial: 'Allapattah Docks', midtown: 'Midtown', havana: 'Little Havana',
   fuera: 'Fuera Streets', airport: 'Miami International Airport', glades: 'The Everglades', southdade: 'South Dade',
+  cayo: 'Cayo Negro', cutler: 'Cutler Point',
 };
 
 // points of interest: type, target position (snapped to a block edge facing a road), size W x D
@@ -512,6 +537,7 @@ export function buildMap() {
     if (Math.hypot(pts[pts.length - 1][0] - last[0], pts[pts.length - 1][1] - last[1]) > 1) pts.push(last);
     // the base access roads join the highway at their own junction
     for (const b of BASES) { const r = b.road, jx = r.dir === 'NS' ? r.at : r.to, jz = r.dir === 'NS' ? r.to : r.at; if ((h.dir === 'EW' && jz === h.at) || (h.dir === 'NS' && jx === h.at)) { pts.push([jx, jz]); } }
+    if (h.id === 'dixie') { for (let i = pts.length - 1; i >= 0; i--) if (Math.abs(pts[i][1] - PORT.road.at) < 15) pts.splice(i, 1); pts.push([PORT.road.from, PORT.road.at]); } // Cutler Point Road
     pts.sort((a, b) => (h.dir === 'EW' ? b[0] - a[0] : a[1] - b[1]));
     link(road, pts.filter((p, i) => i === 0 || Math.hypot(p[0] - pts[i - 1][0], p[1] - pts[i - 1][1]) > 1));
   }
@@ -519,14 +545,17 @@ export function buildMap() {
     const r = addRoad(Object.assign({ highway: true, service: true }, b.road));
     link(r, r.dir === 'NS' ? [[r.at, r.from], [r.at, r.to]] : [[r.from, r.at], [r.to, r.at]]);
   }
+  { const r = addRoad(Object.assign({ highway: true, service: true }, PORT.road)); link(r, [[r.from, r.at], [r.to, r.at]]); }
   const map = {
     roads, nodes, edges, blocks, buildings, pois, parks, bridges, ramps, land: LAND, sand: SAND, roadRects, homes, spans,
     onLandRect, inRect,
   };
   // ------------------------------------------------ queries
   // x > 4500 is the "interior dimension" (garage interiors live out there)
-  map.onLand = (x, z) => x > 4500 || onLandRect(x, z) || bridges.some((r) => inRect(r, x, z)) || WILD.some((r) => inRect(r, x, z));
-  map.wild = WILD; map.highways = HIGHWAYS; map.bases = BASES;
+  map.onLand = (x, z) => x > 4500 || onLandRect(x, z) || bridges.some((r) => inRect(r, x, z)) || WILD.some((r) => inRect(r, x, z)) || ISLES.some((r) => inRect(r, x, z));
+  map.wild = WILD; map.highways = HIGHWAYS; map.bases = BASES; map.isles = ISLES; map.port = PORT; map.island = ISLAND;
+  map.newPort = { name: PORT.name, gate: [PORT.x0 - 6, PORT.road.at] }; // Car Service drops you at the gate
+  map.onIsland = (x, z, m = 0) => ISLAND.rects.some((r) => inRect(r, x, z, m)) || inRect(ISLAND.dock, x, z, m);
   map.inWild = (x, z) => WILD.some((r) => inRect(r, x, z)) && !onLandRect(x, z);
   map.rampAt = (x, z) => {
     for (const r of ramps) {

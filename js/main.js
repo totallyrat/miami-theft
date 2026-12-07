@@ -48,6 +48,9 @@ import { Ride } from './ride.js';
 import { QuickBuck } from './quickbuck.js';
 import { Billboards } from './billboards.js';
 import { AITakedown } from './aitakedown.js';
+import { Port } from './port.js';
+import { IslandRaid } from './islandraid.js';
+import { SecVan } from './secvan.js';
 
 const $ = (id) => document.getElementById(id);
 // yield so the loading bar can paint; falls back to a timer if the tab is in the background
@@ -122,6 +125,9 @@ async function boot() {
   G.milops = new MilOps(R.scene);
   G.billboards = new Billboards(R.scene);
   G.aitakedown = new AITakedown(R.scene);
+  G.port = new Port(R.scene);           // Cutler Point Port + the Moray
+  G.islandRaid = new IslandRaid(R.scene); // office job: the Island Raid
+  G.secVan = new SecVan();               // office job: the Security Van Takedown
   G.admin = new Admin();
   G.timeScale = 1;
   G.indoors = buildIndoors();
@@ -341,6 +347,9 @@ function frame(now) {
     G.missions.update(dt);
     G.billboards.update(dt);
     G.aitakedown.update(dt);
+    G.port.update(dt);
+    G.islandRaid.update(dt);
+    G.secVan.update(dt);
     G.story.update(dt);
     G.cutscene.update(dt);
     G.scenes.update(dt);

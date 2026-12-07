@@ -39,6 +39,9 @@ function defaults() {
     qb: [],                            // QuickBuck activity feed
     casino: { chips: 0, wheelDay: -1, won: 0, lost: 0 },
     office: null,                      // { id, since, island: runs done, van: runs done } (offices.js)
+    port: false,                       // Cutler Point Port (port.js): the submarine route onto Cayo Negro
+    islandRaids: 0,                    // Island Raids finished (the first one pays $2M)
+    vanJobs: 0,                        // Security Van Takedowns finished
   };
 }
 

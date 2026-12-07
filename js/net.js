@@ -419,7 +419,7 @@ export class Net {
     const P = G.player;
     const v = [], c = [];
     for (const o of G.vehicles.list) {
-      if (o.remote || o.npcProxy || o.owned || o.inGarage || o.carried || (o.static && o.noEnter && !o.police) || o === P.vehicle) continue;
+      if (o.remote || o.npcProxy || o.owned || o.inGarage || o.carried || o.noSync || (o.static && o.noEnter && !o.police) || o === P.vehicle) continue;
       if (G.nearestPlayerD2(o.x, o.z) > 260 * 260) continue;
       v.push([o.id, TYPES.indexOf(o.type), o.paint.getHex(), f(o.x), f(o.y), f(o.z), f(o.yaw), f(o.pitch), f(o.roll), f(o.wheelie), (o.siren ? 1 : 0) | (o.destroyed ? 2 : 0), f(o.turret || 0)]);
     }
