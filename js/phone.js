@@ -468,7 +468,7 @@ export class Phone {
       }
     } else if (tab === 'offices' && G.offices) {
       const O = G.offices, cur = O.mine();
-      out += `<div class="ehero"><b>Run it like a business</b><small>One office at a time. Same office upstairs in every tower: Marisol at the front desk (Helicopter Dropoff, Car Service), the planning screen for the Island Raid and the Security Van Takedown, a lounge and bar. The tower decides the location and the garage. Moving trades your old office in at half price.</small></div>`;
+      out += `<div class="ehero"><b>Run it like a business</b><small>One office at a time. Same office upstairs in every tower: Marisol at the front desk (Helicopter Dropoff, Car Service), the planning screen (the Island Raid and the Security Van Takedown are coming soon), a lounge and bar. The tower decides the location and the garage. Moving trades your old office in at half price.</small></div>`;
       for (const h of O.list) {
         const T = O.tier(h), m = cur === h, trade = cur && !m ? Math.round(cur.price * 0.5) : 0;
         out += `<div class="ecard${m ? ' mine' : ''}"><div class="hhead"><b>${escapeHtml(h.name)}</b><span class="etier">${T.stars}</span></div>

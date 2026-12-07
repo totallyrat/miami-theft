@@ -44,6 +44,7 @@ Shared between players: positions, vehicles, wheelies, shooting/damage, chat, lo
 | Wheelie / stoppie (bikes) | Shift / Space | WHEELIE / STOPPIE | LB / RB |
 | Join a race / Bike Race | stop inside the 🏁 / 🏍️ circle for 5 s | same | same |
 | Fly a plane | W/S throttle · A/D bank (and nose wheel) · Shift pull up · Space push down / brake · G landing gear | joystick + PULL UP / DIVE + ⚙ | stick + LB / RB, L3 gear |
+| Fly a helicopter | W/S forward / back · A/D turn · Shift up · Space down | joystick + ▲ UP / ▼ DOWN | stick + LB / RB |
 | Plane Races | walk up to the planning board in your hangar, E | 👆 | X |
 | Heists | the heist board in your Warehouse, E; hold E at checkpoints pads, vault consoles and loot | 👆 (hold) | X (hold) |
 | Phone · map · pause | Tab · M · Esc | 📱 in the bar · tap minimap | Start · Back |
@@ -62,6 +63,13 @@ drifts, skid marks and tyre smoke, cutscenes, and smarter traffic and police. Sw
 
 ## What's in it
 
+- **Offices (Zamazama Estates → 🏢 Offices):** lease one of three towers and make it your office. One office at a time; moving trades your old one in at half price. The office upstairs is the same in all three: what changes is where it is and the garage. **Midtown Works** ($950,000, ★, a bare concrete 5-car garage, by I-95), **Brickell Exchange** ($1,650,000, ★★, a polished 10-car garage) and **Biscayne Crown** ($2,850,000, ★★★, 20 cars over two floors of gold and marble with a turntable, Downtown on the bay). Lease at the leasing desk in the tower lobby, or right in the app.
+- **The elevator ride:** walk up to the elevator in the lobby and press **E** (or tap the button). You stop steering: your character presses the call button, the doors open, they step in and press again, the doors close and the screen goes black, then it fades back in as they walk out into your office. The same elevator goes down to your garage and up to the roof helipad.
+- **Your office floor:** glass walls over the city, your company name on the wall behind reception, a boss desk, a safe, a meeting table, a lounge with a TV, a bar, a wardrobe and the planning screen. The **Island Raid** and the **Security Van Takedown** are on the planning screen as **coming soon**.
+- **Marisol, your receptionist:** talk to her at the front desk, text her in **Messages** or **FaceTime** her (pick what to say from the options on the call). She's not an AI chatbot: you choose from **Helicopter Dropoff**, **Car Service**, what's on the board, or how business is going.
+- **Helicopter Dropoff:** the first helicopter you can fly yourself (police helicopters were AI only). It comes in over the rooftops and lands right next to you (or on your roof pad), and the pilot jumps out and runs off. Get in and fly away; friends can ride along with **F**.
+- **Car Service:** a limo with a chauffeur pulls up next to you. Sit in the back and pick where to go: your waypoint, your office, your garage, your apartments, the casino, the club, the airport and more. It drives off, fades out, and you arrive.
+- **Car interiors:** you can see who's sitting in a car now: the driver and passengers, in simple seats behind the glass. **Shoot the driver** through the window and the car loses control and crashes (it doesn't always blow up).
 - **Street racing.** Watch the **Miami Race** group chat in Messages: when a race is about to be held they drop a 🏁 pin on the map and you have **5 minutes** to get there in a **Race Eligible** car (the real 3D-modelled ones: Brazuca Hatch, Kyoto 130, Bayside Stallion, Rotary RX, Vigilante 392). Stop inside the glowing circle at the pin for 5 seconds to line up on the grid against five AI drivers in cars matched to yours. Side streets are barricaded, chevron boards and a floating arrow show every turn, and the minimap shows the next checkpoint as a yellow dot (no GPS during a race). Six races (sprints and 2-lap circuits) around Brickell, Downtown, Little Havana, Wynwood, the MacArthur Causeway and Ocean Drive. Top 3 win cash.
 - **Bike Races:** their own thing, never mixed with cars. The **Miami Bike Race** chat drops a 🏍️ pin on its own schedule; **any bike** can enter (BMX to Hyperion R1, even a stolen police bike). Same rules: 5 minutes to get there, stop in the circle for 5 s, then five AI riders on bikes matched to your bike's performance index. Six bike routes (the race streets run the other way, circuits are 3 laps). Come off and you have 15 s to pick yourself up and get back on; the AI riders get back on too (race leathers: a spill doesn't kill them).
 - **Race app:** both crews, **Miami Race** 🏁 and **Miami Bike Race** 🏍️. Tap one for a live countdown to its next race (which route it is stays secret until the crew posts it in their group chat; once the pin is up you see the route, the time left to line up and a button to route there), the next four start times on the phone clock, and your own stats: races, wins, podiums, DNFs, win rate, winnings and your best time on every route. The crews' group chats are still in Messages.
@@ -176,6 +184,7 @@ js/milops.js                  Military Ops: chapters, the briefcase cutscene, cr
 js/quickbuck.js               QuickBuck: balance, activity feed, sending money to friends
 js/billboards.js              billboards: placement, the fake-ad atlas, tri-vision flips, LUMEN's live screen + hijack
 js/aitakedown.js              The AI Takedown: steps, Ironveil (chase + on foot), cutscenes, the choice, breakers, core, payouts
+js/offices.js                 Offices: leasing, the lobby elevator scene, the office floor, Marisol, Helicopter Dropoff, Car Service
 js/vossbunker.js              Voss Dynamics Site 9: the compound outside + the bunker (blast door, cameras, server room)
 js/outskirts.js               the Everglades + South Dade: ground, trees, ponds, highways, ROAD CLOSED, base compounds
 js/ride.js                    riding along in friends' cars online (seats + door animations)

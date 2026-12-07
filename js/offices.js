@@ -100,7 +100,7 @@ export class Offices {
         <div class="stats">${escapeHtml(G.map.districtAt(H.cx, H.cz))} · ${Math.round(H.h)} m tall · 🅿️ ${escapeHtml(T.garage)} · 🚁 helipad<br><small>${escapeHtml(T.where)}</small></div>
         ${own ? '<button class="buy" disabled>Your office ✓</button>' : `<button class="buy" data-off="${H.id}">${fmtMoney(H.price)}${trade ? ` <small>(−${fmtMoney(trade)} for ${escapeHtml(cur.name)})</small>` : ''}</button>`}</div>`;
     }).join('');
-    G.ui.dialog(`<h2>🏢 Offices</h2><p class="muted">Same office upstairs in all three: reception, the planning screen for the Island Raid and the Security Van Takedown, a lounge and bar, and Marisol, who'll send you a helicopter or a car. The tower decides the location and the garage. One office at a time: moving trades your old one in at half price.</p><div class="dealer">${cards}</div><p class="muted">You have ${fmtMoney(d.money)}.</p>`, (root) => {
+    G.ui.dialog(`<h2>🏢 Offices</h2><p class="muted">Same office upstairs in all three: reception, the planning screen (the Island Raid and the Security Van Takedown are coming soon), a lounge and bar, and Marisol, who'll send you a helicopter or a car. The tower decides the location and the garage. One office at a time: moving trades your old one in at half price.</p><div class="dealer">${cards}</div><p class="muted">You have ${fmtMoney(d.money)}.</p>`, (root) => {
       root.querySelectorAll('[data-off]').forEach((b) => b.addEventListener('click', () => { if (this.buy(b.dataset.off)) G.ui.closeDialog(); }));
     }, true);
   }
@@ -405,8 +405,9 @@ export class Offices {
     x.fillStyle = '#ffffff'; x.font = 'bold 40px Arial';
     x.fillText('🏝  ISLAND RAID', 34, 128); x.fillText('🚚  SECURITY VAN TAKEDOWN', 34, 228);
     x.fillStyle = '#ffd27a'; x.font = '26px Arial';
-    x.fillText((o.island || 0) ? `Done ${o.island}x · next take: $600k – $1.5M` : 'First take: $2,000,000 · up to 4 crew · stealth or loud', 34, 166);
-    x.fillText(`Done ${o.van || 0}x · $300k – $600k a van`, 34, 266);
+    x.fillText('COMING SOON · Andresk\'s island, up to 4 crew, stealth or loud', 34, 166);
+    x.fillText('COMING SOON · take down an armored truck anywhere in Miami', 34, 266);
+    void o;
   }
   refreshScreen() { const U = this.upDoors.cur && this.upDoors[this.upDoors.cur.id]; if (U && U.screen) redrawTex(U.screen.material.map, (x) => this.drawScreen(x)); }
 
@@ -415,7 +416,7 @@ export class Offices {
     switch (s.k) {
       case 'oelev': G.places.setPrompt('🛗 Elevator', () => this.openElevator(H, 'office')); break;
       case 'reception': G.places.setPrompt('🛎️ Talk to Marisol', () => this.talk()); break;
-      case 'screen': G.places.setPrompt('🗂️ Planning screen: Island Raid · Security Van', () => this.openPlanning(H)); break;
+      case 'screen': G.places.setPrompt('🗂️ Planning screen (coming soon)', () => this.openPlanning(H)); break;
       case 'desk': G.places.setPrompt('💼 Your desk', () => this.openDesk(H)); break;
       case 'safe': G.places.setPrompt('🔒 The office safe', () => { const o = G.save.data.office || {}; G.ui.toast(`🔒 ${fmtMoney(o.earned || 0)} made from this office's jobs so far`); }); break;
       case 'pad': if (G.homes.at && G.homes.at.dest.k === 'roof') G.places.setPrompt('🚁 Call Marisol: a helicopter to this pad', () => this.requestHeli()); break;
@@ -455,15 +456,20 @@ export class Offices {
   openDesk(H) {
     const o = G.save.data.office || {}, T = this.tier(H);
     G.ui.dialog(`<h2>💼 ${escapeHtml(this.company())}</h2><p class="muted">${escapeHtml(H.name)} · ${escapeHtml(G.map.districtAt(H.cx, H.cz))} · ${T.stars}</p>
-      <div class="dealer"><div class="vcard"><div class="vhead"><b>The books</b></div><div class="stats">Island Raids: ${o.island || 0} · Security Vans: ${o.van || 0}<br>Made from office jobs: ${fmtMoney(o.earned || 0)}</div></div>
-      <div class="vcard"><div class="vhead"><b>Perks</b></div><div class="stats">🅿️ ${escapeHtml(T.garage)}<br>🚁 Helicopter Dropoff + 🚘 Car Service from Marisol (Messages, FaceTime, or in person)<br>🗂️ The planning screen: Island Raid + Security Van Takedown</div></div></div>
+      <div class="dealer"><div class="vcard"><div class="vhead"><b>The books</b></div><div class="stats">Office jobs: the Island Raid and the Security Van Takedown are coming soon<br>Made from office jobs: ${fmtMoney(o.earned || 0)}</div></div>
+      <div class="vcard"><div class="vhead"><b>Perks</b></div><div class="stats">🅿️ ${escapeHtml(T.garage)}<br>🚁 Helicopter Dropoff + 🚘 Car Service from Marisol (Messages, FaceTime, or in person)<br>🗂️ The planning screen: Island Raid + Security Van Takedown (coming soon)</div></div></div>
       <div class="row"><button class="primary" data-move>Move offices…</button><button data-close>Close</button></div>`, (root) => {
       root.querySelector('[data-move]').addEventListener('click', () => this.openLeasing(H));
     });
   }
   openPlanning(H) {
     const kinds = [G.islandRaid && 'island', G.secVan && 'van'].filter(Boolean);
-    if (!kinds.length) { G.ui.toast('🗂️ Nothing on the board yet'); return; }
+    if (!kinds.length) {
+      G.ui.dialog(`<h2>🗂️ Operations</h2><div class="dealer"><div class="vcard"><div class="vhead"><b>🏝 Island Raid</b><span class="etier">Coming soon</span></div><div class="stats">Andresk's private island. Up to 4 crew, stealth or loud, more than one way in and out.</div></div>
+        <div class="vcard"><div class="vhead"><b>🚚 Security Van Takedown</b><span class="etier">Coming soon</span></div><div class="stats">Follow an armored truck through Miami and take it down.</div></div></div>
+        <div class="row"><button data-close>Close</button></div>`);
+      return;
+    }
     G.heists.openBoard(this.hq(H), kinds);
   }
   // what the heist board + the office jobs get as their "HQ"
@@ -509,7 +515,7 @@ export class Offices {
     switch (id) {
       case 'heli': return this.requestHeli(true);
       case 'car': return this.requestCar(true);
-      case 'board': return [(o.island || 0) ? `The island's back to normal. Andresk restocked the vault: anywhere from $600k to $1.5M this time.` : `Andresk's island. Two million in the vault the first time, if you can get to it. Up to four of you.`, `And there's always a security van somewhere in Miami: $300k to $600k each. The screen by your desk has the details.`];
+      case 'board': void o; return ['Nothing live yet. There\'s a file on a man called Andresk and his private island, and somebody keeps asking about armored trucks.', 'Both are coming soon. I\'ll let you know the moment the board lights up.'];
       default: return pick(SMALLTALK);
     }
   }
