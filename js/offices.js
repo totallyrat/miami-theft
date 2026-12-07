@@ -434,10 +434,9 @@ export class Offices {
     if (mine && from === 'garage' && it && it.floors > 1) for (let f = 0; f < it.floors; f++) if (f !== it.floor) opts.push({ k: 'level', f, label: `🅿️ Garage level ${f + 1}` });
     if (mine && from !== 'garage') opts.push({ k: 'garage', label: '🅿️ Garage', sub: this.tier(H).garage });
     if (from !== 'roof') opts.push({ k: 'roof', label: '🚁 Roof · helipad' });
-    G.ui.dialog(`<h2>🛗 ${escapeHtml(H.name)}</h2><div class="floors">${opts.map((o, i) => `<button class="floor" data-i="${i}">${o.label}<small>${o.sub || ''}</small></button>`).join('')}</div>`, (root) => {
-      root.querySelectorAll('[data-i]').forEach((b) => b.addEventListener('click', () => {
-        G.ui.closeDialog();
-        const o = opts[+b.dataset.i];
+    for (const o of opts) o.down = o.k === 'lobby' || o.k === 'garage' || (o.k === 'level' && it && o.f < it.floor);
+    // the in-world cabin (elevator.js): pick on the panel, ride, step out
+    G.elevator.open({ title: H.name, opts, onPick: (o) => {
         if (o.k === 'level') { G.ui.fade(); bus.emit('sound', 'elevator'); G.garage.loadFloor(o.f); G.ui.toast(`🅿️ Level ${o.f + 1}`); return; }
         if (from === 'office' && o.k !== 'office') { this.rideDown(H, o.k); return; }
         if (o.k === 'office') {
@@ -446,8 +445,7 @@ export class Offices {
           return;
         }
         G.homes.travel(H, { k: o.k });
-      }));
-    });
+    } });
   }
   // up to the office from the garage or the roof: black, then out of the elevator upstairs
   rideFrom(H) {

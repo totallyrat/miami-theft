@@ -16,19 +16,28 @@ export const QUALITY = {
   // which is what made Ultra crawl there; 2.2 MP is about 1080p and still looks sharp on a tablet. Desktop GPUs get
   // more room (4.6 MP covers 1440p).
   ultra: { name: 'Ultra', res: 1, maxDpr: 2, maxMP: 2.2, maxMPDesktop: 4.6, minDyn: 0.6, draw: 680, traffic: 26, peds: 32, palms: 1, aa: false, lodDist: 150, charDist: 220, ultra: true, details: true },
+  // Ultra (Extra): for strong GPUs. Full device resolution (no 1080p budget), resolution only drops a little when
+  // it has to, 4x MSAA everywhere, sharper and wider sun shadows, more street lamps lighting the scene, a richer
+  // bloom with a light-shaft pass, the city drawn ~40% further with the fog pushed back, and busier streets.
+  extra: { name: 'Ultra (Extra)', res: 1, maxDpr: 3, maxMP: 6, maxMPDesktop: 9, minDyn: 0.85, draw: 950, traffic: 36, peds: 44, palms: 1, aa: false, lodDist: 230, charDist: 300, ultra: true, details: true, extra: true, fog: 0.5 },
 };
+// Ultra, Ultra (Performance) and Ultra (Extra) build different lighting pipelines (shadow maps, lamps, MSAA): moving
+// between them needs a fresh start, the same as going in or out of Ultra
+export const qualityTier = (k) => { const q = QUALITY[k]; return !q || !q.ultra ? 'classic' : q.perf ? 'perf' : q.extra ? 'extra' : 'ultra'; };
 
 // phones + tablets (iPadOS reports itself as a Mac with a touch screen)
 export function isMobileDevice() {
   return /iPhone|iPad|iPod|Android/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 }
 
+// Ultra is the standard now: it runs well on the phones, tablets and computers people play on (its pixel budget and
+// dynamic resolution keep it smooth), and it falls back to High by itself where WebGL2 is missing. Only very weak
+// phones start on Ultra (Performance). Ultra (Extra) is never picked for you: it's for people who know their GPU.
 export function autoQuality() {
   const mobile = isMobileDevice();
   const cores = navigator.hardwareConcurrency || 4;
-  if (mobile && cores <= 4) return 'low';
-  if (mobile) return 'medium';
-  return cores >= 8 ? 'high' : 'medium';
+  if (mobile && cores <= 2) return 'ultraperf';
+  return 'ultra';
 }
 
 // ---------------------------------------------------------------- shared uniforms
@@ -43,7 +52,14 @@ export const U = {
   uFogFar: { value: 360 },
   uTime: { value: 0 },
   uIndoor: { value: 0 },   // 0 outside .. 1 inside a building (steady warm interior light, any time of day)
+  // holes in the sea: the base lift shafts go below sea level, and the sea plane under the map showed through them
+  // (from above, the shaft looked flooded). x, z, radius (0 = unused)
+  uHoles: { value: [0, 1, 2, 3, 4, 5].map(() => new THREE.Vector4(0, 0, 0, 0)) },
 };
+const WATER_HOLES = `uniform vec4 uHoles[6];
+void holes(vec3 w) { for (int i = 0; i < 6; i++) { vec4 h = uHoles[i]; if (h.z > 0.0 && distance(w.xz, h.xy) < h.z) discard; } }
+`;
+export { WATER_HOLES };
 
 // flags stored in the colour alpha channel, decoded as floor(alpha*8+0.5) (see tools/convert_models.py):
 //   0 paint (tinted) · 2 tinted emissive (sirens) / pants on people · 3 rubber · 4 emissive · 5 metal
@@ -228,7 +244,9 @@ function makeWater() {
     fragmentShader: /* glsl */`
       uniform vec3 uFogColor; uniform float uNight; uniform float uTime; uniform vec3 uSunCol; uniform vec3 uAmb;
       varying vec3 vW; varying float vFog;
+      ${WATER_HOLES}
       void main() {
+        holes(vW);
         float w = sin(vW.x * 0.11 + uTime * 0.9) + sin(vW.z * 0.13 - uTime * 0.7) + sin((vW.x + vW.z) * 0.05 + uTime * 0.4);
         vec3 deep = vec3(0.02, 0.32, 0.45); vec3 shallow = vec3(0.1, 0.62, 0.68);
         vec3 c = mix(deep, shallow, 0.5 + 0.12 * w);

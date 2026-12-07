@@ -26,6 +26,10 @@ export class Player {
     this.regenT = 0;
     this.state = 'alive';     // alive | wasted | busted
     this.stateT = 0;
+    // team lives (heists): a job can pick you back up instead of the hospital. Each hook returns null (not its job,
+    // or the crew is out of lives) or { go() } that puts you back on your feet; it spends the life when it says yes
+    this.reviveHooks = [];
+    this.revive = null;
     this.nearVehicle = null;
     this.camMode = 0;
     this.interior = null;     // garage interior etc.
@@ -113,6 +117,7 @@ export class Player {
     if (G.cutscene && G.cutscene.active) { c.animate(dt); return; } // the cutscene drives us
     if (G.heists && G.heists.lobby.open) { c.physics(dt, 0, 0); c.animate(dt); return; } // standing in the heist lobby
     if (G.bases && G.bases.riding) { c.animate(dt); return; } // riding a base lift
+    if (G.elevator && G.elevator.active) return; // in an elevator cabin (elevator.js stands us at the panel)
     if (G.ride && G.ride.active) { G.ride.update(dt, input); return; } // a passenger in a friend's car
     if (this.trans) { this.updateTransition(dt); this.char.weapon = null; return; }
     if (this.activity && !c.vehicle) { this.updateActivity(dt, input); return; }
@@ -592,9 +597,11 @@ export class Player {
     if (this.vehicle) this.exitVehicle(false);
     this.trans = null; // died half-way into / out of a car: the respawn mustn't finish getting in
     this.char.die(); this.state = 'wasted'; this.stateT = 0;
+    this.revive = null;
+    for (const h of this.reviveHooks) { const r = h(); if (r) { this.revive = r; break; } }
     if (G.cutscene && G.cutscene.enabled) G.cutscene.wasted();
     this.endTrick();
-    bus.emit('playerWasted');
+    bus.emit('playerWasted', !!this.revive); // true: a team life was spent, the job carries on
     G.ui.bigText('WASTED', '#ff3b3b');
     bus.emit('sound', 'wasted');
   }
@@ -617,6 +624,14 @@ export class Player {
     this.stateT += dt;
     if (this.state === 'busted') { c.pose.handsUp = true; c.pose.walk = 0; }
     c.animate(dt);
+    if (this.stateT > 4.5 && this.state === 'wasted' && this.revive) {
+      const rv = this.revive; this.revive = null;
+      c.pose.handsUp = false;
+      rv.go();
+      if (this.state !== 'alive') this.spawnAt(c.x, c.z, c.yaw); // (the job couldn't place you: right here, then)
+      bus.emit('playerRespawn', false);
+      return;
+    }
     if (this.stateT > 4.5) {
       const busted = this.state === 'busted';
       const pois = G.map.pois.filter((p) => p.type === (busted ? 'police' : 'hospital'));
@@ -688,7 +703,7 @@ export class Player {
     if (this.interior) dist = Math.min(dist, this.interior.camMax || 3.2);
     // riding a base lift: in close, looking down at you, inside the shaft and never under the platform
     const lh = G.bases && G.bases.camHint;
-    if (lh) { dist = Math.min(dist, lh.dist); if (this.lookIdle > 0.6) this.camPitch = smooth(this.camPitch, lh.pitch, 0.6 + lh.k * 2.4, dt); }
+    if (lh) { dist = Math.min(dist, lh.dist); if (this.lookIdle > 0.6) this.camPitch = smooth(this.camPitch, lh.pitch, lh.rate || 0.6 + lh.k * 2.4, dt); }
     const fl = c.floorRef;
     if (fl && !fl.open) dist = Math.min(dist, 2.9);
     const foc = this.camFocus;
@@ -717,6 +732,7 @@ export class Player {
     const g = lh ? lh.floor : fl ? fl.y : G.map.groundY(cx, cz);
     if (cy < g + 0.4) cy = g + 0.4;
     if (fl && !fl.open && cy > fl.y + 2.75) cy = fl.y + 2.75; // under the ceiling
+    if (lh && lh.ceil !== undefined && cy > lh.ceil) cy = Math.max(lh.ceil, g + 0.4); // under a base lift's blast doors
     // shake
     const sh = G.weapons.shake;
     if (sh > 0) { cx += rand(-1, 1) * sh * 0.3; cy += rand(-1, 1) * sh * 0.3; cz += rand(-1, 1) * sh * 0.3; }

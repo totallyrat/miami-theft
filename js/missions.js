@@ -135,7 +135,7 @@ export class Missions {
     bus.on('robbed', (s) => this.event('robbed', s));
     bus.on('vaultOpened', (s) => this.event('vault', s));
     bus.on('lostCops', () => this.event('lost'));
-    bus.on('playerWasted', () => this.active && this.fail('You got wasted.'));
+    bus.on('playerWasted', (revived) => this.active && !revived && this.fail('You got wasted.'));
     bus.on('playerBusted', () => this.active && this.fail('You got busted.'));
     bus.on('trickDone', (t) => this.event('trick', t));
     bus.on('pickup', (k) => { const m = this.active; if (m && m.stepData && m.def.steps[m.step] && m.def.steps[m.step].type === 'loot' && k.kind === 'cash') m.stepData.got++; });

@@ -52,19 +52,25 @@ export class Drones {
     if (G.player.interior || (G.homes && G.homes.at)) { G.ui.toast(G.garage.interior ? "You're already in a garage!" : 'Head outside first, the drone needs a street'); return false; }
     if (!G.save.spend(100)) { G.ui.toast('Car delivery costs $100'); return false; }
     rec.out = true; G.save.dirty();
-    const o = { label: VEH[rec.type].name, icon: VEH[rec.type].kind === 'bike' ? '🏍️' : '🚗', rec, eta: 5, t: 0, car: true };
+    // the drone lifts it out of the garage it's parked in and flies it over: across town takes a while
+    const home = G.garage && G.garage.homeOf ? G.garage.homeOf(rec) : null, pc = G.player.char;
+    const far = home ? dist(home.x, home.z, pc.x, pc.z) : 70;
+    const eta = Math.round(clamp(5 + far / 75, 5, 40));
+    const o = { label: VEH[rec.type].name, icon: VEH[rec.type].kind === 'bike' ? '🏍️' : '🚗', rec, eta, t: 0, car: true, from: home && home.name };
     this.orders.push(o);
-    this.launch('car', 5, o);
-    G.ui.toast(`🚁 Zamazama Car: your ${VEH[rec.type].name} lands in 5s`);
+    this.launch('car', eta, o, home && far > 60 ? home : null);
+    G.ui.toast(`🚁 Zamazama Car: your ${VEH[rec.type].name} is leaving ${home ? home.name : 'the garage'}, lands in ${eta}s`);
     bus.emit('garageChanged');
     return o;
   }
 
-  launch(kind, eta, order) {
+  launch(kind, eta, order, from) {
     const P = G.player.char;
     const a = rand(0, Math.PI * 2);
     const R = kind === 'car' ? 70 : 60;
     const d = { kind, order, t: 0, eta, x: P.x + Math.cos(a) * R, y: 45, z: P.z + Math.sin(a) * R, yaw: 0, phase: 'fly', sx: 0, sz: 0 };
+    // from a garage: out of its door, up over the rooftops, across, and down to you
+    if (from) { d.x = from.x + Math.sin(from.yaw || 0) * 6; d.z = from.z + Math.cos(from.yaw || 0) * 6; d.y = 5; d.cruise = true; d.y0 = 5; }
     d.sx = d.x; d.sz = d.z;
     if (kind === 'car') {
       const v = G.vehicles.spawn(order.rec.type, d.x, d.z, 0, order.rec.paint);
@@ -105,7 +111,10 @@ export class Drones {
         const dx = tx - d.x, dz = tz - d.z;
         const step = Math.min(1, dt / remain);
         d.x += dx * step; d.z += dz * step;
-        d.y += ((d.kind === 'car' ? 14 : 8) - d.y) * step;
+        if (d.cruise) { // climb to 75 m, cruise, then come down over the last stretch
+          const k = d.t / Math.max(0.1, d.eta - 1.5), want = k < 0.2 ? d.y0 + (75 - d.y0) * (k / 0.2) : k < 0.75 ? 75 : 75 + (14 - 75) * ((k - 0.75) / 0.25);
+          d.y += (want - d.y) * Math.min(1, dt * 4);
+        } else d.y += ((d.kind === 'car' ? 14 : 8) - d.y) * step;
         d.yaw = Math.atan2(dx, dz);
         if (d.t >= d.eta - 1.5) d.phase = 'down';
       } else if (d.phase === 'down') {

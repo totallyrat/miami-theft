@@ -21,7 +21,7 @@ function defaults() {
     garageIndex: 0,
     missions: { done: {}, zz: 0 },
     stats: { robberies: 0, vaults: 0, bestWheelie: 0, earned: 0, kills: 0, missions: 0 },
-    settings: { quality: 'auto', fpsCap: 60, showFps: false, invertY: false, aimAssist: false, volume: 0.7, music: 0.45, sens: 1, server: '' },
+    settings: { quality: 'auto', fpsCap: 60, showFps: false, invertY: false, aimAssist: false, flightAssist: true, volume: 0.7, music: 0.45, sens: 1, server: '' },
     pos: null,
     hour: 18.2,
     tutorial: true,
@@ -30,6 +30,7 @@ function defaults() {
     hangars: [],                       // MIA hangar ids (Zamazama Estates)
     warehouses: [],                    // Warehouse (heist HQ) ids (Dark Estates)
     bases: [],                         // Underground Base ids (Dark Estates)
+    basePlanes: {},                    // base id -> planes you parked in its Underground Hangar [{ type, paint }]
     baseUps: {},                       // base id -> upgrades bought for it (living, gym, drone, hangar, tunnel)
     fitness: { str: 0, sta: 0 },
     story: 0,                          // Tony main story chapter

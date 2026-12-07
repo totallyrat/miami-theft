@@ -60,8 +60,20 @@ physically based lighting with real-time sun shadows and sky reflections, bloom 
 them that light up at night, street-light pools, glossy clearcoat car paint, hi-res models (an extra 1.8 MB download), building and street
 detail (facade fins, balconies, traffic lights, hydrants, bus shelters), lit and stocked shop interiors, a tyre-slip driving model with
 drifts, skid marks and tyre smoke, cutscenes, and smarter traffic and police. Switching to or from Ultra reloads the game.
+**Ultra is the default now** (Auto picks it on everything except very low-end phones, which get Ultra (Performance)). Got a strong
+device? **Ultra (Extra)** adds on top: sharper and wider sun shadows (4K shadow map), 8 street lights at once, always-on MSAA, a deeper
+4-level bloom, god rays from the sun, up to 3× resolution on high-DPI screens, longer draw distance and more traffic and people.
 
 ## What's in it
+
+**The Ultra update:**
+- **In-world elevators:** every floor picker (apartment towers, hotels, gyms, rooftop bars, offices, garages) is a cabin now. The camera sits behind your back looking at the control panel, and the panel is a touchscreen: tap a floor, the doors shut, the cabin rides, a ding, and you step out. Locked floors flash red; **Stay here** takes you back out.
+- **Heists have 3 team lives** (Casino, Government Raid, Military Ops, Island Raid, Security Van): die with a life left and you're back up outside the van; lose them all and the job's over for everyone. Guards (and their takedowns) are synced across the whole crew online.
+- **Garages keep their own cars:** cars stored in an office, apartment or base garage stay there, and a car you order (Zamazama Car) is driven over from the garage it's in (the ETA depends on how far that is). The app lists your cars by garage.
+- **The bunker lift** rides all the way down a lit shaft with no cut, and the blast doors close over your head as you reach the bottom (and open as you come up).
+- **Planes:** fly any plane down your bunker's plane lift and it's **kept in the hangar** (two bays of your own next to the three house planes; full? pick one to let go). Wrecked? Insurance puts it back. **Flight assist** (Settings, on by default): let go of the stick and the plane levels off, turns hold their height, the bank stops at 60° (the Corkscrew still rolls), and it won't let you stall. Flaps come out with the gear at low speed, so every plane (the jet too) gets off the bunker strips. Near your bunker airstrip in the air, **🛬 Auto-land** flies the circuit, lands, turns round and taxis onto the plane lift; tap again to take back the controls.
+- **Casino:** the gaming floor's inside walls are solid now. **Reba's The Big One** pays **$700,000**.
+
 
 - **Offices (Zamazama Estates → 🏢 Offices):** lease one of three towers and make it your office. One office at a time; moving trades your old one in at half price. The office upstairs is the same in all three: what changes is where it is and the garage. **Midtown Works** ($950,000, ★, a bare concrete 5-car garage, by I-95), **Brickell Exchange** ($1,650,000, ★★, a polished 10-car garage) and **Biscayne Crown** ($2,850,000, ★★★, 20 cars over two floors of gold and marble with a turntable, Downtown on the bay). Lease at the leasing desk in the tower lobby, or right in the app.
 - **The elevator ride:** walk up to the elevator in the lobby and press **E** (or tap the button). You stop steering: your character presses the call button, the doors open, they step in and press again, the doors close and the screen goes black, then it fades back in as they walk out into your office. The same elevator goes down to your garage and up to the roof helipad.
@@ -120,7 +132,7 @@ drifts, skid marks and tyre smoke, cutscenes, and smarter traffic and police. Sw
 - **Easier missions:** more health, enemies come in waves instead of all at once and shoot a bit worse. Police below 4 stars stop trying to run you over, and getting hit by a car knocks you down to half health instead of killing you.
 - **Three storylines on the same chapter system.** None are in the Jobs app: each chapter waits at a lettered marker on the map.
   - **San Fuerarara (green S):** 7 chapters in Fuera Streets with El Santo, Chato, Lupe and Flaco. Told mostly through **walk-and-talk scenes**: people gesture as they speak, turn to whoever is talking, walk you through the neighbourhood, and argue around El Santo's chair inside El Patio. You keep control, at walking pace, without phone or weapons. Chato and the family **ride along and fight with you**; sometimes you **follow** Chato's lowrider to a job, sometimes you **tail** a suspected rat without getting spotted. Defend El Patio from a drive-by, tag rival walls, and take the fight to Hammerhead at the docks. Finishing it makes you familia (the Fuera colours outfit, friendly homies) and pays $25,000.
-  - **Reba McReba: The Big One (cyan R):** 6 chapters. Case the Gold Coast Federal Reserve, rescue the hacker Pixel from the Barracudas, race Wheels for his loyalty, tail the bank manager home for his override card, steal an armoured truck with Knuckles, then the heist: the crew comes in with you, Pixel hacks the security gate while you hold off SWAT, you drill the giant vault, grab the gold and escape. The hideout is Pier 9, a warehouse on the Port of Miami docks. $250,000.
+  - **Reba McReba: The Big One (cyan R):** 6 chapters. Case the Gold Coast Federal Reserve, rescue the hacker Pixel from the Barracudas, race Wheels for his loyalty, tail the bank manager home for his override card, steal an armoured truck with Knuckles, then the heist: the crew comes in with you, Pixel hacks the security gate while you hold off SWAT, you drill the giant vault, grab the gold and escape. The hideout is Pier 9, a warehouse on the Port of Miami docks. $700,000.
   - **Tony (pink T):** unchanged.
 - **Real people:** every pedestrian, shopkeeper, dealer, gangster and story character is now a proper textured 3D model (14 different citizens, Fuera Streets gangsters, Tony, Reba and the crews), drawn with the same one-draw-call-per-model trick. The skin stretches smoothly across elbows, knees, shoulders and hips (blend zones fitted to each model's seams), so no gaps open up when limbs bend. FaceTime shows the real person too.
 - **Fuera Streets:** a new, sketchier district west of Red Road, across the old rail line under the "Bienvenidos" arch. Small run-down houses behind chain-link fences, graffiti, burnt-out cars in empty lots, basketball courts, San Fuerarara crews hanging out on corners, and lowriders everywhere. Tacos El Santo (+HP), Hop City Customs (buy a lowrider, then hold WHEELIE to hop and STOPPIE to rock it side to side), Fuera Liquors, and El Patio, the gang's clubhouse. Homies get angry if you start trouble, until you're familia.
@@ -179,7 +191,9 @@ js/map.js, js/city.js         Miami layout (seeded) and the chunked geometry + c
 js/archi.js                   building types, shop fronts + interiors, murals, plazas, sky bridges
 js/metro.js                   Metrorail guideway, stations and trains
 js/airport.js                 Miami International Airport, gates, hangars + planning boards, trespassing
-js/flight.js                  flight model (forces, stall, gear, wing loss, landings) + AI autopilot
+js/flight.js                  flight model (forces, stall, flaps, gear, wing loss, landings), flight assist, AI autopilot
+js/autoland.js                Auto-land onto your bunker airstrip (circuit, glide path, flare, rollout, taxi to the lift)
+js/elevator.js                The in-world elevator cabin with the touchscreen floor panel (all floor pickers use it)
 js/airrace.js                 Plane Races (courses, rings, AI pilots) + Tony's hangar chat
 js/heists.js                  Warehouses + heists: planning board, crews, pickups, checkpoints, guards, vault, loot, payouts, online sync
 js/casinobh.js                the Flamingo Casino back of house: parking P1, deliveries P2, security B1, the vault B2

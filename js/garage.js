@@ -53,6 +53,15 @@ export class Garages {
     }
   }
   bonusFor(H) { return this.bonus.find((g) => g.home === H); }
+  // where a stored car lives: the garage's name and its street door (Zamazama Car flies it out of there)
+  homeOf(rec) {
+    const loc = rec && rec.loc, main = G.places.myGarage();
+    if (!loc) return { key: 'main', name: main.name || 'Your garage', icon: '🅿️', x: main.doorX, z: main.doorZ, yaw: main.yaw };
+    if (loc.startsWith('base:') && G.bases) { const B = G.bases.list.find((b) => b.loc === loc); if (B) return { key: loc, name: B.name, icon: '⛁', x: B.x, z: B.z, yaw: 0 }; }
+    const g = this.bonus.find((b) => b.loc === loc);
+    if (g) return { key: loc, name: g.home.name, icon: g.office ? '🏢' : '🏙️', x: g.doorX, z: g.doorZ, yaw: g.yaw };
+    return { key: loc, name: 'Garage', icon: '🅿️', x: main.doorX, z: main.doorZ, yaw: main.yaw };
+  }
   hasAccess(g) { return g.bonus ? !!(G.homes && G.homes.ownsIn(g.home)) : g === this.mine(); }
 
   mine() { return this.list[G.places.myGarageIndex()] || this.list[0]; }

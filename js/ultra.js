@@ -3,7 +3,7 @@
 // Everything here is only created when the Ultra preset is picked, so slow devices never pay for it.
 import * as THREE from './three.js';
 import { G, clamp, lerp, smooth } from './game.js';
-import { U, MAT } from './render.js';
+import { U, MAT, WATER_HOLES } from './render.js';
 
 const toLin = (c) => c.clone().convertSRGBToLinear();
 const _warm = new THREE.Color(1.0, 0.86, 0.68), _warmG = new THREE.Color(0.42, 0.33, 0.25);
@@ -277,7 +277,9 @@ export function ultraWaterMaterial(skyMat) {
       uniform vec3 uFogColor; uniform float uNight; uniform float uTime; uniform vec3 uZen; uniform vec3 uHor; uniform vec3 uSunV; uniform vec3 uSunC;
       varying vec3 vW; varying float vFog;
       vec2 wave(vec2 p, vec2 dir, float fr, float sp, float amp) { float ph = dot(p, dir) * fr + uTime * sp; return dir * cos(ph) * amp * fr; }
+      ${WATER_HOLES}
       void main() {
+        holes(vW);
         vec2 p = vW.xz;
         vec2 g = wave(p, normalize(vec2(1.0, 0.3)), 0.12, 1.1, 0.35) + wave(p, normalize(vec2(-0.4, 1.0)), 0.21, 1.6, 0.18)
                + wave(p, normalize(vec2(0.7, -0.7)), 0.47, 2.3, 0.07) + wave(p, normalize(vec2(-0.9, -0.2)), 1.3, 3.1, 0.02);
@@ -323,12 +325,15 @@ export class UltraFX {
     this.sun.castShadow = true;
     const sc = this.sun.shadow;
     const perf = this.perf = !!R.q.perf;
-    sc.mapSize.set(perf ? 1024 : 2048, perf ? 1024 : 2048);
-    const ext = perf ? 42 : 75;
+    // Ultra (Extra): a 4096 map over a 120 m box: shadows reach about 60% further and are still sharper up close
+    const extra = this.extra = !!R.q.extra;
+    const ms = perf ? 1024 : extra ? 4096 : 2048;
+    sc.mapSize.set(ms, ms);
+    const ext = perf ? 42 : extra ? 120 : 75;
     if (perf) { sc.autoUpdate = false; this.shadowTick = 0; } // shadows refresh at half rate
     sc.camera.left = -ext; sc.camera.right = ext; sc.camera.top = ext; sc.camera.bottom = -ext;
     sc.camera.near = 1; sc.camera.far = 600;
-    sc.bias = -0.0004; sc.normalBias = 0.05; sc.radius = perf ? 1 : 1.6;
+    sc.bias = -0.0004; sc.normalBias = 0.05; sc.radius = perf ? 1 : extra ? 2 : 1.6;
     this.shadowExt = ext;
     scene.add(this.sun); scene.add(this.sun.target);
     this.hemi = new THREE.HemisphereLight(0x8899bb, 0x443322, 0.9);
@@ -336,7 +341,7 @@ export class UltraFX {
     // street light pool (fixed count -> no shader recompiles). Every point light is paid for by every lit pixel,
     // so 4 (the nearest) on Ultra: the 5th and 6th nearest pools barely showed
     this.lamps = [];
-    for (let i = 0; i < (this.perf ? 2 : 4); i++) { const l = new THREE.PointLight(0xffc27a, 0, 26, 2); scene.add(l); this.lamps.push(l); }
+    for (let i = 0; i < (this.perf ? 2 : extra ? 8 : 4); i++) { const l = new THREE.PointLight(0xffc27a, 0, 26, 2); scene.add(l); this.lamps.push(l); }
     // the headlight stays in the light list at intensity 0 when it's off: switching it in and out changed the
     // light count, which recompiled every material on screen (a stutter each time you got in a car at night)
     this.head = new THREE.SpotLight(0xfff1d6, 0, 60, 0.5, 0.5, 1.5);
@@ -354,9 +359,9 @@ export class UltraFX {
     // be written out and resolved every frame, which is a lot of memory traffic for a tablet GPU, and on a high-DPI
     // screen the extra pixels already smooth the edges. Everyone else gets the cheap FXAA in the composite pass.
     const w = 4, h = 4;
-    this.msaa = !this.perf && !R.mobile && R.basePixelRatio() < 1.4;
+    this.msaa = extra || (!this.perf && !R.mobile && R.basePixelRatio() < 1.4); // Extra: MSAA everywhere
     this.rt = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, samples: this.msaa ? 4 : 0, depthBuffer: true });
-    this.bl = [0, 1, 2].map(() => [new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType }), new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType })]);
+    this.bl = (extra ? [0, 1, 2, 3] : [0, 1, 2]).map(() => [new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType }), new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType })]);
     this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2));
     this.quad.frustumCulled = false;
     this.qScene = new THREE.Scene(); this.qScene.add(this.quad);
@@ -368,8 +373,16 @@ export class UltraFX {
         c += (texture2D(tIn, vUv + uDir * 1.385).rgb + texture2D(tIn, vUv - uDir * 1.385).rgb) * 0.316;
         c += (texture2D(tIn, vUv + uDir * 3.231).rgb + texture2D(tIn, vUv - uDir * 3.231).rgb) * 0.07;
         gl_FragColor = vec4(c, 1.0); }`, { tIn: { value: null }, uDir: { value: new THREE.Vector2() } });
+    // Ultra (Extra): light shafts. A radial blur of the blurred bright pass toward the sun's spot on screen, so the
+    // sun breaking between towers (or through palms) throws rays. Done at quarter resolution, then added on top.
+    this.mRays = fsq(`uniform sampler2D tIn; uniform vec2 uSun; uniform float uAspect; varying vec2 vUv;
+      void main(){ vec2 d = (uSun - vUv) / 32.0; vec2 p = vUv; float w = 1.0; vec3 acc = vec3(0.0);
+        for (int i = 0; i < 32; i++) { p += d; acc += texture2D(tIn, clamp(p, 0.001, 0.999)).rgb * w; w *= 0.955; }
+        float fall = 1.0 - smoothstep(0.0, 1.1, length((vUv - uSun) * vec2(uAspect, 1.0)));
+        gl_FragColor = vec4(min(acc / 32.0, vec3(4.0)) * fall * fall, 1.0); }`, { tIn: { value: null }, uSun: { value: new THREE.Vector2(0.5, 0.5) }, uAspect: { value: 1 } });
+    this.rays = extra ? new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType }) : null;
     this.mComp = fsq(/* glsl */`
-      uniform sampler2D tScene; uniform sampler2D tB0; uniform sampler2D tB1; uniform sampler2D tB2; uniform float uFxaa;
+      uniform sampler2D tScene; uniform sampler2D tB0; uniform sampler2D tB1; uniform sampler2D tB2; uniform sampler2D tB3; uniform sampler2D tRays; uniform float uB3; uniform float uRays; uniform float uFxaa;
       uniform float uBloom; uniform float uExposure; uniform float uSat; uniform float uGray; uniform float uTime; uniform float uVig; uniform vec2 uRes;
       varying vec2 vUv;
       vec3 aces(vec3 x) { const float a = 2.51, b = 0.03, c = 2.43, d = 0.59, e = 0.14; return clamp((x * (a * x + b)) / (x * (c * x + d) + e), 0.0, 1.0); }
@@ -386,7 +399,9 @@ export class UltraFX {
           if (range > 0.08 * max(lc, 0.1)) c = mix(c, (n + s2 + e + w) * 0.25, 0.55);
         }
         vec3 bloom = texture2D(tB0, vUv).rgb * 0.5 + texture2D(tB1, vUv).rgb * 0.7 + texture2D(tB2, vUv).rgb * 0.9;
+        if (uB3 > 0.0) bloom += texture2D(tB3, vUv).rgb * uB3;
         c += bloom * uBloom;
+        if (uRays > 0.0) c += texture2D(tRays, vUv).rgb * uRays;
         c *= uExposure;
         c = aces(c);
         c = pow(c, vec3(1.0 / 2.2));
@@ -399,8 +414,10 @@ export class UltraFX {
         c *= 1.0 - dot(q, q) * uVig;
         c += (fract(sin(dot(vUv * uRes + uTime, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) * 0.018;
         gl_FragColor = vec4(c, 1.0);
-      }`, { tScene: { value: null }, tB0: { value: null }, tB1: { value: null }, tB2: { value: null }, uBloom: { value: 0.6 }, uExposure: { value: 1 }, uSat: { value: 1.12 }, uGray: { value: 0 }, uTime: { value: 0 }, uVig: { value: 0.9 }, uRes: { value: new THREE.Vector2(1, 1) }, uFxaa: { value: 0 } });
+      }`, { tScene: { value: null }, tB0: { value: null }, tB1: { value: null }, tB2: { value: null }, uBloom: { value: 0.6 }, uExposure: { value: 1 }, uSat: { value: 1.12 }, uGray: { value: 0 }, uTime: { value: 0 }, uVig: { value: 0.9 }, uRes: { value: new THREE.Vector2(1, 1) }, uFxaa: { value: 0 }, tB3: { value: null }, tRays: { value: null }, uB3: { value: 0 }, uRays: { value: 0 } });
     this.mComp.uniforms.uFxaa.value = this.msaa ? 0 : 1;
+    if (extra) this.mComp.uniforms.uB3.value = 0.8; // a wide fourth glow: neon and headlights carry further
+    this.sunScr = new THREE.Vector3(); this.camDir = new THREE.Vector3();
     this.gray = 0;
     this.size = new THREE.Vector2();
   }
@@ -412,6 +429,7 @@ export class UltraFX {
     this.rt.setSize(w, h);
     let bw = w >> (this.perf ? 2 : 1), bh = h >> (this.perf ? 2 : 1);
     for (const [a, b] of this.bl) { a.setSize(Math.max(2, bw), Math.max(2, bh)); b.setSize(Math.max(2, bw), Math.max(2, bh)); bw >>= 1; bh >>= 1; }
+    if (this.rays) this.rays.setSize(Math.max(2, w >> 2), Math.max(2, h >> 2));
     this.mComp.uniforms.uRes.value.set(w, h);
   }
 
@@ -491,6 +509,16 @@ export class UltraFX {
       R.scene.environment = this.env.texture;
       if (old) old.dispose();
     }
+    if (this.rays) {
+      // where the sun is on screen, and how strongly it shafts: daytime, outdoors, roughly in front of the camera
+      cam.getWorldDirection(this.camDir);
+      const facing = this.camDir.dot(sd);
+      this.sunScr.copy(sd).multiplyScalar(1000).add(cam.position).project(cam);
+      const k = facing > 0.1 ? clamp((facing - 0.1) * 2.5, 0, 1) * (1 - night) * (1 - U.uIndoor.value) * clamp(sd.y * 6, 0, 1) : 0;
+      this.mComp.uniforms.uRays.value = k * 0.55;
+      this.mRays.uniforms.uSun.value.set(this.sunScr.x * 0.5 + 0.5, this.sunScr.y * 0.5 + 0.5);
+      this.mRays.uniforms.uAspect.value = cam.aspect;
+    }
     this.mComp.uniforms.uTime.value = (this.mComp.uniforms.uTime.value + 1.3) % 100;
     this.mComp.uniforms.uExposure.value = lerp(1.0, 1.35, night);
     this.gray = smooth(this.gray, G.player && G.player.state === 'wasted' ? 0.85 : 0, 2, dt);
@@ -533,7 +561,7 @@ export class UltraFX {
     this.mBright.uniforms.tIn.value = this.rt.texture;
     this.mBright.uniforms.uThresh.value = 1.1;
     this.pass(this.mBright, this.bl[0][0]);
-    const levels = this.perf ? 2 : 3;
+    const levels = this.perf ? 2 : this.extra ? 4 : 3;
     for (let i = 0; i < levels; i++) {
       const [a, b] = this.bl[i];
       if (i > 0) { this.mBlur.uniforms.tIn.value = this.bl[i - 1][0].texture; this.mBlur.uniforms.uDir.value.set(0, 0); this.pass(this.mBlur, a); }
@@ -541,7 +569,12 @@ export class UltraFX {
       this.mBlur.uniforms.tIn.value = b.texture; this.mBlur.uniforms.uDir.value.set(0, 1 / a.height); this.pass(this.mBlur, a);
     }
     const u = this.mComp.uniforms;
-    u.tScene.value = this.rt.texture; u.tB0.value = this.bl[0][0].texture; u.tB1.value = this.bl[1][0].texture; u.tB2.value = this.bl[levels - 1][0].texture;
+    u.tScene.value = this.rt.texture; u.tB0.value = this.bl[0][0].texture; u.tB1.value = this.bl[1][0].texture; u.tB2.value = this.bl[Math.min(2, levels - 1)][0].texture;
+    if (this.extra) {
+      u.tB3.value = this.bl[3][0].texture;
+      if (u.uRays.value > 0.001) { this.mRays.uniforms.tIn.value = this.bl[1][0].texture; this.pass(this.mRays, this.rays); }
+      u.tRays.value = this.rays.texture;
+    }
     this.pass(this.mComp, null);
   }
 }

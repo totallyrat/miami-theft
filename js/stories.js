@@ -519,7 +519,7 @@ export const REBA = [
     outro: 'Everything is ready.', noPayout: true },
 
   // -------------------------------------------------------------- 6
-  { id: 'reba6', title: 'The Big One', meet: 'scene', contact: 'reba', pay: 250000, req: 'drill',
+  { id: 'reba6', title: 'The Big One', meet: 'scene', contact: 'reba', pay: 700000, req: 'drill',
     where: hideoutDoor('Pier 9'), desc: 'Rob the Gold Coast Federal Reserve with the crew.',
     buddies: [{ id: 'reba', model: 'reba', fromScene: 'reba', gun: 'smg' }, { id: 'knuckles', model: 'crew', fromScene: 'knuckles', gun: 'shotgun' }, { id: 'pixel', model: 'cit03', fromScene: 'pixel' }],
     *scene(S) {
@@ -561,7 +561,7 @@ export const REBA = [
           ['pixel', "WE DID IT. We did it! I'm never doing that again. When's the next one?"],
           ['knuckles', "Forty million."],
           ['wheels', "Thirty-nine. I scratched the van."],
-          ['reba', "Twenty-two jobs and this is the first one I'll remember. Your cut. Two hundred and fifty thousand, clean."],
+          ['reba', "Twenty-two jobs and this is the first one I'll remember. Your cut. Seven hundred thousand, clean."],
           ['reba', "Lie low. Spend it slowly. And when I call again... answer."],
         ]);
         S.act('reba', 'wave');

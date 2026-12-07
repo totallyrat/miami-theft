@@ -608,6 +608,8 @@ body.cutscene #hud > *:not(#toasts):not(#bigtext):not(#tags), body.cutscene #tou
 #heisthud .hh-v, #isleHud .hh-v, #vanHud .hh-v { margin-top: 6px; font-size: 22px; font-weight: 900; color: #3dff8b; }
 #heisthud .hh-v.hot, #isleHud .hh-v.hot, #vanHud .hh-v.hot { color: #ff4d4d; animation: blink 0.5s steps(2) infinite; }
 #heisthud .hh-b, #isleHud .hh-b, #vanHud .hh-b, #heisthud .hh-m, #isleHud .hh-m, #vanHud .hh-m { margin-top: 4px; opacity: 0.9; }
+#heisthud .hh-l, #isleHud .hh-l, #vanHud .hh-l { margin-top: 4px; font-size: 12px; letter-spacing: 1px; }
+#heisthud .hh-l small, #isleHud .hh-l small, #vanHud .hh-l small { letter-spacing: 0; opacity: 0.7; font-size: 10px; text-transform: uppercase; }
 #heisthud .hh-s, #isleHud .hh-s, #vanHud .hh-s, #heisthud .hh-c, #isleHud .hh-c, #vanHud .hh-c { display: flex; align-items: center; gap: 6px; margin-top: 6px; flex-wrap: wrap; }
 #heisthud .hh-s i, #isleHud .hh-s i, #vanHud .hh-s i, #heisthud .hh-c i, #isleHud .hh-c i, #vanHud .hh-c i { flex: 1; min-width: 80px; height: 6px; background: rgba(255, 255, 255, 0.15); border-radius: 0; overflow: hidden; display: block; }
 #heisthud .hh-s i b, #isleHud .hh-s i b, #vanHud .hh-s i b { display: block; height: 100%; background: #ffd23f; }

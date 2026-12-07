@@ -15,10 +15,13 @@ const RHO = 1.225, GR = 9.81;
 export const AERO = {
   cessna: { m: 1100, S: 16.2, cl0: 0.3, cla: 5.0, as: 0.27, cd0: 0.032, k: 0.06, Ts: 3600, Vd: 64, prop: true, pitch: 1.0, roll: 1.5, yaw: 0.55, gearCd: 0.016, span: 11, vr: 27, wy: 2.45 },
   stunt: { m: 950, S: 10.7, cl0: 0.05, cla: 5.4, as: 0.3, cd0: 0.03, k: 0.07, Ts: 6200, Vd: 92, prop: true, pitch: 1.9, roll: 2.8, yaw: 1.0, gearCd: 0.014, span: 8, vr: 30, wy: 0.8 },
-  jet: { m: 9000, S: 33, cl0: 0.25, cla: 5.2, as: 0.26, cd0: 0.045, k: 0.05, Ts: 31000, Vd: 145, prop: false, pitch: 0.75, roll: 1.4, yaw: 0.35, gearCd: 0.02, span: 13.5, vr: 58, wy: 1.35 },
+  jet: { m: 7000, S: 33, cl0: 0.25, cla: 5.2, as: 0.26, cd0: 0.045, k: 0.05, Ts: 31000, Vd: 145, prop: false, pitch: 0.75, roll: 1.4, yaw: 0.35, gearCd: 0.02, span: 13.5, vr: 58, wy: 1.35 },
   airliner: { m: 60000, S: 125, cl0: 0.35, cla: 5.0, as: 0.27, cd0: 0.04, k: 0.045, Ts: 215000, Vd: 128, prop: false, pitch: 0.45, roll: 0.65, yaw: 0.22, gearCd: 0.02, span: 34, vr: 68, wy: 2.6 },
 };
-export const stallSpeed = (a) => Math.sqrt(2 * a.m * GR / (RHO * a.S * (a.cl0 + a.cla * a.as)));
+export const stallSpeed = (a, flap = 0) => Math.sqrt(2 * a.m * GR / (RHO * a.S * (a.cl0 + a.cla * a.as + FLAP_CL * flap)));
+// flaps come out with the landing gear below ~75% of the design speed: more lift (lower stall and rotation speeds for
+// short strips like the bunkers'), a bit more drag
+const FLAP_CL = 0.35, FLAP_CD = 0.012;
 
 const _q = new THREE.Quaternion(), _e = new THREE.Euler(0, 0, 0, 'YXZ'), _ax = new THREE.Vector3();
 const F = new THREE.Vector3(), FW = new THREE.Vector3(), UP = new THREE.Vector3(), LF = new THREE.Vector3(), VH = new THREE.Vector3(), LD = new THREE.Vector3();
@@ -60,8 +63,11 @@ export function updatePlane(v, dt) {
   // landing gear moves over ~2 s
   v.gearT = clamp(v.gearT + (v.gearDown ? 1 : -1) * dt * 0.55, 0, 1);
   const wings = (v.parts.wingL ? 1 : 0) + (v.parts.wingR ? 1 : 0);
-  if (pilot && pilot.kin && !v.grounded && wings === 2 && !v.broken) guided(v, dt, pilot.kin);
-  else for (let s = 0; s < n; s++) step(v, a, h, pitchIn, rollIn, yawIn, braking, wings);
+  // flight assist (Settings, on by default) for the person flying: see step()
+  const assist = !pilot && drv && v.driver.isPlayer && G.save.data.settings.flightAssist !== false;
+  if (pilot && pilot.script && wings === 2 && !v.broken) pilot.script(v, dt);       // the auto-land (autoland.js)
+  else if (pilot && pilot.kin && !v.grounded && wings === 2 && !v.broken) guided(v, dt, pilot.kin);
+  else for (let s = 0; s < n; s++) step(v, a, h, pitchIn, rollIn, yawIn, braking, wings, assist);
   // render angles + compatibility fields
   _e.setFromQuaternion(v.q, 'YXZ');
   v.pitch = _e.x; v.yaw = _e.y; v.roll = _e.z;
@@ -72,7 +78,7 @@ export function updatePlane(v, dt) {
   if (v.health < v.maxHealth * 0.3 && Math.random() < dt * 5 && G.weapons) G.weapons.smoke(v.x, v.y + 1.5, v.z, 0.9, v.health < v.maxHealth * 0.12);
 }
 
-function step(v, a, h, pitchIn, rollIn, yawIn, braking, wings) {
+function step(v, a, h, pitchIn, rollIn, yawIn, braking, wings, assist) {
   const q = v.q, vel = v.vel;
   FW.set(0, 0, 1).applyQuaternion(q); UP.set(0, 1, 0).applyQuaternion(q); LF.set(1, 0, 0).applyQuaternion(q);
   const V = vel.length(), qbar = 0.5 * RHO * V * V;
@@ -81,9 +87,11 @@ function step(v, a, h, pitchIn, rollIn, yawIn, braking, wings) {
   const be = Math.atan2(vl, Math.max(Math.abs(vf), 0.5));
   v.aoa = al;
   const liftScale = wings * 0.5 + 0.04;
-  const CL = liftCoef(a, al);
+  const flap = v.gearDown && v.gearT > 0.5 && vf < a.Vd * 0.75 ? 1 : 0;
+  v.flaps = flap;
+  const CL = liftCoef(a, al) + (al > -0.1 && al < a.as ? FLAP_CL * flap : 0);
   const gear = v.gearT > 0.05 && (v.gearOk !== false);
-  const CD = a.cd0 + a.k * CL * CL + (gear ? a.gearCd * v.gearT : 0) + (Math.abs(al) > a.as ? 0.12 * (Math.abs(al) - a.as) * 4 : 0) + (2 - wings) * 0.02;
+  const CD = a.cd0 + a.k * CL * CL + (gear ? a.gearCd * v.gearT : 0) + FLAP_CD * flap + (Math.abs(al) > a.as ? 0.12 * (Math.abs(al) - a.as) * 4 : 0) + (2 - wings) * 0.02;
   F.set(0, -a.m * GR, 0);
   // thrust
   const thrust = v.broken ? 0 : a.Ts * v.thr * (a.prop ? clamp(1 - 0.62 * vf / a.Vd, 0.3, 1) : 1 - 0.12 * clamp(vf / a.Vd, 0, 1.3));
@@ -97,20 +105,50 @@ function step(v, a, h, pitchIn, rollIn, yawIn, braking, wings) {
     F.addScaledVector(LF, -qbar * a.S * 0.35 * be);
   }
   // ---- attitude: rate commands + aerodynamic stability, authority grows with airspeed
-  const vs = stallSpeed(a);
+  const vs = stallSpeed(a, flap);
   const eff = clamp(qbar / (0.5 * RHO * (vs * 1.1) ** 2), 0, 1.5);
   const stab = clamp(qbar / (0.5 * RHO * vs * vs), 0, 2);
   const w = v.w;
+  // flight assist: the stick stops pulling at the edge of the stall
+  // (and as the airspeed runs out: no zooming up until it stops flying)
+  if (assist && pitchIn > 0 && !v.grounded) pitchIn *= clamp((a.as * 0.92 - al) / (a.as * 0.25), 0, 1) * clamp((V - vs * 1.1) / (vs * 0.35), 0, 1);
   let tx = -pitchIn * a.pitch * Math.min(eff, 1.15), ty = -yawIn * a.yaw * Math.min(eff, 1.2), tz = rollIn * a.roll * Math.min(eff, 1.2);
   // the nose follows the flight path (pitch stability) and swings into the wind (weathervane)
-  tx += (al - 0.03) * 2.2 * stab;
+  let trim = 0.03;
+  if (assist && !v.grounded && V > 5) {
+    // hands off the stick, the assist trims for level flight: it holds the angle of attack that carries the weight
+    // (more in a bank, so turns don't sink), levels off a climb or a dive, and keeps the wings within 60°
+    // (the Corkscrew is an aerobatic plane: it still rolls all the way round)
+    _e.setFromQuaternion(q, 'YXZ');
+    const bank = _e.z, e1 = Math.min(eff, 1), CLl = a.m * GR / Math.max(qbar * a.S, 1);
+    if (!pitchIn && Math.abs(bank) < 1.3) {
+      const cb = Math.max(Math.cos(bank), 0.4);
+      trim = clamp((CLl / cb - a.cl0 - FLAP_CL * flap) / a.cla, -0.05, a.as * 0.8);
+      // the pitch rate a level turn at this bank needs (the nose has to keep coming round with the turn)
+      tx -= GR * Math.sin(bank) * Math.tan(clamp(bank, -1.2, 1.2)) / V;
+      tx += clamp(vel.y / V, -0.4, 0.4) * 1.6 * e1 * cb;
+    }
+    // near the stall the nose comes down whatever you do (and more firmly the deeper it goes); a steep climb that's
+    // running out of speed gets pushed over before it gets there
+    if (al > a.as * 0.8) tx += (al - a.as * 0.8) * 5;
+    const gm = vel.y / V;
+    if (V < vs * 1.45 && gm > 0.25) tx += (gm - 0.25) * 2.5 * clamp((vs * 1.45 - V) / (vs * 0.3), 0, 1);
+    if (!rollIn && Math.abs(bank) < 1.4) tz += -bank * 1.3 * e1;  // let go and the wings come level
+    // bank limit (~60°): the roll eases off as you get there, and it pulls back if you overshoot
+    const maxB = v.type === 'stunt' ? 9 : 1.05;
+    if (rollIn * bank > 0) {
+      const room = maxB - Math.abs(bank + w.z * 0.3);           // where the roll is heading, not just where it is
+      if (room < 0) tz = -Math.sign(bank) * Math.min(-room, 0.5) * 4; else if (room < 0.4) tz *= room / 0.4;
+    }
+  }
+  tx += (al - trim) * 2.2 * stab;
   ty += be * 2.4 * stab;
   // one wing missing: the other one rolls you over
   if (wings === 1) tz += (v.parts.wingL ? 1 : -1) * 1.4 * Math.min(1, stab);
   // a stalled wing drops
   if (Math.abs(al) > a.as && V > 8) tz += Math.sin(G.t * 2.3 + v.id) * 0.6;
   // keyboards are all-or-nothing: a gentle wings-level tendency when you let go
-  if (!rollIn && !v.autopilot) { _e.setFromQuaternion(q, 'YXZ'); if (Math.abs(_e.z) < 1.1) tz += -_e.z * 0.35 * Math.min(eff, 1); }
+  if (!rollIn && !v.autopilot && !assist) { _e.setFromQuaternion(q, 'YXZ'); if (Math.abs(_e.z) < 1.1) tz += -_e.z * 0.35 * Math.min(eff, 1); }
   const k = Math.min(1, h * 4);
   w.x += (tx - w.x) * k; w.y += (ty - w.y) * k; w.z += (tz - w.z) * k;
   // ---- ground: wheels (or belly)
@@ -134,7 +172,7 @@ function step(v, a, h, pitchIn, rollIn, yawIn, braking, wings) {
     // pitch: rotate for take-off once fast enough, otherwise sit on the wheels; never roll on the ground
     _e.setFromQuaternion(q, 'YXZ');
     let pit = _e.x;
-    const canRotate = wheels && Math.abs(vfh) > a.vr * 0.85;
+    const canRotate = wheels && Math.abs(vfh) > a.vr * (flap ? 0.78 : 0.85);
     w.z = 0;
     if (!canRotate) { pit += (0 - pit) * Math.min(1, h * 6); if (w.x < 0) w.x = 0; }
     pit = clamp(pit, -0.24, 0.02);

@@ -295,6 +295,11 @@ function buildGamingFloor(city, p, fr, b, d, L, R, back, lz0, y0) {
   wtop(b, fr, L + 0.6, z0, R - 0.6, z1, y0 + 0.02, 0x5a0f1f);
   for (let lx = L + 2; lx < R - 2; lx += 3) for (let lz = z0 + 1.5; lz < z1 - 1; lz += 3) wtop(d, fr, lx - 0.25, lz - 0.25, lx + 0.25, lz + 0.25, y0 + 0.03, 0xc9a75a, F.METAL);
   wbox(b, fr, L + 0.3, z0 - 0.3, R - 0.3, z1, H + y0, H + 0.3 + y0, 0x2b1520, 255, { bottom: true, top: false });
+  // the inside faces of the outer walls. The shell is one-sided quads facing the street, so from the gaming floor
+  // you could see straight through the sides and the back of the building
+  wbox(b, fr, L + 0.3, z0 - 0.3, L + 0.6, lz0, y0, H + 0.3 + y0, 0x3a1f2e);
+  wbox(b, fr, R - 0.6, z0 - 0.3, R - 0.3, lz0, y0, H + 0.3 + y0, 0x3a1f2e);
+  wbox(b, fr, L + 0.3, z0 - 0.3, R - 0.3, z0, y0, H + 0.3 + y0, 0x3a1f2e);
   const lights = [], games = [];
   for (const lx of [-16, -4, 8, 18]) for (const lz of [-12, -3]) { wbox(d, fr, lx - 1.6, lz - 1.6, lx + 1.6, lz + 1.6, H - 1.6, H - 0.6, 0xfff2cc, F.EMIT); const [x, z] = poiToWorld(fr, lx, lz); lights.push(x, H - 1.5, z); }
   for (const [lx, lz] of [[-9, -6], [9, -6], [-9, -14], [9, -14]]) { wbox(b, fr, lx - 0.6, lz - 0.6, lx + 0.6, lz + 0.6, y0, H, 0x3a1f2e); wbox(d, fr, lx - 0.7, lz - 0.7, lx + 0.7, lz + 0.7, y0, 0.5, 0xc9a75a, F.METAL); wbox(d, fr, lx - 0.7, lz - 0.7, lx + 0.7, lz + 0.7, H - 0.6, H, 0xc9a75a, F.METAL); wcol(city, fr, lx - 0.6, lz - 0.6, lx + 0.6, lz + 0.6, -1, H); }
@@ -481,9 +486,9 @@ export class Homes {
     if (H.gym) opts.push({ k: 'gym', label: '💪 Gym', sub: this.member(H) ? 'member' : 'buy a membership at the desk', ok: this.member(H) });
     if (H.roof) opts.push({ k: 'roof', label: H.roof === 'pool' ? '🌴 Rooftop pool & bar' : '🍸 Rooftop bar', ok: true });
     if (H.garage && from !== 'garage') opts.push({ k: 'garage', label: '🅿️ Garage', sub: this.ownsIn(H) ? 'private parking' : 'owners only', ok: this.ownsIn(H) });
-    G.ui.dialog(`<h2>🛗 ${escapeHtml(H.name)}</h2><div class="floors">${opts.map((o, i) => `<button class="floor${o.ok ? '' : ' cur'}" data-i="${i}" ${o.ok ? '' : 'disabled'}>${o.label}<small>${o.sub || ''}</small></button>`).join('')}</div>`, (root) => {
-      root.querySelectorAll('[data-i]').forEach((b) => b.addEventListener('click', () => { G.ui.closeDialog(); this.travel(H, opts[+b.dataset.i]); }));
-    });
+    // the in-world cabin (elevator.js): pick on the panel, ride, step out
+    for (const o of opts) o.down = o.k === 'lobby' || o.k === 'garage';
+    G.elevator.open({ title: H.name, opts, onPick: (o) => this.travel(H, o) });
   }
 
   travel(H, dest) {

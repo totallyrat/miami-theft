@@ -55,7 +55,10 @@ export class SecVan {
     bus.on('explosion', (x, y, z) => { const r = this.run, v = this.van; if (r && v && !r.down && dist(x, z, v.x, v.z) < 9 && Math.abs(y - v.y) < 8) this.hit('rocket'); });
     bus.on('vehicleDestroyed', (v) => { const r = this.run; if (r && v === this.van) { r.burnt = true; r.open = true; if (!r.down) this.hit('boom'); } });
     bus.on('gunshot', (shooter, x, z) => { const r = this.run, v = this.van; if (r && v && !r.spooked && shooter === G.player.char && G.player.equipped !== 'fist' && dist(x, z, v.x, v.z) < 70) this.spook('Gunshots near the truck'); });
-    bus.on('missionFailed', (def, why) => { const r = this.run; if (r && def === r.def) { this.send(r.auth ? 'fail' : 'out', { why }); this.end(); } }); // (the truck lives on the leader's game: if they're out, everyone is)
+    bus.on('missionFailed', (def, why) => { const r = this.run; if (r && def === r.def) { this.send(r.auth || r.outOfLives ? 'fail' : 'out', { why: r.outOfLives ? 'The crew is out of lives' : why, team: !!r.outOfLives }); this.end(); } }); // (the truck lives on the leader's game: if they're out, everyone is)
+    // team lives: 3 for the crew. Go down with one left and you're back on your feet on a street nearby, out of
+    // the guards' sight
+    G.player.reviveHooks.push(() => this.reviveHook());
     bus.on('missionComplete', (def) => { const r = this.run; if (r && def === r.def) this.end(); });
   }
   me() { return G.net && G.net.connected ? G.net.myId : 'me'; }
@@ -81,7 +84,7 @@ export class SecVan {
       plan, w, A, B, take: plan.take || this.rollTake(), auth: !asMember, lead: asMember ? asMember.leader : me,
       mates: (plan.mates || []).filter((id) => id !== me), phase: 'loading', departT: DEPART_T, down: null, stopped: false,
       open: false, got: false, burnt: false, rams: 0, spooked: false, tailT: 0, hold: 0, holdKey: null, routeT: 0, sendT: 0,
-      loaders: [], rear: [], tgt: null, t: 0,
+      loaders: [], rear: [], tgt: null, t: 0, lives: 3,
     };
     this.spawnVan();
     r.def = this.makeDef();
@@ -166,10 +169,30 @@ export class SecVan {
     if (!r || !r.mates.length || !G.net || !G.net.connected) return;
     for (const id of r.mates) G.net.send(Object.assign({ t: 'heist', to: id, ev: 'svan', k, lead: r.lead, name: G.save.data.name || 'Your crew' }, extra || {}));
   }
+  reviveHook() {
+    const r = this.run;
+    if (!r) return null;
+    if (r.lives <= 0) { r.outOfLives = true; return null; }
+    r.lives--;
+    this.send('life', { lives: r.lives });
+    G.ui.toast(`💀 ${r.lives ? `${r.lives} team ${r.lives === 1 ? 'life' : 'lives'} left` : 'That was the last team life'}`, 3500);
+    return { go: () => {
+      const P = G.player, pc = P.char, v = this.van;
+      // 70 m back from the truck, on the road: close enough to get back in it, far enough not to be shot getting up
+      const ox = v ? v.x : pc.x, oz = v ? v.z : pc.z;
+      let dx = pc.x - ox, dz = pc.z - oz; const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l;
+      const rd = G.map.nearestRoad(ox + dx * 70, oz + dz * 70);
+      P.leaveInteriors();
+      P.spawnAt(rd.x, rd.z, Math.atan2(ox - rd.x, oz - rd.z));
+      G.ui.fade();
+      G.ui.bigText('BACK IN', '#ffd23f', `${r.lives} team ${r.lives === 1 ? 'life' : 'lives'} left`);
+    } };
+  }
   onNet(m) {
     const r = this.run, who = m.name || 'Your crew';
     if (!r || m.lead !== r.lead) return;
     switch (m.k) {
+      case 'life': if (typeof m.lives === 'number' && m.lives < r.lives) { r.lives = Math.max(0, m.lives | 0); G.ui.toast(`💀 ${who} went down · ${r.lives} team ${r.lives === 1 ? 'life' : 'lives'} left`, 3500); } break;
       case 'pos': if (!r.auth && r.tgt) { r.tgt.x = m.x; r.tgt.z = m.z; r.tgt.yaw = m.yaw; r.tgt.s = m.s || 0; r.tgt.at = performance.now(); if (m.stop && r.down) r.stopped = true; } break;
       case 'depart': if (!r.auth && r.phase === 'loading') this.depart(true); break;
       case 'spook': this.spook(m.why || `${who} spooked the truck`, true); break;
@@ -183,7 +206,7 @@ export class SecVan {
         break;
       case 'out': G.ui.toast(`🚚 ${who} is out${m.why ? ` (${m.why.replace(/\.$/, '')})` : ''}`, 3500); r.mates = r.mates.filter((id) => id !== m.from); break;
       case 'done': G.ui.toast(`💰 ${who} got away with the cases`, 3500); break;
-      case 'fail': if (m.from === r.lead && G.missions.active && G.missions.active.def === r.def) G.missions.fail(m.why || 'The truck got away.'); break;
+      case 'fail': if ((m.from === r.lead || m.team) && G.missions.active && G.missions.active.def === r.def) G.missions.fail(m.why || 'The truck got away.'); break;
     }
   }
 
@@ -379,6 +402,7 @@ export class SecVan {
       ${left ? `<div class="hh-b">📍 ${left} m from ${escapeHtml(r.B.name)}</div>` : ''}
       ${!r.got ? `<div class="hh-b">🚚 ${d} m away${r.rams > 0 && !r.down ? ` · 💥 ${Math.min(99, Math.round(r.rams / RAM_NEED * 100))}%` : ''}</div>` : ''}
       <div class="hh-b">💰 ${fmtMoney(Math.round(r.take * (r.burnt ? 0.7 : 1)))}${r.got ? ' · in the bag' : ''}</div>
+      <div class="hh-l">${'❤️'.repeat(Math.max(0, r.lives))}${'🖤'.repeat(Math.max(0, 3 - r.lives))} <small>team lives</small></div>
       ${r.mates.length ? `<div class="hh-m">Crew: ${r.mates.length + 1} on the job</div>` : ''}`;
   }
 

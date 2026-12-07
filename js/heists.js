@@ -19,6 +19,7 @@ import { LEVELS, levelAt, buildBOH, showLevel } from './casinobh.js';
 import { HeistLobby } from './lobby.js';
 import { GLEVELS, buildGovBH, showGovLevel } from './govbh.js';
 
+const TEAM_LIVES = 3;
 const BAG = 350000, BOT_BAG = 300000, VAULT_TIME = 120, GOV_BAG = 600000, GOV_BOT_BAG = 500000, GOV_VAULT_TIME = 150, CHECK_TIME = 2.5, LOOT_TIME = 2.6, SPREE_N = 4, SPREE_TIME = 480;
 const STAFF_SHIRT = [0.95, 0.95, 0.97], STAFF_PANTS = [0.07, 0.07, 0.09], SUIT_SHIRT = [0.1, 0.12, 0.18], SUIT_PANTS = [0.08, 0.09, 0.13];
 
@@ -93,7 +94,10 @@ export class Heists {
     this.hud = document.createElement('div'); this.hud.id = 'heisthud'; this.hud.style.display = 'none';
     document.getElementById('hud').appendChild(this.hud);
     G.phone.ensureThread('heist', 'Heist Crew', '🦹', '#ff2fa0');
-    bus.on('playerWasted', () => this.job && this.fail('You got wasted'));
+    // team lives: the crew shares TEAM_LIVES. Dying with one left puts you back on your feet next to the van; dying
+    // with none left calls the job off for everybody
+    G.player.reviveHooks.push(() => this.reviveHook());
+    bus.on('playerWasted', (revived) => { const J = this.job; if (J && !revived) this.fail(J.outOfLives ? 'The crew is out of lives' : 'You got wasted', false, !!J.outOfLives); });
     bus.on('playerBusted', () => this.job && this.fail('You got busted'));
     bus.on('robbed', (s) => this.onRobbed(s));
     bus.on('gunshot', (c, x, z, w) => { const J = this.job; if (J && w !== 'fist' && c === G.player.char && this.level && !J.loud && !J.exposed && this.level !== 'P1') this.expose('Shots fired'); });
@@ -289,6 +293,7 @@ export class Heists {
       looted: new Set(), member: !!asMember, leader: asMember ? asMember.leader : (G.net && G.net.connected ? G.net.myId : null),
       leaderName: asMember ? asMember.name : (d.name || 'You'), mates: new Map(), remoteHold: [0, 0], relay: null, sync: 0,
       stores: plan.stores || null, storeI: 0, spreeSum: 0, guards: [], startStars: G.police.stars,
+      lives: TEAM_LIVES, vanLvl: null, vanPos: null, downIds: new Set(),
     };
     if (J.crew === 'bots') {
       const L = LINEUPS.find((x) => x.id === J.lineup) || LINEUPS[0];
@@ -389,6 +394,7 @@ export class Heists {
       case 'home': this.updateHome(); break;
     }
     if (!this.job) return; // finished / failed this frame
+    this.syncCrew(dt);
     if (this.isHeist(J) && this.level && this.level !== 'P1') this.updateInside(dt);
     if (!this.job) return;
     if (J.vault === 'open') this.updateVaultTimer(dt);
@@ -452,9 +458,10 @@ export class Heists {
     return this.boh;
   }
   goLevel(id, from) {
-    const P = G.player, pc = P.char, v = pc.vehicle, lv = this.lvl(id);
+    const P = G.player, pc = P.char, v = pc.vehicle, lv = this.lvl(id), J = this.job;
     const spot = lv.pts[from];
     if (!spot) return;
+    if (J && v && v === J.van) J.vanLvl = id; // where the van is parked: a team life puts you back next to it
     bus.emit('sound', from === 'fromLobby' || from === 'fromFloor' ? 'elevator' : 'door', pc.x, pc.z);
     if (v) { v.x = spot.x; v.z = spot.z; v.y = 0; v.yaw = spot.yaw; v.vx = v.vz = 0; v.vy = 0; v.speed = 0; v.yawRate = 0; P.camYaw = spot.yaw; }
     else P.spawnAt(spot.x, spot.z, spot.yaw);
@@ -489,6 +496,7 @@ export class Heists {
   }
   leaveBOH(where) {
     const P = G.player, pc = P.char, v = pc.vehicle, C = this.casino;
+    if (this.job && v && v === this.job.van) this.job.vanLvl = null;
     this.showAll(null);
     this.level = null; this.portalCd = 2;
     P.interior = null;
@@ -535,16 +543,66 @@ export class Heists {
         const L = LEVELS[id] || GLEVELS[id];
         for (let i = 0; i < (id === 'B2' || id === 'GV' ? 3 : 2) + (J.kind === 'gov' ? 2 : 0); i++) list.push({ post: { x: L.ox + rand(-12, 12), z: L.oz + rand(-8, 8), yaw: rand(0, 6.28) } });
       }
-      for (const sp of list) {
+      list.forEach((sp, k) => {
         const at = sp.path ? sp.path[0] : [sp.post.x, sp.post.z];
         const c = new Character('cop', at[0], at[1], sp.post ? sp.post.yaw : 0);
         Object.assign(c, { keep: true, noCash: true, health: J.kind === 'gov' ? 140 : 110, secGuard: true, level: id, gun: J.loud ? pick(J.kind === 'gov' ? ['smg', 'rifle', 'rifle'] : ['smg', 'pistol', 'rifle']) : 'pistol' });
         c.paint = [0.12, 0.12, 0.14]; c.paint2 = [0.12, 0.12, 0.14];
         c.brain = new SecBrain(this, c, sp);
         if (J.loud || J.exposed) c.hostile = true;
-        G.npc.add(c); J.guards.push({ c, spec: sp, level: id });
-      }
+        G.npc.add(c); J.guards.push({ c, spec: sp, level: id, id: id + ':' + k });
+      });
     }
+    // guards the crew already took down before you got here
+    for (const g of J.guards) if (J.downIds.has(g.id)) this.guardDown(g);
+  }
+  // a guard a crew member dealt with: down on this screen too (no shot, no alarm, just a body)
+  guardDown(g) {
+    g.synced = true;
+    if (g.c.dead) return;
+    g.c.health = 0; g.c.hostile = false; g.c.die(null, 'fist');
+  }
+  // online crews: the van's whereabouts (respawns) and guards that went down, both ways
+  syncCrew(dt) {
+    const J = this.job;
+    if (J.crew !== 'online') return;
+    for (const g of J.guards) if (g.c.dead && !g.synced) { g.synced = true; J.downIds.add(g.id); this.net({ ev: 'gdown', id: g.id }); }
+    if (!J.member && J.van && (J.vanSendT = (J.vanSendT || 0) - dt) <= 0) {
+      J.vanSendT = 1.5;
+      const v = J.van;
+      this.net({ ev: 'vanpos', x: Math.round(v.x * 10) / 10, z: Math.round(v.z * 10) / 10, yaw: Math.round(v.yaw * 100) / 100, lvl: J.vanLvl, gone: !!(v.destroyed || v.removed) });
+    }
+  }
+  // ---------------------------------------------- team lives
+  reviveHook() {
+    const J = this.job;
+    if (!J) return null;
+    if (J.lives <= 0) { J.outOfLives = true; return null; }
+    J.lives--;
+    this.net({ ev: 'life', lives: J.lives });
+    G.ui.toast(`💀 ${J.lives ? `${J.lives} team ${J.lives === 1 ? 'life' : 'lives'} left` : 'That was the last team life'}`, 3500);
+    return { go: () => this.reviveAtVan() };
+  }
+  // back on your feet outside the van: wherever it's parked (the delivery bay under the casino included), or by the
+  // warehouse if it's gone (and on a Store Spree, where there is no van)
+  reviveAtVan() {
+    const J = this.job, P = G.player;
+    if (!J) return;
+    const v = J.van, w = J.wh;
+    let spot = null;
+    if (v && !v.destroyed && !v.removed && (J.vanLvl || v.x < 4500)) { const [x, z] = v.doorPos(1); spot = { x, z, yaw: v.yaw, lvl: J.vanLvl }; }
+    else if (!v && J.vanPos && !J.vanPos.gone && (J.vanPos.lvl || J.vanPos.x < 4500)) { const p = J.vanPos, o = 1.9; spot = { x: p.x + Math.cos(p.yaw) * o, z: p.z - Math.sin(p.yaw) * o, yaw: p.yaw, lvl: p.lvl }; }
+    if (!spot) spot = { x: w.vanSpot[0] + Math.sin((w.yaw || 0) + Math.PI / 2) * 2.5, z: w.vanSpot[1] + Math.cos((w.yaw || 0) + Math.PI / 2) * 2.5, yaw: w.yaw || 0, lvl: null };
+    if (spot.lvl && (LEVELS[spot.lvl] || GLEVELS[spot.lvl])) {
+      P.spawnAt(spot.x, spot.z, spot.yaw);
+      if (this.level !== spot.lvl) this.setLevel(spot.lvl);
+    } else {
+      P.leaveInteriors();
+      P.spawnAt(spot.x, spot.z, spot.yaw);
+    }
+    G.ui.fade();
+    if (J.startStars !== undefined && (J.loud || J.exposed)) G.police.set(Math.max(G.police.stars, 2));
+    G.ui.bigText('BACK IN', '#ffd23f', `${J.lives} team ${J.lives === 1 ? 'life' : 'lives'} left`);
   }
   removeGuards() { const J = this.job; if (!J) return; for (const g of J.guards) G.npc.remove(g.c); J.guards = []; J.guardsUp = false; }
   sees(ox, oy, oz, yaw, range, half, tx, ty, tz) {
@@ -860,7 +918,7 @@ export class Heists {
       Object.assign(c, { keep: true, noCash: true, health: 100, secGuard: true, level: 'floor', gun: pick(['smg', 'pistol']), hostile: true });
       c.paint = [0.12, 0.12, 0.14]; c.paint2 = [0.12, 0.12, 0.14];
       c.brain = new SecBrain(this, c, { post: { x: c.x, z: c.z, yaw: c.yaw } });
-      G.npc.add(c); J.guards.push({ c, spec: c.brain.spec, level: 'floor' });
+      G.npc.add(c); J.guards.push({ c, spec: c.brain.spec, level: 'floor', id: 'floor:' + i });
     }
     this.net({ ev: 'assault' });
   }
@@ -934,13 +992,13 @@ export class Heists {
       ${lines.map((l) => `<p class="muted">${escapeHtml(l)}</p>`).join('')}<h3>Your cut: ${fmtMoney(mine)}</h3>`, null);
     this.end();
   }
-  fail(why, quiet) {
+  fail(why, quiet, team) {
     const J = this.job;
     if (!J) return;
     if (!quiet) { G.ui.bigText('HEIST FAILED', '#ff3b3b', why); bus.emit('sound', 'failed'); }
     else G.ui.toast('🗂️ ' + why);
     this.say(why + '. We walk away with nothing this time.');
-    this.net({ ev: 'fail', why });
+    this.net({ ev: 'fail', why, team: !!team }); // team: out of lives, so it's over for everyone, not just the leader's call
     this.end();
   }
   end() {
@@ -1137,7 +1195,10 @@ export class Heists {
       case 'assault': if (this.isHeist(J) && J.loud && J.stage === 'drive') J.stage = 'assault'; break;
       case 'robbed': if (J.kind === 'spree' && J.stage === 'rob' && J.stores[J.storeI] === m.id) this.advanceSpree(null, false); break;
       case 'done': G.ui.toast(`💰 ${J.mates.get(from) || 'A crew member'} made it back with ${fmtMoney(m.take || 0)}`); break;
-      case 'fail': if (from === J.leader) this.fail(m.why || 'The leader called it off'); break;
+      case 'fail': if (from === J.leader || m.team) this.fail(m.why || 'The leader called it off'); break;
+      case 'life': if (typeof m.lives === 'number' && m.lives < J.lives) { J.lives = Math.max(0, m.lives | 0); G.ui.toast(`💀 ${J.mates.get(from) || 'A crew member'} went down · ${J.lives} team ${J.lives === 1 ? 'life' : 'lives'} left`, 3500); } break;
+      case 'vanpos': if (J.member && typeof m.x === 'number') J.vanPos = { x: m.x, z: m.z, yaw: m.yaw || 0, lvl: typeof m.lvl === 'string' ? m.lvl : null, gone: !!m.gone }; break;
+      case 'gdown': if (typeof m.id === 'string') { J.downIds.add(m.id); const g = J.guards.find((x) => x.id === m.id); if (g) this.guardDown(g); } break;
     }
   }
 
@@ -1227,6 +1288,7 @@ export class Heists {
       ${J.kind === 'spree' && J.stage === 'rob' ? `<div class="hh-b">⏱ ${fmtT(SPREE_TIME - (J.spreeT || 0))}</div>` : ''}
       ${sus ? `<div class="hh-s"><span>👁</span><i><b style="width:${Math.round(J.sus * 100)}%"></b></i>${J.sus > 0.05 && J.susWhy ? `<small>${escapeHtml(J.susWhy)}</small>` : ''}</div>` : ''}
       ${J.check ? (J.check.deep ? '<div class="hh-c bad">🚫 Your fake ID doesn\'t open this check</div>' : `<div class="hh-c">🪪 Showing your ID… <i><b style="width:${Math.round(J.check.p * 100)}%"></b></i></div>`) : ''}
+      <div class="hh-l">${'❤️'.repeat(Math.max(0, J.lives))}${'🖤'.repeat(Math.max(0, TEAM_LIVES - J.lives))} <small>team lives</small></div>
       ${J.mates.size ? `<div class="hh-m">Crew: ${[...J.mates.values()].map(escapeHtml).join(', ')}</div>` : ''}`;
   }
 

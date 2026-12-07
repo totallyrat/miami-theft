@@ -111,7 +111,9 @@ export class IslandRaid {
     this.hud = document.createElement('div'); this.hud.id = 'isleHud'; this.hud.style.display = 'none';
     (document.getElementById('hud') || document.body).appendChild(this.hud);
     bus.on('gunshot', (shooter) => this.onShot(shooter)); // (the bus passes three arguments: no weapon id)
-    bus.on('missionFailed', (def, why) => { const r = this.run; if (r && def === r.def) { this.send(r.lead === this.me() && !/wasted/i.test(why || '') ? 'fail' : 'out', { why }); this.end(false); } });
+    bus.on('missionFailed', (def, why) => { const r = this.run; if (r && def === r.def) { if (r.outOfLives) this.send('fail', { why: 'The crew is out of lives', team: true }); else this.send(r.lead === this.me() && !/wasted/i.test(why || '') ? 'fail' : 'out', { why }); this.end(false); } });
+    // team lives: 3 for the crew. Go down on the island with one left and you're back where you came ashore
+    G.player.reviveHooks.push(() => this.reviveHook());
     bus.on('missionComplete', (def) => { const r = this.run; if (r && def === r.def) this.end(true); });
   }
   me() { return G.net && G.net.connected ? G.net.myId : 'me'; }
@@ -145,7 +147,7 @@ export class IslandRaid {
       plan, w, entry, port: !!plan.port || !!G.save.data.port, loud: plan.approach === 'loud', alarm: false, member: !!asMember, lead: asMember ? asMember.leader : me,
       mates: (plan.mates || []).filter((id) => id !== me), guards: [], baseN: 0, sus: 0, seenT: 9, susWhy: '', code: false, codeStr: String(1000 + Math.floor(Math.random() * 9000)),
       vault: false, loot: new Set(), lootT: 0, hold: 0, inside: false, arrived: false, guardsUp: false, disguised: false, escaped: false, waveT: 30, charge: null,
-      discover: -1, take: 0, heliAsked: false, heliRetry: 0, andresk: null, padHeli: null, t: 0, cancel: false,
+      discover: -1, take: 0, heliAsked: false, heliRetry: 0, andresk: null, padHeli: null, t: 0, cancel: false, lives: 3,
     };
     r.def = this.makeDef();
     if (r.loud) this.gear();
@@ -192,10 +194,28 @@ export class IslandRaid {
     if (!r || !r.mates.length || !G.net || !G.net.connected) return;
     for (const id of r.mates) G.net.send(Object.assign({ t: 'heist', to: id, ev: 'isle', k, lead: r.lead, name: G.save.data.name || 'Your crew' }, extra || {}));
   }
+  reviveHook() {
+    const r = this.run;
+    if (!r || !r.arrived) return null; // (on the way over it's just you: the normal hospital trip)
+    if (r.lives <= 0) { r.outOfLives = true; return null; }
+    r.lives--;
+    this.send('life', { lives: r.lives });
+    G.ui.toast(`💀 ${r.lives ? `${r.lives} team ${r.lives === 1 ? 'life' : 'lives'} left` : 'That was the last team life'}`, 3500);
+    return { go: () => {
+      const P = G.player;
+      if (r.inside) this.leaveHouse('front'); // (you're still down: this only takes the house away)
+      P.leaveInteriors();
+      const at = r.entry === 'sub' ? [I.grotto.ledge[0], I.grotto.ledge[1], Math.PI / 2] : r.entry === 'heli' ? [I.lz[0], I.lz[1], Math.PI] : [722, 1518, 0];
+      P.spawnAt(at[0], at[1], at[2]);
+      G.ui.fade();
+      G.ui.bigText('BACK IN', '#ffd23f', `${r.lives} team ${r.lives === 1 ? 'life' : 'lives'} left`);
+    } };
+  }
   onNet(m) {
     const r = this.run, who = m.name || 'Your crew';
     if (!r || m.lead !== r.lead) return;
     switch (m.k) {
+      case 'life': if (typeof m.lives === 'number' && m.lives < r.lives) { r.lives = Math.max(0, m.lives | 0); G.ui.toast(`💀 ${who} went down · ${r.lives} team ${r.lives === 1 ? 'life' : 'lives'} left`, 3500); } break;
       case 'loud': this.alarm(m.why || `${who} got spotted`, true); break;
       case 'code': if (!r.code) { r.code = true; if (m.code) r.codeStr = m.code; G.ui.toast(`💻 ${who} found the vault code: ${r.codeStr}`, 4200); } break;
       case 'charge': if (!r.charge && !r.vault) { r.charge = { t: m.t || CHARGE_T }; G.ui.toast(`🔥 ${who} planted the thermal charge`); } break;
@@ -204,7 +224,7 @@ export class IslandRaid {
       case 'kill': { const g = r.guards[m.i | 0]; if (g && (m.i | 0) < r.baseN && !g.char.dead) { g.char.health = 0; g.char.die(null, 'fist'); } break; }
       case 'out': G.ui.toast(`🏝 ${who} is out of the raid${m.why ? ` (${m.why.replace(/\.$/, '')})` : ''}`, 4000); r.mates = r.mates.filter((id) => id !== m.from); break;
       case 'done': G.ui.toast(`💰 ${who} got off the island`, 3500); break;
-      case 'fail': if (m.from === r.lead && G.missions.active && G.missions.active.def === r.def) G.missions.fail(`${who} called it off.`); break;
+      case 'fail': if ((m.from === r.lead || m.team) && G.missions.active && G.missions.active.def === r.def) G.missions.fail(m.team ? 'The crew is out of lives.' : `${who} called it off.`); break;
     }
   }
 
@@ -844,6 +864,7 @@ export class IslandRaid {
       ${r.discover > 0 && !r.alarm ? `<div class="hh-v${r.discover < 30 ? ' hot' : ''}">Andresk checks the vault in ${fmtT(r.discover)}</div>` : ''}
       ${r.vault || r.loot.size ? `<div class="hh-b">💰 ${r.loot.size}/4 of the vault${r.code && !r.vault ? '' : ''}</div>` : r.code ? `<div class="hh-b">💻 Code: ${escapeHtml(r.codeStr)}</div>` : ''}
       ${sus ? `<div class="hh-s"><span>👁</span><i><b style="width:${Math.round(r.sus * 100)}%"></b></i>${r.susWhy ? `<small>${escapeHtml(r.susWhy)}</small>` : ''}</div>` : ''}
+      <div class="hh-l">${'❤️'.repeat(Math.max(0, r.lives))}${'🖤'.repeat(Math.max(0, 3 - r.lives))} <small>team lives</small></div>
       ${r.mates.length ? `<div class="hh-m">Crew: ${r.mates.length + 1} on the job</div>` : ''}`;
   }
 

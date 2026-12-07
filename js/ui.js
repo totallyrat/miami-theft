@@ -162,6 +162,12 @@ export class UI {
 
   openElevator(cur, floors, cb) {
     const recs = G.save.data.garage;
+    // the in-world panel (elevator.js); this garage's own cabin does the ride once you've picked
+    if (G.elevator) {
+      const opts = Array.from({ length: floors }, (_, f) => ({ f, label: `Floor ${f + 1}`, sub: f === cur ? 'you are here' : `${recs.filter((r) => r.floor === f).length}/10 cars`, ok: f !== cur, down: f < cur }));
+      G.elevator.open({ title: 'Garage', opts, ride: false, onPick: (o) => cb(o.f) });
+      return;
+    }
     const html = `<h2>🛗 Elevator</h2><div class="floors">${Array.from({ length: floors }, (_, f) => {
       const n = recs.filter((r) => r.floor === f).length;
       return `<button class="floor${f === cur ? ' cur' : ''}" data-f="${f}">Floor ${f + 1}<small>${n}/10 cars</small></button>`;
@@ -181,6 +187,7 @@ export class UI {
         <label>Radio <input type="range" min="0" max="1" step="0.05" data-k="music" value="${s.music}"></label>
         <label><input type="checkbox" data-k="invertY"${s.invertY ? ' checked' : ''}> Invert look Y</label>
         <label><input type="checkbox" data-k="aimAssist"${s.aimAssist ? ' checked' : ''}> Aim assist (always on for touch)</label>
+        <label><input type="checkbox" data-k="flightAssist"${s.flightAssist ? ' checked' : ''}> Flight assist (planes level off by themselves)</label>
         <label><input type="checkbox" data-k="showFps"${s.showFps ? ' checked' : ''}> Show FPS</label>
       </div>
       <div class="row"><button data-close class="primary">Resume</button><button id="p-help">Controls</button><button id="p-quit">Save & quit</button></div>`;

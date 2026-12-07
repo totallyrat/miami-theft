@@ -2,6 +2,9 @@
 // 09/27 with 4 AI pilots. Everyone flies the same Corkscrew 300 stunt plane: take off and fly through the rings
 // in order (the next one glows yellow) until the chequered finish ring.
 // Also Tony's side of it: ask him nicely in Messages and Hangar 4 is yours.
+// Plane Races are in the Race app for anyone with a hangar (a MIA hangar or a bunker with the Underground Hangar): fly one
+// against the AI, or online host one for your friends (everyone with a hangar gets the invite; whoever joins lines up on
+// the grid with you, no AI, and everyone's rings, finishes and crashes are shared).
 import * as THREE from './three.js';
 import { G, bus, clamp, dist, rand, pick, fmtMoney, escapeHtml } from './game.js';
 import { GeoBuilder } from './models.js';
@@ -13,6 +16,7 @@ import { boardPos } from './airport.js';
 const RW = A.runways[0];                 // 09/27, take-off towards the east
 const RING_R = 15;                       // ring radius (a stunt plane spans 8 m)
 const AI_N = 4;
+const LOBBY_T = 90;                      // an online race starts by itself after this long
 const PILOTS = [['Ace', '🛩️'], ['Skye', '☁️'], ['Mav', '🦅'], ['Goose', '🪿'], ['Nova', '✨'], ['Rico', '🌴'], ['Jet', '💨']];
 const PAINT = [0xd62828, 0x1d6fd8, 0xffd23f, 0x2bb24c, 0xff7b1a, 0x9b5de5];
 
@@ -158,6 +162,88 @@ export class AirRaces {
     this.mat = { next: mk(0xffd23f, 0.95), then: mk(0x4dd8ff, 0.5), later: mk(0xffffff, 0.16), finish: mk(0x3dff8b, 0.95), disc: mk(0xffd23f, 0.1) };
     this.tonyT = 0; this.tonyBusy = false; this.tonyWait = 0;
     this.v3 = new THREE.Vector3();
+    this.lobby = null;                    // an online race I'm hosting: { rid, def, lined: [[id, name]], t }
+    this.invites = new Map();             // online races other people host: rid -> { rid, host, hostName, def, lined, t }
+    this.joined = null;                   // the rid of somebody else's race I've joined
+  }
+  // Plane Races are for people with a hangar: one at MIA, or a bunker with the Underground Hangar
+  hasHangar() {
+    const d = G.save.data, B = G.bases;
+    return (d.hangars || []).length > 0 || !!(B && B.list.some((b) => B.owned(b) && B.ups(b.id).includes('hangar')));
+  }
+  online() { return !!(G.net && G.net.connected); }
+  myName() { return G.save.data.name || 'Pilot'; }
+  whyNot() {
+    return G.police.stars > 0 ? 'Lose the cops first' : G.missions && G.missions.active ? 'Finish your job first' : G.races && G.races.active ? 'You\'re in a street race'
+      : G.heists && G.heists.job ? 'You\'re on a heist' : this.race ? 'You\'re already racing' : G.bases && (G.bases.at || G.bases.ride) ? 'Get out of the bunker first' : null;
+  }
+  // ---------------------------------------------- online: host, join, go
+  send(m) { if (this.online()) G.net.send(Object.assign({ t: 'air' }, m)); }
+  host(def) {
+    if (!def || this.lobby || this.joined || this.why()) return;
+    if (!this.online()) { this.start(def); return; }
+    const rid = (G.net.myId || 'me') + ':' + Date.now().toString(36);
+    this.lobby = { rid, def, lined: [[G.net.myId, this.myName()]], t: LOBBY_T };
+    this.send({ ev: 'host', rid, c: def.id, name: this.myName(), left: LOBBY_T });
+    this.say(`You're hosting ${def.name}. Everyone online with a hangar got the invite: tap Start when they're in.`);
+    bus.emit('sound', 'ui');
+  }
+  why() { const w = this.whyNot(); if (w) G.ui.toast('✈️ ' + w); return w; }
+  cancelHost() { const L = this.lobby; if (!L) return; this.lobby = null; this.send({ ev: 'off', rid: L.rid }); G.ui.toast('✈️ Race called off'); }
+  joinOnline(rid) {
+    const inv = this.invites.get(rid);
+    if (!inv || this.lobby || this.joined || this.why()) return;
+    this.joined = rid;
+    this.send({ ev: 'join', rid, name: this.myName() });
+    G.ui.toast(`✈️ You're on ${inv.hostName}'s race. Wait for the start`, 3000);
+  }
+  leaveOnline() { const rid = this.joined; if (!rid) return; this.joined = null; this.send({ ev: 'unjoin', rid }); }
+  hostGo() {
+    const L = this.lobby;
+    if (!L || this.race) return;
+    if (this.why()) return;
+    this.lobby = null;
+    const racers = L.lined.slice(0, 10);
+    this.send({ ev: 'go', rid: L.rid, c: L.def.id, racers });
+    this.start(L.def, { rid: L.rid, racers });
+  }
+  onNet(m) {
+    const from = m.from, me = G.net && G.net.myId;
+    if (from === me) return;
+    const L = this.lobby, def = COURSES.find((c) => c.id === m.c);
+    switch (m.ev) {
+      case 'host': {
+        if (!def || !this.hasHangar()) return;
+        this.invites.set(m.rid, { rid: m.rid, host: from, hostName: String(m.name || 'A pilot').slice(0, 20), def, lined: [[from, m.name]], t: clamp(+m.left || LOBBY_T, 5, LOBBY_T) });
+        G.ui.toast(`✈️ ${m.name || 'A pilot'} is hosting a Plane Race: ${def.name}. Join in the Race app`, 5000);
+        this.say(`${m.name || 'A pilot'} is hosting ${def.name}. Race app → Plane Races to join.`);
+        bus.emit('sound', 'ping');
+        break;
+      }
+      case 'join': if (L && L.rid === m.rid && !L.lined.some((r) => r[0] === from) && L.lined.length < 10) { L.lined.push([from, String(m.name || 'Pilot').slice(0, 20)]); this.send({ ev: 'lined', rid: L.rid, lined: L.lined, left: Math.round(L.t) }); G.ui.toast(`✈️ ${m.name || 'A pilot'} is on your race`); bus.emit('sound', 'ui'); } break;
+      case 'unjoin': if (L && L.rid === m.rid) { L.lined = L.lined.filter((r) => r[0] !== from); this.send({ ev: 'lined', rid: L.rid, lined: L.lined, left: Math.round(L.t) }); } break;
+      case 'lined': { const inv = this.invites.get(m.rid); if (inv && inv.host === from && Array.isArray(m.lined)) { inv.lined = m.lined.slice(0, 10); inv.t = clamp(+m.left || inv.t, 1, LOBBY_T); } break; }
+      case 'off': { const inv = this.invites.get(m.rid); if (inv && inv.host === from) { this.invites.delete(m.rid); if (this.joined === m.rid) { this.joined = null; G.ui.toast(`✈️ ${inv.hostName} called off the race`); } } break; }
+      case 'go': {
+        const inv = this.invites.get(m.rid);
+        this.invites.delete(m.rid);
+        if (!inv || inv.host !== from || this.joined !== m.rid) return;
+        this.joined = null;
+        const racers = (Array.isArray(m.racers) ? m.racers : []).slice(0, 10);
+        if (!racers.some((r) => r[0] === me)) return;
+        if (this.whyNot()) { this.send({ ev: 'res', rid: m.rid, time: null }); return; }
+        this.start(inv.def, { rid: m.rid, racers });
+        break;
+      }
+      case 'k': case 'res': {
+        const R = this.race, h = R && R.rid === m.rid && R.humans.get(from);
+        if (!h) return;
+        if (m.ev === 'k') { h.k = clamp(+m.k || 0, h.k, R.course.rings.length); return; }
+        if (h.done || h.crashed) return;
+        if (typeof m.time === 'number' && m.time > 0) { h.done = true; h.k = R.course.rings.length; this.finish(h, m.time); } else h.crashed = true;
+        break;
+      }
+    }
   }
   get active() { return !!this.race && (this.state === 'grid' || this.state === 'racing'); }
   say(text) { G.phone.ensureThread('pilots', 'MIA Pilots', '✈️', '#1d6fd8'); G.phone.message('pilots', text, null, 'Tower'); }
@@ -174,7 +260,7 @@ export class AirRaces {
   }
   openBoard() {
     const d = G.save.data, rec = d.airRecords || {};
-    const why = G.police.stars > 0 ? 'Lose the cops first' : G.missions && G.missions.active ? 'Finish your job first' : G.races && G.races.active ? 'You\'re in a street race' : G.net && G.net.connected ? 'Plane Races are single player for now' : null;
+    const why = this.whyNot();
     const rows = COURSES.map((c) => {
       const co = buildCourse(c);
       return `<div class="ar-c"><div><b>${escapeHtml(c.name)}</b><small>${escapeHtml(c.desc)}</small>
@@ -189,19 +275,22 @@ export class AirRaces {
   }
 
   // ---------------------------------------------- start: grid on the runway, 4 AI pilots
-  start(def) {
+  start(def, online = null) {
     if (!def || this.race) return;
     const P = G.player, pc = P.char;
     if (G.ui.dialogOpen && G.ui.closeDialog) G.ui.closeDialog();
     G.ui.fade();
     if (pc.vehicle) P.exitVehicle(false);
     const course = buildCourse(def);
-    const R = this.race = { course, def, t: 0, count: 0, pilots: [], results: [], meshes: [], doneT: 0 };
+    const R = this.race = { course, def, t: 0, count: 0, pilots: [], results: [], meshes: [], doneT: 0, rid: online ? online.rid : null, humans: new Map() };
+    const me = G.net && G.net.myId;
+    if (online) online.racers.forEach(([id, name]) => { if (id !== me) R.humans.set(id, { id, name: String(name || 'Pilot'), k: 0, done: false, crashed: false, isHuman: true }); });
     // clear the runway
     for (const o of [...G.vehicles.list]) if (!o.owned && !o.keep && !o.static && o.kind !== 'plane' && Math.abs(o.z - RW.z) < 40 && o.x < RW.x0 + 300) G.vehicles.remove(o);
     const yaw = Math.PI / 2, x0 = RW.x0 + 80;
-    const slots = [[x0, -13], [x0, 0], [x0, 13], [x0 - 28, -6.5], [x0 - 28, 6.5]];
-    const mine = Math.floor(Math.random() * slots.length);
+    const slots = [[x0, -13], [x0, 0], [x0, 13], [x0 - 28, -6.5], [x0 - 28, 6.5], [x0 - 56, -13], [x0 - 56, 0], [x0 - 56, 13], [x0 - 84, -6.5], [x0 - 84, 6.5]];
+    // online: everyone gets the grid slot of their place in the line-up; against the AI, somewhere in the first five
+    const mine = online ? Math.max(0, online.racers.findIndex((r) => r[0] === me)) : Math.floor(Math.random() * 5);
     const spawn = (s, paint) => { const v = G.vehicles.spawn('stunt', s[0], RW.z + s[1], yaw, paint); v.keep = true; v.racer = true; v.airport = true; v.frozen = true; v.update(0); v.frozen = true; return v; };
     const paints = PAINT.slice().sort(() => Math.random() - 0.5);
     const pv = spawn(slots[mine], paints[0]);
@@ -210,7 +299,7 @@ export class AirRaces {
     R.player = { v: pv, k: 0, time: 0, done: false, away: 0, isPlayer: true, name: 'You', px: pv.x, py: pv.y, pz: pv.z };
     const names = PILOTS.slice().sort(() => Math.random() - 0.5);
     let k = 0;
-    for (let i = 0; i < slots.length && k < AI_N; i++) {
+    for (let i = 0; i < 5 && k < (R.humans.size ? 0 : AI_N); i++) {
       if (i === mine) continue;
       const v = spawn(slots[i], paints[k + 1]);
       const look = randomPedLook();
@@ -234,7 +323,7 @@ export class AirRaces {
     course.rings.forEach((r, i) => { const m = R.ringMeshes[i].g; m.position.set(r.x, r.y, r.z); m.rotation.y = Math.atan2(r.nx, r.nz); });
     this.state = 'grid';
     G.minimap.clearRoute();
-    G.ui.bigText(def.name.toUpperCase(), '#4dd8ff', `${course.rings.length} rings · ${(course.len / 1000).toFixed(1)} km`);
+    G.ui.bigText(def.name.toUpperCase(), '#4dd8ff', `${course.rings.length} rings · ${(course.len / 1000).toFixed(1)} km${R.humans.size ? ` · ${R.humans.size + 1} pilots online` : ''}`);
     G.ui.toast('✈️ Full throttle (W) on GO, pull up (Shift) at ~110 km/h, then G to raise the gear', 6000);
   }
 
@@ -249,7 +338,7 @@ export class AirRaces {
   // rings passed + how far along the leg to the next one
   progressOf(k, v) {
     const rings = this.race.course.rings;
-    if (k >= rings.length) return k;
+    if (k >= rings.length || !v) return k;
     const r = rings[k], d = Math.hypot(v.x - r.x, v.y - r.y, v.z - r.z);
     return k + clamp(1 - d / Math.max(r.seg, 1), 0, 0.99);
   }
@@ -257,6 +346,8 @@ export class AirRaces {
   // ---------------------------------------------- per frame
   update(dt) {
     this.tonyHint(dt);
+    if (this.lobby) { this.lobby.t -= dt; if (!this.online()) this.lobby = null; else if (this.lobby.t <= 0) { if (this.lobby.lined.length > 1 && !this.whyNot()) this.hostGo(); else this.cancelHost(); } }
+    for (const [rid, inv] of this.invites) { inv.t -= dt; if (inv.t < -20 || !this.online() || !G.net.remotes.has(inv.host)) { this.invites.delete(rid); if (this.joined === rid) this.joined = null; } }
     const R = this.race;
     if (!R) return;
     R.t += dt;
@@ -282,6 +373,7 @@ export class AirRaces {
     const ring = R.course.rings[me.k];
     if (ring && this.crossed(ring, me.px, me.py, me.pz, v.x, v.y, v.z, RING_R + 1.5)) {
       me.k++;
+      if (R.rid) this.send({ ev: 'k', rid: R.rid, k: me.k });
       bus.emit('sound', me.k >= R.course.rings.length ? 'cash' : 'ui');
       if (me.k >= R.course.rings.length) { me.done = true; this.finish(me, me.time); }
       else if (me.k === R.course.rings.length - 1) G.ui.bigText('FINAL RING', '#3dff8b');
@@ -301,9 +393,11 @@ export class AirRaces {
     });
     this.mat.disc.color.setHex(k === n - 1 ? 0x3dff8b : 0xffd23f);
   }
+  humanVeh(h) { const r = G.net && G.net.remotes && G.net.remotes.get(h.id); return r && r.veh && r.veh.kind === 'plane' ? r.veh : null; }
   standings() {
     const R = this.race;
-    const all = [R.player, ...R.pilots];
+    for (const h of R.humans.values()) h.v = this.humanVeh(h);
+    const all = [R.player, ...R.pilots, ...R.humans.values()];
     const done = R.results.map((r) => r.who);
     const rest = all.filter((a) => !done.includes(a)).sort((a, b) => (a.crashed ? -1 : this.progressOf(a.k, a.v)) < (b.crashed ? -1 : this.progressOf(b.k, b.v)) ? 1 : -1);
     return [...done, ...rest];
@@ -348,6 +442,7 @@ export class AirRaces {
     this.hud.style.display = 'none'; this.tag.style.display = 'none';
     const st = this.standings(), pos = st.indexOf(R.player) + 1;
     const prize = how === 'finished' ? Math.round(R.def.prize * ([1, 0.5, 0.25][pos - 1] || 0)) : 0;
+    if (R.rid) this.send({ ev: 'res', rid: R.rid, time: how === 'finished' ? R.player.time : null });
     if (how === 'crash') G.ui.bigText('CRASHED', '#ff3b3b', 'Did not finish');
     else if (how === 'dnf') G.ui.bigText('DNF', '#ff3b3b', 'You left your plane');
     else G.ui.bigText(pos === 1 ? 'YOU WIN!' : `${pos}${['st', 'nd', 'rd'][pos - 1] || 'th'} PLACE`, pos === 1 ? '#3dff8b' : '#ffd23f', `${fmtTime(R.player.time)}${prize ? ' · ' + fmtMoney(prize) : ''}`);
@@ -360,7 +455,7 @@ export class AirRaces {
     d.stats.airRaces = (d.stats.airRaces || 0) + 1;
     if (pos === 1 && how === 'finished') d.stats.airWins = (d.stats.airWins || 0) + 1;
     G.save.dirty();
-    const lines = st.map((a, i) => { const r = R.results.find((x) => x.who === a); return `${i + 1}. ${a.isPlayer ? 'You' : a.name}${r ? ' ' + fmtTime(r.time) : a.crashed ? ' (crashed)' : ''}`; });
+    const lines = st.map((a, i) => { const r = R.results.find((x) => x.who === a); return `${i + 1}. ${a.isPlayer ? 'You' : a.name}${r ? ' ' + fmtTime(r.time) : a.crashed ? ' (crashed)' : a.isHuman ? ' (still flying)' : ''}`; });
     setTimeout(() => this.say(`${R.def.name} results: ${lines.join(' · ')}`), 1500);
   }
   cleanup() {

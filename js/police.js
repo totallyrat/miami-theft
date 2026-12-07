@@ -303,7 +303,7 @@ export class Police {
       const pv = G.player.vehicle;
       if (pv && ((a === pv && b.police) || (b === pv && a.police))) this.crime('ramCop');
     });
-    bus.on('playerWasted', () => this.clear());
+    bus.on('playerWasted', (revived) => { if (!revived) this.clear(); }); // a heist life spent: the cops are still out there
     bus.on('playerBusted', () => this.clear());
   }
 

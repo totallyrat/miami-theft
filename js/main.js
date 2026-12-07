@@ -1,7 +1,7 @@
 // Miami Theft — boot + main loop.
 import * as THREE from './three.js';
 import { G, bus, clamp, rand, fmtMoney, escapeHtml } from './game.js';
-import { Renderer, autoQuality, QUALITY, U } from './render.js';
+import { Renderer, autoQuality, QUALITY, U, qualityTier } from './render.js';
 import { poiToWorld } from './map.js';
 import { buildMap } from './map.js';
 import { City } from './city.js';
@@ -51,6 +51,8 @@ import { AITakedown } from './aitakedown.js';
 import { Port } from './port.js';
 import { IslandRaid } from './islandraid.js';
 import { SecVan } from './secvan.js';
+import { AutoLand } from './autoland.js';
+import { Elevator } from './elevator.js';
 
 const $ = (id) => document.getElementById(id);
 // yield so the loading bar can paint; falls back to a timer if the tab is in the background
@@ -120,6 +122,8 @@ async function boot() {
   G.groups = new Groups();
   G.airRaces = new AirRaces(R.scene);
   G.bases = new Bases(R.scene);
+  G.autoland = new AutoLand();
+  G.elevator = new Elevator(R.scene);
   G.ride = new Ride();
   G.heists = new Heists(R.scene);
   G.milops = new MilOps(R.scene);
@@ -147,7 +151,7 @@ async function boot() {
   G.applyQuality = () => {
     const k = G.save.data.settings.quality === 'auto' ? G.autoQ : G.save.data.settings.quality;
     // Ultra swaps materials, models and the whole lighting pipeline: that needs a fresh start
-    if (!!(QUALITY[k] && QUALITY[k].ultra) !== R.ultra) { G.save.write(); location.reload(); return; }
+    if (qualityTier(k) !== qualityTier(R.qKey)) { G.save.write(); location.reload(); return; }
     R.setQuality(k); G.city.setDistances(R.q);
   };
   if (R.ultraUnsupported) setTimeout(() => G.ui.toast('Ultra needs WebGL2, which this browser lacks — using High'), 2000);
@@ -190,6 +194,7 @@ function wireEvents() {
   bus.on('sunk', (v) => { if (v === G.player.vehicle) { G.player.exitVehicle(false); G.ui.toast('🌊 Your ride sank. Swim!'); } if (v.ownedRec) { v.ownedRec.out = false; G.save.dirty(); bus.emit('garageChanged'); } });
   bus.on('vehicleDestroyed', (v) => {
     if (v.ownedRec) { v.ownedRec.out = false; G.save.dirty(); G.ui.toast(`🧾 Insurance: your ${v.def.name} is back in the garage`); bus.emit('garageChanged'); }
+    if (v.planeRec && G.bases) { G.bases.outPlanes.delete(v.planeRec); G.ui.toast(`🧾 Insurance: your ${v.def.name} is back in the hangar`); }
     if (v.driver && v.driver.isPlayer) G.player.hurt(70, null);
     else if (v.driver) { const d = v.driver; v.driver = null; d.vehicle = null; d.hidden = false; d.damage(999, null); }
     if (v.lastHitBy && v.lastHitBy.isPlayer && v.police) G.police.crime('explode');
@@ -333,6 +338,8 @@ function frame(now) {
     G.groups.update(dt);
     G.airRaces.update(dt);
     G.bases.update(dt);
+    G.autoland.update();
+    G.elevator.update(dt);
     G.heists.update(dt);
     G.milops.update(dt);
     G.npc.update(dt);

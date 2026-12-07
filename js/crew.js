@@ -277,7 +277,7 @@ export class LeaderBrain {
 
 // ---------------------------------------------------------------- the crew registry (used by missions)
 export class Crew {
-  constructor() { this.members = new Map(); bus.on('playerWasted', () => this.clear()); bus.on('playerBusted', () => this.clear()); }
+  constructor() { this.members = new Map(); bus.on('playerWasted', (revived) => { if (!revived) this.clear(); }); bus.on('playerBusted', () => this.clear()); }
   list() { return [...this.members.values()]; }
   get(id) { return this.members.get(id); }
   // add a buddy who follows you around

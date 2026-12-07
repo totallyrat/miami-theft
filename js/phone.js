@@ -352,14 +352,22 @@ export class Phone {
   r_zcar() {
     const recs = G.save.data.garage.slice().sort((a, b) => a.floor * 10 + a.spot - (b.floor * 10 + b.spot));
     const g = G.places.myGarage();
-    let h = `<div class="zcbanner"><div class="zl">zamazama<span class="zdot">.</span><em>car</em></div><small>Your garage, anywhere. $100 · lands in 5 seconds</small></div>
+    let h = `<div class="zcbanner"><div class="zl">zamazama<span class="zdot">.</span><em>car</em></div><small>Your cars, anywhere. $100 · flown out of whichever garage it's parked in</small></div>
       <div class="zcg">🅿️ <b>${escapeHtml(g.name)}</b> <button class="link" data-a="route" data-x="${g.doorX}" data-z="${g.doorZ}" data-l="${escapeHtml(g.name)}">route ›</button></div>`;
     if (!recs.length) return h + '<p class="muted">No cars yet. Buy one at Sunset Motors or Wheelie World, or drive any car into your garage.</p>';
-    h += recs.map((r) => {
-      const d = VEH[r.type];
-      const H = r.loc && G.map.homes.find((x) => 'apt:' + x.id === r.loc);
-      return `<div class="zcard"><i class="sw" style="background:#${(r.paint >>> 0).toString(16).padStart(6, '0')}"></i><div><b>${escapeHtml(d.name)}</b><small>${H ? `🏙️ ${escapeHtml(H.name)} · bay ${r.spot + 1}` : `Floor ${r.floor + 1} · Spot ${r.spot + 1}`}${d.kind === 'bike' ? ` · wheelies $${d.trick}/s` : ''}</small></div>${r.out ? '<span class="tick">Out</span>' : `<button class="zbuy" data-a="deliver" data-v="${r.id}">Deliver</button>`}</div>`;
-    }).join('');
+    // grouped by the garage each car is parked in: that's where the drone picks it up
+    const groups = new Map();
+    for (const r of recs) { const H = G.garage.homeOf(r); if (!groups.has(H.key)) groups.set(H.key, { H, recs: [] }); groups.get(H.key).recs.push(r); }
+    const pc = G.player.char;
+    for (const { H, recs: rs } of [...groups.values()].sort((a, b) => (a.H.key === 'main' ? -1 : b.H.key === 'main' ? 1 : 0))) {
+      const far = Math.round(clamp(5 + dist(H.x, H.z, pc.x, pc.z) / 75, 5, 40));
+      if (H.key !== 'main') h += `<div class="zcg">${H.icon} <b>${escapeHtml(H.name)}</b> <small class="muted">~${far}s</small> <button class="link" data-a="route" data-x="${H.x}" data-z="${H.z}" data-l="${escapeHtml(H.name)}">route ›</button></div>`;
+      else h += `<div class="zcg sub"><small class="muted">~${far}s by drone</small></div>`;
+      h += rs.map((r) => {
+        const d = VEH[r.type], many = G.save.capacity(r.loc).floors > 1;
+        return `<div class="zcard"><i class="sw" style="background:#${(r.paint >>> 0).toString(16).padStart(6, '0')}"></i><div><b>${escapeHtml(d.name)}</b><small>${many ? `Floor ${r.floor + 1} · ` : ''}Bay ${r.spot + 1}${d.kind === 'bike' ? ` · wheelies $${d.trick}/s` : ''}</small></div>${r.out ? '<span class="tick">Out</span>' : `<button class="zbuy" data-a="deliver" data-v="${r.id}">Deliver</button>`}</div>`;
+      }).join('');
+    }
     return h;
   }
 
@@ -395,7 +403,9 @@ export class Phone {
       <div class="srow"><span>📻 Radio</span>${rng('music', 0, 1, 0.05)}</div></div>
       <div class="sgroup"><div class="srow"><span>🎮 Look speed</span>${rng('sens', 0.3, 2.5, 0.1)}</div>
       <div class="srow"><span>🔃 Invert look</span>${tog('invertY')}</div>
-      <div class="srow"><span>🎯 Aim assist</span>${tog('aimAssist')}</div></div>
+      <div class="srow"><span>🎯 Aim assist</span>${tog('aimAssist')}</div>
+      <div class="srow"><span>✈️ Flight assist</span>${tog('flightAssist')}</div></div>
+      <div class="snote">Flight assist: let go of the stick and the plane levels off by itself, turns don't sink, and it won't let you stall.</div>
       <div class="sgroup"><div class="srow"><span>👤 Name</span><span class="sname"><input id="pname" type="text" maxlength="16" value="${escapeHtml(G.save.data.name)}"><button data-a="rename">Save</button></span></div></div>
       <div class="snote">Want a new look? Buy an apartment (Zamazama Estates) and use the wardrobe.</div>
       <div class="sgroup"><button class="srow sbtn" data-a="help"><span>❓ Controls</span><span>›</span></button>
