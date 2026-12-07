@@ -76,7 +76,17 @@ export const HOMES = [
     units: [{ id: 'loft-2', name: 'Loft 2', size: 'M', floor: 0.5, price: 65000 }] },
   { id: 'havanawalk', name: 'Calle Ocho Walk-up', x: -820, z: 250, kind: 'house', tier: 'low', minH: 9,
     units: [{ id: 'walkup-2', name: 'Studio 2', size: 'S', floor: 0.55, price: 28000 }] },
+  // Offices (offices.js): the same office up top in all three. The tower decides where you are, the garage underneath
+  // and the price. office: basic (1 floor, 5 cars) / mid (1 floor, 10) / lux (2 floors, 20). Helipad on every roof.
+  { id: 'off-midtown', office: 'basic', name: 'Midtown Works', x: -438, z: -79, kind: 'tower', tier: 'high', minH: 64, roof: 'helipad', garage: true, color: 0xa7a29a, price: 950000, units: [] },
+  { id: 'off-brickell', office: 'mid', name: 'Brickell Exchange', x: -300, z: 340, kind: 'tower', tier: 'high', minH: 118, roof: 'helipad', garage: true, color: 0x5f7f99, price: 1650000, units: [] },
+  { id: 'off-crown', office: 'lux', name: 'Biscayne Crown', x: 40, z: -80, kind: 'tower', tier: 'high', minH: 176, roof: 'helipad', garage: true, color: 0x1b2430, price: 2850000, units: [] },
 ];
+export const OFFICE_TIERS = {
+  basic: { floors: 1, spots: 5, stars: '★', garage: '5-car garage, bare concrete', where: 'Midtown: right by I-95, a long way from the bay' },
+  mid: { floors: 1, spots: 10, stars: '★★', garage: '10-car garage, polished', where: 'Brickell: the money district, five minutes from everything' },
+  lux: { floors: 2, spots: 20, stars: '★★★', garage: '20-car garage on 2 floors: gold, marble, a turntable', where: 'Downtown on the bay: the ports, the causeways and the beach on your doorstep' },
+};
 export const UNIT_SIZE = { S: [11, 9], M: [15, 11], L: [21, 14], XL: null };
 export const SIDEWALK = 3;
 

@@ -35,7 +35,7 @@ export class Ride {
     let best = null, bd = 3.6;
     for (const r of G.net.remotes.values()) {
       const v = r.veh;
-      if (!v || v.destroyed || !(v.kind === 'car' || v.kind === 'bike') || v.def.open && v.kind !== 'bike') continue;
+      if (!v || v.destroyed || !(v.kind === 'car' || v.kind === 'bike' || v.def.fly) || v.def.open && v.kind !== 'bike') continue;
       const n = v.kind === 'bike' ? 1 : SEATS, used = this.taken(r.id);
       for (let s = 0; s < n; s++) {
         if (used.has(s)) continue;

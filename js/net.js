@@ -8,7 +8,7 @@ import { RoomCore, PROTOCOL } from './roomcore.js';
 import { Relay, BROKERS } from './relay.js';
 import { placePassenger } from './crew.js';
 import { Character, ALL_PEOPLE } from './characters.js';
-import { Vehicle, VEH } from './vehicles.js';
+import { Vehicle, VEH, seatsShow } from './vehicles.js';
 import { angDiff } from './game.js';
 import { WEAPONS, rayVehicle } from './weapons.js';
 
@@ -366,10 +366,11 @@ export class Net {
         const fx = Math.sin(v.yaw), fz = Math.cos(v.yaw);
         v.vx = fx * v.speed; v.vz = fz * v.speed;
         if (v.kind === 'car' || v.kind === 'bike') v.rollWheels(dt, v.speed || 0);
+        if (v.def.fly) { v.spool = 1; v.rotor += dt * 30; v.alt = 0; }
         if (C[11] && !v.destroyed) { v.destroyed = true; v.paint.setRGB(0.12, 0.11, 0.1); }
         v.driver = ch; ch.vehicle = v;
         v.placeDriver(ch);
-        ch.hidden = ch.hidden || v.def.kind === 'car' && !v.def.open && !P.aim; // (leaning out for a drive-by: visible)
+        ch.hidden = ch.hidden || !seatsShow(v) && !P.aim; // (leaning out for a drive-by: visible)
       } else if (r.veh) { G.vehicles.remove(r.veh); r.veh = null; ch.vehicle = null; }
       // riding along in somebody's car (maybe mine): sit them in that seat, open + shut that seat's door
       const ride = c2.r || null, key = ride ? ride.join(':') : '';

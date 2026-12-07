@@ -4,6 +4,7 @@ import { G, clamp, dist, bus, angDiff, smooth, rand, escapeHtml } from './game.j
 import { GeoBuilder, F } from './models.js';
 import { MAT } from './render.js';
 import { VEH } from './vehicles.js';
+import { OFFICE_TIERS } from './map.js';
 
 export const FLOORS = 5, SPOTS = 10;
 const W = 44, D = 30, H = 4.6;
@@ -42,7 +43,7 @@ export class Garages {
     this.bonus = [];
     for (const H of G.map.homes || []) {
       if (!H.garage) continue;
-      const g = { bonus: true, home: H, index: 20 + this.bonus.length, loc: 'apt:' + H.id, name: `${H.name} garage`, doorX: H.garageX, doorZ: H.garageZ, yaw: H.yaw, cx: H.garageX, cz: H.garageZ };
+      const g = { bonus: true, home: H, index: 20 + this.bonus.length, loc: (H.office ? 'off:' : 'apt:') + H.id, office: H.office || null, name: `${H.name} garage`, doorX: H.garageX, doorZ: H.garageZ, yaw: H.yaw, cx: H.garageX, cz: H.garageZ };
       const m = new THREE.Mesh(dg, MAT.lite);
       m.position.set(g.doorX - Math.sin(g.yaw) * 2.32, 0.15, g.doorZ - Math.cos(g.yaw) * 2.32);
       m.rotation.y = g.yaw; m.receiveShadow = true;
@@ -72,7 +73,7 @@ export class Garages {
       d.mesh.scale.y = 1 - d.open * 0.92;
       d.mesh.position.y = 0.15 + d.open * 3.6 * 0.92;
       if (!access) {
-        if (near < 7 && d.g.bonus) G.places.setPrompt(`🅿️ ${d.g.home.name} residents' garage — buy an apartment in the lobby`, null);
+        if (near < 7 && d.g.bonus) G.places.setPrompt(d.g.office ? `🅿️ ${d.g.home.name} — the office tenant's garage` : `🅿️ ${d.g.home.name} residents' garage — buy an apartment in the lobby`, null);
         else if (near < 7) G.places.setPrompt(G.net && G.net.connected ? `${d.g.name} belongs to ${G.net.garageOwner(d.g.index) || 'someone else'}` : `${d.g.name} — not yours (yours is ${my.name})`, null);
         continue;
       }
@@ -83,7 +84,7 @@ export class Garages {
         const toward = -(v.vx * fx + v.vz * fz);
         if (d.open > 0.8 && near < 5.5 && (toward > 0.8 || Math.abs(v.speed) < 1)) {
           const same = v.ownedRec && (v.ownedRec.loc || null) === (d.g.loc || null);
-          if (!G.save.freeSpot(d.g.loc) && !same) { if (!this._fullWarn) { G.ui.toast(`This garage is full (${d.g.bonus ? 10 : 50} cars)`); this._fullWarn = 1; } continue; }
+          if (!G.save.freeSpot(d.g.loc) && !same) { if (!this._fullWarn) { G.ui.toast(`This garage is full (${G.save.capacity(d.g.loc).total} cars)`); this._fullWarn = 1; } continue; }
           this.enter(d.g, v);
         } else if (d.open < 0.8) G.places.setPrompt('Garage door opening…', null);
       } else if (d.open > 0.8 && near < 3.2) this.enter(d.g, null);
@@ -96,20 +97,30 @@ export class Garages {
     const ox = 5000 + idx * 300, oz = 0;
     const b = new GeoBuilder();
     const city = G.city;
+    // office garages: basic = bare concrete + junk in the empty bays, mid = the polished look, lux = black + gold
+    const style = g && g.office ? g.office : 'std', T = style !== 'std' ? OFFICE_TIERS[style] : null;
+    const lux = style === 'lux', bare = style === 'basic';
+    const perFloor = T ? (T.floors > 1 ? SPOTS : T.spots) : SPOTS;
+    const C = lux ? { floor: 0x141518, ceil: 0x1c1d22, lane: 0x0c0d10, wall: 0xe9e4da, pillar: 0xc9a75a, band: 0x111111, arrow: 0xc9a75a, line: 0xc9a75a }
+      : bare ? { floor: 0x77746e, ceil: 0x8a8781, lane: 0x6e6b65, wall: 0x9d9a92, pillar: 0x8d8a83, band: 0xb8b4ab, arrow: 0xf2f2f2, line: 0xdedad2 }
+        : style === 'mid' ? { floor: 0x4a5058, ceil: 0x6b7078, lane: 0x3a4048, wall: 0xd9dde3, pillar: 0xeef1f4, band: 0x1d6fd8, arrow: 0x29f0ff, line: 0xffffff }
+          : { floor: 0x5b6068, ceil: 0x7b7f86, lane: 0x4f545b, wall: 0xc9c4b8, pillar: 0x9d9a92, band: 0xffc107, arrow: 0xffd23f, line: 0xffffff };
     // floor (epoxy), ceiling, painted lines + arrows
-    b.box(ox, -0.2, oz, W, 0.2, D, 0x5b6068);
-    b.box(ox, H, oz, W, 0.3, D, 0x7b7f86, 255, { bottom: true });
-    b.boxMM(ox - W / 2, 0.005, oz - 1.2, ox + W / 2, 0.012, oz + 1.2, 0x4f545b);
-    for (let x = -16; x <= 16; x += 8) { b.tri([ox + x + 1.2, 0.02, oz], [ox + x - 0.6, 0.02, oz + 0.7], [ox + x - 0.6, 0.02, oz - 0.7], 0xffd23f); }
-    const wall = (x0, z0, x1, z1, col = 0xc9c4b8) => { b.boxMM(ox + x0, 0, oz + z0, ox + x1, H, oz + z1, col); city.collider(ox + x0, oz + z0, ox + x1, oz + z1, H, 'wall'); };
+    b.box(ox, -0.2, oz, W, 0.2, D, C.floor, lux ? F.METAL : 255);
+    b.box(ox, H, oz, W, 0.3, D, C.ceil, 255, { bottom: true });
+    b.boxMM(ox - W / 2, 0.005, oz - 1.2, ox + W / 2, 0.012, oz + 1.2, C.lane);
+    for (let x = -16; x <= 16; x += 8) { b.tri([ox + x + 1.2, 0.02, oz], [ox + x - 0.6, 0.02, oz + 0.7], [ox + x - 0.6, 0.02, oz - 0.7], C.arrow, lux ? F.METAL : 255); }
+    if (bare) for (let k = 0; k < 14; k++) { const sx = ox + rand(-W / 2 + 2, W / 2 - 2), sz = oz + rand(-D / 2 + 2, D / 2 - 2), r = rand(0.6, 1.8); b.boxMM(sx - r, 0.006, sz - r * 0.7, sx + r, 0.011, sz + r * 0.7, 0x5f5c57); } // oil stains
+    const wall = (x0, z0, x1, z1, col = C.wall) => { b.boxMM(ox + x0, 0, oz + z0, ox + x1, H, oz + z1, col); city.collider(ox + x0, oz + z0, ox + x1, oz + z1, H, 'wall'); };
     // walls: exit door gap at +z, elevator gap at -z
     wall(-W / 2, -D / 2, -1.5, -D / 2 + 0.5); wall(1.5, -D / 2, W / 2, -D / 2 + 0.5);
     b.boxMM(ox - 1.5, 3.0, oz - D / 2, ox + 1.5, H, oz - D / 2 + 0.5, 0xc9c4b8);
     wall(-W / 2, D / 2 - 0.5, -4.2, D / 2); wall(4.2, D / 2 - 0.5, W / 2, D / 2);
     b.boxMM(ox - 4.2, 3.7, oz + D / 2 - 0.5, ox + 4.2, H, oz + D / 2, 0xc9c4b8);
     wall(-W / 2, -D / 2, -W / 2 + 0.5, D / 2); wall(W / 2 - 0.5, -D / 2, W / 2, D / 2);
-    // safety stripe along the walls
-    b.boxMM(ox - W / 2 + 0.5, 0, oz - D / 2 + 0.5, ox + W / 2 - 0.5, 0.35, oz - D / 2 + 0.52, 0xffc107);
+    // safety stripe along the walls (lux: a pink neon line instead)
+    b.boxMM(ox - W / 2 + 0.5, 0, oz - D / 2 + 0.5, ox + W / 2 - 0.5, lux ? 0.08 : 0.35, oz - D / 2 + 0.52, lux ? 0xff2fa0 : C.band, lux ? F.EMIT : 255);
+    if (lux) for (const s of [-1, 1]) b.boxMM(ox + s * (W / 2 - 0.52), H - 0.35, oz - D / 2 + 0.5, ox + s * (W / 2 - 0.5), H - 0.27, oz + D / 2 - 0.5, 0xff2fa0, F.EMIT);
     // elevator cabin behind the back wall
     const cz0 = -D / 2 - 3.2, cz1 = -D / 2;
     b.boxMM(ox - 1.6, 0, oz + cz0, ox + 1.6, 0.02, oz + cz1, 0x8a7a66);
@@ -120,28 +131,42 @@ export class Garages {
     // call panel next to the doors
     b.boxMM(ox + 2.0, 1.1, oz - D / 2 + 0.5, ox + 2.35, 1.6, oz - D / 2 + 0.56, 0x333333);
     b.boxMM(ox + 2.08, 1.25, oz - D / 2 + 0.56, ox + 2.27, 1.45, oz - D / 2 + 0.58, 0xffd23f, F.EMIT);
-    // bays: 5 each side, nose-in from the middle lane
+    // bays: 5 each side, nose-in from the middle lane (a 5-car office garage fills the rest with junk)
     const spots = [];
     for (let i = 0; i < 5; i++) {
       const x = -W / 2 + 5 + i * 8.5;
       for (const side of [-1, 1]) {
-        const z = side * 9.5;
+        const z = side * 9.5, n = spots.length;
         spots.push({ x: ox + x, z: oz + z, yaw: side < 0 ? Math.PI : 0 });
-        b.boxMM(ox + x - 4.25, 0.01, oz + z - 5, ox + x - 4.1, 0.02, oz + z + 5, 0xffffff);
-        b.boxMM(ox + x + 4.1, 0.01, oz + z - 5, ox + x + 4.25, 0.02, oz + z + 5, 0xffffff);
-        b.boxMM(ox + x - 2, 0.0, oz + side * 14.2 - 0.15, ox + x + 2, 0.15, oz + side * 14.2 + 0.15, 0xffd23f); // wheel stop
+        if (n >= perFloor) { // storage: pallets, crates, a drum
+          b.boxMM(ox + x - 3, 0, oz + z - 3.5, ox + x - 0.6, 0.18, oz + z + 0.5, 0x8a6a48); b.boxMM(ox + x - 2.8, 0.18, oz + z - 3.3, ox + x - 0.8, 1.3, oz + z - 1.2, 0xb08a5a);
+          b.boxMM(ox + x + 0.4, 0, oz + z - 1, ox + x + 1.8, 1.1, oz + z + 0.4, 0x6b4a2e); b.cyl(ox + x + 2.6, 0, oz + z + 2, 0.4, 0.95, 10, 0x2a5a9a, 255, 'y');
+          city.collider(ox + x - 3, oz + z - 3.5, ox + x + 3, oz + z + 2.4, 1.3, 'wall');
+          continue;
+        }
+        b.boxMM(ox + x - 4.25, 0.01, oz + z - 5, ox + x - 4.1, 0.02, oz + z + 5, C.line, lux ? F.METAL : 255);
+        b.boxMM(ox + x + 4.1, 0.01, oz + z - 5, ox + x + 4.25, 0.02, oz + z + 5, C.line, lux ? F.METAL : 255);
+        b.boxMM(ox + x - 2, 0.0, oz + side * 14.2 - 0.15, ox + x + 2, 0.15, oz + side * 14.2 + 0.15, lux ? 0x111111 : 0xffd23f); // wheel stop
+        if (lux) b.boxMM(ox + x - 3.6, 0.01, oz + side * 14.3 - 0.05, ox + x + 3.6, 0.03, oz + side * 14.3 + 0.05, 0xfff2cc, F.EMIT); // a light line at the head of each bay
       }
-      // pillar with a hazard band
-      b.box(ox + x + 4.2, 0, oz, 0.7, H, 0.7, 0x9d9a92);
-      b.box(ox + x + 4.2, 0, oz, 0.72, 0.9, 0.72, 0xffc107);
+      // pillar with a hazard band (lux: gold, mid: white with a blue band)
+      b.box(ox + x + 4.2, 0, oz, 0.7, H, 0.7, C.pillar, lux ? F.METAL : 255);
+      b.box(ox + x + 4.2, 0, oz, 0.72, lux ? 0.12 : 0.9, 0.72, C.band);
       city.collider(ox + x + 3.85, oz - 0.35, ox + x + 4.55, oz + 0.35, H, 'pole');
+    }
+    if (lux) { // a turntable plinth in the middle lane + marble feature wall by the elevator
+      b.cyl(ox - 12, 0, oz, 1.6, 0.08, 24, 0xc9a75a, F.METAL, 'y');
+      b.boxMM(ox - 8, 0.4, oz - D / 2 + 0.52, ox - 3, 3.6, oz - D / 2 + 0.56, 0xf4efe6);
+      b.boxMM(ox + 3, 0.4, oz - D / 2 + 0.52, ox + 8, 3.6, oz - D / 2 + 0.56, 0xf4efe6);
     }
     // light strips + a workbench + tyre stack
     const lights = [];
-    for (let i = 0; i < 6; i++) { const lx = ox - W / 2 + 4 + i * 7.2; b.box(lx, H - 0.1, oz, 3.2, 0.1, 0.4, 0xffffff, F.EMIT, { bottom: true }); lights.push(lx, H - 0.4, oz); }
-    b.boxMM(ox + W / 2 - 1.3, 0, oz - 5, ox + W / 2 - 0.5, 0.95, oz + 2, 0x6b4a2e); b.boxMM(ox + W / 2 - 0.6, 0.95, oz - 5, ox + W / 2 - 0.5, 2.2, oz + 2, 0x3a3f46);
-    for (let k = 0; k < 4; k++) b.cyl(ox + W / 2 - 1.4, k * 0.26, oz + 4, 0.38, 0.25, 10, 0x151515, 96, 'y');
-    city.collider(ox + W / 2 - 1.3, oz - 5, ox + W / 2 - 0.5, oz + 2, 1, 'wall');
+    for (let i = 0; i < 6; i++) { if (bare && i % 2) continue; const lx = ox - W / 2 + 4 + i * 7.2; b.box(lx, H - 0.1, oz, lux ? 6.4 : 3.2, 0.1, lux ? 0.25 : 0.4, lux ? 0xfff6e0 : 0xffffff, F.EMIT, { bottom: true }); lights.push(lx, H - 0.4, oz); }
+    if (!lux) {
+      b.boxMM(ox + W / 2 - 1.3, 0, oz - 5, ox + W / 2 - 0.5, 0.95, oz + 2, 0x6b4a2e); b.boxMM(ox + W / 2 - 0.6, 0.95, oz - 5, ox + W / 2 - 0.5, 2.2, oz + 2, 0x3a3f46);
+      for (let k = 0; k < 4; k++) b.cyl(ox + W / 2 - 1.4, k * 0.26, oz + 4, 0.38, 0.25, 10, 0x151515, 96, 'y');
+      city.collider(ox + W / 2 - 1.3, oz - 5, ox + W / 2 - 0.5, oz + 2, 1, 'wall');
+    }
     // exit sign
     b.boxMM(ox - 1.2, 3.75, oz + D / 2 - 0.55, ox + 1.2, 4.2, oz + D / 2 - 0.52, 0x3dff8b, F.EMIT);
     const mesh = new THREE.Mesh(b.build(), MAT.city);
@@ -172,7 +197,7 @@ export class Garages {
     const innerCol = city.collider(ox - 4.2, oz + D / 2 - 0.4, ox + 4.2, oz + D / 2 - 0.2, 4, 'wall');
     const it = {
       idx, ox, oz, W, D, spots, mesh, lights, cars: [], floor: 0,
-      loc: g && g.loc, floors: g && g.bonus ? 1 : FLOORS, name: g && g.bonus ? '🅿️ ' + g.home.name : '🅿️ Garage',
+      loc: g && g.loc, floors: T ? T.floors : g && g.bonus ? 1 : FLOORS, name: g && g.bonus ? '🅿️ ' + g.home.name : '🅿️ Garage',
       exit: { x: ox, z: oz + D / 2 - 2 }, call: { x: ox + 2.2, z: oz - D / 2 + 1.6 },
       doorL, doorR, inner, innerOpen: 0, floorTex, indTex, doorCol, innerCol,
       elev: { state: 'closed', door: 0, t: 0, cabinFloor: 0, target: 0 },
@@ -187,7 +212,7 @@ export class Garages {
     let rec = null;
     if (v) {
       rec = G.save.garageStore(v, g.loc);
-      if (!rec) { G.ui.toast(`This garage is full (${g.bonus ? 10 : 50} cars)`); return; }
+      if (!rec) { G.ui.toast(`This garage is full (${G.save.capacity(g.loc).total} cars)`); return; }
       rec.out = false; rec.parking = true;
     }
     G.ui.fade();
@@ -205,7 +230,7 @@ export class Garages {
       G.ui.toast(`🅿️ Parking your ${v.def.name} — Floor ${rec.floor + 1}, bay ${rec.spot + 1}`);
     } else {
       P.spawnAt(it.exit.x, it.exit.z - 1.5, Math.PI);
-      G.ui.toast(g.bonus ? `🅿️ ${g.name}. The elevator at the back goes up to the apartments.` : `🅿️ ${g.name} — Floor ${it.floor + 1}. Elevator at the back.`);
+      G.ui.toast(g.office ? `🅿️ ${g.name}. The elevator at the back goes up to your office.` : g.bonus ? `🅿️ ${g.name}. The elevator at the back goes up to the apartments.` : `🅿️ ${g.name} — Floor ${it.floor + 1}. Elevator at the back.`);
     }
     bus.emit('enterGarage', g);
   }
@@ -316,7 +341,8 @@ export class Garages {
       }
       case 'opening': E.door = Math.min(1, E.door + dt * 1.4); ind(String(it.floor + 1)); if (E.door >= 1) { E.state = 'open'; E.t = 0; } break;
       case 'open':
-        if (inCabin && it.poi && it.poi.bonus) G.places.setPrompt('Ride up to the apartments', () => G.homes.openElevator(it.poi.home, 'garage'));
+        if (inCabin && it.poi && it.poi.office) G.places.setPrompt('Choose a floor', () => G.offices.openElevator(it.poi.home, 'garage'));
+        else if (inCabin && it.poi && it.poi.bonus) G.places.setPrompt('Ride up to the apartments', () => G.homes.openElevator(it.poi.home, 'garage'));
         else if (inCabin) G.places.setPrompt('Choose a floor', () => G.ui.openElevator(it.floor, FLOORS, (f) => { if (f === it.floor) return; E.target = f; E.state = 'closing'; E.t = 0; }));
         else if (E.t > 8 && !nearCall) { E.state = 'closing'; E.t = 0; E.target = null; }
         break;

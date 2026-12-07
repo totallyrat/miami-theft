@@ -27,6 +27,7 @@ import { Garages } from './garage.js';
 import { Cutscenes } from './cutscene.js';
 import { TrafficLights } from './npc.js';
 import { Homes } from './buildings.js';
+import { Offices } from './offices.js';
 import { Story } from './story.js';
 import { Fuera } from './fuera.js';
 import { Scenes } from './scenes.js';
@@ -91,6 +92,7 @@ async function boot() {
   G.places = new Places(G.map, R.scene);
   G.garage = new Garages(R.scene);
   G.homes = new Homes(R.scene);
+  G.offices = new Offices(R.scene);
   G.fuera = new Fuera(R.scene);
   G.casino = new Casino(R.scene);
   G.drones = new Drones();
@@ -332,6 +334,7 @@ function frame(now) {
     G.police.update(dt);
     G.places.update(dt);
     G.homes.update(dt);
+    G.offices.update(dt);
     G.fuera.update(dt);
     G.casino.update(dt);
     G.drones.update(dt);

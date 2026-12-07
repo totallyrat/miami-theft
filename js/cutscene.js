@@ -214,7 +214,7 @@ export class Cutscenes {
       // shot 4: they leave
       self.glide(mx + (nx / nl) * 7, 3, mz + (nz / nl) * 7, car.x, 1, car.z, 0.8);
       yield self.walkTo(giver, dx, dz, 1.8);
-      giver.vehicle = car; car.driver = giver; giver.hidden = car.def.kind === 'car' && !car.def.open;
+      giver.vehicle = car; car.driver = giver; giver.hidden = false;
       yield 0.3;
       yield self.driveAlong(car, [[car.x, car.z], ...path.leave], 14, false);
     }, null);

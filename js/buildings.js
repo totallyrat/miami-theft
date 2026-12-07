@@ -35,12 +35,12 @@ const DRINKS = [
 ];
 
 // ---------------------------------------------------------------- frame helpers
-const frameOf = (H) => ({ cx: H.cx, cz: H.cz, yaw: H.yaw });
-function wbox(b, fr, lx0, lz0, lx1, lz1, y0, y1, col, flag = 255, o) {
+export const frameOf = (H) => ({ cx: H.cx, cz: H.cz, yaw: H.yaw });
+export function wbox(b, fr, lx0, lz0, lx1, lz1, y0, y1, col, flag = 255, o) {
   const [ax, az] = poiToWorld(fr, lx0, lz0), [bx, bz] = poiToWorld(fr, lx1, lz1);
   b.boxMM(Math.min(ax, bx), y0, Math.min(az, bz), Math.max(ax, bx), y1, Math.max(az, bz), col, flag, o);
 }
-function wcol(city, fr, lx0, lz0, lx1, lz1, y0, y1, kind = 'wall') {
+export function wcol(city, fr, lx0, lz0, lx1, lz1, y0, y1, kind = 'wall') {
   const [ax, az] = poiToWorld(fr, lx0, lz0), [bx, bz] = poiToWorld(fr, lx1, lz1);
   return city.collider(Math.min(ax, bx), Math.min(az, bz), Math.max(ax, bx), Math.max(az, bz), y1, kind, y0);
 }
@@ -49,7 +49,7 @@ function wquad(b, fr, lx0, lz0, lx1, lz1, y0, y1, col, flag) {
   const [ax, az] = poiToWorld(fr, lx0, lz0), [bx, bz] = poiToWorld(fr, lx1, lz1);
   b.quad([ax, y0, az], [bx, y0, bz], [bx, y1, bz], [ax, y1, az], col, flag);
 }
-function wtop(b, fr, lx0, lz0, lx1, lz1, y, col, flag = 255) {
+export function wtop(b, fr, lx0, lz0, lx1, lz1, y, col, flag = 255) {
   const p = [poiToWorld(fr, lx0, lz1), poiToWorld(fr, lx1, lz1), poiToWorld(fr, lx1, lz0), poiToWorld(fr, lx0, lz0)];
   b.quad([p[0][0], y, p[0][1]], [p[1][0], y, p[1][1]], [p[2][0], y, p[2][1]], [p[3][0], y, p[3][1]], col, flag);
 }
@@ -112,16 +112,24 @@ export function buildHomeExterior(city, bd) {
   wtop(b, fr, L + 0.3, lz0, R - 0.3, front - 0.2, y0 + 0.02, high ? 0xe9e4da : 0xcfc8bb);
   if (high) for (let lx = L + 1; lx < R - 1; lx += 4) for (let lz = lz0 + 1; lz < front - 1; lz += 4) if (((lx + lz) | 0) % 8 === 0) wtop(d, fr, lx, lz, lx + 2, lz + 2, y0 + 0.03, 0x2a2a30);
   wbox(b, fr, L + 0.3, lz0, R - 0.3, front - 0.2, LOBBY_H + y0, LOBBY_H + y0 + 0.2, high ? 0xf4efe6 : 0xe6e2da, 255, { bottom: true, top: false });
-  wbox(b, fr, L + 0.3, lz0 - 0.4, R - 0.3, lz0, y0, LOBBY_H + y0, high ? 0x3a3f46 : 0xb8b2a6);       // back wall
+  if (H.office) { // one big elevator with a real opening: the doors slide (offices.js), the cab is behind
+    wbox(b, fr, L + 0.3, lz0 - 0.4, -1.05, lz0, y0, LOBBY_H + y0, 0x2b2f36); wbox(b, fr, 1.05, lz0 - 0.4, R - 0.3, lz0, y0, LOBBY_H + y0, 0x2b2f36);
+    wbox(b, fr, -1.05, lz0 - 0.4, 1.05, lz0, 2.95 + y0, LOBBY_H + y0, 0x2b2f36);
+    officeCab(b, fr, 0, lz0 - 0.4, y0, H);
+    wbox(b, fr, -1.25, lz0, 1.25, lz0 + 0.06, 2.95 + y0, 3.15 + y0, 0xc9a75a, F.METAL);              // gold frame
+    for (const s of [-1, 1]) wbox(b, fr, s * 1.05 - 0.1, lz0, s * 1.05 + 0.1, lz0 + 0.06, y0, 3.15 + y0, 0xc9a75a, F.METAL);
+    wbox(b, fr, 1.4, lz0, 1.62, lz0 + 0.07, 1.15, 1.6, 0x1c1c22); wbox(b, fr, 1.46, lz0 + 0.07, 1.56, lz0 + 0.09, 1.3, 1.42, 0xffd23f, F.EMIT); // call button
+    wbox(b, fr, -0.45, lz0, 0.45, lz0 + 0.06, 3.3 + y0, 3.65 + y0, 0x050505); wbox(b, fr, -0.35, lz0 + 0.06, 0.35, lz0 + 0.07, 3.36 + y0, 3.58 + y0, 0xff5a2a, F.EMIT);
+  } else wbox(b, fr, L + 0.3, lz0 - 0.4, R - 0.3, lz0, y0, LOBBY_H + y0, high ? 0x3a3f46 : 0xb8b2a6);       // back wall
   wbox(b, fr, L, lz0, L + 0.3, front, y0, LOBBY_H + y0, high ? 0xd9d2c4 : 0xc9c4b8);                   // side walls
   wbox(b, fr, R - 0.3, lz0, R, front, y0, LOBBY_H + y0, high ? 0xd9d2c4 : 0xc9c4b8);
   // elevators on the back wall
-  for (const ex of [-1.6, 1.6]) {
+  for (const ex of H.office ? [] : [-1.6, 1.6]) {
     wbox(b, fr, ex - 0.9, lz0, ex + 0.9, lz0 + 0.08, y0, 2.9, 0xb9c0c7, F.METAL);
     wbox(b, fr, ex - 0.03, lz0 + 0.08, ex + 0.03, lz0 + 0.1, y0, 2.9, 0x6a6f74);
     wbox(b, fr, ex - 0.3, lz0 + 0.08, ex + 0.3, lz0 + 0.1, 3.1, 3.4, 0xff5a2a, F.EMIT);
   }
-  wbox(b, fr, 3.0, lz0 + 0.08, 3.3, lz0 + 0.1, 1.2, 1.6, 0xffd23f, F.EMIT);
+  if (!H.office) wbox(b, fr, 3.0, lz0 + 0.08, 3.3, lz0 + 0.1, 1.2, 1.6, 0xffd23f, F.EMIT);
   // concierge desk + art + seating + chandelier + mailboxes
   const dx = L + 4;
   wbox(b, fr, dx - 1.8, lz0 + 3, dx + 1.8, lz0 + 3.9, y0, 1.1, high ? 0x1c1c22 : 0x8a5a3a);
@@ -145,6 +153,7 @@ export function buildHomeExterior(city, bd) {
   wcol(city, fr, L, back, R, lz0 - 0.4, -5, LOBBY_H + 0.1);     // the building core at street level
   wcol(city, fr, L, lz0, R, front, LOBBY_H + 0.15, LOBBY_H + 0.45); // lobby ceiling (camera)
   wcol(city, fr, dx - 1.8, lz0 + 3, dx + 1.8, lz0 + 3.9, -1, 1.2);
+  if (H.roof !== 'pool') wcol(city, fr, L, back, R, front, h - 0.45, h); // the roof slab: helicopters land on it (not over a rooftop pool you swim in)
   // fancy rooftops
   if (H.roof) buildRooftop(city, H, d, fr);
   H.lobby = { lz0, front, deskL: dx, elevZ: lz0 + 1.2 };
@@ -152,6 +161,7 @@ export function buildHomeExterior(city, bd) {
 
 function buildRooftop(city, H, d, fr) {
   const W = H.W, D = H.D, y = H.h, L = -W / 2, R = W / 2, back = -D / 2, front = D / 2;
+  if (H.roof === 'helipad') return buildHelipad(city, H, d, fr);
   // decking, elevator kiosk, string lights
   wtop(d, fr, L + 1, back + 1, R - 1, front - 1, y + 0.03, 0x8a6a48);
   wbox(d, fr, -2.4, back + 0.5, 2.4, back + 4.2, y, y + 3.2, 0x2b2f36);
@@ -177,6 +187,44 @@ function buildRooftop(city, H, d, fr) {
   wcol(city, fr, L + 2, bz, L + 9, bz + 1, y - 0.5, y + 1.15);
   H.bar = poiToWorld(fr, L + 5.5, bz - 1.2);
   H.roofElev = poiToWorld(fr, 0, back + 5.2);
+}
+
+// the office roof: a lit pad with the H, an elevator kiosk, a windsock
+function buildHelipad(city, H, d, fr) {
+  const W = H.W, D = H.D, y = H.h, L = -W / 2, R = W / 2, back = -D / 2, front = D / 2;
+  wtop(d, fr, L + 0.6, back + 0.6, R - 0.6, front - 0.6, y + 0.02, 0x4a4d52);
+  const pz = (back + 5 + front) / 2, r = Math.min(W, D - 5) / 2 - 2.2;
+  for (let i = 0; i < 24; i++) { // the circle (a ring of segments) + edge lights
+    const a0 = i / 24 * Math.PI * 2, a1 = (i + 1) / 24 * Math.PI * 2;
+    const p = (a, rr) => poiToWorld(fr, Math.cos(a) * rr, pz + Math.sin(a) * rr);
+    const [ax, az] = p(a0, r), [bx, bz] = p(a1, r), [cx, cz] = p(a1, r - 0.6), [ex, ez] = p(a0, r - 0.6);
+    d.quad([ax, y + 0.05, az], [bx, y + 0.05, bz], [cx, y + 0.05, cz], [ex, y + 0.05, ez], 0xffd23f);
+    if (i % 3 === 0) { const [lx, lz] = poiToWorld(fr, Math.cos(a0) * (r + 0.5), pz + Math.sin(a0) * (r + 0.5)); d.boxMM(lx - 0.15, y, lz - 0.15, lx + 0.15, y + 0.22, lz + 0.15, 0x3dff8b, F.EMIT); }
+  }
+  // the H
+  wbox(d, fr, -2.4, pz - 3, -1.5, pz + 3, y + 0.02, y + 0.06, 0xffffff); wbox(d, fr, 1.5, pz - 3, 2.4, pz + 3, y + 0.02, y + 0.06, 0xffffff); wbox(d, fr, -1.5, pz - 0.45, 1.5, pz + 0.45, y + 0.02, y + 0.06, 0xffffff);
+  // elevator kiosk at the back
+  wbox(d, fr, -2.4, back + 0.5, 2.4, back + 4.2, y, y + 3.2, 0x2b2f36);
+  wbox(d, fr, -1, back + 4.2, 1, back + 4.25, y, y + 2.5, 0xb9c0c7, F.METAL);
+  wbox(d, fr, -2.6, back + 0.3, 2.6, back + 4.4, y + 3.2, y + 3.4, 0xffffff);
+  wbox(d, fr, -0.8, back + 4.25, 0.8, back + 4.3, y + 2.6, y + 3.0, 0xff5a2a, F.EMIT);
+  wcol(city, fr, -2.4, back + 0.5, 2.4, back + 4.2, y - 0.5, y + 3.3);
+  // windsock on a pole in the corner
+  wbox(d, fr, R - 1.6, front - 1.6, R - 1.45, front - 1.45, y, y + 4.2, 0xdedad2, F.METAL);
+  wbox(d, fr, R - 3.2, front - 1.65, R - 1.5, front - 1.4, y + 3.6, y + 4.1, 0xff7b3a);
+  H.pad = poiToWorld(fr, 0, pz); H.padYaw = H.yaw + Math.PI;
+  H.roofElev = poiToWorld(fr, 0, back + 5.2);
+}
+// the office elevator cab behind the lobby opening (back wall at lz0b): a lit box, mirror, rail, buttons
+function officeCab(b, fr, cx, lz0b, y0, H) {
+  const z1 = lz0b, z0 = lz0b - 2.3;
+  wbox(b, fr, cx - 1.15, z0, cx + 1.15, z1, y0 - 0.05, y0 + 0.01, 0x3a2a22);
+  wbox(b, fr, cx - 1.3, z0 - 0.15, cx + 1.3, z0, y0, y0 + 3.0, 0xc8c2b6); wbox(b, fr, cx - 1.3, z0, cx - 1.15, z1, y0, y0 + 3.0, 0xc8c2b6); wbox(b, fr, cx + 1.15, z0, cx + 1.3, z1, y0, y0 + 3.0, 0xc8c2b6);
+  wbox(b, fr, cx - 1.15, z0, cx + 1.15, z1, y0 + 2.95, y0 + 3.0, 0xfff6e0, F.EMIT, { bottom: true });
+  wbox(b, fr, cx - 0.9, z0, cx + 0.9, z0 + 0.03, y0 + 0.9, y0 + 2.4, 0xd8dde3, F.METAL);
+  wbox(b, fr, cx - 1.1, z0 + 0.05, cx + 1.1, z0 + 0.1, y0 + 0.92, y0 + 0.97, 0xc9a75a, F.METAL);
+  wbox(b, fr, cx + 1.06, z1 - 0.9, cx + 1.15, z1 - 0.5, y0 + 1.1, y0 + 1.6, 0x29f0ff, F.EMIT);
+  void H;
 }
 
 export function buildCasinoExterior(city, p) {
@@ -322,7 +370,7 @@ export class Homes {
   }
 
   owned(unitId) { return G.save.data.homes.owned.includes(unitId); }
-  ownsIn(H) { return H.units.some((u) => this.owned(u.id)); }
+  ownsIn(H) { return H.office ? !!(G.save.data.office && G.save.data.office.id === H.id) : H.units.some((u) => this.owned(u.id)); }
   member(H) { return G.save.data.homes.gyms.includes(H.id); }
 
   // building name signs on the canopies (canvas textures)
@@ -363,6 +411,7 @@ export class Homes {
     if (pc.vehicle) return;
     // street level: lobby desks + lobby elevators
     for (const H of this.homes) {
+      if (H.office) continue; // offices.js runs those lobbies
       if (Math.abs(pc.x - H.cx) > H.W + 10 || Math.abs(pc.z - H.cz) > H.D + 10 || !H.lobby) continue;
       const fr = frameOf(H);
       const [dx, dz] = poiToWorld(fr, H.lobby.deskL, H.lobby.lz0 + 5.0);
@@ -425,6 +474,7 @@ export class Homes {
 
   // ------------------------------------------------------------ the elevator
   openElevator(H, from) {
+    if (H.office && G.offices) return G.offices.openElevator(H, from);
     const opts = [];
     if (from !== 'lobby') opts.push({ k: 'lobby', label: '🛎️ Lobby', ok: true });
     for (const u of H.units) opts.push({ k: 'unit', u, label: `🏠 ${u.name}`, sub: this.owned(u.id) ? 'your home' : 'residents only', ok: this.owned(u.id) });
@@ -452,6 +502,7 @@ export class Homes {
     let fl;
     if (dest.k === 'unit') fl = this.floor(H, 'unit:' + dest.u.id, () => buildApartment(H, dest.u, this.unitY(H, dest.u)));
     else if (dest.k === 'gym') fl = this.floor(H, 'gym', () => buildGym(H, this.gymY()));
+    else if (dest.k === 'office') fl = this.floor(H, 'office', () => G.offices.buildFloor(H, this.unitY(H, { floor: 'top' })));
     else fl = this.floor(H, 'roof', () => roofFloor(H));
     fl.colliders.forEach((c) => (c.on = true));
     if (fl.mesh) fl.mesh.visible = true; if (fl.glass) fl.glass.visible = true;
@@ -494,6 +545,7 @@ export class Homes {
         case 'tv': G.places.setPrompt(G.audio.homeRadio ? 'Turn the stereo off' : 'Turn on the stereo (Vice FM)', () => { G.audio.homeRadio = !G.audio.homeRadio; }); break;
         case 'bar': G.places.setPrompt('Order a drink', () => this.openBar()); break;
         case 'gym': G.places.setPrompt(`${s.label}`, () => this.workout(H, s)); break;
+        default: if (G.offices) G.offices.spot(H, s, dest);
       }
     }
     // pool on the roof: swim
@@ -659,7 +711,7 @@ function ytId(u) {
 }
 
 // ================================================================= upper floors (built on demand)
-function walls(b, g, fr, cols, x0, z0, x1, z1, Y, H, sides, wallCol) {
+export function walls(b, g, fr, cols, x0, z0, x1, z1, Y, H, sides, wallCol) {
   // sides: {front,back,left,right}: 'window' | 'solid' | 'none'
   const segs = [['front', x0, z1, x1, z1], ['back', x1, z0, x0, z0], ['left', x0, z0, x0, z1], ['right', x1, z1, x1, z0]];
   for (const [k, ax, az, bx, bz] of segs) {
@@ -779,8 +831,8 @@ function buildApartment(H, u, Y) {
   const spawn = poiToWorld(fr, ex, ez + 1.4);
   return { geo: b.build(), glassGeo: g.build(), cols, spots, lights, y: Y, spawn, spawnYaw: H.yaw, floorRef: { y: Y, x0: Math.min(cx0, cx1), x1: Math.max(cx0, cx1), z0: Math.min(cz0, cz1), z1: Math.max(cz0, cz1) } };
 }
-const xz = (fr, lx, lz) => { const [x, z] = poiToWorld(fr, lx, lz); return { x, z }; };
-function box2(fr, lx0, lz0, lx1, lz1, y0, y1) { const [a, b] = poiToWorld(fr, lx0, lz0), [c, d] = poiToWorld(fr, lx1, lz1); return [Math.min(a, c), Math.min(b, d), Math.max(a, c), Math.max(b, d), y0, y1]; }
+export const xz = (fr, lx, lz) => { const [x, z] = poiToWorld(fr, lx, lz); return { x, z }; };
+export function box2(fr, lx0, lz0, lx1, lz1, y0, y1) { const [a, b] = poiToWorld(fr, lx0, lz0), [c, d] = poiToWorld(fr, lx1, lz1); return [Math.min(a, c), Math.min(b, d), Math.max(a, c), Math.max(b, d), y0, y1]; }
 
 function buildGym(H, Y) {
   const fr = frameOf(H), b = new GeoBuilder(), g = new GeoBuilder(), cols = [], spots = [];
@@ -834,8 +886,10 @@ function roofFloor(H) {
   const R = H.W / 2 - 0.4, Fz = H.D / 2 - 0.4;
   spots.push({ k: 'elev', x: H.roofElev[0], z: H.roofElev[1] });
   if (H.bar) spots.push({ k: 'bar', x: H.bar[0], z: H.bar[1], r: 2.4 });
+  if (H.pad) spots.push({ k: 'pad', x: H.pad[0], z: H.pad[1], r: 7 });
   const [cx0, cz0] = poiToWorld(fr, -R, -Fz), [cx1, cz1] = poiToWorld(fr, R, Fz);
-  const lights = [H.bar[0], H.h + 2.5, H.bar[1], H.roofElev[0], H.h + 2.5, H.roofElev[1]];
+  const lights = [H.roofElev[0], H.h + 2.5, H.roofElev[1]];
+  if (H.bar) lights.push(H.bar[0], H.h + 2.5, H.bar[1]);
   return { cols: [], spots, lights, y: H.h, spawn: H.roofElev, spawnYaw: H.yaw, floorRef: { y: H.h, x0: Math.min(cx0, cx1), x1: Math.max(cx0, cx1), z0: Math.min(cz0, cz1), z1: Math.max(cz0, cz1) } };
 }
 

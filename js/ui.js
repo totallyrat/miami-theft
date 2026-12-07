@@ -111,6 +111,12 @@ export class UI {
   trickDone(t) { this.toast(`🏍️ ${t.kind} ${t.t.toFixed(1)}s  +${fmtMoney(t.money)}`, 2200); if (t.kind === 'WHEELIE' && t.t > (G.save.data.stats.bestWheelie || 0)) { G.save.data.stats.bestWheelie = +t.t.toFixed(1); } }
   speech(c, text) { this.speeches.push({ c, text, t: 3.5, el: null }); }
   fade() { const f = this.el.fade; f.classList.add('on'); setTimeout(() => f.classList.remove('on'), 350); }
+  // hold the screen black (an elevator ride, a cut across town) until black(false): separate from fade()
+  black(on) {
+    let b = this.el.black;
+    if (!b) { b = this.el.black = document.createElement('div'); b.id = 'blackout'; document.body.appendChild(b); }
+    b.classList.toggle('on', !!on);
+  }
 
   // ------------------------------------------------------------ dialogs
   dialog(html, onMount, wide) {
@@ -292,6 +298,7 @@ export class UI {
     // speedometer
     const v = c.vehicle;
     if (v && v.kind === 'plane' && v.vel) { this.el.speedo.style.display = 'block'; const alt = Math.max(0, v.y - Math.max(0, G.map.groundY(v.x, v.z))); this.el.speedo.innerHTML = `<b>${Math.round(v.vel.length() * 3.6)}</b><small>km/h</small><span class="pl">ALT ${Math.round(alt)} m · THR ${Math.round(v.thr * 100)}% · GEAR ${v.gearOk === false ? 'BROKEN' : v.gearDown ? (v.gearT > 0.95 ? 'DOWN' : '···') : (v.gearT < 0.05 ? 'UP' : '···')}</span>${!v.grounded && Math.abs(v.aoa || 0) > 0.24 ? '<span class="stall">STALL</span>' : ''}${v.broken ? '<span class="stall">ENGINE OUT</span>' : ''}`; }
+    else if (v && v.def.fly) { this.el.speedo.style.display = 'block'; this.el.speedo.innerHTML = `<b>${Math.round(Math.hypot(v.vx, v.vz) * 3.6)}</b><small>km/h</small><span class="pl">ALT ${Math.round(Math.max(0, v.alt || 0))} m · ROTOR ${Math.round((v.spool || 0) * 100)}%${v.grounded ? ' · ON THE SKIDS' : ''}</span>${v.broken ? '<span class="stall">ENGINE OUT</span>' : ''}`; }
     else if (v) { this.el.speedo.style.display = 'block'; this.el.speedo.innerHTML = `<b>${Math.round(Math.abs(v.speed) * 3.6)}</b><small>km/h</small>${v.kind === 'car' && v.gear ? `<i class="gear">${v.reverse ? 'R' : v.gear}</i><span class="rpm"><i style="width:${Math.round(Math.min(1, (v.rpm || 0) / v.spec.redline) * 100)}%"></i></span>` : ''}${v.health < v.maxHealth * 0.3 ? '<em>🔥</em>' : ''}`; }
     else this.el.speedo.style.display = 'none';
     // wheelie gauge
@@ -301,7 +308,7 @@ export class UI {
     const dr = !!(G.bases && G.bases.drone); // flying a drone: the plane buttons climb/sink, the car button lands
     const rv = G.ride && G.ride.active ? G.ride.vehicle() : null; // riding along in a friend's car
     const vgun = !dr && !!(v || rv) && !!P.driveByGun(v || rv); // drive-by buttons
-    G.input.setContext({ hold: holdP, veh: !!v || dr, bike: !!(v && (v.kind === 'bike' || v.def.hop || v.kind === 'plane')) || dr, plane: !!(v && v.kind === 'plane') || dr, gun: P.isGun() && !v && !dr && !rv, vgun, pass: !!rv, near: !v && !rv && !!P.nearVehicle, use: !!(pr && pr.fn) || holdP || P.equipped === 'drill', foot: !v && !dr && !rv });
+    G.input.setContext({ hold: holdP, veh: !!v || dr, bike: !!(v && (v.kind === 'bike' || v.def.hop || v.kind === 'plane' || v.def.fly)) || dr, plane: !!(v && v.kind === 'plane') || dr, fly: !!(v && v.def.fly), gun: P.isGun() && !v && !dr && !rv, vgun, pass: !!rv, near: !v && !rv && !!P.nearVehicle, use: !!(pr && pr.fn) || holdP || P.equipped === 'drill', foot: !v && !dr && !rv });
     this.updateSpeech(dt);
   }
 

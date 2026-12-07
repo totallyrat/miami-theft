@@ -135,6 +135,7 @@ body.touch.ingame #touch { display: block; }
 #touch.ctx-pass .tbtn[data-act=enter] { display: grid; right: 0; bottom: 150px; }
 #touch.ctx-pass.ctx-vgun .tbtn[data-act=reload] { display: grid; }
 #touch .plane-only { display: none; } #touch.ctx-plane .plane-only { display: inline; } #touch.ctx-plane .nplane { display: none; }
+#touch .fly-only { display: none; } #touch.ctx-fly .fly-only { display: inline; } #touch.ctx-fly .nplane { display: none; }
 #touch .veh-only { display: none; } #touch.ctx-veh .veh-only { display: inline; } #touch.ctx-veh .foot-only { display: none; }
 body.touch #invbar .slot { width: 48px; height: 48px; }
 
@@ -371,6 +372,12 @@ body.touch #invbar .slot { width: 48px; height: 48px; }
 .floor { display: flex; flex-direction: column; } .floor small { opacity: 0.8; font-weight: 600; } .floor.cur { background: var(--purple); }
 #fade { position: fixed; inset: 0; background: #000; opacity: 0; pointer-events: none; transition: opacity 0.35s; z-index: 50; }
 #fade.on { opacity: 1; transition: none; }
+#blackout { position: fixed; inset: 0; background: #000; opacity: 0; pointer-events: none; transition: opacity 0.5s; z-index: 49; }
+#blackout.on { opacity: 1; transition: opacity 0.35s; }
+.ftch { position: absolute; left: 10px; right: 10px; bottom: 112px; display: flex; flex-direction: column; gap: 6px; }
+.ftch button { background: rgba(255, 255, 255, 0.92); color: #111; border: 0; border-radius: 12px; padding: 9px 10px; font-size: 14px; font-weight: 600; text-align: left; }
+.ftch button:active { background: #ffd23f; }
+.ftlive.choosing .ftsub { bottom: auto; top: 46px; }
 
 /* ------------------------------------------------ menu + loading */
 #menu { position: fixed; inset: 0; z-index: 60; overflow-y: auto; background: rgba(18, 10, 36, 0.15); display: flex; justify-content: center; padding: calc(20px + var(--sat)) 16px calc(20px + var(--sab)); touch-action: pan-y; }

@@ -163,6 +163,25 @@ export class City {
     return out.hit;
   }
 
+  // the highest box top under a circle (a roof you can set a helicopter down on), counting only tops at or below
+  // maxY; -Infinity if there's none
+  topAt(x, z, r, maxY = Infinity) {
+    let top = -Infinity;
+    const i0 = Math.floor((x - r) / CELL), i1 = Math.floor((x + r) / CELL);
+    const j0 = Math.floor((z - r) / CELL), j1 = Math.floor((z + r) / CELL);
+    for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) {
+      const a = this.grid.get(i * 100000 + j);
+      if (!a) continue;
+      for (let k = 0; k < a.length; k++) {
+        const c = a[k];
+        if (!c.on || c.h > maxY || c.h <= top) continue;
+        if (x + r < c.x0 || x - r > c.x1 || z + r < c.z0 || z - r > c.z1) continue;
+        top = c.h;
+      }
+    }
+    return top;
+  }
+
   // ray vs static boxes (3D, boxes extend from y0 to h). returns distance or Infinity
   raycast(ox, oy, oz, dx, dy, dz, maxD) {
     let best = maxD;

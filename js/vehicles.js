@@ -53,8 +53,12 @@ export const VEH = {
   sport: { name: 'Ninjette R', model: 'sport', kind: 'bike', cls: 'Bikes', price: 16000, max: 58, acc: 18, grip: 10.5, steer: 0.62, len: 2.1, wid: 0.8, hp: 450, traffic: 1, cols: [0x3dff8b, 0xff2fa0, 0x3a86ff, 0xd62828, 0x111111], trick: 12, bal: 1.15, margin: 0.33, lift: 12, gk: 7, damp: 2.4 },
   superbike: { name: 'Hyperion R1', model: 'superbike', kind: 'bike', cls: 'Bikes', price: 42000, max: 70, acc: 24, grip: 11, steer: 0.6, len: 2.1, wid: 0.8, hp: 500, traffic: 0, cols: [0x111111, 0xffffff, 0x29f0ff, 0xff2fa0], trick: 20, bal: 1.15, margin: 0.28, lift: 14, gk: 7.5, damp: 2.2 },
   policebike: { name: 'Police Bike', model: 'policebike', kind: 'bike', cls: 'Emergency', price: 0, max: 50, acc: 15, grip: 10, steer: 0.62, len: 2.1, wid: 0.8, hp: 500, traffic: 0, cols: [0xffffff], police: true, trick: 8, bal: 1.15, margin: 0.4, lift: 11, gk: 6.5, damp: 2.8 },
+  // ---------------------------------------------------- helicopters you can fly (your receptionist sends one: offices.js)
+  halcyon: { name: 'Halcyon AH-4', model: 'exheli', kind: 'heli', fly: true, cls: 'Aircraft', price: 0, max: 46, acc: 9, grip: 1, steer: 1, len: 9.6, wid: 2.4, hp: 1800, traffic: 0, cols: [0x14161c, 0xf4f6f5, 0x1d3f8a, 0x7a1f2b], seat: [0.45, 1.22, 0.72], climb: 9, sink: 8 },
 };
 for (const k in VEH) { VEH[k].id = k; if (RACE_CARS[k]) { VEH[k].max = RACE_CARS[k].top; VEH[k].race = true; } }
+// who you can see sitting inside: cars (see-through windows), open cars, bikes, the flyable helicopters
+export const seatsShow = (v) => v.kind === 'car' || v.kind === 'bike' || !!v.def.open || !!v.def.fly;
 export const TRAFFIC_TYPES = Object.keys(VEH).filter((k) => VEH[k].traffic > 0);
 const TRAFFIC_W = TRAFFIC_TYPES.reduce((a, k) => a + VEH[k].traffic, 0);
 export function randomTrafficType() {
@@ -104,6 +108,7 @@ export class Vehicle {
     this.circles = [];
     for (let i = 0; i < n; i++) this.circles.push(n === 1 ? 0 : -d.len / 2 + r + (i / (n - 1)) * (d.len - 2 * r));
     if (d.kind === 'bike') { this.bike = bikeInfo(d.model); this.circles = [-0.5, 0.5]; }
+    if (d.fly) { this.circles = [-5.8, -3.6, -1.2, 1.2]; this.circR = 1.15; this.spool = 0; this.grounded = true; }
   }
 
   // driving stats (power, weight, grip, brakes, gears) incl. Auto Shop upgrades on cars + bikes you own
@@ -120,7 +125,7 @@ export class Vehicle {
     const d = this.def;
     if (this.bumpT > 0) this.bumpT -= dt;
     if (this.static) return;
-    if (this.kind === 'heli') return this.updateHeli(dt);
+    if (this.kind === 'heli') return d.fly ? this.updateFly(dt) : this.updateHeli(dt);
     if (this.kind === 'plane') return this.updatePlane(dt);
     if (this.frozen) { // held on a race grid: you can rev it, it doesn't move
       this.vx = this.vz = 0; this.speed = 0; this.yawRate = 0;
@@ -150,7 +155,7 @@ export class Vehicle {
     const fx = Math.sin(this.yaw), fz = Math.cos(this.yaw);
     const rx = -Math.cos(this.yaw), rz = Math.sin(this.yaw); // driver's right
     let vF = this.vx * fx + this.vz * fz, vR = this.vx * rx + this.vz * rz;
-    const thr = this.driver && !this.broken ? clamp(c.throttle, -1, 1) : 0;
+    const thr = (this.driver || this.runaway) && !this.broken ? clamp(c.throttle, -1, 1) : 0;
     // the player's steering wheel turns at a human speed (keys are all-or-nothing), and comes back quicker
     if (this.driver && this.driver.isPlayer) {
       const want = c.steer, cur = this.steerS || 0;
@@ -357,7 +362,7 @@ export class Vehicle {
     if ((this.skid || 0) > 0.5 && thr > 0.5) want = Math.max(want, s.redline * 0.88); // wheelspin
     if (this.shiftT > 0 && this.gear > 1) want *= 0.8;
     if (vF < -0.5) want = s.idle + (s.redline - s.idle) * clamp(v / (s.top * 0.22), 0, 1);
-    if (!this.driver) want = 0; // engine off
+    if (!this.driver && !this.runaway) want = 0; // engine off
     this.rpm += (Math.min(want, s.redline * 1.01) - this.rpm) * Math.min(1, dt * (this.shiftT > 0 ? 16 : 8));
     this.reverse = vF < -0.5;
     this.thrEff = thr;
@@ -479,6 +484,9 @@ export class Vehicle {
   crash(impact, other) {
     if (this.destroyed) return;
     this.damage(Math.max(0, impact - 5) * 22, other && other.driver);
+    // nobody at the wheel (shot driver): a hard hit sometimes finishes the engine off. Sometimes it just stops.
+    if (this.corpse && impact > 11 && !this.broken && !this.boomRolled) { this.boomRolled = true; if (Math.random() < 0.35) this.health = 0; }
+    if (this.runaway && impact > 7) this.runaway.t = Math.min(this.runaway.t, 0.3); // the foot slips off the pedal
     bus.emit('crash', this, impact, other);
     if (this.kind === 'bike' && impact > 9 && this.driver) this.crashOff(1);
   }
@@ -640,6 +648,124 @@ export class Vehicle {
     if (this.boomT <= 0) { if (this.kind === 'plane') this.crashPlane(false); else this.explode(); }
   }
 
+  // ------------------------------------------------------------ helicopters you fly (def.fly): an arcade hover model
+  // The stick flies you forward / back (the nose dips) and turns you. PULL UP (Shift) climbs, DIVE (Space) comes down,
+  // let go of both and it holds its height. The rotor spools up before it lifts. The skids rest on the ground, on
+  // roofs and on the water; the fuselage and the rotor disc hit buildings. It flares by itself just above the ground,
+  // so landings are soft unless it's falling (shot down, or nobody's flying it).
+  updateFly(dt) {
+    const d = this.def, c = this.ctrl;
+    const pilot = !!this.driver && !this.broken && !this.destroyed;
+    if (pilot || this.auto) this.spool = Math.min(1, this.spool + dt / 2.4);
+    else if (this.grounded || this.destroyed) this.spool = Math.max(0, this.spool - dt / 7);
+    this.rotor += dt * (this.spool * 30 + (this.broken && !this.grounded ? 12 : 0));
+    if (this.destroyed) {
+      if (!this.grounded) {
+        this.vy -= 15 * dt; this.x += this.vx * dt; this.y += this.vy * dt; this.z += this.vz * dt; this.yaw += dt * 3;
+        const f = this.flyFloor();
+        if (this.y <= f) { this.y = f; this.vy = 0; this.vx *= 0.3; this.vz *= 0.3; this.grounded = true; }
+      }
+      this.fireT += dt;
+      if (this.fireT < 25 && Math.random() < dt * 8 && G.weapons) G.weapons.smoke(this.x, this.y + 1.6, this.z, 1.6, true);
+      return;
+    }
+    let fx = Math.sin(this.yaw), fz = Math.cos(this.yaw), lx = Math.cos(this.yaw), lz = -Math.sin(this.yaw); // forward, local +x
+    let vF = this.vx * fx + this.vz * fz, vL = this.vx * lx + this.vz * lz;
+    let thr = 0, steer = 0, up = 0;
+    if (this.auto) [thr, steer, up] = this.autoPilot(vF);
+    else if (pilot) { thr = clamp(c.throttle, -1, 1); steer = clamp(c.steer, -1, 1); up = (c.wheelie ? 1 : 0) - (c.stoppie ? 1 : 0); }
+    const lift = this.spool > 0.78 && !this.broken;
+    const floor = this.flyFloor(), h = this.y - floor;
+    // up / down
+    if (this.broken && !this.grounded) this.vy -= 11 * dt; // the engine's gone: it autorotates down, hard
+    else {
+      let want = !lift ? (this.grounded ? 0 : -6) : !pilot && !this.auto ? -3.5 : up > 0 ? d.climb : up < 0 ? -(this.auto ? 22 : d.sink) : 0;
+      if (want < 0) want = Math.max(want, -(1.6 + h * 0.85)); // the flare
+      if (this.grounded && want < 0) want = 0;
+      this.vy = smooth(this.vy, want, this.grounded ? 6 : 2.2, dt);
+    }
+    // forward / turn: in the air the velocity follows the nose; on the skids it doesn't roll
+    if (!this.grounded) {
+      const top = d.max * (thr >= 0 ? 1 : 0.35) * (lift ? 1 : 0.3);
+      vF = smooth(vF, thr * top, thr ? 0.75 : 0.5, dt);
+      vL = smooth(vL, 0, 1.4, dt);
+      const turn = this.broken ? 3 : -steer * (1.45 - 0.55 * clamp(Math.abs(vF) / d.max, 0, 1));
+      this.yawRate = smooth(this.yawRate, turn, this.broken ? 1.2 : 4, dt);
+    } else {
+      vF = smooth(vF, 0, 6, dt); vL = smooth(vL, 0, 6, dt);
+      this.yawRate = smooth(this.yawRate, lift && pilot ? -steer * 0.7 : 0, 4, dt);
+    }
+    this.yaw = angWrap(this.yaw + this.yawRate * dt);
+    fx = Math.sin(this.yaw); fz = Math.cos(this.yaw); lx = Math.cos(this.yaw); lz = -Math.sin(this.yaw);
+    this.vx = fx * vF + lx * vL; this.vz = fz * vF + lz * vL;
+    this.x += this.vx * dt; this.z += this.vz * dt; this.y = Math.min(this.y + this.vy * dt, 330);
+    // the edge of the map
+    const m = 60;
+    this.x = clamp(this.x, WORLD.minX + m, WORLD.maxX - m); this.z = clamp(this.z, WORLD.minZ + m, WORLD.maxZ - m);
+    // buildings: the rotor disc and the fuselage
+    let hitV = 0, rotorHit = false;
+    const pts = [[-0.35, 4.2, 2.35]];
+    for (const o of this.circles) pts.push([o, this.circR, 0.2]);
+    for (let i = 0; i < pts.length; i++) {
+      const [off, r, hy] = pts[i], px = this.x + fx * off, pz = this.z + fz * off;
+      if (!G.city.collideCircle(px, pz, r, this.y + hy, _col)) continue;
+      this.x += _col.x - px; this.z += _col.z - pz;
+      const vn = -(this.vx * _col.nx + this.vz * _col.nz);
+      if (vn > 0) { this.vx += _col.nx * vn * 1.5; this.vz += _col.nz * vn * 1.5; if (vn > hitV) { hitV = vn; rotorHit = i === 0; } }
+    }
+    if (hitV > 3) {
+      this.damage(hitV * hitV * (rotorHit ? 3 : 2.5), null);
+      this.jolt(Math.min(1, hitV / 14), -this.vx, 0, -this.vz);
+      bus.emit('crash', this, hitV, null);
+      if (rotorHit && G.weapons) G.weapons.sparks && G.weapons.sparks(this.x + fx * -0.35, this.y + 2.6, this.z + fz * -0.35, 10);
+    }
+    // touching down (ground, a roof, the water)
+    const f2 = this.flyFloor();
+    if (this.y <= f2 + 0.02) {
+      const imp = -this.vy;
+      this.y = f2; if (this.vy < 0) this.vy = 0;
+      if (!this.grounded) {
+        this.grounded = true;
+        if (this.broken || imp > 12) { this.explode(); return; }
+        if (imp > 6.5) { this.damage((imp - 6.5) * (imp - 6.5) * 40 + 80, null); this.jolt(Math.min(1, imp / 12), 0, -1, 0); bus.emit('crash', this, imp, null); }
+        else bus.emit('sound', 'door', this.x, this.z);
+        if (f2 < -0.1) bus.emit('splash', this);
+      }
+    } else if (h > 0.25 || this.vy > 0.5) this.grounded = false;
+    // the nose dips as you speed up, it banks into turns
+    const air = !this.grounded;
+    this.pitch = smooth(this.pitch, air ? clamp(thr * 0.16 + (thr * d.max - vF) * 0.0035, -0.25, 0.3) : 0, 2.6, dt);
+    this.roll = smooth(this.roll, air ? clamp(steer * (0.08 + 0.24 * clamp(Math.abs(vF) / 25, 0, 1)) + vL * 0.01, -0.38, 0.38) : 0, 2.6, dt);
+    this.speed = vF; this.alt = h;
+    if (this.health <= 0 && !this.broken) {
+      this.broken = true; bus.emit('vehicleBroken', this);
+      if (this.driver && this.driver.isPlayer) G.ui.bigText('MAYDAY!', '#ff3b3b', this.grounded ? "It's going to blow: get out!" : 'The engine\'s gone: brace for impact');
+    }
+    if (this.broken && this.grounded) this.breakdown(dt);
+    else if (this.broken && Math.random() < dt * 10 && G.weapons) G.weapons.smoke(this.x, this.y + 2, this.z, 1.3, true);
+  }
+  // what the skids come down on under you: a roof just below, the ground, or the water's surface
+  flyFloor() {
+    const gy = G.map.groundY(this.x, this.z);
+    const roof = G.city.topAt(this.x, this.z, 1.1, this.y + 0.9);
+    return Math.max(gy < -1 ? -0.25 : gy, roof);
+  }
+  // somebody else at the controls (the drop-off pilot): cruise in over the roofs, stop over the spot, straight down,
+  // set it on its skids. this.auto = { x, z, cruise, yaw }
+  autoPilot(vF) {
+    const a = this.auto, dx = a.x - this.x, dz = a.z - this.z, l = Math.hypot(dx, dz);
+    const want = l > 4 ? Math.atan2(dx, dz) : a.yaw !== undefined ? a.yaw : this.yaw;
+    const err = angWrap(want - this.yaw);
+    const steer = clamp(-err * 1.8, -1, 1);
+    let thr = l > 4 ? clamp(l / 110, 0.06, 0.85) * Math.max(0, Math.cos(err)) : clamp(-vF * 0.12, -0.5, 0.5);
+    const cruise = a.cruise || 70;
+    let up = this.y < cruise - 2 ? 1 : this.y > cruise + 6 ? -1 : 0;
+    if (l > 30 && this.y < cruise - 15) thr *= 0.3; // climb clear first
+    if (l < 7 && Math.abs(vF) < 3.5) up = -1;
+    if (this.grounded && l < 12) { this.auto = null; bus.emit('heliLanded', this); }
+    return [thr, steer, up];
+  }
+
   // ------------------------------------------------------------ helicopter (AI only)
   updateHeli(dt) {
     this.rotor += dt * 30;
@@ -686,13 +812,13 @@ export class Vehicle {
       c.yaw = this.yaw; P.rootX = 0; P.rootY = 0; P.rootZ = 0; P.rootPitch = pitch; P.rootRoll = roll;
       c.hidden = false;
     } else {
-      P.state = 'sit'; P.steer = this.ctrl.steer; P.tuck = 0; P.pedal = false;
+      P.state = 'sit'; P.steer = this.ctrl.steer; P.tuck = 0; P.pedal = false; P.carSeat = G.frame;
       const s = d.seat || [0.45, 0.55, 0.1];
       const M = this.bodyMatrix(_m4);
       _v.set(s[0], s[1], s[2]).applyMatrix4(M);
       c.x = _v.x; c.y = _v.y - c.model_hipY; c.z = _v.z; c.yaw = this.yaw;
       P.rootX = 0; P.rootY = 0; P.rootZ = 0; P.rootPitch = this.pitch; P.rootRoll = this.roll;
-      c.hidden = !d.open; // closed cars hide their occupants (cheaper and the glass is opaque anyway)
+      c.hidden = !seatsShow(this); // cars have see-through windows + an interior now; planes and tanks keep theirs hidden
     }
     c.vx = this.vx; c.vz = this.vz;
   }
@@ -757,7 +883,7 @@ export class VehicleRenderer {
   mesh(key, geoFn, cap) {
     let m = this.meshes[key];
     if (!m) {
-      m = new THREE.InstancedMesh(geoFn(), MAT.inst, cap);
+      m = new THREE.InstancedMesh(geoFn(), MAT.veh || MAT.inst, cap);
       m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       m.setColorAt(0, new THREE.Color(1, 1, 1));
       m.instanceColor.setUsage(THREE.DynamicDrawUsage);
@@ -777,7 +903,7 @@ export class VehicleRenderer {
   drawDented(v, base, color) {
     let e = this.dented.get(v);
     if (!e || e.ver !== v.dentVer || e.base !== base) {
-      const mat = e ? e.mesh.material : MAT.makeLite({ paint: new THREE.Color(), physical: true });
+      const mat = e ? e.mesh.material : MAT.makeLite({ paint: new THREE.Color(), physical: true, glassCut: true });
       if (e) { this.scene.remove(e.mesh); e.mesh.geometry.dispose(); }
       const mesh = new THREE.Mesh(deformGeo(base, v.dents), mat);
       mesh.matrixAutoUpdate = false; mesh.frustumCulled = false; mesh.castShadow = mesh.receiveShadow = !!G.R.ultra;
@@ -813,6 +939,14 @@ export class VehicleRenderer {
     const key = d.model + (lod ? '_lod' : '');
     const cap = CAPS[v.type] || 8;
     v.bodyMatrix(this.m);
+    if (d.fly) { // flyable: the generic body path below, plus the main + tail rotors
+      this.pushRaw(key, () => this.modelGeo(d.model, false), 4, this.m, v.broken && !v.destroyed && Math.floor((G.t || 0) * 6) % 2 ? _warn : v.paint);
+      const r = _wm.copy(this.m).multiply(_tmp.makeTranslation(0, 2.86, -0.35)).multiply(_tmp2.makeRotationY(v.rotor));
+      this.pushRaw('rotor', () => vehicleGeo('rotor'), 8, r, _white);
+      const t = _wm.copy(this.m).multiply(_tmp.makeTranslation(0.12, 2.25, -6.75)).multiply(_tmp2.makeRotationX(v.rotor * 1.4)).multiply(_tmp.makeScale(0.15, 0.15, 0.15)).multiply(_tmp2.makeRotationZ(Math.PI / 2));
+      this.pushRaw('rotor', () => vehicleGeo('rotor'), 8, t, _white);
+      return;
+    }
     if (v.kind === 'heli' && MODELS.copter) {
       const cp = MODELS.copter.parts;
       this.pushRaw('copter', () => cp[0].geo, 4, this.m, _white);
@@ -1075,18 +1209,49 @@ export class Vehicles {
     if (i >= 0) this.list.splice(i, 1);
     v.removed = true;
     if (v.driver && v.driver !== G.player.char) { v.driver.vehicle = null; }
+    if (v.corpse) { const c = v.corpse; v.corpse = null; c.vehicle = null; if (G.npc) G.npc.remove(c); }
+  }
+  // the driver got shot through the window: they slump over in the seat with a foot still on the gas and nobody
+  // steering. The car carries on until it hits something or rolls to a stop. Whether it blows up is up to the crash.
+  slump(v, c) {
+    if (v.driver === c) v.driver = null;
+    v.corpse = c; c.vehicle = v; c.brain = null; c.pose.slump = 1; c.hidden = false;
+    v.brain = null; v.ctrl.handbrake = false; v.ctrl.wheelie = v.ctrl.stoppie = false; v.siren = false;
+    const fast = Math.abs(v.speed) > 4;
+    v.runaway = { t: fast ? rand(2.5, 6) : rand(0.4, 2), thr: fast ? rand(0.35, 0.95) : rand(0.1, 0.5), drift: rand(-0.45, 0.45) };
+    bus.emit('driverShot', v, c);
+  }
+  // someone gets in a car with a dead driver: drag them out onto the road first
+  dragOut(v) {
+    const c = v.corpse;
+    if (!c) return;
+    v.corpse = null; v.runaway = null;
+    const [x, z] = v.doorPos(1);
+    c.vehicle = null; c.x = x; c.z = z; c.y = Math.max(0, G.map.groundY(x, z)); c.vx = c.vz = 0;
+    c.pose.slump = 0; c.pose.state = 'dead'; c.pose.fall = 1; c.pose.sitBlend = 0; c.deadT = 0;
   }
   update(dt) {
     const L = this.list;
-    for (let i = 0; i < L.length; i++) L[i].update(dt);
+    for (let i = 0; i < L.length; i++) {
+      const v = L[i], R = v.runaway;
+      if (R) { // nobody at the wheel: the throttle stays where the foot fell, the wheel wanders
+        if (v.driver || v.destroyed) v.runaway = null;
+        else {
+          R.t -= dt; R.drift = clamp(R.drift + rand(-1, 1) * dt * 0.9, -0.75, 0.75);
+          v.ctrl.throttle = R.t > 0 ? R.thr : 0; v.ctrl.steer = R.drift; v.ctrl.handbrake = false;
+          if (R.t < -20) v.runaway = null;
+        }
+      }
+      v.update(dt);
+    }
     // vehicle vs vehicle
     this.hash.clear();
     for (const v of L) if (!v.static || true) this.hash.insert(v, v.x, v.z);
     for (const a of L) {
-      if (a.kind === 'heli') continue;
+      if (a.kind === 'heli' && !a.def.fly) continue;
       const near = this.hash.query(a.x, a.z, a.kind === 'plane' ? 40 : 8, this.tmp);
       for (const b of near) {
-        if (b.id <= a.id || b.kind === 'heli') continue;
+        if (b.id <= a.id || b.kind === 'heli' && !b.def.fly) continue;
         if (a.racer && b.racer && a.kind === 'plane' && b.kind === 'plane' && a.driver !== G.player.char && b.driver !== G.player.char) continue; // AI pilots don't wreck each other
         if ((a.kind === 'plane' || b.kind === 'plane') && Math.abs(a.y - b.y) < 25) planePair(a, b);
         if (Math.abs(a.y - b.y) > 2) continue;

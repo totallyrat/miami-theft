@@ -16,8 +16,8 @@ const LOOKS = {
 };
 
 // contacts with a real (textured) character model: their FaceTime shows the actual person
-const REAL = { tony: 'tony', rosa: 'cit09', mike: 'cit03', neon: 'cit10', reyes: 'cop', zz: 'cit12', santo: 'boss', chato: 'homie2', reba: 'reba', pixel: 'cit03', wheels: 'cit10', knuckles: 'crew', colonel: 'cit04', voss: 'cit01' };
-const BG = { tony: 'mansion', rosa: 'garage', mike: 'bikes', neon: 'club', reyes: 'office', zz: 'warehouse', santo: 'street', chato: 'street', reba: 'docks', pixel: 'docks', wheels: 'docks', knuckles: 'docks', colonel: 'office', voss: 'office' };
+const REAL = { marisol: 'cit02', tony: 'tony', rosa: 'cit09', mike: 'cit03', neon: 'cit10', reyes: 'cop', zz: 'cit12', santo: 'boss', chato: 'homie2', reba: 'reba', pixel: 'cit03', wheels: 'cit10', knuckles: 'crew', colonel: 'cit04', voss: 'cit01' };
+const BG = { marisol: 'office', tony: 'mansion', rosa: 'garage', mike: 'bikes', neon: 'club', reyes: 'office', zz: 'warehouse', santo: 'street', chato: 'street', reba: 'docks', pixel: 'docks', wheels: 'docks', knuckles: 'docks', colonel: 'office', voss: 'office' };
 
 function texMat(model) {
   const m = new THREE.ShaderMaterial({
@@ -174,14 +174,16 @@ export class FaceTime {
   }
 
   // lines: array of strings. onEnd(answered)
-  call(contactId, text, onEnd) {
+  // choices: [{ label, fn() -> { lines, choices } }]: buttons once the lines run out (Marisol's menu)
+  call(contactId, text, onEnd, choices) {
     const lines = Array.isArray(text) ? text : String(text).match(/[^.!?]+[.!?]*\s*/g).map((s) => s.trim()).filter(Boolean);
-    const c = { id: contactId, lines, idx: 0, chars: 0, t: 0, phase: 'ringing', ringT: 0, onEnd, mouth: 0, blink: 2, look: 0 };
+    const c = { id: contactId, lines, idx: 0, chars: 0, t: 0, phase: 'ringing', ringT: 0, onEnd, mouth: 0, blink: 2, look: 0, choices: choices || null };
     if (this.active) { this.queue.push(c); return; }
     this.start(c);
   }
   callFrom(id) {
     // calling a contact back: they tell you what they've got
+    if (id === 'marisol' && G.offices) { G.offices.facetime(); return; }
     if (id === 'lumen') { G.phone.message('lumen', 'LUMEN does not take calls. LUMEN makes them.', null); return; }
     const m = G.missions.contactMissions(id).find((x) => !x.done && !x.locked);
     const C = CONTACTS[id];
@@ -210,6 +212,14 @@ export class FaceTime {
     this.finish(false);
   }
   hangup() { if (this.active) this.finish(true); }
+  choose(i) {
+    const c = this.active, ch = c && c.choices && c.choices[i];
+    if (!ch || c.phase !== 'talking') return;
+    const r = ch.fn() || {};
+    c.lines = r.lines || []; c.choices = r.choices || null; c.idx = 0; c.chars = 0; c.endT = 0; c.shown = false;
+    bus.emit('sound', 'ui');
+    G.phone.render();
+  }
   finish(answered) {
     const c = this.active;
     this.active = null;
@@ -226,14 +236,15 @@ export class FaceTime {
     const C = CONTACTS[c.id];
     if (c.phase === 'ringing') return `<div class="ftring"><div class="fav" style="background:${C.color}">${C.avatar}</div><div class="fn">${escapeHtml(C.name)}</div><div class="fs">FaceTime Video…</div>
       <div class="ftbtns"><div><button class="no" data-a="ftdecline">✕</button><small>Decline</small></div><div><button class="ok" data-a="ftaccept">📹</button><small>Accept</small></div></div></div>`;
-    return `<div class="ftlive"><div class="fttop">${escapeHtml(C.name)}<small class="ftclock">0:00</small></div><div class="ftpip">🙂</div><div class="ftsub" data-a="ftnext"></div><button class="ftend" data-a="ftend">✕</button></div>`;
+    const ch = c.choices && c.idx >= c.lines.length ? `<div class="ftch">${c.choices.map((o, i) => `<button data-a="ftchoice" data-v="${i}">${escapeHtml(o.label)}</button>`).join('')}</div>` : '';
+    return `<div class="ftlive${ch ? ' choosing' : ''}"><div class="fttop">${escapeHtml(C.name)}<small class="ftclock">0:00</small></div><div class="ftpip">🙂</div><div class="ftsub" data-a="ftnext"></div>${ch}<button class="ftend" data-a="ftend">✕</button></div>`;
   }
 
   updateUI() {
     const c = this.active;
     if (!c || c.phase !== 'talking') return;
     const el = G.phone.screen.querySelector('.ftsub');
-    if (el) { const line = c.lines[c.idx] || ''; el.innerHTML = `<b>${escapeHtml(CONTACTS[c.id].name.split(' ')[0].replace(/"/g, ''))}:</b> ${escapeHtml(line.slice(0, Math.floor(c.chars)))}`; }
+    if (el) { const line = c.lines[c.idx] || (c.choices ? c.lines[c.lines.length - 1] || '' : ''); const all = !c.lines[c.idx]; el.innerHTML = `<b>${escapeHtml(CONTACTS[c.id].name.split(' ')[0].replace(/"/g, ''))}:</b> ${escapeHtml(all ? line : line.slice(0, Math.floor(c.chars)))}`; }
     const ck = G.phone.screen.querySelector('.ftclock');
     if (ck) { const s = Math.floor(c.t); ck.textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; }
   }
@@ -249,6 +260,11 @@ export class FaceTime {
     }
     c.t += dt;
     const line = c.lines[c.idx];
+    if (!line && c.choices) { // waiting for you to pick
+      c.mouth = smooth(c.mouth, 0, 12, dt);
+      if (!c.shown) { c.shown = true; G.phone.render(); }
+      this.animate(dt); return;
+    }
     if (!line) { c.endT = (c.endT || 0) + dt; c.mouth = smooth(c.mouth, 0, 12, dt); if (c.endT > 0.8) this.finish(true); this.animate(dt); return; }
     const prev = Math.floor(c.chars);
     c.chars += dt * 17;

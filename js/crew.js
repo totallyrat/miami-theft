@@ -4,6 +4,7 @@
 import * as THREE from './three.js';
 import { G, bus, dist, clamp, angDiff, rand } from './game.js';
 import { Character } from './characters.js';
+import { seatsShow } from './vehicles.js';
 
 const _m = new THREE.Matrix4(), _v = new THREE.Vector3();
 
@@ -122,8 +123,8 @@ export function placePassenger(c, v, idx) {
   const P = c.pose;
   c.x = _v.x; c.y = _v.y - c.model_hipY; c.z = _v.z; c.yaw = v.yaw; c.vx = v.vx; c.vz = v.vz;
   P.state = st.bike ? 'bike' : 'sit'; P.sitBlend = 1; P.rootX = 0; P.rootY = 0; P.rootZ = 0; P.rootPitch = v.pitch || 0; P.rootRoll = v.roll || 0;
-  P.steer = 0; P.tuck = 0; P.pedal = false; P.aim = false;
-  c.hidden = !st.bike && !v.def.open;
+  P.steer = 0; P.tuck = 0; P.pedal = false; P.aim = false; if (!st.bike) P.carSeat = G.frame;
+  c.hidden = !st.bike && !seatsShow(v);
 }
 
 // ---------------------------------------------------------------- buddy: follows you, rides along, fights

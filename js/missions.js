@@ -23,6 +23,8 @@ export const CONTACTS = {
   // The AI Takedown (aitakedown.js)
   pixel: { name: 'Pixel', avatar: '💻', color: '#7cff6b', bio: "Reba's hacker. Three monitors, no sleep, very small target.", story: true },
   voss: { name: 'Adrian Voss', avatar: '🛰️', color: '#aab4ff', bio: 'Founder of Voss Dynamics. Built LUMEN. Says "disrupt" a lot.', story: true },
+  // your office's front desk (offices.js): Helicopter Dropoff, Car Service, the board
+  marisol: { name: 'Marisol · Front Desk', avatar: '🛎️', color: '#c9a75a', bio: 'Runs the front desk of your office. Can get a helicopter anywhere in Miami in two minutes. Never asks why.', story: true },
   lumen: { name: 'LUMEN', avatar: '👁️', color: '#ff2a4a', bio: 'The city that thinks for you.', story: true },
 };
 

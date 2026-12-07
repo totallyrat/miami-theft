@@ -128,13 +128,14 @@ const ULTRA_FRAG_SURFACE = /* glsl */`
   #endif
 `;
 
-function patchStandard(mat, { windows = false, ground = false, char = false, key = 'u' } = {}) {
+function patchStandard(mat, { windows = false, ground = false, char = false, key = 'u', glassCut = false } = {}) {
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uPaint = mat.userData.uPaint;
     shader.uniforms.uNight = U.uNight; shader.uniforms.uTime = U.uTime;
     if (char) { shader.uniforms.uBones = mat.userData.uBones; shader.uniforms.uBoneSize = mat.userData.uBoneSize; shader.uniforms.uCharMap = mat.userData.uCharMap; shader.uniforms.uUseMap = mat.userData.uUseMap; }
     if (windows) shader.defines.WINDOWS = 1;
     if (ground) shader.defines.GROUND_DETAIL = 1;
+    if (glassCut) shader.defines.GLASS_CUT = 1;
     let vs = shader.vertexShader;
     vs = vs.replace('#include <common>', '#include <common>\n' + ULTRA_VERT_PARS + (char ? CHAR_PARS : ''));
     vs = vs.replace('#include <color_vertex>', '#include <color_vertex>\n' + ULTRA_VERT_COLOR + (char ? CHAR_COLOR : ''));
@@ -146,7 +147,7 @@ function patchStandard(mat, { windows = false, ground = false, char = false, key
     shader.vertexShader = vs;
     let fs = shader.fragmentShader;
     fs = fs.replace('#include <common>', '#include <common>\n' + ULTRA_FRAG_PARS + (char ? 'uniform sampler2D uCharMap; uniform float uUseMap; varying vec2 vCUv;\n' : ''));
-    fs = fs.replace('#include <color_fragment>', '#include <color_fragment>\n' + ULTRA_FRAG_SURFACE
+    fs = fs.replace('#include <color_fragment>', '#include <color_fragment>\n' + ULTRA_FRAG_SURFACE + GLASS_CUT_FRAG
       + (char ? '\n  if (uUseMap > 0.5) { myAlb = pow(texture2D(uCharMap, vCUv).rgb, vec3(2.2)); myRough = 0.72; }' : '') + '\n  diffuseColor.rgb = myAlb;');
     fs = fs.replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n  roughnessFactor = myRough;');
     fs = fs.replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\n  metalnessFactor = myMetal;');
@@ -154,7 +155,7 @@ function patchStandard(mat, { windows = false, ground = false, char = false, key
     fs = fs.replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n  #ifdef USE_CLEARCOAT\n  material.clearcoat *= myCoat;\n  #endif');
     shader.fragmentShader = fs;
   };
-  mat.customProgramCacheKey = () => 'ultra-' + key + (windows ? 'w' : '') + (ground ? 'g' : '') + (char ? 'c' : '');
+  mat.customProgramCacheKey = () => 'ultra-' + key + (windows ? 'w' : '') + (ground ? 'g' : '') + (char ? 'c' : '') + (glassCut ? 'x' : '');
   return mat;
 }
 
@@ -187,14 +188,23 @@ const CHAR_BONE = /* glsl */`
 // skin stretched across joints (see jointBlend in characters.js)
 const CHAR_POS = 'vec3 transformed = mix((boneM * vec4(position, 1.0)).xyz, (boneM2 * vec4(aPos2, 1.0)).xyz, aW);';
 
-export function ultraLite({ windows = false, paint = null, side = THREE.FrontSide, physical = false, ground = false } = {}) {
+// car windows (flag 7): every other pixel is a hole, so the people inside show through (no sorting, no blending)
+const GLASS_CUT_FRAG = /* glsl */`
+  #ifdef GLASS_CUT
+  if (flag > 6.5 && flag < 7.5) {
+    if (mod(floor(gl_FragCoord.x) + floor(gl_FragCoord.y), 2.0) < 0.5) discard;
+    myAlb = mix(myAlb, vec3(0.32, 0.42, 0.52), 0.45); myRough = 0.06; myMetal = 0.6; // what's left reads as glass
+  }
+  #endif
+`;
+export function ultraLite({ windows = false, paint = null, side = THREE.FrontSide, physical = false, ground = false, glassCut = false } = {}) {
   const m = physical
     ? new THREE.MeshPhysicalMaterial({ roughness: 0.5, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.08, side })
     : new THREE.MeshStandardMaterial({ roughness: 0.8, metalness: 0, side });
   m.userData.uPaint = { value: paint || new THREE.Color(1, 1, 1) };
   m.uniforms = { uPaint: m.userData.uPaint }; // lets old code write material.uniforms.uPaint.value
   m.envMapIntensity = 1;
-  return patchStandard(m, { windows, ground, key: physical ? 'p' : 's' });
+  return patchStandard(m, { windows, ground, key: physical ? 'p' : 's', glassCut });
 }
 
 export function ultraChar(boneTex, w, h) {

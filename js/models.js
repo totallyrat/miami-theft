@@ -140,6 +140,22 @@ export class GeoBuilder {
 // ===================================================================== binary model loader
 export const MODELS = {}; // name -> { kind, parts:[{name,pivot,parent,geo}], ... }
 
+// car windows are see-through (flag 7, cut in the vehicle shader). Two of the imported cars got their materials
+// mixed up: the police cruiser's "glass" is trim on its lower body (no cut there), the hatch's windows came out as
+// mirror metal (light blue, above the door line): make those glass
+function fixGlass(name, parts) {
+  if (name !== 'police' && name !== 'hatch') return;
+  for (const p of parts) {
+    if (p.name !== 'body' && p.name !== 'lod') continue;
+    const c = p.geo.attributes.col.array, pos = p.geo.attributes.position.array;
+    for (let i = 0; i < p.count; i++) {
+      const f = Math.floor(c[i * 4 + 3] / 255 * 8 + 0.5);
+      if (name === 'police' && f === 7) c[i * 4 + 3] = 255;
+      if (name === 'hatch' && f === 5 && pos[i * 3 + 1] > 0.95 && c[i * 4 + 2] > c[i * 4] + 8) c[i * 4 + 3] = 224;
+    }
+  }
+}
+
 // merge = true: only replace parts of models that already exist (the Ultra hi-res pack)
 export async function loadModelPack(url, onProgress, merge = false) {
   const res = await fetch(url);
@@ -166,6 +182,7 @@ export async function loadModelPack(url, onProgress, merge = false) {
       g.computeBoundingSphere();
       return { name: p.name, pivot: p.pivot, parent: p.parent, geo: g, count: n };
     });
+    fixGlass(name, parts);
     if (merge && MODELS[name]) {
       for (const p of parts) {
         const i = MODELS[name].parts.findIndex((q) => q.name === p.name);
@@ -189,6 +206,29 @@ function wheels4(b, L, W, r, w, fz, rz, sides = 8) {
   for (const sx of [1, -1]) for (const z of [fz, rz]) b.wheel(sx * (W / 2 - w / 2 + 0.04), r, z, r, w, 0x1a1a1a, 0xb0b0b0, sides);
 }
 
+// what you see through the (see-through) windows: two front seats, the dash, the wheel, a rear bench.
+// Seats line up with VEH.seat (driver on +x, hips at seatZ; crew.js puts the back row 1 m behind).
+export function cabinInterior(b, o) {
+  const W = o.W, yb = o.bodyH || 0.95, yr = o.roofH || 1.45, cf = o.cabF, cr = o.cabR;
+  const sz = o.seatZ !== undefined ? o.seatZ : 0.1, sx = o.seatX || 0.45;
+  const SEAT = o.seatCol || 0x2a2a2e, DASH = 0x1b1b1e;
+  const top = Math.min(yr - 0.1, yb + 0.48), low = yb - 0.32;
+  b.boxMM(-W / 2 + 0.1, low, cf - 0.32, W / 2 - 0.1, yb + 0.08, cf, DASH);                    // dashboard
+  b.boxMM(-W / 2 + 0.12, yb + 0.07, cf - 0.3, W / 2 - 0.12, yb + 0.09, cf - 0.05, 0x111113); // its top
+  for (const s of [1, -1]) {
+    const x = s * sx;
+    b.boxMM(x - 0.24, low, sz - 0.44, x + 0.24, top - 0.14, sz - 0.3, SEAT);                 // backrest
+    b.boxMM(x - 0.13, top - 0.14, sz - 0.42, x + 0.13, top, sz - 0.32, SEAT);                 // headrest
+  }
+  const wz = Math.min(Math.max(cf - 0.42, sz + 0.28), sz + 0.5);
+  b.cyl(sx, yb + 0.1, wz, 0.16, 0.035, 10, 0x111111, 255, 'z');                                // steering wheel
+  b.boxMM(-0.12, low, sz - 0.3, 0.12, yb - 0.1, cf - 0.3, 0x1f1f22);                         // centre console
+  if (cr < sz - 1.25) {                                                                         // rear bench
+    b.boxMM(-W / 2 + 0.16, low, sz - 1.46, W / 2 - 0.16, top - 0.14, sz - 1.32, SEAT);
+    for (const s of [1, -1]) b.boxMM(s * sx - 0.13, top - 0.14, sz - 1.44, s * sx + 0.13, top, sz - 1.34, SEAT);
+  }
+}
+
 // generic car: lower body + glass cabin + roof
 function carShape(b, o) {
   const { L, W } = o;
@@ -206,6 +246,7 @@ function carShape(b, o) {
     b.hexa([[-W / 2 + i2 - 0.02, yr - 0.02, rr - 0.03], [W / 2 - i2 + 0.02, yr - 0.02, rr - 0.03], [W / 2 - i2 + 0.02, yr - 0.02, rf + 0.03], [-W / 2 + i2 - 0.02, yr - 0.02, rf + 0.03],
       [-W / 2 + i2, yr + 0.05, rr], [W / 2 - i2, yr + 0.05, rr], [W / 2 - i2, yr + 0.05, rf], [-W / 2 + i2, yr + 0.05, rf]], 0xffffff, F.PAINT);
     const mid = (rf + rr) / 2;
+    cabinInterior(b, o);
     for (const s of [1, -1]) {
       const xo = s * (W / 2 - (i1 + i2) / 2);
       b.box(xo, yb - 0.02, (cf + rf) / 2, 0.08, yr - yb + 0.03, 0.08, 0xffffff, F.PAINT);
@@ -475,6 +516,43 @@ const BUILDERS = {
   rotor(b) {
     b.box(0, 0, 0, 9.0, 0.05, 0.35, 0x111111);
     b.box(0, 0, 0, 0.35, 0.05, 9.0, 0x111111);
+  },
+  // the Halcyon AH-4: an executive helicopter you can fly (paint = the lower body + tail). +z is the nose.
+  // See-through cabin with four seats (pilot front right, like VEH.halcyon.seat).
+  exheli(b) {
+    const P = 0xffffff, TRIM = 0x22252b, Wd = 1.0;
+    // belly + cabin floor, the engine deck on top, the tail boom
+    b.hexa([[-Wd, 0.45, -1.7], [Wd, 0.45, -1.7], [Wd, 0.45, 1.3], [-Wd, 0.45, 1.3], [-Wd, 1.05, -1.8], [Wd, 1.05, -1.8], [Wd, 1.0, 1.55], [-Wd, 1.0, 1.55]], P, F.PAINT, { bottom: true });
+    b.hexa([[-Wd + 0.05, 1.03, 1.55], [Wd - 0.05, 1.03, 1.55], [0.55, 0.62, 2.55], [-0.55, 0.62, 2.55], [-Wd + 0.05, 1.05, 1.5], [Wd - 0.05, 1.05, 1.5], [0.5, 0.85, 2.5], [-0.5, 0.85, 2.5]], P, F.PAINT, { bottom: true });
+    // the glass bubble: windscreen, side windows, a roof over the cabin
+    b.hexa([[-Wd + 0.04, 1.02, -1.0], [Wd - 0.04, 1.02, -1.0], [Wd - 0.04, 1.02, 1.52], [-Wd + 0.04, 1.02, 1.52], [-0.86, 2.05, -1.0], [0.86, 2.05, -1.0], [0.8, 2.0, 0.55], [-0.8, 2.0, 0.55]], GLASS, GF, { top: false, back: false });
+    b.hexa([[-0.55, 0.84, 2.48], [0.55, 0.84, 2.48], [0.55, 0.84, 2.5], [-0.55, 0.84, 2.5], [-0.8, 2.0, 0.55], [0.8, 2.0, 0.55], [0.8, 2.0, 0.57], [-0.8, 2.0, 0.57]], GLASS, GF);
+    b.boxMM(-0.9, 2.0, -1.85, 0.9, 2.18, 0.6, P, F.PAINT, { bottom: true });                 // cabin roof
+    b.boxMM(-Wd, 1.02, -1.85, Wd, 2.05, -1.0, P, F.PAINT);                                    // rear bulkhead
+    for (const s of [1, -1]) b.boxMM(s * 0.86 - 0.05, 1.02, -0.25, s * 0.86 + 0.05, 2.02, -0.15, P, F.PAINT); // door pillar
+    b.boxMM(-0.75, 2.18, -1.7, 0.75, 2.55, 0.1, TRIM, F.METAL, { bottom: true });            // engine cowling
+    b.cyl(0, 2.55, -0.35, 0.12, 0.28, 8, 0x333333, F.METAL);                                  // mast
+    b.hexa([[-0.32, 1.25, -1.8], [0.32, 1.25, -1.8], [0.32, 1.25, -1.8], [-0.32, 1.25, -1.8], [-0.1, 1.45, -6.6], [0.1, 1.45, -6.6], [0.1, 1.8, -6.6], [-0.1, 1.8, -6.6]], P, F.PAINT);
+    b.boxMM(-0.32, 1.25, -1.9, 0.32, 2.15, -1.75, P, F.PAINT);
+    b.hexa([[-0.07, 1.6, -6.0], [0.07, 1.6, -6.0], [0.07, 1.6, -6.7], [-0.07, 1.6, -6.7], [-0.05, 2.9, -6.6], [0.05, 2.9, -6.6], [0.05, 2.9, -7.0], [-0.05, 2.9, -7.0]], P, F.PAINT); // fin
+    b.boxMM(-1.0, 1.55, -5.75, 1.0, 1.62, -5.35, P, F.PAINT);                                 // stabiliser
+    b.box(0, 0.95, -2.2, 2.02, 0.12, 4.0, TRIM, 255, { top: false });                         // trim stripe
+    // the inside: two seats up front (pilot on the right), a bench for three behind, the instrument panel
+    b.boxMM(-0.85, 1.02, 1.05, 0.85, 1.35, 1.5, 0x18191c);
+    b.boxMM(-0.8, 1.35, 1.1, 0.8, 1.37, 1.45, 0x29f0ff, F.EMIT);
+    for (const s of [1, -1]) { b.boxMM(s * 0.45 - 0.24, 0.95, 0.38, s * 0.45 + 0.24, 1.82, 0.5, 0x2a2a2e); b.boxMM(s * 0.45 - 0.24, 0.95, 0.5, s * 0.45 + 0.24, 1.15, 0.95, 0x2a2a2e); }
+    b.boxMM(-0.85, 0.95, -0.82, 0.85, 1.82, -0.7, 0x3a2a22); b.boxMM(-0.85, 0.95, -0.7, 0.85, 1.15, -0.25, 0x3a2a22);
+    b.cyl(0.45, 1.05, 0.85, 0.03, 0.45, 6, 0x111111);                                         // cyclic stick
+    // skids on struts
+    for (const s of [1, -1]) {
+      b.boxMM(s * 1.15 - 0.06, 0, -1.6, s * 1.15 + 0.06, 0.09, 1.7, TRIM, F.METAL, { bottom: true });
+      b.boxMM(s * 1.15 - 0.06, 0.05, 1.7, s * 1.15 + 0.06, 0.22, 1.95, TRIM, F.METAL);
+      for (const z of [-1.0, 0.9]) strut(b, [s * 1.15, 0.05, z], [s * 0.85, 0.5, z], 0.07, TRIM);
+    }
+    // lights: nav red / green, a white strobe on the tail, the landing light under the nose
+    b.boxMM(0.98, 0.9, 0.2, 1.04, 1.0, 0.4, 0xff2020, F.EMIT); b.boxMM(-1.04, 0.9, 0.2, -0.98, 1.0, 0.4, 0x20ff40, F.EMIT);
+    b.boxMM(-0.06, 2.88, -6.9, 0.06, 2.98, -6.7, 0xffffff, F.EMIT);
+    b.boxMM(-0.15, 0.55, 2.2, 0.15, 0.62, 2.4, 0xfff4d6, F.EMIT, { bottom: true });
   },
   drone(b) {
     b.box(0, 0, 0, 0.55, 0.18, 0.55, 0xff8a00);

@@ -139,6 +139,15 @@ export class Audio {
   engine(v, t, dt) {
     const E = this.eng;
     const set = (p, val, tc = 0.04) => p.setTargetAtTime(val, t, tc);
+    if (v && !v.destroyed && v.def.fly) { // the rotor: a turbine whine under a blade chop that speeds up as it spools
+      const s = v.spool || 0, load = v.ctrl.wheelie ? 1 : 0.4;
+      set(E.o1.frequency, 55 + s * 50, 0.2); set(E.o2.frequency, 28 + s * 24, 0.2); set(E.o3.frequency, 600 + s * 900, 0.3);
+      set(E.sub.gain, 0.6); set(E.hi.gain, 0.12); set(E.f.frequency, 380 + s * 700 + load * 200, 0.15);
+      set(E.g.gain, 0.02 + s * (0.06 + load * 0.03), 0.15);
+      set(E.lfo.frequency, 1.5 + s * 16, 0.2); set(E.lfoG.gain, 0.85 * s, 0.2);
+      set(E.nzG.gain, 0.025 * s); set(E.nzF.frequency, 1800); set(E.tbG.gain, 0); set(E.sqG.gain, 0, 0.1);
+      return;
+    }
     if (!v || v.destroyed || v.kind === 'heli') { set(E.g.gain, 0, 0.1); set(E.nzG.gain, 0, 0.1); set(E.tbG.gain, 0, 0.1); set(E.sqG.gain, 0, 0.1); set(E.lfoG.gain, 0); return; }
     const thr = Math.abs(v.ctrl.throttle);
     if (v.kind !== 'car' || v.rpm === undefined) {
@@ -216,7 +225,7 @@ export class Audio {
     // radio while driving, the stereo at home, and the house set in UNDR (unless a YouTube track is playing)
     const H = G.homes, inClub = !!(H && H.club && G.player.interior === H.club);
     const atHome = !!(this.homeRadio && H && H.at && H.at.dest.k === 'unit');
-    const on = (v && this.radioOn && v.kind !== 'heli') || (inClub && !this.clubYT) || atHome;
+    const on = (v && this.radioOn && (v.kind !== 'heli' || v.def.fly)) || (inClub && !this.clubYT) || atHome;
     this.radio.bpm = inClub ? 124 : 104;
     const want = on ? this.musicVol * (inClub ? 1.5 : 1) : 0;
     this.musicGain.gain.setTargetAtTime(want * 0.5, t, 0.4);

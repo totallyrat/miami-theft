@@ -244,6 +244,7 @@ export class CharRenderer {
     const dx = c.x - this.cam.x, dz = c.z - this.cam.z;
     const md = G.quality.charDist;
     if (dx * dx + dz * dz > md * md) return;
+    if (c.vehicle && !c.isPlayer && dx * dx + dz * dz > 80 * 80) return; // people inside cars: only close enough to see through the glass
     _sph.center.set(c.x, c.y + 0.9, c.z); _sph.radius = 1.4;
     if (!this.frustum.intersectsSphere(_sph)) return;
     const b = this.batch(c.model);
@@ -329,12 +330,16 @@ function sitAngles(P) {
   set(0, bike ? 0.35 + (P.tuck || 0) : 0.05, 0, 0);
   set(5, bike ? -1.25 : -1.45, 0, bike ? 0.25 : 0.12); set(7, bike ? -1.25 : -1.45, 0, bike ? -0.25 : -0.12);
   set(6, bike ? 1.55 : 1.4, 0, 0); set(8, bike ? 1.55 : 1.4, 0, 0);
+  // in a car seat (set this frame by placeDriver / placePassenger): legs stretched out to the pedals, not
+  // dangling through the floor now that you can see inside
+  if (!bike && P.carSeat === G.frame) { set(5, -1.47, 0, 0.08); set(7, -1.47, 0, -0.08); set(6, 0.28, 0, 0); set(8, 0.28, 0, 0); }
   const arm = bike ? -1.05 - (P.tuck || 0) * 0.5 : -1.0;
   const steer = P.steer || 0;
   set(1, arm + steer * 0.25, 0, 0.18); set(3, arm - steer * 0.25, 0, -0.18);
   set(2, -0.45, 0, 0); set(4, -0.45, 0, 0);
   if (P.aim) { set(3, -1.5 - P.aimPitch, 0, -0.1); set(4, 0, 0, 0); set(0, 0.1, P.aimTwist || 0, 0); }
   if (P.pedal) { set(5, -1.1 + Math.sin(ph) * 0.35, 0, 0.1); set(7, -1.1 - Math.sin(ph) * 0.35, 0, -0.1); set(6, 1.3 + Math.cos(ph) * 0.3, 0, 0); set(8, 1.3 - Math.cos(ph) * 0.3, 0, 0); }
+  if (P.slump) { set(0, 0.62, 0.15, 0.3); set(1, 0.05, 0, 0.2); set(3, 0.1, 0, -0.15); set(2, -0.1, 0, 0); set(4, -0.1, 0, 0); } // dead in the seat
   // swinging a leg over the bike while mounting
   if (bike && P.mount > 0 && P.mount < 1) { const k = Math.sin(P.mount * Math.PI); SITP[7 * 3] -= k * 0.6; SITP[7 * 3 + 2] -= k * 0.9; SITP[8 * 3] -= k * 0.8; }
 }
@@ -569,6 +574,7 @@ export class Character {
     // upper floors of apartment towers, gyms, rooftops (+ the rooftop pools)
     const fr = this.floorRef;
     if (fr) { if (fr.swim) { water = true; swimY = fr.y; } else { gy = fr.y; water = false; } }
+    else if (this.y > gy + 0.5) { const roof = G.city.topAt(nx, nz, 0.15, this.y + 0.3); if (roof > gy) { gy = roof; water = false; } } // up on a roof (out of a helicopter)
     if (water) { this.swimming = true; if (ny < swimY) { ny = swimY; this.vy = 0; } this.grounded = true; }
     else {
       this.swimming = false;
@@ -635,7 +641,7 @@ export class Character {
     this.pose.aim = false; this.pose.handsUp = false; this.pose.activity = null;
     this.deadT = 0;
     // ragdoll: thrown the way the hit came from
-    if (!G.ragdolls || this.hidden) return;
+    if (!G.ragdolls || this.hidden || this.vehicle) return; // (shot in a car seat: they slump right there, see npc.js)
     kind = kind || this.lastKind;
     let [dx, dz] = this.lastDir || [0, 0];
     if (!dx && !dz && from && from.x !== undefined) { const l = Math.hypot(this.x - from.x, this.z - from.z) || 1; dx = (this.x - from.x) / l; dz = (this.z - from.z) / l; }

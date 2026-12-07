@@ -313,7 +313,7 @@ export class Player {
     const c = this.char;
     let best = null, bd = 3.2;
     for (const v of G.vehicles.list) {
-      if ((v.static && !v.npcProxy) || v.destroyed || v.kind === 'heli' || v.noEnter) continue;
+      if ((v.static && !v.npcProxy) || v.destroyed || v.kind === 'heli' && !v.def.fly || v.noEnter || v.auto) continue;
       const dx = c.x - v.x, dz = c.z - v.z;
       const cs = Math.cos(v.yaw), sn = Math.sin(v.yaw);
       const lx = dx * cs - dz * sn, lz = dx * sn + dz * cs;
@@ -382,6 +382,7 @@ export class Player {
           bus.emit('carjack', v, drv);
           v.driver = null; drv.vehicle = null;
         }
+        if (v.corpse && tr.t > 0.3) G.vehicles.dragOut(v); // a dead driver at the wheel: pull them out first
         const dur = v.kind === 'bike' ? 0.15 : v.hasDoor ? 0.5 : 0.4;
         if (tr.t >= dur) { tr.phase = 'in'; tr.t = 0; P.reach = 0; tr.from = { x: c.x, y: c.y, z: c.z, yaw: c.yaw }; if (v.kind === 'bike' && v.fallen > 0) { v.fallen = 0; v.roll = 0; } }
         c.animate(dt);
@@ -429,6 +430,8 @@ export class Player {
       v.driver = null; drv.vehicle = null;
     }
     if (v.kind === 'bike' && v.fallen > 0) { v.fallen = 0; v.roll = 0; }
+    if (v.corpse) G.vehicles.dragOut(v);
+    v.runaway = null;
     c.vehicle = v; v.driver = c;
     c.pose.aim = false;
     this.aiming = false;
@@ -474,8 +477,8 @@ export class Player {
     const ex = 1 + 0.6 * clamp((Math.abs(v.speed) - 10) / 15, 0, 1);
     v.ctrl.steer = v.kind === 'bike' ? Math.sign(mv.x) * Math.pow(Math.min(1, Math.abs(mv.x)), ex) : mv.x;
     v.ctrl.handbrake = v.kind !== 'bike' && !!input.held.jump;
-    v.ctrl.wheelie = (v.kind === 'bike' || v.kind === 'plane' || !!v.def.hop) && input.wheelieHeld;
-    v.ctrl.stoppie = (v.kind === 'bike' || v.kind === 'plane' || !!v.def.hop) && input.stoppieHeld;
+    v.ctrl.wheelie = (v.kind === 'bike' || v.kind === 'plane' || !!v.def.hop || !!v.def.fly) && input.wheelieHeld;
+    v.ctrl.stoppie = (v.kind === 'bike' || v.kind === 'plane' || !!v.def.hop || !!v.def.fly) && input.stoppieHeld;
     if (input.pressed.horn) { v.horn = 0.4; bus.emit('horn', v); }
     if (input.pressed.gear && v.kind === 'plane') v.toggleGear();
     if (v.police && input.pressed.horn) v.siren = !v.siren;
@@ -494,7 +497,7 @@ export class Player {
   // Any gun but the rocket launcher, driving or riding along: the one in your hand, else the best one you have ammo for.
   driveByOk(id) { const w = WEAPONS[id], s = this.inv().weapons[id]; return !!w && !w.melee && !w.rocket && !!s && (s.mag > 0 || s.reserve > 0); }
   driveByGun(v) {
-    if (!v || !(v.kind === 'car' || v.kind === 'bike') || this.limited) return null;
+    if (!v || !(v.kind === 'car' || v.kind === 'bike' || v.def.fly) || this.limited) return null;
     if (this.driveByOk(this.equipped)) return this.equipped;
     for (const id of ['smg', 'rifle', 'shotgun', 'pistol']) if (this.driveByOk(id)) return id;
     return null;
@@ -506,7 +509,7 @@ export class Player {
     const want = input.aimHeld || input.fireHeld;
     const id = want ? this.driveByGun(v) : null;
     if (!id) {
-      if (want && input.firePressed && !(this.dbHintT > G.t) && v && (v.kind === 'car' || v.kind === 'bike')) {
+      if (want && input.firePressed && !(this.dbHintT > G.t) && v && (v.kind === 'car' || v.kind === 'bike' || v.def.fly)) {
         this.dbHintT = G.t + 6;
         G.ui.toast('🔫 No gun with ammo for a drive-by');
       }
@@ -662,11 +665,12 @@ export class Player {
       if (this.lookIdle > 1.2 && (sp > 3 || this.lookIdle > 3) && !this.aiming) {
         const behind = v.speed < -2 ? v.yaw + Math.PI : v.yaw;
         this.camYaw += angDiff(behind, this.camYaw) * Math.min(1, dt * 2.4);
-        this.camPitch = smooth(this.camPitch, 0.18, 1.5, dt);
+        this.camPitch = smooth(this.camPitch, v.def.fly && !v.grounded ? 0.34 : 0.18, 1.5, dt); // flying: look down a little more
       }
       const big = v.def.len;
       dist = [big * 0.75 + 3.6, big * 0.5 + 2.2, big * 1.2 + 6][this.camMode] + Math.min(sp * 0.05, 2);
       height = 1.3 + big * 0.12;
+      if (v.def.fly) { dist = [15, 10.5, 24][this.camMode] + Math.min(sp * 0.06, 3); height = 4.4; } // up over the rotor, clear of the tail fin
       tx = v.x; ty = v.y + height; tz = v.z;
       if (this.aiming) { ty += 0.9; dist *= 0.85; } // drive-by: the crosshair sits above the roof, not on it
       if (input.held.lookBack && !this.aiming) { this.camYaw = v.yaw + Math.PI; }

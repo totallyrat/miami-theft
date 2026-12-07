@@ -102,7 +102,7 @@ export class Weapons {
       const ex = ox + ddx * hit.t, ey = oy + ddy * hit.t, ez = oz + ddz * hit.t;
       if (!w.melee) this.tracer(ox, oy, oz, ex, ey, ez, opts.tracerCol);
       if (hit.char) {
-        const head = ey > hit.char.y + 1.55 && !hit.char.vehicle;
+        const head = hit.glass ? ey > hit.char.y + (hit.char.model_hipY || 0.95) + 0.62 : ey > hit.char.y + 1.55 && !hit.char.vehicle;
         const dmg = w.dmg * (head ? 2.2 : 1) * (opts.dmgMul || 1);
         bus.emit('hitChar', hit.char, dmg, shooter, wid, ddx, ddz);
         this.blood(ex, ey, ez);
@@ -168,7 +168,46 @@ export class Weapons {
       if (t < best.t) best = { t, char: null, veh: v };
     }
     if (G.net) { const r = G.net.traceRemote(ox, oy, oz, dx, dy, dz, best.t); if (r) best = r; }
+    // into a car: a shot through the window can hit whoever sits behind it (players shooting; NPC gunmen keep
+    // hitting the bodywork, so the cops don't suddenly get deadly at drivers)
+    if (best.veh && ignore && (ignore.isPlayer || ignore.remote)) { const o = this.throughGlass(ox, oy, oz, dx, dy, dz, best, chars); if (o) best = o; }
     return best;
+  }
+  // the people sitting in v: the driver, a slumped corpse, passengers (players riding along, NPC guards)
+  occupants(v, chars) {
+    const out = [];
+    for (const c of chars) if (!c.hidden && !c.isPlayer && (c.vehicle === v || c.rideVeh === v || c.rideIn === v)) out.push(c);
+    const pc = G.player.char;
+    if (!pc.hidden && (pc.vehicle === v || (G.ride && G.ride.vehicle() === v))) out.push(pc);
+    return out;
+  }
+  throughGlass(ox, oy, oz, dx, dy, dz, best, chars) {
+    const v = best.veh;
+    if (v.kind !== 'car' || v.def.armorGlass) return null;
+    let hit = null, ht = best.t + 3.5;
+    for (const c of this.occupants(v, chars)) {
+      if (c.dead && c !== v.corpse) continue;
+      // their upper body: a capsule from the chest to the head, above the door line
+      const hy = c.y + (c.model_hipY || 0.95);
+      const ax = c.x, ay = hy + 0.25, az = c.z, bx = c.x, by = hy + 0.85, bz = c.z;
+      // closest points between the ray and the segment
+      const ux = bx - ax, uy = by - ay, uz = bz - az, wx = ox - ax, wy = oy - ay, wz = oz - az;
+      const a = dx * dx + dy * dy + dz * dz, b = dx * ux + dy * uy + dz * uz, cc = ux * ux + uy * uy + uz * uz, d = dx * wx + dy * wy + dz * wz, e = ux * wx + uy * wy + uz * wz;
+      const den = a * cc - b * b;
+      let sc = den > 1e-6 ? (b * e - cc * d) / den : 0, tc = den > 1e-6 ? (a * e - b * d) / den : 0;
+      tc = clamp(tc, 0, 1); if (den <= 1e-6) sc = -d / a;
+      sc = Math.max(0, (b * tc - d) / a);
+      if (sc < best.t - 0.05 || sc > ht) continue;      // (the bullet must actually reach the car first)
+      const px = ox + dx * sc - (ax + ux * tc), py = oy + dy * sc - (ay + uy * tc), pz = oz + dz * sc - (az + uz * tc);
+      if (px * px + py * py + pz * pz > 0.3 * 0.3) continue;
+      ht = sc; hit = c;
+    }
+    if (!hit) return null;
+    // glass bits where it went in
+    const gx = ox + dx * best.t, gy = oy + dy * best.t, gz = oz + dz * best.t;
+    this.sparks(gx, gy, gz, 5, [0.75, 0.9, 1]);
+    bus.emit('glassHit', v, gx, gy, gz);
+    return { t: ht, char: hit, veh: null, glass: v };
   }
 
   tracer(ax, ay, az, bx, by, bz, col) {

@@ -5,6 +5,7 @@ import { MAT } from './render.js';
 const MATL = () => MAT.inst;
 import { Character, randomPedLook, fueraLook } from './characters.js';
 import { randomTrafficType, VEH } from './vehicles.js';
+import { placePassenger } from './crew.js';
 
 const LANE_W = 3.3;
 const tmp = [];
@@ -88,7 +89,7 @@ export class DriverBrain {
     let gap = Infinity;
     const near = G.vehicles.near(v.x + fx * scan * 0.5, v.z + fz * scan * 0.5, scan * 0.6 + 4, tmp);
     for (const o of near) {
-      if (o === v || o.kind === 'heli') continue;
+      if (o === v || o.kind === 'heli' && !(o.def.fly && o.y - v.y < 3)) continue; // (a helicopter parked in the road: stop for it)
       const ox = o.x - v.x, oz = o.z - v.z;
       const f = ox * fx + oz * fz, lat = Math.abs(ox * -fz + oz * fx);
       if (f > 0 && f < scan + o.def.len / 2 && lat < 2.0 + o.def.wid / 2) gap = Math.min(gap, f - o.def.len / 2 - v.def.len / 2);
@@ -253,7 +254,13 @@ export class NPCs {
     if (c.brain && c.brain.onHurt) c.brain.onHurt(from);
     if (c.brain && c.brain.scare && !c.dead) c.brain.scare(from ? from.x : c.x - dx, from ? from.z : c.z - dz, 10);
     if (wasAlive && c.dead) {
-      if (c.vehicle) { const v = c.vehicle; if (v.driver === c) { v.driver = null; v.ctrl.throttle = 0; v.ctrl.handbrake = true; } c.vehicle = null; c.hidden = false; c.pose.state = 'dead'; }
+      if (c.vehicle) {
+        const v = c.vehicle;
+        // shot through the window: the driver slumps at the wheel and the car runs away; passengers slump in place
+        if (v.kind === 'car' && !v.destroyed && !v.removed && v.driver === c) G.vehicles.slump(v, c);
+        else if (v.kind === 'car' && !v.destroyed && !v.removed && c.seatIdx !== undefined) { c.pose.slump = 1; c.brain = null; }
+        else { if (v.driver === c) { v.driver = null; v.ctrl.throttle = 0; v.ctrl.handbrake = true; } c.vehicle = null; c.hidden = false; c.pose.state = 'dead'; }
+      }
       bus.emit('npcKilled', c, from);
       if (!c.isCop && !c.noCash && chance(0.8)) G.places && G.places.dropCash(c.x, c.z, Math.floor(rand(5, 60)));
     }
@@ -363,7 +370,11 @@ export class NPCs {
     for (let i = 0; i < this.chars.length; i++) {
       const c = this.chars[i];
       if (c.brain) c.brain.update(dt);
-      if (c.vehicle) { if (c.vehicle.driver === c && !c.vehicle.static) c.vehicle.placeDriver(c); else if (c.vehicle.driver === c) c.vehicle.placeDriver(c); }
+      if (c.vehicle) {
+        const v = c.vehicle;
+        if (v.driver === c || v.corpse === c) v.placeDriver(c);
+        else if (c.seatIdx !== undefined) placePassenger(c, v, c.seatIdx); // NPC passengers (security van guards)
+      }
       else if (c.dead) { c.deadT += dt; c.physics(dt, 0, 0, 3); }
       c.animate(dt);
     }

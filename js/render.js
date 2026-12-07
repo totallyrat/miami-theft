@@ -71,9 +71,10 @@ varying vec3 vColor; varying float vFog;
 `;
 
 // Generic lit material for static + instanced meshes
-function makeLite({ windows = false, paint = null, instPaint = false, side = THREE.FrontSide } = {}) {
+function makeLite({ windows = false, paint = null, instPaint = false, side = THREE.FrontSide, glassCut = false } = {}) {
   const defines = {};
   if (windows) defines.WINDOWS = 1;
+  if (glassCut) defines.GLASS_CUT = 1;
   if (instPaint) defines.INST_PAINT = 1;
   return new THREE.ShaderMaterial({
     defines,
@@ -86,6 +87,9 @@ function makeLite({ windows = false, paint = null, instPaint = false, side = THR
       #endif
       #ifdef WINDOWS
       varying vec3 vWPos; varying vec3 vWN; varying float vFlag;
+      #endif
+      #ifdef GLASS_CUT
+      varying float vGlass;
       #endif
       void main() {
         vec4 p = vec4(position, 1.0);
@@ -108,6 +112,9 @@ function makeLite({ windows = false, paint = null, instPaint = false, side = THR
           #endif
         }
         vColor = shade(base, wn, (flag > 1.5 && flag < 2.5) || (flag > 3.5 && flag < 4.5) ? 1.0 : 0.0);
+        #ifdef GLASS_CUT
+          vGlass = flag > 6.5 && flag < 7.5 ? 1.0 : 0.0;
+        #endif
         #ifdef WINDOWS
           vWPos = wp.xyz; vWN = wn; vFlag = flag;
         #endif
@@ -120,8 +127,15 @@ function makeLite({ windows = false, paint = null, instPaint = false, side = THR
       varying vec3 vWPos; varying vec3 vWN; varying float vFlag;
       float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
       #endif
+      #ifdef GLASS_CUT
+      varying float vGlass;
+      #endif
       void main() {
         vec3 c = vColor;
+        #ifdef GLASS_CUT
+        // car windows: every other pixel is a hole, so you see who's sitting inside (no sorting, no blending)
+        if (vGlass > 0.5) { if (mod(floor(gl_FragCoord.x) + floor(gl_FragCoord.y), 2.0) < 0.5) discard; c = c * 0.8 + vec3(0.05, 0.07, 0.09); }
+        #endif
         #ifdef WINDOWS
         if (vFlag > 5.5 && vFlag < 6.5 && abs(vWN.y) < 0.5) {
           // procedural windows: no textures, no extra triangles
@@ -270,6 +284,7 @@ export class Renderer {
       MAT.lite = ultraLite();
       MAT.liteDouble = ultraLite({ side: THREE.DoubleSide });
       MAT.inst = ultraLite({ physical: true });
+      MAT.veh = ultraLite({ physical: true, glassCut: true });
       MAT.makeLite = ultraLite;
       MAT.makeCharMat = ultraChar;
     } else {
@@ -277,6 +292,7 @@ export class Renderer {
       MAT.lite = makeLite();
       MAT.liteDouble = makeLite({ side: THREE.DoubleSide });
       MAT.inst = makeLite();
+      MAT.veh = makeLite({ glassCut: true });
       MAT.makeLite = makeLite;
       MAT.makeCharMat = makeCharMat;
     }
@@ -294,6 +310,7 @@ export class Renderer {
     this.qKey = key;
     this.q = QUALITY[key] || QUALITY.medium;
     G.quality = this.q;
+    this.altH = 0;
     if (!initial) {
       this.camera.far = this.q.draw;
       this.camera.updateProjectionMatrix();
@@ -420,6 +437,15 @@ export class Renderer {
     this.sky.position.copy(cam.position);
     this.water.position.x = Math.round(cam.position.x / 20) * 20;
     this.water.position.z = Math.round(cam.position.z / 20) * 20;
+    // up in a helicopter or a plane: the far plane and the fog stretch with height so the ground under you stays in
+    // view (its reach across the ground stays what it is on foot, so no more of the city gets drawn)
+    const q = this.q, h = Math.max(0, cam.position.y - 30);
+    if (Math.abs(h - (this.altH || 0)) > 3 || (h === 0 && this.altH)) {
+      this.altH = h;
+      const k = Math.hypot(1, h / q.draw);
+      cam.far = q.draw * k; cam.updateProjectionMatrix();
+      U.uFogFar.value = q.draw * 0.98 * k; U.uFogNear.value = q.draw * (q.fog !== undefined ? q.fog : 0.42) * k;
+    }
     if (this.fx) { this.fx.update(dt); this.fx.render(this.scene, cam); }
     else this.r.render(this.scene, cam);
     if (this.overlay) this.overlay(this.r); // phone FaceTime etc. drawn straight onto the canvas

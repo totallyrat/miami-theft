@@ -2,6 +2,7 @@
 import { G, bus, fmtMoney } from './game.js';
 import { VEH } from './vehicles.js';
 import { FLOORS, SPOTS } from './garage.js';
+import { OFFICE_TIERS } from './map.js';
 
 const KEY = 'miamitheft_save_v1';
 
@@ -37,6 +38,7 @@ function defaults() {
     milStory: 0,                       // Military Ops chapters done (base owners)
     qb: [],                            // QuickBuck activity feed
     casino: { chips: 0, wheelDay: -1, won: 0, lost: 0 },
+    office: null,                      // { id, since, island: runs done, van: runs done } (offices.js)
   };
 }
 
@@ -90,11 +92,20 @@ export class Save {
     return true;
   }
 
-  // loc: undefined = your main garage (5 floors), 'apt:<building id>' = a private apartment garage (1 floor)
+  // loc: undefined = your main garage (5 floors), 'apt:<building id>' = a private apartment garage (1 floor),
+  // 'off:<building id>' = an office garage (1 floor of 5 or 10, or 2 floors of 10: OFFICE_TIERS)
+  capacity(loc) {
+    if (!loc) return { floors: FLOORS, per: SPOTS, total: FLOORS * SPOTS };
+    if (loc.startsWith('off:')) {
+      const H = G.map && G.map.homes.find((h) => 'off:' + h.id === loc), T = H && OFFICE_TIERS[H.office];
+      if (T) { const per = T.floors > 1 ? SPOTS : T.spots; return { floors: T.floors, per, total: T.floors * per }; }
+    }
+    return { floors: 1, per: SPOTS, total: SPOTS };
+  }
   freeSpot(loc) {
-    const L = loc || null, floors = L ? 1 : FLOORS;
+    const L = loc || null, cap = this.capacity(L);
     const used = new Set(this.data.garage.filter((r) => (r.loc || null) === L).map((r) => r.floor * SPOTS + r.spot));
-    for (let i = 0; i < floors * SPOTS; i++) if (!used.has(i)) return { floor: Math.floor(i / SPOTS), spot: i % SPOTS };
+    for (let f = 0; f < cap.floors; f++) for (let s = 0; s < cap.per; s++) if (!used.has(f * SPOTS + s)) return { floor: f, spot: s };
     return null;
   }
   garageAdd(type, paint, loc) {

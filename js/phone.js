@@ -251,7 +251,7 @@ export class Phone {
     const sub = g ? `<small>${g.members.map((m) => escapeHtml(m.uid === G.groups.myUid() ? 'You' : m.name)).join(', ')}</small>` : '';
     return `<div class="thead"><button class="tback" data-a="back" aria-label="Back">‹</button><span class="av" style="background:${t.color}">${t.avatar}</span><b>${escapeHtml(t.name)}</b>${sub}${CONTACTS[t.id] ? `<button class="ft" data-a="callback" data-v="${t.id}" title="FaceTime">📹</button>` : ''}${g ? `<button class="ft gi" data-a="ginfo" title="Group info">ⓘ</button>` : ''}</div>
       <div class="msgs">${this.bubbles(t)}</div>
-      ${t.id === 'tony' ? this.tonyReplies() : ''}
+      ${t.id === 'tony' ? this.tonyReplies() : ''}${t.id === 'marisol' && G.offices ? G.offices.replies() : ''}
       ${canSend ? `<div class="composer"><button data-a="shareloc" title="Share location">📍</button><input id="chatin" type="text" maxlength="200" placeholder="iMessage"><button data-a="send" class="send">↑</button></div>` : ''}`;
   }
 
@@ -452,17 +452,28 @@ export class Phone {
     const conf = (key, price) => this.econfirm === key ? 'Tap again to buy' : fmtMoney(price);
     const mine = G.map.homes.flatMap((h) => h.units.filter(own).map((u) => ({ h, u })));
     let out = `<div class="zehead"><div class="zl">zamazama<span class="zdot">.</span><em>estates</em></div><small>Homes · gyms · hangars — buy right here, keys land instantly</small></div>
-      <div class="ztabs">${[['homes', '🏙️ Homes'], ['gyms', '💪 Gyms'], ['hangars', '🛩️ Hangars']].map(([k, l]) => `<button class="ztab${k === tab ? ' on' : ''}" data-a="etab" data-v="${k}">${l}</button>`).join('')}</div>
+      <div class="ztabs">${[['homes', '🏙️ Homes'], ['offices', '🏢 Offices'], ['gyms', '💪 Gyms'], ['hangars', '🛩️ Hangars']].map(([k, l]) => `<button class="ztab${k === tab ? ' on' : ''}" data-a="etab" data-v="${k}">${l}</button>`).join('')}</div>
       <div class="zbal">Balance <b>${fmtMoney(d.money)}</b></div>`;
     if (tab === 'homes') {
       if (mine.length) out += `<div class="hsec">Your keys</div>` + mine.map(({ h, u }) => `<div class="ecard mine"><div><b>${escapeHtml(u.name)}</b><small>${escapeHtml(h.name)} · ${SIZE_NAME[u.size]}${h.garage ? ' · 🅿️ garage' : ''}</small></div><button class="eb ghost" data-a="route" data-x="${h.doorX}" data-z="${h.doorZ}" data-l="${escapeHtml(h.name)}">Go</button></div>`).join('');
       out += `<div class="hsec">For sale</div>`;
       const tiers = { high: '★★★', mid: '★★', low: '★' };
       for (const h of G.map.homes) {
+        if (h.office) continue;
         const perks = [h.garage && '🅿️ garage', h.gym && '💪 gym', h.roof === 'pool' && '🏊 rooftop pool', h.roof && '🍸 rooftop bar'].filter(Boolean).join(' · ');
         out += `<div class="ecard"><div class="hhead"><b>${escapeHtml(h.name)}</b><span class="etier">${tiers[h.tier]}</span></div>
           <small>${escapeHtml(G.map.districtAt(h.cx, h.cz))}${perks ? ' · ' + perks : ''}</small>
           ${h.units.map((u) => `<div class="erow"><span>${escapeHtml(u.name)} · ${SIZE_NAME[u.size]}</span>${own(u) ? '<span class="eown">Yours ✓</span>' : `<button class="eb${this.econfirm === 'u:' + u.id ? ' arm' : ''}" data-a="ebuy" data-h="${h.id}" data-v="${u.id}">${conf('u:' + u.id, u.price)}</button>`}</div>`).join('')}
+          <button class="eb ghost" data-a="route" data-x="${h.doorX}" data-z="${h.doorZ}" data-l="${escapeHtml(h.name)}">📍 Route to lobby</button></div>`;
+      }
+    } else if (tab === 'offices' && G.offices) {
+      const O = G.offices, cur = O.mine();
+      out += `<div class="ehero"><b>Run it like a business</b><small>One office at a time. Same office upstairs in every tower: Marisol at the front desk (Helicopter Dropoff, Car Service), the planning screen for the Island Raid and the Security Van Takedown, a lounge and bar. The tower decides the location and the garage. Moving trades your old office in at half price.</small></div>`;
+      for (const h of O.list) {
+        const T = O.tier(h), m = cur === h, trade = cur && !m ? Math.round(cur.price * 0.5) : 0;
+        out += `<div class="ecard${m ? ' mine' : ''}"><div class="hhead"><b>${escapeHtml(h.name)}</b><span class="etier">${T.stars}</span></div>
+          <small>${escapeHtml(G.map.districtAt(h.cx, h.cz))} · ${Math.round(h.h)} m · 🅿️ ${escapeHtml(T.garage)} · 🚁 helipad<br>${escapeHtml(T.where)}</small>
+          <div class="erow"><span>${m ? 'Your office' : trade ? `Price (−${fmtMoney(trade)} trade-in)` : 'Price'}</span>${m ? '<span class="eown">Yours ✓</span>' : `<button class="eb${this.econfirm === 'o:' + h.id ? ' arm' : ''}" data-a="eoffice" data-v="${h.id}">${conf('o:' + h.id, h.price - trade)}</button>`}</div>
           <button class="eb ghost" data-a="route" data-x="${h.doorX}" data-z="${h.doorZ}" data-l="${escapeHtml(h.name)}">📍 Route to lobby</button></div>`;
       }
     } else if (tab === 'gyms') {
@@ -689,6 +700,8 @@ export class Phone {
       case 'rcancel': { const e = G.groups.hosting(this.rgroup); if (e) G.groups.cancel(e); this.render(); break; }
       case 'hjoin': if (G.heists) G.heists.acceptInvite(v); break;
       case 'hdecline': if (G.heists) { G.heists.declineInvite(v); this.render(); this.updateBadge(); } break;
+      case 'offq': if (G.offices) { G.offices.reply(v); this.render(); } break;
+      case 'ftchoice': G.facetime.choose(+v); break;
       case 'tonyask': if (G.airRaces) { G.airRaces.askTony(+v); this.render(); } break;
       case 'callback': G.facetime && G.facetime.callFrom(v); break;
       case 'dm': { const p = G.net.remoteList().find((x) => x.id === v); if (p) { this.ensureThread('p:' + v, p.name, '👤', p.gangColor || '#555'); this.go('thread', 'p:' + v); } break; }
@@ -708,6 +721,7 @@ export class Phone {
       case 'zshop': this.zshop = v || null; this.render(); break;
       case 'etab': this.etab = v; this.econfirm = null; this.render(); break;
       case 'ebuy': { const h = G.map.homes.find((x) => x.id === b.dataset.h); if (!h || !this.estateConfirm('u:' + v)) break; G.homes.buyUnit(h, v); this.render(); break; }
+      case 'eoffice': { if (!G.offices || !this.estateConfirm('o:' + v)) break; G.offices.buy(v); this.render(); break; }
       case 'egym': { const h = G.map.homes.find((x) => x.id === b.dataset.h); if (!h || !this.estateConfirm('g:' + h.id)) break; G.homes.buyGym(h); this.render(); break; }
       case 'dtab': this.dtab = v; this.econfirm = null; this.render(); break;
       case 'qbto': this.qbTo = v; this.render(); break;
