@@ -22,6 +22,10 @@ export const BASES = [
   { id: 'base2', name: 'South Dade Base', price: 1650000, x: -880, z: 1720, road: { dir: 'EW', at: 1720, from: -856, to: -490, w: 10, name: 'Homestead Service Road' },
     strip: { x0: -1270, x1: -942, z0: 1707, z1: 1733, pad: [-931, 1720], yaw: -Math.PI / 2 } },
 ];
+// The Hollow: Jeffery Equalix's Cold War bunker in the middle of the Everglades (Equalix Part 2, hollow.js). No road
+// leads there: a clearing in the cypress with a helicopter pad that sinks into the ground and a lift beside it.
+// pad / lift: offsets from the centre and the half-size of their square shafts
+export const HOLLOW = { x: -2265, z: 520, r: 34, pad: [-6, 0, 8.3], lift: [11.5, 0, 4.6] };
 // Voss Dynamics' Site 9 in South Dade: a fenced compound east of the Dixie Highway with a bunker under it, where
 // LUMEN's servers live (The AI Takedown, aitakedown.js). A gravel track leaves the highway at z = VOSS.z.
 export const VOSS = { x: -300, z: 1560, x0: -352, x1: -248, z0: 1516, z1: 1604, door: [-302.2, 1551], track: { x0: -479, x1: -352, z0: 1555, z1: 1565 } };

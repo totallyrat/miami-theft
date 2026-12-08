@@ -56,6 +56,7 @@ import { SecVan } from './secvan.js';
 import { AutoLand } from './autoland.js';
 import { Elevator } from './elevator.js';
 import { Equalix } from './equalix.js';
+import { Hollow } from './hollow.js';
 import { Moray } from './moray.js';
 import { BunkerRaid } from './bunkerraid.js';
 import { TonyTower } from './tonytower.js';
@@ -122,6 +123,7 @@ async function boot() {
   G.crew = new Crew();
   G.ragdolls = new Ragdolls();
   G.story = new Story(R.scene);
+  G.hollow = new Hollow(R.scene);         // Equalix Part Two: the bunker in the Everglades
   G.tonyStory = new TonyStory(R.scene); // Tony's backroom + the reworked chapters' scenes
   if (R.ultra) G.lights = new TrafficLights();
   G.metro = new Metro(R.scene);
@@ -376,6 +378,7 @@ function frame(now) {
     G.bunker.update(dt);
     G.tonyTower.update(dt);
     G.tonyStory.update(dt);
+    G.hollow.update(dt);
     G.endRoad.update(dt);
     G.story.update(dt);
     G.cutscene.update(dt);

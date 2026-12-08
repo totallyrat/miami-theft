@@ -5,7 +5,7 @@
 import * as THREE from './three.js';
 import { Rng } from './game.js';
 import { F } from './models.js';
-import { WILD, HIGHWAYS, BASES, VOSS, PORT } from './map.js';
+import { WILD, HIGHWAYS, BASES, VOSS, PORT, HOLLOW } from './map.js';
 import { buildVossExterior } from './vossbunker.js';
 import { buildPort, buildIsland } from './island.js';
 import { text, textPx } from './archi.js';
@@ -32,7 +32,10 @@ export function buildOutskirts(city) {
   const nearBase = (x, z, r) => BASES.some((b) => Math.hypot(b.x - x, b.z - z) < r) || (x > PORT.x0 - 10 && z > PORT.z0 - 10 && z < PORT.z1 + 10) || (x > VOSS.track.x0 - 6 && x < VOSS.x1 + r * 0.4 && z > VOSS.z0 - r * 0.4 && z < VOSS.z1 + r * 0.4) || (x > VOSS.track.x0 - 6 && x < VOSS.x0 && Math.abs(z - VOSS.z) < 14);
   const inCity = (x, z) => m.onLandRect(x, z);
   // the base compounds and the plane-lift shafts at the airstrips get their own ground
-  const HOLES = BASES.flatMap((B) => [{ x0: B.x - 34, x1: B.x + 34, z0: B.z - 34, z1: B.z + 34 }, ...(B.strip ? [{ x0: B.strip.pad[0] - PADH, x1: B.strip.pad[0] + PADH, z0: B.strip.pad[1] - PADH, z1: B.strip.pad[1] + PADH }] : [])]);
+  // the Hollow's two shafts are holes in the ground too (their lids are hollow.js's)
+  const HH = [HOLLOW.pad, HOLLOW.lift].map(([ox, oz, h]) => ({ x0: HOLLOW.x + ox - h, x1: HOLLOW.x + ox + h, z0: HOLLOW.z + oz - h, z1: HOLLOW.z + oz + h }));
+  const inHollow = (x, z, m = 0) => Math.hypot(x - HOLLOW.x, z - HOLLOW.z) < HOLLOW.r + m;
+  const HOLES = HH.concat(BASES.flatMap((B) => [{ x0: B.x - 34, x1: B.x + 34, z0: B.z - 34, z1: B.z + 34 }, ...(B.strip ? [{ x0: B.strip.pad[0] - PADH, x1: B.strip.pad[0] + PADH, z0: B.strip.pad[1] - PADH, z1: B.strip.pad[1] + PADH }] : [])]));
   const onStrip = (x, z, pad) => BASES.some((B) => B.strip && inR({ x0: B.strip.x0 - 14, x1: B.strip.pad[0] + PADH + 2, z0: B.strip.z0, z1: B.strip.z1 }, x, z, pad));
 
   // ---- ground: a patchwork of greens and dirt, sand along the water
@@ -52,7 +55,7 @@ export function buildOutskirts(city) {
   // dirt patches
   for (let i = 0; i < 120; i++) {
     const W = WILD[i % 2], x = rng.range(W.x0 + 30, W.x1 - 60), z = rng.range(W.z0 + 30, W.z1 - 60), w = rng.range(12, 40), d = rng.range(12, 40);
-    if (nearRoad(x + w / 2, z + d / 2, 20) || nearBase(x, z, 60) || onStrip(x + w / 2, z + d / 2, 25)) continue;
+    if (nearRoad(x + w / 2, z + d / 2, 20) || nearBase(x, z, 60) || onStrip(x + w / 2, z + d / 2, 25) || inHollow(x + w / 2, z + d / 2, 20)) continue;
     city.groundRect(x, z, x + w, z + d, 0.012, DIRT);
   }
 
@@ -81,8 +84,9 @@ export function buildOutskirts(city) {
       const tx = x + rng.range(-9, 9), tz = z + rng.range(-9, 9);
       if (inCity(tx, tz) || nearRoad(tx, tz, 9) || nearBase(tx, tz, 52) || onStrip(tx, tz, 16) || inPond(tx, tz) || tx < -2880 || tz > 2170 || tx > 115) continue;
       const kind = W.name === 'glades' ? (rng.chance(0.6) ? 'cypress' : rng.chance(0.5) ? 'oak' : 'palm') : rng.chance(0.45) ? 'oak' : rng.chance(0.5) ? 'palm' : 'cypress';
-      tree(city, kind, tx, tz, rng);
-      if (rng.chance(0.35)) { const b = city.D(tx, tz); b.box(tx + rng.range(-4, 4), 0, tz + rng.range(-4, 4), rng.range(1.2, 2.4), rng.range(0.6, 1.1), rng.range(1.2, 2.4), GREENS[rng.int(0, 3)]); }
+      const clear = inHollow(tx, tz, 4);
+      tree(clear ? NOWHERE : city, kind, tx, tz, rng);
+      if (rng.chance(0.35)) { const b = clear ? NOB : city.D(tx, tz); b.box(tx + rng.range(-4, 4), 0, tz + rng.range(-4, 4), rng.range(1.2, 2.4), rng.range(0.6, 1.1), rng.range(1.2, 2.4), GREENS[rng.int(0, 3)]); }
     }
   }
 
@@ -125,6 +129,9 @@ function airstrip(city, B) {
   city.groundRect(x1 + 1, pz - 6, B.x - 34, pz + 6, 0.012, 0x8a7a58);
 }
 
+// a tree that isn't there (the Hollow's clearing): same random numbers, no geometry, no collider
+const NOB = { box() {}, cyl() {}, tri() {} };
+const NOWHERE = { D: () => NOB, palmAt() {}, collider() {} };
 function tree(city, kind, x, z, rng) {
   const b = city.D(x, z);
   if (kind === 'palm') { city.palmAt(x, z, rng.range(7, 11)); return; }

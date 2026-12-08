@@ -59,7 +59,8 @@ export class Admin {
     return `<div class="adm-card"><div><b>God mode</b><small>You can't be hurt, knocked out or wasted. Explosions, bullets, falls and crashes do nothing to you.</small></div>
         <button class="adm-sw${s.god ? ' on' : ''}" data-do="god">${s.god ? 'ON' : 'OFF'}</button></div>
       <div class="adm-card"><div><b>Heal up</b><small>Full health and a fresh vest.</small></div><button class="adm-b" data-do="heal">Heal</button></div>
-      <div class="adm-card"><div><b>Lose the cops</b><small>Clears your wanted level right now.</small></div><button class="adm-b" data-do="stars" ${G.police.stars ? '' : 'disabled'}>Clear ${'★'.repeat(G.police.stars) || 'stars'}</button></div>`;
+      <div class="adm-card"><div><b>Lose the cops</b><small>Clears your wanted level right now.</small></div><button class="adm-b" data-do="stars" ${G.police.stars ? '' : 'disabled'}>Clear ${'★'.repeat(G.police.stars) || 'stars'}</button></div>
+      ${G.hollow ? `<div class="adm-card"><div><b>Go to the Hollow</b><small>Jeffery's bunker in the Everglades (no roads lead there).</small></div><button class="adm-b" data-do="hollow">Go</button></div>` : ''}`;
   }
   t_story() {
     if (!G.story) return '<p class="muted">Stories are not loaded.</p>';
@@ -142,6 +143,7 @@ export class Admin {
     switch (what) {
       case 'god': d.settings.god = !d.settings.god; G.save.dirty(); this.applyGod(); G.ui.toast(d.settings.god ? '🛡️ God mode ON' : 'God mode off'); if (d.settings.god) this.act('heal'); break;
       case 'heal': if (P.state === 'alive') { P.char.health = P.maxHealth(); P.char.armor = 100; } G.ui.toast('❤️ Healed'); break;
+      case 'hollow': if (P.state !== 'alive' || G.missions.active || G.cutscene.active) { G.ui.toast('Not right now.'); break; } G.hollow.toSurface(); return 'close';
       case 'stars': G.police.clear(); G.ui.toast('🚔 Wanted level cleared'); break;
       case 'pass': this.pass(v); break;
       case 'passall': { const L = G.story.by[v]; let n = 0; while (L && !L.done && n < 20) { this.pass(v); n++; } break; }

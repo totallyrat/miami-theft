@@ -152,7 +152,7 @@ export class Story {
       if (def && def.id === 'endroad' && t.current && t.current.meet === 'eotr') t.onComplete(t.current);
     });
   }
-  get pins() { const out = []; for (const l of this.lines) { const p = l.pin; if (p) out.push({ ...p, letter: l.letter, color: l.color, name: l.name }); } const sh = G.equalix && this.by.eqx.unlocked && G.equalix.safePin(); if (sh) out.push(sh); const t = this.by.tony, tp = G.tonyTower && !(t.current && t.current.meet === 'eotr') && G.tonyTower.pin(); if (tp) out.push(tp); const bp = G.tonyStory && G.tonyStory.pin(); if (bp) out.push(bp); return out; }
+  get pins() { const out = []; for (const l of this.lines) { const p = l.pin; if (p) out.push({ ...p, letter: l.letter, color: l.color, name: l.name }); } const sh = G.equalix && this.by.eqx.unlocked && G.equalix.safePin(); if (sh) out.push(sh); const t = this.by.tony, tp = G.tonyTower && !(t.current && t.current.meet === 'eotr') && G.tonyTower.pin(); if (tp) out.push(tp); const bp = G.tonyStory && G.tonyStory.pin(); if (bp) out.push(bp); const hp = G.hollow && G.hollow.pin(); if (hp) out.push(hp); return out; }
   get pin() { return this.by.tony.pin; }
   update(dt) { for (const l of this.lines) l.update(dt); }
   // right after the welcome screen
