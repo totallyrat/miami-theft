@@ -30,6 +30,7 @@ import { TrafficLights } from './npc.js';
 import { Homes } from './buildings.js';
 import { Offices } from './offices.js';
 import { Story } from './story.js';
+import { TonyStory } from './tonystory.js';
 import { Fuera } from './fuera.js';
 import { Scenes } from './scenes.js';
 import { Crew } from './crew.js';
@@ -121,6 +122,7 @@ async function boot() {
   G.crew = new Crew();
   G.ragdolls = new Ragdolls();
   G.story = new Story(R.scene);
+  G.tonyStory = new TonyStory(R.scene); // Tony's backroom + the reworked chapters' scenes
   if (R.ultra) G.lights = new TrafficLights();
   G.metro = new Metro(R.scene);
   G.airport = new Airport(R.scene);
@@ -373,6 +375,7 @@ function frame(now) {
     G.moray.update(dt);
     G.bunker.update(dt);
     G.tonyTower.update(dt);
+    G.tonyStory.update(dt);
     G.endRoad.update(dt);
     G.story.update(dt);
     G.cutscene.update(dt);

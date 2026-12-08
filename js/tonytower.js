@@ -269,7 +269,7 @@ export class TonyTower {
   // ---------------------------------------------------------------- per frame
   update(dt) {
     this.t += dt;
-    this.checkCall(dt);
+    // (Tony's invitation is the end of his story now: Flamingo Down, in tonystory.js)
     const T = this.toys, here = this.inSuite();
     if (!T) return;
     T.grp.visible = here;

@@ -7,6 +7,7 @@ import { MAT } from './render.js';
 import { poiToWorld } from './map.js';
 import { GANG, REBA } from './stories.js';
 import { EQX } from './equalix.js';
+import { TONY_STORY } from './tonystory.js';
 
 // location helpers (evaluated when used, after the map exists)
 const poi = (id, label) => () => { const p = G.map.poi(id); return { x: p.doorX, z: p.doorZ, label: label || p.name }; };
@@ -14,117 +15,8 @@ const road = (x, z, label) => () => { const r = G.map.nearestRoad(x, z); return 
 const home = (id, label) => () => { const H = G.map.homes.find((h) => h.id === id); const [x, z] = poiToWorld(H, 0, H.D / 2 + 3); return { x, z, label: label || H.name }; };
 const casino = (label) => () => { const p = G.map.poi('casino'); const [x, z] = poiToWorld(p, 0, p.D / 2 + 6); return { x, z, label: label || p.name }; };
 
-// "YOU:" lines are said by the player in cutscenes (and skipped on FaceTime)
-export const STORY = [
-  { id: 'story1', title: 'Welcome to the Family', meet: 'cutscene', where: poi('cafe', 'Café Habana'), pay: 1000,
-    intro: [
-      "So you're the new face everybody's talking about. Sit. Have a cafecito.",
-      "YOU: People say you run Miami.",
-      "People exaggerate. I run Star Island, the port, and half the cops. The other half are on vacation.",
-      "Here's the thing. A man called Salazar thinks Miami should belong to his Barracudas. I disagree.",
-      "There's a package for me at the docks. Bring it here. Don't open it, don't drop it, don't ask.",
-    ],
-    desc: 'Pick up Tony\'s package at the docks and bring it back to Café Habana.',
-    steps: [
-      { type: 'pickup', loc: road(420, 405, 'Port of Miami docks'), text: 'Pick up the package at the docks' },
-      { type: 'goto', loc: poi('cafe', 'Café Habana'), text: 'Bring the package back to Café Habana', time: 200, msg: 'Good. Now bring it back to the café, and don\'t take the scenic route.' },
-    ],
-    outro: "Right on time. You know what's in that box? Neither do I. That's how you stay alive in this town." },
-
-  { id: 'story2', title: 'Protection Money', meet: 'call', where: poi('sunny3', 'Sunny Mart, Miami Beach'), pay: 1500,
-    intro: [
-      "Kid, that Sunny Mart you're standing at stopped paying me. Salazar told them they don't have to.",
-      "Show them who they should be afraid of. Point your piece at the cashier, empty the register, then lose the cops.",
-    ],
-    desc: 'Rob the Sunny Mart that switched sides, then lose the heat.',
-    steps: [
-      { type: 'rob', shop: 'sunny3', loc: poi('sunny3'), text: 'Rob the Sunny Mart (aim your gun at the cashier)' },
-      { type: 'lose', text: 'Lose the cops', msg: 'Ha! Message delivered. Now shake those cops.' },
-    ],
-    outro: "They're paying again, and double. Salazar's going to hear about this. Good." },
-
-  { id: 'story3', title: 'Sky High', meet: 'cutscene', where: home('icon', 'Icon Brickell'), pay: 2500,
-    intro: [
-      "Look at this tower. Glass, money, a pool on the roof. Miami, kid.",
-      "My investor, Mrs. Vanderbilt-Ruiz, wants to see the casino before she puts money in. She's at Hotel Flamingo.",
-      "YOU: And Salazar?",
-      "Salazar's boys will try to scare her off. So drive her to Palmera Tower fast, and in one piece.",
-      "Oh, and when you've got money: buy a place in one of these towers. Family should live like family.",
-    ],
-    desc: 'Pick up Tony\'s investor at Hotel Flamingo and get her to Palmera Tower on time.',
-    steps: [
-      { type: 'passenger', loc: poi('hotel'), text: 'Pick up the investor at Hotel Flamingo (you need a car)' },
-      { type: 'goto', loc: home('palmera', 'Palmera Tower'), text: 'Drive her to Palmera Tower', time: 170, vehicle: true, msg: 'She\'s in. Palmera Tower, downtown. Don\'t scratch her pearls.' },
-    ],
-    outro: "She signed. Two million for the casino. You might be my lucky flamingo." },
-
-  { id: 'story4', title: 'The Ledger', meet: 'call', where: road(380, 330, 'Port of Miami'), pay: 3500,
-    intro: [
-      "Lenny. My accountant. Twenty years, and he sells me out to Salazar.",
-      "He's at the port with my ledger and some Barracudas babysitting him. Every name, every payment, every cop.",
-      "Take out Lenny and his friends, grab the ledger, bring it to me at the casino.",
-    ],
-    desc: 'Stop Lenny at the port, take back the ledger and bring it to the casino.',
-    steps: [
-      { type: 'kill', loc: road(470, 410, 'Port of Miami'), count: 4, boss: { name: 'Lenny', hp: 60, model: 'cit08' }, text: 'Take out Lenny and the Barracudas' },
-      { type: 'pickup', loc: road(470, 410, 'The ledger'), text: 'Grab the ledger', msg: 'Lenny dropped the ledger. Grab it!' },
-      { type: 'goto', loc: casino(), text: 'Bring the ledger to Tony at the Flamingo Casino', msg: 'Got it? Bring it to the casino. Front door.' },
-    ],
-    outro: "Twenty years. Ah well. The ledger's back where it belongs, and so are you." },
-
-  { id: 'story5', title: 'Neon Nights', meet: 'cutscene', where: casino('The Flamingo Casino'), pay: 4000,
-    intro: [
-      "My casino. Opening night soon. Until then the money is downstairs, in UNDR.",
-      "Salazar's nephew, Chico, has been selling in my club. Go down there, blend in, see who he talks to.",
-      "YOU: Blend in how?",
-      "Dance, kid. Nobody suspects a man who dances. Then follow Chico when he runs.",
-    ],
-    desc: 'Go down to UNDR, blend in on the dance floor, then deal with Chico.',
-    steps: [
-      { type: 'undr', loc: casino('UNDR, under the casino'), text: 'Take the casino lobby elevator down to UNDR' },
-      { type: 'dance', seconds: 8, text: 'Blend in: dance on the dance floor', msg: 'You\'re in. Hit the dance floor and keep your eyes open.' },
-      { type: 'kill', loc: road(1000, 360, 'Ocean Drive'), count: 3, boss: { name: 'Chico', hp: 90, model: 'cit06' }, text: 'Chico spotted you and ran. Take him down on Ocean Drive', msg: 'Chico made you! He ran for Ocean Drive. Go!' },
-    ],
-    outro: "Chico won't sell in my club again. And now Salazar knows your face. Careful." },
-
-  { id: 'story6', title: 'Burn It Down', meet: 'call', where: road(-1000, -560, 'Allapattah docks'), pay: 6000,
-    intro: [
-      "Salazar wants war? He gets war. His Barracuda vans are parked at the Allapattah docks.",
-      "Blow them up. All three. Then disappear before the fire department and every cop in Dade shows up.",
-    ],
-    desc: 'Destroy the three Barracuda vans at the Allapattah docks and escape.',
-    steps: [
-      { type: 'destroy', vtype: 'van', paint: 0x1b3a5c, count: 3, loc: road(-1060, -600, 'Barracuda vans'), text: 'Destroy the 3 Barracuda vans' },
-      { type: 'lose', text: 'Lose the cops', msg: 'Beautiful fire. Now get out of there!' },
-    ],
-    outro: "I could see the smoke from Star Island. Salazar's going to do something stupid now. Good." },
-
-  { id: 'story7', title: 'Betrayal', meet: 'cutscene', where: road(400, 90, 'Star Island'), pay: 8000,
-    intro: [
-      "Kid. Captain Reyes, my cop, my friend, just sold us to Salazar.",
-      "Every cruiser in Miami is on its way here. They want me, and they want you.",
-      "YOU: What do we do?",
-      "I get on my boat. You keep them busy, stay alive, then lose them. If we live, we finish this.",
-    ],
-    desc: 'Survive the police ambush on Star Island, then lose them.',
-    steps: [
-      { type: 'survive', stars: 4, seconds: 60, text: 'Survive the ambush' },
-      { type: 'lose', text: 'Lose the cops', msg: 'Tony\'s boat is out. Now lose them!' },
-    ],
-    outro: "You're alive. I'm alive. Reyes is going to wish he wasn't. Get some rest, one more job." },
-
-  { id: 'story8', title: 'King of Miami', meet: 'call', where: road(380, 330, 'Port of Miami'), pay: 50000,
-    intro: [
-      "This is it. Salazar is at the port with every Barracuda he has left.",
-      "End it. Then come to the casino. We have a grand opening to plan.",
-    ],
-    desc: 'Take out Salazar and the Barracudas at the port, then meet Tony at the casino.',
-    steps: [
-      { type: 'kill', loc: road(470, 410, 'Port of Miami'), count: 8, boss: { name: 'Salazar', hp: 260, model: 'cit01', weapon: 'rifle' }, text: 'Take out Salazar and the Barracudas' },
-      { type: 'goto', loc: casino(), text: 'Meet Tony at the Flamingo Casino', msg: 'Salazar is done. Come to the casino, kid.' },
-    ],
-    outro: "The King of Miami. Ha! Fifty grand, and a pink Neon Diablo in your garage. Welcome to the family. For real this time." },
-];
+// Tony's chapters (and his backroom) live in tonystory.js
+export const STORY = TONY_STORY;
 
 // ---------------------------------------------------------------- the storyline engine
 // Three storylines share it: Tony (T), San Fuerarara (S) and Reba McReba (R). Each chapter waits at a lettered
@@ -184,6 +76,7 @@ class Storyline {
     const P = G.player, pc = P.char;
     const d = dist(p.x, p.z, pc.x, pc.z);
     if (d > 12) this.armed = true;
+    if (ch.meet === 'eotr') { if (d < 6 && !G.player.interior) G.places.setPrompt('Tony Towah: take the elevator to the top floor', null); return; }
     if (!this.armed || d > (pc.vehicle ? 7 : 4) || P.state !== 'alive' || P.trans || G.cutscene.active || G.facetime.active || G.scenes.running || G.missions.active) return;
     if (pc.vehicle && (Math.abs(pc.vehicle.speed) > 4 || ch.meet === 'scene' || ch.meet === 'custom')) { G.places.setPrompt(ch.meet === 'scene' || ch.meet === 'custom' ? 'Get out and walk over' : 'Slow down', null); return; }
     if (G.police.stars > 0) { G.places.setPrompt('Lose the cops first', null); return; }
@@ -225,8 +118,15 @@ class Storyline {
     G.save.data[this.saveKey] = i + 1;
     if (def.reward) def.reward();
     if (this.key === 'tony' && i + 1 >= this.chapters.length) {
-      const rec = G.save.garageAdd('supercar', 0xff5fa2);
-      setTimeout(() => G.ui.bigText('KING OF MIAMI', '#ff5fa2', rec ? 'A pink Neon Diablo is waiting in your garage' : 'Make room in your garage for your Neon Diablo'), 6000);
+      if (!G.save.data.tonyCar) {
+        G.save.data.tonyCar = true;
+        const give = () => {
+          if (G.cutscene.active || G.facetime.active) { setTimeout(give, 2000); return; }
+          const rec = G.save.garageAdd('supercar', 0xff5fa2);
+          G.ui.bigText('KING OF MIAMI', '#ff5fa2', rec ? 'A pink Neon Diablo is waiting in your garage' : 'Make room in your garage for your Neon Diablo');
+        };
+        setTimeout(give, 6000);
+      }
     } else if (i + 1 >= this.chapters.length) {
       if (this.key !== 'eqx') setTimeout(() => G.ui.bigText(this.key === 'gang' ? 'FAMILIA' : 'THE BIG ONE', this.color, `${this.name}: complete`), 5000); // (Equalix ends in its own scene)
     } else this.waitT = 25;
@@ -234,7 +134,8 @@ class Storyline {
     G.save.dirty();
   }
   callLine() {
-    if (this.done) return this.key === 'tony' ? "You did it, kid. Miami is ours. Come by the casino sometime." : this.key === 'gang' ? 'Familia. Come by El Patio, there\'s always food.' : this.key === 'eqx' ? "Whright's in a cell, his jet's in my hangar and you're rich. Keep your phone on. I'll call when the next one comes." : "Lying low. You should too. I'll call.";
+    if (this.key === 'tony' && this.current && this.current.meet === 'eotr') return "Not on the phone, kid. Tony Towah, top floor. Take the elevator.";
+    if (this.done) return this.key === 'tony' ? "You did it, kid. Miami is ours. Come by the backroom sometime." : this.key === 'gang' ? 'Familia. Come by El Patio, there\'s always food.' : this.key === 'eqx' ? "Whright's in a cell, his jet's in my hangar and you're rich. Keep your phone on. I'll call when the next one comes." : "Lying low. You should too. I'll call.";
     if (G.missions.active && G.missions.active.def.line === this.key) return 'What are you calling me for? Finish the job!';
     const p = this.pin;
     return p ? `Come and see me. ${p.label}. Look for the ${this.letter}.` : "Give me a minute, I'll call you when I need you.";
@@ -245,9 +146,13 @@ export class Story {
   constructor(scene) {
     this.lines = LINES.map((cfg) => new Storyline(cfg, scene));
     this.by = {}; for (const l of this.lines) this.by[l.key] = l;
-    bus.on('missionComplete', (def) => { if (def.story && this.by[def.line]) this.by[def.line].onComplete(def); });
+    bus.on('missionComplete', (def) => {
+      if (def.story && this.by[def.line]) this.by[def.line].onComplete(def);
+      const t = this.by.tony;
+      if (def && def.id === 'endroad' && t.current && t.current.meet === 'eotr') t.onComplete(t.current);
+    });
   }
-  get pins() { const out = []; for (const l of this.lines) { const p = l.pin; if (p) out.push({ ...p, letter: l.letter, color: l.color, name: l.name }); } const sh = G.equalix && this.by.eqx.unlocked && G.equalix.safePin(); if (sh) out.push(sh); const tp = G.tonyTower && G.tonyTower.pin(); if (tp) out.push(tp); return out; }
+  get pins() { const out = []; for (const l of this.lines) { const p = l.pin; if (p) out.push({ ...p, letter: l.letter, color: l.color, name: l.name }); } const sh = G.equalix && this.by.eqx.unlocked && G.equalix.safePin(); if (sh) out.push(sh); const t = this.by.tony, tp = G.tonyTower && !(t.current && t.current.meet === 'eotr') && G.tonyTower.pin(); if (tp) out.push(tp); const bp = G.tonyStory && G.tonyStory.pin(); if (bp) out.push(bp); return out; }
   get pin() { return this.by.tony.pin; }
   update(dt) { for (const l of this.lines) l.update(dt); }
   // right after the welcome screen

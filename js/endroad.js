@@ -352,7 +352,7 @@ export class EndRoad {
 
   // the first time: Tony barges in on the top floor and lays it out on the way down
   officeScene() {
-    const CS = G.cutscene, self = this, s = eotrSave(), storyDone = (G.save.data.story || 0) >= 8;
+    const CS = G.cutscene, self = this, s = eotrSave(), storyDone = (G.save.data.story || 0) >= 5;
     CS.play('eotrOffice', function* () {
       const P = G.player, pc = P.char;
       self.elevatorLook(CS);
@@ -393,7 +393,7 @@ export class EndRoad {
       const wide = () => CS.cut(KX + 1.1, 2.45, KZ + 1.0, KX - 0.5, 1.2, KZ - 0.5);
       onTony(); tony.pose.activity = 'talk';
       CS.say('Tony', 'Walk with me. Well. Ride with me.'); yield 2.8;
-      CS.say('Tony', storyDone ? "Salazar. You put three bullets in him at the port and he went in the water. The water gave him back. He's alive, kid, and he's back." : 'Salazar. Twenty years that snake has been in my way. The Barracudas, Reyes, my accountant. Every knife in my back, his fingerprints.'); yield 5.2;
+      CS.say('Tony', storyDone ? "Salazar thinks he buried me under that limo. The Barracudas, Reyes, Lenny, Valentina. Every knife in my back, his fingerprints." : 'Salazar. Twenty years that snake has been in my way. The Barracudas, Reyes, my accountant. Every knife in my back, his fingerprints.'); yield 5.2;
       onYou(); CS.say('Tony', 'Tonight it ends. I call it End of the Road. Because that is where he is going.'); yield 4.2;
       wide(); tony.pose.activity = 'point';
       CS.say('Tony', 'First, his warehouse in Allapattah. Barracudas, guns, his books. He keeps a ledger. Old school. It says where he eats.'); yield 5.2;
