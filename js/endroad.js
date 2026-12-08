@@ -22,7 +22,7 @@ const HQ = { id: 'EOTR', label: "Tony's Hideout", ox: 30000, oz: 30000, W: 36, D
 const WH = { id: 'BARRACUDA', label: "Salazar's warehouse", ox: 30000, oz: 30700, W: 48, D: 36, H: 9, floor: 0x4a4844, wall: 0x7d786f, camMax: 6 };
 const KX = HQ.ox, KZ = HQ.oz - HQ.D / 2 - 1.28;            // the elevator cabin behind the north wall (built like elevator.js's)
 const PANEL = { x: 0.8, y: 1.42, w: 0.66, h: 0.9 };
-const SCR = { w: 14, h: 5.6, y: 3.7, z: 14.55 }, SW = 1280, SH = 512;
+const SCR = { w: 14, h: 5.6, y: 3.7, z: 14.42 }, SW = 1280, SH = 512;
 const PAY = 3000000, COOLDOWN = 30 * 60;
 const SLOTS = [0, -2.2, 2.2, -4.4], LINE_Z = 11.4, SIDE = { x: -7.6, z: 13.5 };
 const PINK = 0xff2f8a, GOLD = 0xc9a75a, CREAM = 0xfff3e6;
