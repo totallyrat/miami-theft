@@ -92,6 +92,7 @@ export class RoomCore {
       case 'dj': this.dj = /^[A-Za-z0-9_-]{11}$/.test(String(msg.vid)) ? msg.vid : null; this.broadcast({ t: 'dj', vid: this.dj, by: p.name }, id); break; // UNDR's YouTube track
       case 'ping': this.send(id, { t: 'pong', ts: msg.ts }); break;
       case 'blift': msg.from = id; this.broadcast(msg, id); break;      // a base lift started (riders on the platform go with it)
+      case 'air': msg.from = id; this.broadcast(msg, id); break;        // plane races (hosting, lining up, progress, results)
       case 'heist': msg.from = id; msg.name = msg.name || p.name; if (msg.to && this.players.has(msg.to)) this.send(msg.to, msg); else this.broadcast(msg, id); break; // heist crews (relayed to everyone)
       default: {
         // Ultra world sync and friends: route to one player, to the world authority, or to everyone

@@ -9,6 +9,7 @@ import { AIRPORT, PORT } from './map.js';
 import { GYM_PRICE } from './buildings.js';
 import { isRaceEligible, upgradesFor, RACE_CARS, piClass, tuneValue } from './tuning.js';
 import { ALL_ROUTES, routeLen, fmtTime } from './races.js';
+import { COURSES } from './airrace.js';
 import { RACE_GROUP_PRICE } from './groups.js';
 
 const APPS = [
@@ -28,9 +29,9 @@ const APPS = [
 ];
 const DOCK = ['messages', 'missions', 'zama', 'map'];
 const GANG_COLORS = ['#ff2fa0', '#29f0ff', '#3dff8b', '#ffe14d', '#ff7b3a', '#b05cff', '#ff3b3b', '#ffffff'];
-const TITLES = { missions: 'Jobs', messages: 'Messages', gangs: 'Gangs', zcar: 'Zamazama Car', stats: 'QuickBuck', dark: 'Dark Estates', mp: 'Online', settings: 'Settings', homes: 'Zamazama Estates', vinfo: 'Vehicle Info', race: 'Race', raceg: 'Race group', newgroup: 'New group', ginfo: 'Group info' };
+const TITLES = { missions: 'Jobs', messages: 'Messages', gangs: 'Gangs', zcar: 'Zamazama Car', stats: 'QuickBuck', dark: 'Dark Estates', mp: 'Online', settings: 'Settings', homes: 'Zamazama Estates', vinfo: 'Vehicle Info', race: 'Race', raceg: 'Race group', racep: 'Plane Races', newgroup: 'New group', ginfo: 'Group info' };
 // where the back arrow goes
-const BACK = { thread: 'messages', newgroup: 'messages', ginfo: 'thread', racek: 'race', raceg: 'race', track: 'zama' };
+const BACK = { thread: 'messages', newgroup: 'messages', ginfo: 'thread', racek: 'race', raceg: 'race', racep: 'race', track: 'zama' };
 const RKIND = { car: { name: 'Miami Race', icon: '🏁', thread: 'race' }, bike: { name: 'Miami Bike Race', icon: '🏍️', thread: 'bikerace' } };
 const clockStr = (s) => { s = Math.max(0, Math.ceil(s)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 const hhmm = (h) => { h = ((h % 24) + 24) % 24; const m = Math.floor((h % 1) * 60); return `${String(Math.floor(h)).padStart(2, '0')}:${String(m).padStart(2, '0')}`; };
@@ -141,7 +142,7 @@ export class Phone {
     this.tick -= dt;
     if (this.tick <= 0) {
       this.tick = this.app === 'track' ? 0.25 : 1;
-      const live = this.app === 'zama' || this.app === 'zcar' ? G.drones.orders.length > 0 : ['home', 'mp', 'track', 'vinfo', 'race', 'racek', 'raceg', 'ginfo', 'newgroup'].includes(this.app);
+      const live = this.app === 'zama' || this.app === 'zcar' ? G.drones.orders.length > 0 : ['home', 'mp', 'track', 'vinfo', 'race', 'racek', 'raceg', 'racep', 'ginfo', 'newgroup'].includes(this.app);
       if (live) this.renderLive();
     }
     if (this.app === 'facetime' && G.facetime) G.facetime.updateUI();
@@ -599,10 +600,46 @@ export class Phone {
   routeBtn(e, label = '📍 Route to the start') { return `<button class="rbtn" data-a="route" data-x="${Math.round(e.x)}" data-z="${Math.round(e.z)}" data-l="${escapeHtml(e.icon + ' ' + e.def.name)}">${label}</button>`; }
   r_race() {
     const gs = G.groups.raceGroups(), money = G.save.data.money;
-    let h = `<div class="r-title">Race</div>${this.raceCard('car')}${this.raceCard('bike')}<div class="r-sub">YOUR RACE GROUPS</div>`;
+    let h = `<div class="r-title">Race</div>${this.raceCard('car')}${this.raceCard('bike')}${this.airCard()}<div class="r-sub">YOUR RACE GROUPS</div>`;
     h += gs.map((g) => { const e = G.groups.pinFor(g.id); return `<button class="rcard grp" data-a="raceg" data-v="${g.id}"><span class="rc-ic">🏆</span><div><b>${escapeHtml(g.name)}</b><small>${g.members.length} member${g.members.length > 1 ? 's' : ''} · ${G.groups.isOwner(g) ? 'yours' : 'by ' + escapeHtml(g.ownerName)}${e ? ` · <span class="rc-live">● ${escapeHtml(e.def.name)} ${clockStr(e.t)}</span>` : ''}</small></div><i>›</i></button>`; }).join('') || '<p class="muted">Not in a Race group yet.</p>';
     h += `<div class="rnew"><b>Start a Race group · ${fmtMoney(RACE_GROUP_PRICE)}</b><small>Your own racing crew with its own group chat. No schedule: you host races on any route whenever you like, everyone in the group gets the pin and lines up, and the results go in the chat.</small>
       <input id="rgname" type="text" maxlength="24" placeholder="Group name (e.g. Brickell Night Runners)"><button class="rbtn" data-a="rgcreate" ${money < RACE_GROUP_PRICE ? 'disabled' : ''}>${money < RACE_GROUP_PRICE ? `You need ${fmtMoney(RACE_GROUP_PRICE)}` : `Create for ${fmtMoney(RACE_GROUP_PRICE)}`}</button></div>`;
+    return h;
+  }
+  // Plane Races: only for people with a hangar (MIA or a bunker's Underground Hangar)
+  airCard() {
+    const A = G.airRaces;
+    if (!A || !A.hasHangar()) return '';
+    const n = A.invites.size + (A.lobby ? 1 : 0);
+    const sub = A.lobby ? `● Your race · ${A.lobby.lined.length} on the line · ${clockStr(A.lobby.t)}` : A.joined ? '● You\'re on the line' : n ? `● ${n} online race${n > 1 ? 's' : ''} open` : 'Fly solo against the AI or host online';
+    return `<button class="rcard air" data-a="racep"><span class="rc-ic">✈️</span><div><b>Plane Races</b><small class="${n || A.joined ? 'rc-live' : ''}">${sub}</small></div><i>›</i></button>`;
+  }
+  r_racep() {
+    const A = G.airRaces;
+    if (!A || !A.hasHangar()) return '<p class="muted center">Plane Races are for hangar owners. Buy one at MIA or add the Underground Hangar to a bunker.</p>';
+    const on = A.online(), L = A.lobby, busy = !!(A.race || L || A.joined);
+    let h = `<div class="r-head"><span>✈️</span><b>Plane Races</b><small>${on ? 'Online: other hangar owners get your invite' : 'Offline: solo against the AI pilots'}</small></div>`;
+    if (A.race) h += `<div class="r-count live"><small>● RACING</small><b>✈️</b><div class="r-det">${escapeHtml(A.race.def.name)}</div></div>`;
+    if (L) {
+      h += `<div class="r-count live"><small>● YOUR RACE · STARTS IN</small><b>${clockStr(L.t)}</b><div class="r-det">${escapeHtml(L.def.name)}</div>
+        <div class="r-lined">On the line (${L.lined.length}): ${L.lined.map((r) => escapeHtml(r[1])).join(', ')}</div>
+        <div class="row"><button class="rbtn go" data-a="apgo">Start now</button><button class="rbtn ghost" data-a="apoff">Call it off</button></div></div>`;
+    }
+    if (A.invites.size) {
+      h += '<div class="r-sub">ONLINE RACES</div>';
+      for (const inv of A.invites.values()) {
+        const mine = A.joined === inv.rid;
+        h += `<div class="r-count ${mine ? 'live' : 'small'}"><small>${escapeHtml(inv.hostName)}'S RACE · STARTS IN</small><b>${clockStr(inv.t)}</b><div class="r-det">${escapeHtml(inv.def.name)} · ${fmtMoney(inv.def.prize)} to the winner</div>
+          <div class="r-lined">On the line (${inv.lined.length}): ${inv.lined.map((r) => escapeHtml(r[1] || 'Pilot')).join(', ')}</div>
+          ${mine ? '<button class="rbtn ghost" data-a="apleave">Leave the line</button>' : `<button class="rbtn go" data-a="apjoin" data-v="${escapeHtml(inv.rid)}" ${busy ? 'disabled' : ''}>Join</button>`}</div>`;
+      }
+    }
+    h += '<div class="r-sub">COURSES</div>';
+    for (const c of COURSES) {
+      h += `<div class="rnew"><b>${escapeHtml(c.name)} · ${fmtMoney(c.prize)}</b><small>${escapeHtml(c.desc)} ${c.rings.length} rings.</small>
+        <div class="row"><button class="rbtn ghost" data-a="apsolo" data-v="${c.id}" ${busy ? 'disabled' : ''}>Fly vs AI</button>${on ? `<button class="rbtn" data-a="aphost" data-v="${c.id}" ${busy ? 'disabled' : ''}>Host online</button>` : ''}</div></div>`;
+    }
+    h += '<p class="muted">You get a plane on the MIA runway when the race starts. Online races start by themselves when the countdown runs out.</p>';
     return h;
   }
   r_racek() {
@@ -713,6 +750,13 @@ export class Phone {
         if (this.rconfirm !== v) { this.rconfirm = v; this.render(); clearTimeout(this.rconfirmT); this.rconfirmT = setTimeout(() => { this.rconfirm = null; if (this.open && this.app === 'raceg') this.render(); }, 4000); break; }
         this.rconfirm = null; if (G.groups.host(this.rgroup, v)) bus.emit('sound', 'ping'); this.render(); break;
       }
+      case 'racep': this.go('racep'); break;
+      case 'apsolo': { const c = COURSES.find((x) => x.id === v); if (c && G.airRaces && !G.airRaces.why()) { this.toggle(false); G.airRaces.start(c); } break; }
+      case 'aphost': { const c = COURSES.find((x) => x.id === v); if (c && G.airRaces) { G.airRaces.host(c); this.render(); } break; }
+      case 'apgo': if (G.airRaces) { this.toggle(false); G.airRaces.hostGo(); } break;
+      case 'apoff': if (G.airRaces) { G.airRaces.cancelHost(); this.render(); } break;
+      case 'apjoin': if (G.airRaces) { G.airRaces.joinOnline(v); this.render(); } break;
+      case 'apleave': if (G.airRaces) { G.airRaces.leaveOnline(); this.render(); } break;
       case 'rstart': { const e = G.groups.hosting(this.rgroup); if (e) G.groups.hostStart(e); this.render(); break; }
       case 'rcancel': { const e = G.groups.hosting(this.rgroup); if (e) G.groups.cancel(e); this.render(); break; }
       case 'hjoin': if (G.heists) G.heists.acceptInvite(v); break;

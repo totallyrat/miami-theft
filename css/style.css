@@ -791,6 +791,7 @@ body.inlobby #hud, body.inlobby #phone, body.inlobby #touch { visibility: hidden
 .rcard { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; border: 0; border-radius: 16px; padding: 12px; margin-bottom: 8px; color: #fff; background: linear-gradient(120deg, #c4161c, #ff4d4d); }
 .rcard.bike { background: linear-gradient(120deg, #c96a00, #ffb020); }
 .rcard.grp { background: #1b1b22; border: 1px solid #29f0ff44; }
+.rcard.air { background: linear-gradient(135deg, #0d3b78, #1d6fd8); }
 .rcard .rc-ic { font-size: 28px; flex: none; }
 .rcard div { flex: 1; min-width: 0; } .rcard b { display: block; font-size: 16px; } .rcard small { font-size: 12px; opacity: 0.95; }
 .rcard .rc-t { display: inline; font-size: 13px; font-variant-numeric: tabular-nums; }

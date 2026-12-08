@@ -189,6 +189,7 @@ export class Net {
       case 'look': { const r = this.remotes.get(m.id); if (r && m.look) { const L = m.look; r.char.setModel(L.model || 'male'); r.char.paint = L.shirt; r.char.paint2 = L.pants; r.char.skin = L.skin; } break; }
       case 'name': { const r = this.remotes.get(m.id); if (r) { r.name = m.name; this.refreshGangColors(); } break; }
       case 'heist': if (G.heists) G.heists.onNet(m); break;
+      case 'air': if (G.airRaces) G.airRaces.onNet(m); break;
       case 'qbpay': if (G.qb) G.qb.onNet(m); break;
       case 'blift': if (G.bases) G.bases.onNet(m); break;
       case 'dj':
