@@ -116,6 +116,7 @@ export class Player {
     if (c.health <= 0 && !(G.cutscene && G.cutscene.active)) { this.wasted(); return; }
     if (G.cutscene && G.cutscene.active) { c.animate(dt); return; } // the cutscene drives us
     if (G.heists && G.heists.lobby.open) { c.physics(dt, 0, 0); c.animate(dt); return; } // standing in the heist lobby
+    if (G.endRoad && G.endRoad.mode) { G.endRoad.playerStep(dt); return; } // at Tony's screen (planning / the crew line-up)
     if (G.bases && G.bases.riding) { c.animate(dt); return; } // riding a base lift
     if (G.elevator && G.elevator.active) return; // in an elevator cabin (elevator.js stands us at the panel)
     if (G.ride && G.ride.active) { G.ride.update(dt, input); return; } // a passenger in a friend's car

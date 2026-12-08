@@ -247,7 +247,7 @@ export class Story {
     this.by = {}; for (const l of this.lines) this.by[l.key] = l;
     bus.on('missionComplete', (def) => { if (def.story && this.by[def.line]) this.by[def.line].onComplete(def); });
   }
-  get pins() { const out = []; for (const l of this.lines) { const p = l.pin; if (p) out.push({ ...p, letter: l.letter, color: l.color, name: l.name }); } const sh = G.equalix && this.by.eqx.unlocked && G.equalix.safePin(); if (sh) out.push(sh); return out; }
+  get pins() { const out = []; for (const l of this.lines) { const p = l.pin; if (p) out.push({ ...p, letter: l.letter, color: l.color, name: l.name }); } const sh = G.equalix && this.by.eqx.unlocked && G.equalix.safePin(); if (sh) out.push(sh); const tp = G.tonyTower && G.tonyTower.pin(); if (tp) out.push(tp); return out; }
   get pin() { return this.by.tony.pin; }
   update(dt) { for (const l of this.lines) l.update(dt); }
   // right after the welcome screen

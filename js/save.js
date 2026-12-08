@@ -46,6 +46,7 @@ function defaults() {
     port: false,                       // Cutler Point Port (port.js): the submarine route onto Cayo Negro
     islandRaids: 0,                    // Island Raids finished (the first one pays $2M)
     vanJobs: 0,                        // Security Van Takedowns finished
+    eotr: { called: false, briefed: false, runs: 0, t: 0 }, // Tony Towah / End of the Road: Tony called, briefed in the elevator, runs, last run (ms)
   };
 }
 

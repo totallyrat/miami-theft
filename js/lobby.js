@@ -49,6 +49,7 @@ export class HeistLobby {
   }
   // state: { host: bool, leaderId, leaderName, plan, title, sub, take, whName, members: [{id, name, look}] }
   show(state) {
+    if (state.plan && state.plan.kind === 'eotr' && G.endRoad) { this.eotr = true; G.endRoad.lobbyShow(state); return; } // drawn on Tony's screen
     const first = !this.open;
     this.state = state;
     if (first) {
@@ -67,6 +68,7 @@ export class HeistLobby {
     this.renderPanel();
   }
   close() {
+    if (this.eotr) { this.eotr = false; if (G.endRoad) G.endRoad.lobbyClose(); }
     if (!this.open) return;
     this.open = false;
     for (const p of this.puppets.values()) G.npc.remove(p.c);

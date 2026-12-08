@@ -56,6 +56,8 @@ import { Elevator } from './elevator.js';
 import { Equalix } from './equalix.js';
 import { Moray } from './moray.js';
 import { BunkerRaid } from './bunkerraid.js';
+import { TonyTower } from './tonytower.js';
+import { EndRoad } from './endroad.js';
 
 const $ = (id) => document.getElementById(id);
 // yield so the loading bar can paint; falls back to a timer if the tab is in the background
@@ -138,6 +140,8 @@ async function boot() {
   G.equalix = new Equalix(R.scene);      // the Equalix storyline: the tower, safe houses, the finale
   G.moray = new Moray(R.scene);          // inside the Moray: the bridge, the planning room, the moon bay
   G.bunker = new BunkerRaid(R.scene);    // the Billionaire Bunker Raid (Tores Tower + Ironveil)
+  G.tonyTower = new TonyTower(R.scene);  // Tony Towah: the tower, the Flamingo Suite, Tony's call after your first heist
+  G.endRoad = new EndRoad(R.scene);      // End of the Road: Tony's hideout, the screen, his last heist
   G.admin = new Admin();
   G.timeScale = 1;
   G.indoors = buildIndoors();
@@ -366,6 +370,8 @@ function frame(now) {
     G.equalix.update(dt);
     G.moray.update(dt);
     G.bunker.update(dt);
+    G.tonyTower.update(dt);
+    G.endRoad.update(dt);
     G.story.update(dt);
     G.cutscene.update(dt);
     G.scenes.update(dt);
@@ -376,7 +382,8 @@ function frame(now) {
     G._lastHour = R.hour;
   } else input.consumeLook();
   G.player.lateUpdate(paused ? 0 : dt, input);
-  if (G.heists && G.heists.lobby.open) G.heists.lobby.camera(dt);
+  if (G.endRoad && G.endRoad.mode) G.endRoad.camera(dt);
+  else if (G.heists && G.heists.lobby.open) G.heists.lobby.camera(dt);
   else if (G.bases) G.bases.camera(dt);
   // interior lighting: fade to steady warm indoor light when you're inside anything
   const zone = indoorZone();

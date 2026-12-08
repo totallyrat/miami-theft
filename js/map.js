@@ -104,6 +104,10 @@ export const HOMES = [
   { id: 'equalix', eqx: true, name: 'Equalix Tower', x: -22, z: 184, kind: 'tower', tier: 'high', minH: 262, color: 0xc9a043, units: [] },
   // Tores Tower (bunkerraid.js): Rian Tores's black tower on the bay. No units, no way in: his bunker is far underneath
   { id: 'tores', tores: true, name: 'Tores Tower', x: 100, z: -330, kind: 'tower', tier: 'high', minH: 214, color: 0x1a1d22, units: [] },
+  // Tony Towah (tonytower.js): Tony's new pink tower downtown, the second tallest in the city. One small suite for sale;
+  // Tony's office is on top and his hideout (End of the Road) is in the basement
+  { id: 'towah', towah: true, name: 'Tony Towah', x: -127, z: 190, kind: 'tower', tier: 'high', minH: 240, color: 0xf7b6cc,
+    units: [{ id: 'towah-suite', name: 'The Flamingo Suite', size: 'S', floor: 0.55, price: 175000 }] },
   // Offices (offices.js): the same office up top in all three. The tower decides where you are, the garage underneath
   // and the price. office: basic (1 floor, 5 cars) / mid (1 floor, 10) / lux (2 floors, 20). Helipad on every roof.
   { id: 'off-midtown', office: 'basic', name: 'Midtown Works', x: -438, z: -79, kind: 'tower', tier: 'high', minH: 64, roof: 'helipad', garage: true, color: 0xa7a29a, price: 950000, units: [] },
@@ -513,6 +517,10 @@ export function buildMap() {
     best.home = home;
     homes.push(home);
   }
+
+  // Tony Towah is the next tallest building in the city: just under whatever the tallest one is
+  { const tw = homes.find((h) => h.towah);
+    if (tw) { let top = 0; for (const b of buildings) if (b !== tw.b && (b.h || 0) > top) top = b.h; tw.b.h = tw.h = Math.max(tw.minH, top - 14); } }
 
   const spans = makeSpans(rng, buildings, roads);
 

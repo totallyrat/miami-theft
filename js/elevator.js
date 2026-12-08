@@ -78,7 +78,7 @@ export class Elevator {
     this.v3 = new THREE.Vector3();
   }
 
-  // opts: [{ label, sub, ok }]; onPick(o) runs once you're out of the cabin. ride: false = no ride (the garages' own
+  // opts: [{ label, sub, ok, handoff }]; onPick(o) runs once you're out of the cabin (handoff: as soon as the doors shut). ride: false = no ride (the garages' own
   // elevator does the moving after you choose)
   open({ title, opts, onPick, ride = true }) {
     if (this.active || !opts || !opts.length) return;
@@ -131,7 +131,7 @@ export class Elevator {
     if (A.flash >= 0 && (A.flashT -= dt) <= 0) { A.flash = -1; this.draw(); }
     let shake = 0;
     switch (A.phase) {
-      case 'close': this.doors(1 - clamp(A.t / 0.8, 0, 1)); if (A.t > 0.85) { A.phase = 'ride'; A.t = 0; bus.emit('sound', 'elevator'); } break;
+      case 'close': this.doors(1 - clamp(A.t / 0.8, 0, 1)); if (A.t > 0.85) { if (A.opts[A.sel] && A.opts[A.sel].handoff) { this.finish(true, true); return; } A.phase = 'ride'; A.t = 0; bus.emit('sound', 'elevator'); } break;
       case 'ride': shake = Math.sin(A.t * 37) * 0.004 * Math.min(1, A.t * 2) * Math.min(1, (2.4 - A.t) * 2); if (Math.floor(A.t * 6) !== A.tick) { A.tick = Math.floor(A.t * 6); this.draw(); } if (A.t > 2.4) { A.phase = 'open'; A.t = 0; bus.emit('sound', 'ping'); this.draw(); } break;
       case 'open': this.doors(clamp(A.t / 0.8, 0, 1)); if (A.t > 1.1) this.finish(true); break;
       case 'leave': if (A.t > 0.35) this.finish(A.sel >= 0); break;
@@ -142,17 +142,19 @@ export class Elevator {
     pc.pose.state = 'stand'; pc.pose.walk = 0; pc.pose.run = 0;
     pc.animate(dt);
     const cam = G.camera;
+    if (Math.abs(cam.fov - 50) > 0.5) { cam.fov = 50; cam.updateProjectionMatrix(); } // (the cutscene lens: End of the Road hands over from here without a cut)
     cam.position.set(CX + 0.12, 1.74 + shake, CZ - 1.15);
     cam.lookAt(this.v3.set(CX + PANEL.x - 0.12, PANEL.y - 0.1 + shake, CZ + D / 2));
   }
-  finish(go) {
+  // quiet: no fade (a handoff: the doors are shut and the next scene starts in an identical cabin, endroad.js)
+  finish(go, quiet) {
     const A = this.active;
     if (!A) return;
     this.active = null;
     this.tap.style.display = 'none';
     this.group.visible = false;
     const P = G.player, pc = P.char, bk = A.back;
-    G.ui.fade();
+    if (!quiet) G.ui.fade();
     // back where you got in (the destination moves you on from there)
     pc.x = bk.x; pc.y = bk.y; pc.z = bk.z; pc.yaw = bk.yaw; pc.floorRef = bk.floorRef; P.camYaw = bk.camYaw;
     P.cinematic = false;
