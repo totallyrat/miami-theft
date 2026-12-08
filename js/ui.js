@@ -109,7 +109,15 @@ export class UI {
   hurtFlash(dmg) { const h = this.el.hurt; h.style.opacity = clamp(dmg / 40, 0.25, 0.8); clearTimeout(this._hurtT); this._hurtT = setTimeout(() => (h.style.opacity = 0), 160); }
   robProgress(s) { this._rob = s; this._robT = 0.3; }
   trickDone(t) { this.toast(`🏍️ ${t.kind} ${t.t.toFixed(1)}s  +${fmtMoney(t.money)}`, 2200); if (t.kind === 'WHEELIE' && t.t > (G.save.data.stats.bestWheelie || 0)) { G.save.data.stats.bestWheelie = +t.t.toFixed(1); } }
-  speech(c, text) { this.speeches.push({ c, text, t: 3.5, el: null }); }
+  speech(c, text) {
+    this.speeches.push({ c, text, t: 3.5, el: null });
+    // read it aloud if they're near you (quieter further off); never over a story line
+    const pc = G.player && G.player.char;
+    if (G.voice && c && pc && !(G.cutscene && G.cutscene.active)) {
+      const d = Math.hypot(c.x - pc.x, c.z - pc.z);
+      if (d < 22) G.voice.say(c.voice || c.model, text, { model: c.model, prio: c.voice ? 1 : 0, vol: Math.min(1, 1.25 - d / 22) });
+    }
+  }
   fade() { const f = this.el.fade; f.classList.add('on'); setTimeout(() => f.classList.remove('on'), 350); }
   // hold the screen black (an elevator ride, a cut across town) until black(false): separate from fade()
   black(on) {
@@ -185,6 +193,7 @@ export class UI {
         <label>Look sensitivity <input type="range" min="0.3" max="2.5" step="0.1" data-k="sens" value="${s.sens}"></label>
         <label>Sound <input type="range" min="0" max="1" step="0.05" data-k="volume" value="${s.volume}"></label>
         <label>Radio <input type="range" min="0" max="1" step="0.05" data-k="music" value="${s.music}"></label>
+        <label><input type="checkbox" data-k="voices"${s.voices !== false ? ' checked' : ''}> Voices (dialogue read aloud)</label>
         <label><input type="checkbox" data-k="invertY"${s.invertY ? ' checked' : ''}> Invert look Y</label>
         <label><input type="checkbox" data-k="aimAssist"${s.aimAssist ? ' checked' : ''}> Aim assist (always on for touch)</label>
         <label><input type="checkbox" data-k="flightAssist"${s.flightAssist ? ' checked' : ''}> Flight assist (planes level off by themselves)</label>
@@ -199,6 +208,7 @@ export class UI {
         if (k === 'quality') G.applyQuality();
         if (k === 'volume' || k === 'music') G.audio.setVolume();
         if (k === 'sens') G.input.sens = s.sens;
+        if (k === 'voices' && !s.voices && G.voice) G.voice.stop();
       }));
       root.querySelector('#p-help').addEventListener('click', () => this.openHelp());
       root.querySelector('#p-quit').addEventListener('click', () => { G.save.write(); location.reload(); });

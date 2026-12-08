@@ -403,9 +403,9 @@ export class Moray {
     if (n === 1) {
       const P1 = this.d1.pts;
       G.phone.know('ruiz'); if (!(G.bunker && G.bunker.run)) G.phone.know('pixel'); // you've met the crew
-      this.ruiz = mk(RUIZ, P1.ruiz.x, P1.ruiz.z, 0, 'guard', { paint: [0.1, 0.14, 0.22], paint2: [0.12, 0.12, 0.14] });
+      this.ruiz = mk(RUIZ, P1.ruiz.x, P1.ruiz.z, 0, 'guard', { paint: [0.1, 0.14, 0.22], paint2: [0.12, 0.12, 0.14] }); if (this.ruiz) this.ruiz.voice = 'ruiz';
       const raid = G.bunker && G.bunker.run;
-      if (!raid) this.pixel = mk(PIXEL, P1.pixel.x, P1.pixel.z, P1.pixel.yaw, 'type', { paint: [0.2, 0.75, 0.35] });
+      if (!raid) this.pixel = mk(PIXEL, P1.pixel.x, P1.pixel.z, P1.pixel.yaw, 'type', { paint: [0.2, 0.75, 0.35] }); if (this.pixel) this.pixel.voice = 'pixel';
     } else {
       const P2 = this.d2.pts;
       mk(HAND, P2.term.x - 0.2, P2.term.z + 1.4, -Math.PI / 2 + 0.4, 'lean', { paint: [0.95, 0.55, 0.1] });

@@ -401,7 +401,7 @@ export class Equalix {
     c.paint = JEFF_LOOK.paint; c.paint2 = JEFF_LOOK.paint2; c.skin = JEFF_LOOK.skin;
     c.y = Y; c.floorRef = G.homes.at.fl.floorRef;
     G.npc.add(c);
-    this.jeff = c;
+    this.jeff = c; c.voice = 'jeffery';
   }
   dropJeff() { if (this.jeff) { G.npc.remove(this.jeff); this.jeff = null; } }
 
@@ -512,7 +512,7 @@ export class Equalix {
     r.jet = jet; r.vehs.push(jet);
     const car = G.vehicles.spawn('supercar', h.x + h.w / 2 + 6, z0 - 6, Math.PI, 0xe8e8ec);
     car.keep = true; car.mission = true; r.car = car; r.vehs.push(car);
-    r.whright = this.npc(WHRIGHT_LOOK, h.x - 4, h.z + 2, Math.PI, { invulnerable: true, friendly: true });
+    r.whright = this.npc(WHRIGHT_LOOK, h.x - 4, h.z + 2, Math.PI, { invulnerable: true, friendly: true }); r.whright.voice = 'whright';
     r.pilot = this.npc({ model: 'cit02', paint: [0.95, 0.95, 0.97], paint2: [0.1, 0.1, 0.12] }, h.x - 5.5, h.z + 3, Math.PI, { invulnerable: true, friendly: true });
     const posts = [[-14, 4], [14, 4], [-10, -10], [10, -10], [-18, -22], [18, -22], [0, -26], [-6, -34], [8, -34], [26, -12], [-26, -8], [4, 10]];
     for (const [ox, oz] of posts) {
@@ -708,7 +708,7 @@ export class Equalix {
     G.minimap.clearRoute();
     // Whright stands up to meet you; the pilot stays in the cockpit
     for (const c of [r.whright, r.pilot]) if (c && !c.removed) G.npc.remove(c);
-    const w = r.whright = this.npc(WHRIGHT_LOOK, lv.pts.whright.x, lv.pts.whright.z, Math.PI, { hostile: false, invulnerable: true });
+    const w = r.whright = this.npc(WHRIGHT_LOOK, lv.pts.whright.x, lv.pts.whright.z, Math.PI, { hostile: false, invulnerable: true }); w.voice = 'whright';
     w.health = 200;
     r.pilot = null;
     if (P.equipped !== 'fist') P.equip('fist');

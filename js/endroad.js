@@ -868,7 +868,7 @@ export class EndRoad {
     if (r.sal) return;
     // his table on the terrace (the terrace itself is part of the building), Salazar in the chair facing it
     const st = B.seat || { x: B.x + B.along[0] * 0.8, z: B.z + B.along[1] * 0.8, yaw: Math.atan2(-B.along[0], -B.along[1]) };
-    const sal = r.sal = new Character('cit01', st.x, st.z, st.yaw);
+    const sal = r.sal = new Character('cit01', st.x, st.z, st.yaw); sal.voice = 'salazar';
     Object.assign(sal, SAL_LOOK, { keep: true, mission: true, noCash: true, invulnerable: true, noCrime: true, name: 'Salazar' });
     sal.y = 0; sal.pose.activity = 'sit'; sal.brain = { update: (dt) => { if (!r.fled) { sal.physics(dt, 0, 0); sal.pose.activity = 'sit'; } } };
     G.npc.add(sal);

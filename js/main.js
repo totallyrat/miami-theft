@@ -19,6 +19,7 @@ import { Missions } from './missions.js';
 import { Save } from './save.js';
 import { Audio } from './audio.js';
 import { UI } from './ui.js';
+import { Voice } from './voice.js';
 import { Minimap } from './minimap.js';
 import { Phone } from './phone.js';
 import { Net } from './net.js';
@@ -109,6 +110,7 @@ async function boot() {
   G.missions = new Missions(R.scene);
   G.audio = new Audio();
   G.ui = new UI();
+  G.voice = new Voice();
   G.minimap = new Minimap();
   G.qb = new QuickBuck();
   G.phone = new Phone();

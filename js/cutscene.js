@@ -70,6 +70,7 @@ export class Cutscenes {
     this.tasks = [];
     document.body.classList.remove('cutscene');
     this.say(null);
+    if (a.skipping && G.voice) G.voice.stop();
     G.player.cinematic = false;
     G.timeScale = 1;
     if (a.onEnd) a.onEnd(!!a.skipping);
@@ -106,6 +107,7 @@ export class Cutscenes {
     if (!name) { this.sub.style.display = 'none'; return; }
     this.sub.style.display = 'block';
     this.sub.innerHTML = `<b>${escapeHtml(name)}:</b> ${escapeHtml(line)}`;
+    if (G.voice && line && !(this.active && this.active.skipping)) G.voice.say(name, line);
   }
   spawnChar(model, x, z, yaw, look) {
     const c = new Character(model, x, z, yaw);

@@ -236,6 +236,7 @@ export class FaceTime {
   finish(answered) {
     const c = this.active;
     this.active = null;
+    if (c && c.spoke && G.voice) G.voice.stop();
     if (c) G.phone.logCall(c.id, c.out ? (c.noAnswer || c.phase === 'ringing' ? 'noanswer' : 'out') : answered && c.phase !== 'ringing' ? 'in' : 'missed');
     if (c && c.out && c.noAnswer) G.ui.toast(`${CONTACTS[c.id].name} didn't pick up`);
     if (c && this.rigs[c.id]) this.scene.remove(this.rigs[c.id].group);
@@ -285,12 +286,13 @@ export class FaceTime {
     }
     if (!line) { c.endT = (c.endT || 0) + dt; c.mouth = smooth(c.mouth, 0, 12, dt); if (c.endT > 0.8) { this.finish(true); return; } this.animate(dt); return; } // (finished: nothing left to animate)
     const prev = Math.floor(c.chars);
+    if (c.spoke !== line) { c.spoke = line; if (G.voice) G.voice.say(c.id, line); }
     c.chars += dt * 17;
     const ch = line[Math.min(Math.floor(c.chars), line.length - 1)] || ' ';
     const talking = c.chars < line.length;
     const vowel = /[aeiouyAEIOUY]/.test(ch) ? 1 : /[a-zA-Z]/.test(ch) ? 0.45 : 0.05;
     c.mouth = smooth(c.mouth, talking ? vowel * (0.75 + 0.25 * Math.sin(c.t * 23)) : 0, 18, dt);
-    if (c.chars > line.length + 10) { c.idx++; c.chars = 0; }
+    if (c.chars > line.length + 10 && !(G.voice && G.voice.busy() && c.chars < line.length + 90)) { c.idx++; c.chars = 0; } // wait for the voice to finish the line
     void prev;
     this.animate(dt);
   }

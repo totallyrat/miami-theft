@@ -128,6 +128,7 @@ export class Scenes {
     const d = dur || clamp(1.4 + text.length * 0.052, 2, 7);
     a.line = { who, text };
     this.show(name, text, col);
+    if (G.voice) G.voice.say(who === 'you' ? 'you' : who, text, { model: c && c.model });
     // everyone turns to the speaker; the speaker gestures
     for (const k in a.actors) { const o = a.actors[k]; if (o === c || !o.brain) continue; if (!o.brain.lockFace) o.brain.face = c || 'player'; }
     if (c && c.brain) { c.brain.talking = d; if (!c.brain.lockFace) c.brain.face = this.listenerFor(who); c.brain.style = (c.brain.style + 1) % 4; }
@@ -146,6 +147,7 @@ export class Scenes {
     if (this.active) return;
     const [name, col] = who === 'you' ? [G.save.data.name || 'You', '#ffffff'] : SPEAKERS[who] || [who, '#ffffff'];
     this.show(name, text, col);
+    if (G.voice) G.voice.say(who === 'you' ? 'you' : who, text);
     clearTimeout(this._ct);
     this._ct = setTimeout(() => { if (!this.active) this.show(null); }, clamp(1600 + text.length * 55, 2500, 7000));
   }
@@ -193,7 +195,7 @@ export class Scenes {
   stand(c) { c.brain.seated = false; c.pose.activity = null; }
   // wait until the player is near a point (they keep control during scenes)
   near(x, z, r = 4) { return () => dist(x, z, G.player.char.x, G.player.char.z) < r; }
-  // the player answers with a pose (no voice: subtitles carry it)
+  // the player answers with a pose (their spoken lines go through say('you', ...))
   youAct(activity, t = 1.4) { G.player.char.pose.activity = activity; G.player.char.pose.actT = 0; setTimeout(() => { if (G.player.char.pose.activity === activity) G.player.char.pose.activity = null; }, t * 1000); }
 }
 void rand;
