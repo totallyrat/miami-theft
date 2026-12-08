@@ -135,12 +135,28 @@ export class Voice {
       u.volume = Math.max(0, Math.min(1, (s ? s.volume / 0.7 : 1) * (opts.vol === undefined ? 1 : opts.vol)));
       this.prio = prio; this.until = now + 600 + clean.length * 70;
       this.speaking = true;
-      u.onend = u.onerror = () => { if (this.cur === u) this.speaking = false; };
+      u.onend = u.onerror = () => { if (this.cur !== u) return; this.speaking = false; setTimeout(() => { if (!this.speaking) this.duck(false); }, 150); };
       this.cur = u;
       S.speak(u);
+      this.duck(true);
     } catch (e) { this.speaking = false; }
   }
   // still reading the last line? (FaceTime waits for it before moving on)
   busy() { return this.on && this.speaking && window.speechSynthesis.speaking; }
-  stop() { if (this.ok) { try { window.speechSynthesis.cancel(); } catch (e) { /* */ } } this.speaking = false; this.prio = 0; }
+  stop() { if (this.ok) { try { window.speechSynthesis.cancel(); } catch (e) { /* */ } } this.speaking = false; this.prio = 0; this.duck(false); }
+  // game sounds dip while someone talks and fade back in afterwards. On iPad the speech engine takes over the
+  // audio output; when it hands it back, the game's always-running synths (engine, siren, radio) came back at full
+  // volume in one go: a loud beep. Fading them in from quiet hides that.
+  duck(on) {
+    const A = G.audio, ctx = A && A.ctx;
+    if (!ctx || !A.master || this.ducked === on) return;
+    this.ducked = on;
+    try {
+      if (!on && ctx.state !== 'running') ctx.resume();
+      const s = G.save && G.save.data.settings, base = s ? s.volume : 0.7, g = A.master.gain, t = ctx.currentTime, low = base * 0.2;
+      g.cancelScheduledValues(t);
+      g.setValueAtTime(on ? g.value : Math.min(g.value, low), t);
+      g.linearRampToValueAtTime(on ? low : base, t + (on ? 0.12 : 1.0));
+    } catch (e) { /* no audio */ }
+  }
 }
