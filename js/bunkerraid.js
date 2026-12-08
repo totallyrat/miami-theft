@@ -4,7 +4,10 @@
 //   security booth -> the hallway (follow the signs) -> the vault antechamber: cover Pixel while he hacks the vault,
 //   waves of 3 -> the room seals, the vault swings open -> up to $3,000,000 -> the seal fails: back through the bunker
 //   to the Moray, out through the sea gate, home to Cutler Point.
-// Stealthy (vision, suspicion, takedowns from behind) or loud. Solo, with Pixel. Once every 20 minutes; until then
+// Stealthy (vision, suspicion, takedowns from behind) or loud. Solo with Pixel, or an online crew of up to 4 through
+// the heist lobby: they come aboard your Moray, everyone runs their own copy of the bunker, and the crew keeps each
+// other in step (the alarm, the keycard + door, guards down, Pixel's hack, the vault, the loot; 3 team lives; everyone
+// gets the crew's whole take). Once every 20 minutes; until then
 // Tores has Ironveil (Voss's private army) watching his tower, and they come for you if you go near it.
 // The sea gate set + the bunker are built far outside the map like the other heist levels.
 import * as THREE from './three.js';
@@ -313,7 +316,13 @@ export class BunkerRaid {
     document.body.appendChild(this.tint);
     this.buildTower();
     bus.on('gunshot', (shooter) => this.onShot(shooter));
-    bus.on('missionFailed', (def) => { const r = this.run; if (r && def === r.def) this.end(false); });
+    bus.on('missionFailed', (def, why) => {
+      const r = this.run;
+      if (!r || def !== r.def) return;
+      if (r.outOfLives) this.send('fail', { why: 'The crew is out of lives', team: true });
+      else this.send(r.lead === this.me() && !/wasted/i.test(why || '') ? 'fail' : 'out', { why });
+      this.end(false);
+    });
     bus.on('missionComplete', (def) => { const r = this.run; if (r && def === r.def) this.end(true); });
     G.player.reviveHooks.push(() => this.reviveHook());
   }
@@ -466,18 +475,84 @@ export class BunkerRaid {
     if (this.run) return;
     if (G.missions.active) { G.ui.toast('Finish or abandon your current job first'); return; }
     if (left > 0) { G.ui.toast(`🗼 Tores is still on alert (Ironveil is guarding the tower). Try again in ${fmtT(left)}.`, 4200); return; }
-    const first = !(G.save.data.bunkerRaids > 0);
+    const first = !(G.save.data.bunkerRaids > 0), net = !!(G.net && G.net.connected), others = net ? G.net.remoteList().length : 0;
+    if (!net && this.crew === 'online') this.crew = 'solo';
+    const crew = this.crew || 'solo';
+    const opt = (v, label, sub, dis) => `<button class="hb-o${crew === v ? ' on' : ''}" data-c="${v}" ${dis ? 'disabled' : ''}><b>${label}</b><small>${sub}</small></button>`;
     G.ui.dialog(`<h2>🗼 The Billionaire Bunker Raid</h2><p class="muted">Rian Tores built a bunker far under Tores Tower, with a secret sea gate for his own submarine. We go in the same way. Pixel hacks the gate, you find a keycard, follow the signs, and cover Pixel while he opens the vault. Then get everything back to the Moray.</p>
-      <div class="dealer"><div class="vcard"><div class="vhead"><b>Up to ${fmtMoney(LOOT.length * PAY_EACH)}</b><span class="etier">Solo · with Pixel</span></div><div class="stats">🌊 In and out by the Moray<br>⏱️ Once every 20 minutes. Afterwards, Ironveil guards the tower${first ? '<br>⭐ First time' : ''}</div></div></div>
+      <div class="dealer"><div class="vcard"><div class="vhead"><b>Up to ${fmtMoney(LOOT.length * PAY_EACH)}${crew === 'online' ? ' each' : ''}</b><span class="etier">${crew === 'online' ? 'Online crew · up to 4' : 'Solo · with Pixel'}</span></div><div class="stats">🌊 In and out by the Moray<br>⏱️ Once every 20 minutes. Afterwards, Ironveil guards the tower${first ? '<br>⭐ First time' : ''}</div></div></div>
+      <div class="hb-sec">Crew</div><div class="hb-row">
+        ${opt('solo', '🙋 Solo', 'Just you, with Pixel on the laptop.')}
+        ${opt('online', '🌐 Online crew', net ? `Up to 4: opens a lobby, invite anyone in your session (${others} online). They come aboard the Moray; 3 team lives; everyone gets the whole take.` : 'Host or join a game first (Phone → Online).', !net)}</div>
       <div class="row"><button class="primary" id="bq">🤫 Stealthy</button><button class="primary" id="bl">🔫 Loud</button><button data-close>Not now</button></div>`, (root) => {
-      root.querySelector('#bq').addEventListener('click', () => { G.ui.closeDialog(); this.start(false); });
-      root.querySelector('#bl').addEventListener('click', () => { G.ui.closeDialog(); this.start(true); });
-    });
+      root.querySelectorAll('[data-c]').forEach((b) => b.addEventListener('click', () => { this.crew = b.dataset.c; this.openPlan(); }));
+      const go = (loud) => {
+        G.ui.closeDialog();
+        if (this.crew === 'online' && G.net && G.net.connected && G.heists) G.heists.hostLobby(G.heists.whById('moray'), { kind: 'bunker', approach: loud ? 'loud' : 'stealth', crew: 'online' });
+        else this.start(loud);
+      };
+      root.querySelector('#bq').addEventListener('click', () => go(false));
+      root.querySelector('#bl').addEventListener('click', () => go(true));
+    }, true);
   }
-  start(loud) {
-    if (this.run || G.missions.active) return;
+  lobbyInfo(plan) {
+    const loud = plan.approach === 'loud';
+    return { title: 'The Billionaire Bunker Raid', sub: `${loud ? 'Loud' : 'Stealthy'} · aboard the Moray`, target: "Rian Tores's vault, under Tores Tower",
+      approach: loud ? 'Loud: rifles from the arms locker, straight through his guards' : 'Stealthy: vision, takedowns from behind, the keycard',
+      take: `Up to ${fmtMoney(LOOT.length * PAY_EACH)} each`, theme: { board: 0x2a0a10, line: 0xff3040, title: 'Bunker Raid' } };
+  }
+  // ---------------------------------------------------------------- online crews: everyone's copy of the bunker, kept in step
+  me() { return G.net && G.net.connected ? G.net.myId : 'me'; }
+  send(k, extra) {
+    const r = this.run;
+    if (!r || !r.mates.length || !G.net || !G.net.connected) return;
+    for (const id of r.mates) G.net.send(Object.assign({ t: 'heist', to: id, ev: 'bunk', k, lead: r.lead, name: G.save.data.name || 'Your crew' }, extra || {}));
+  }
+  onNet(m) {
+    const r = this.run, who = m.name || 'Your crew';
+    if (!r || m.lead !== r.lead) return;
+    switch (m.k) {
+      case 'alarm': this.alarm(m.why ? `${who}: ${m.why}` : `${who} got spotted`, true); break;
+      case 'card': this.takeCard(true, who); break;
+      case 'door': this.openDoor(who); break;
+      case 'kill': { const i = m.i | 0; if (i >= r.baseN && r.baseN) break; r.killed.add(i); const g = r.guards[i]; if (g && !g.char.dead) { g.synced = true; g.gone = true; g.char.health = 0; g.char.die(null, 'fist'); } break; }
+      case 'hack': if (!r.hackGo && r.stage !== 'hack' && !r.sealed) { r.hackGo = true; G.ui.toast(`💻 ${who} got Pixel to the vault door: he's hacking it. Get to the antechamber!`, 4200); } break;
+      case 'hackp': if (typeof m.v === 'number' && r.stage === 'hack' && !r.sealed) r.hack = Math.max(r.hack, Math.min(0.985, m.v)); break;
+      case 'seal': if (!r.sealed) { r.hackGo = true; r.hack = 1; this.seal(true); } break;
+      case 'loot': this.take(m.i | 0, who); break;
+      case 'life': if (typeof m.lives === 'number' && m.lives < r.lives) { r.lives = Math.max(0, m.lives | 0); G.ui.toast(`💀 ${who} went down · ${r.lives} team ${r.lives === 1 ? 'life' : 'lives'} left`, 3500); } break;
+      case 'done': G.ui.toast(`🌊 ${who} made it back to the Moray`, 3500); break;
+      case 'out': G.ui.toast(`🗼 ${who} is out of the raid${m.why ? ` (${String(m.why).replace(/\.$/, '')})` : ''}`, 4000); r.mates = r.mates.filter((id) => id !== m.from); break;
+      case 'fail':
+        if (!(m.from === r.lead || m.team)) break;
+        if (G.missions.active && G.missions.active.def === r.def) G.missions.fail(m.team ? 'The crew is out of lives.' : `${who} called it off.`);
+        else { G.ui.toast(m.team ? '🗼 The crew is out of lives' : `🗼 ${who} called it off`, 3500); r.cancel = true; if (G.cutscene.active) G.cutscene.skip(); this.end(false); }
+        break;
+    }
+  }
+  // a crew member comes aboard the host's Moray (from wherever they were) for the briefing
+  aboard() {
+    const M = G.moray, P = G.player, pc = P.char;
+    if (!M || M.inside()) return;
+    if (G.ride && G.ride.active) G.ride.drop();
+    if (pc.vehicle) P.exitVehicle(false);
+    P.activity = null; P.aiming = false;
+    P.leaveInteriors();
+    M.show(1); P.interior = M.d1;
+    const T = M.d1.pts.table;
+    P.spawnAt(T.x - 0.4, T.z + 1.9, Math.PI);
+    G.ui.fade();
+  }
+  start(loud, plan, asMember) {
+    if (this.run) return;
+    if (G.missions.active) { G.ui.toast('Finish or abandon your current job first'); return; }
+    const me = this.me(), online = !!(plan && plan.crew === 'online' && G.net && G.net.connected);
     this.ensure(); this.resetProps();
-    const r = this.run = { loud, alarm: false, sus: 0, seenT: 9, susWhy: '', guards: [], card: false, door: false, hack: 0, wave: 0, waveT: 0, waveLeft: 0, sealed: false, vault: false, loot: new Set(), take: 0, lives: 2, stage: 'brief', escaped: false, t: 0, reinfT: 35, pixel: null, cancel: false };
+    const r = this.run = { loud, alarm: false, sus: 0, seenT: 9, susWhy: '', guards: [], card: false, door: false, hack: 0, wave: 0, waveT: 0, waveLeft: 0, sealed: false, vault: false, loot: new Set(), take: 0, lives: online ? 3 : 2, maxLives: online ? 3 : 2, stage: 'brief', escaped: false, t: 0, reinfT: 35, pixel: null, cancel: false,
+      online, member: !!asMember, lead: asMember ? asMember.leader : me, mates: online ? (plan.mates || []).filter((id) => id !== me) : [], baseN: 0, killed: new Set(), hackGo: false, syncT: 0 };
+    // (crews see each other in their bunker; nobody else's raid shows up in yours)
+    for (const lv of [this.bk, this.sea]) lv.netKey = `${lv.id}:${r.lead}`;
+    if (asMember) this.aboard();
     r.def = this.makeDef();
     if (loud) this.gear();
     if (G.player.equip) G.player.equip(loud ? 'rifle' : 'fist');
@@ -497,7 +572,7 @@ export class BunkerRaid {
     const steps = [
       { type: 'custom', text: r.loud ? 'Find the keycard: the security booth on the dock' : 'Find the keycard in the security booth on the dock. Stay out of sight', noMarker: true, update: () => r.card },
       { type: 'custom', text: 'Swipe the keycard at the hallway door', noMarker: true, update: () => r.door },
-      { type: 'custom', text: 'Follow the signs to the vault', noMarker: true, update: () => { const z = self.zone(); return z === 'ante' || z === 'vault'; } },
+      { type: 'custom', text: 'Follow the signs to the vault', noMarker: true, update: () => { const z = self.zone(); return z === 'ante' || z === 'vault' || r.hackGo; } },
       { type: 'custom', text: 'Protect Pixel while he hacks the vault', noMarker: true, onStart: () => self.hackStart(), update: (a, dt) => self.hackUpdate(dt) },
       { type: 'custom', text: 'Grab the loot', noMarker: true, update: () => self.lootUpdate() },
       { type: 'custom', text: 'Get back to the Moray (the sub pen)', noMarker: true, onStart: () => self.escapeStart(), update: () => r.escaped },
@@ -685,6 +760,10 @@ export class BunkerRaid {
   spawnGuards() {
     // (a patrol starts out facing its next waypoint)
     for (const g of PEN_GUARDS.concat(HALL_GUARDS)) { const at = g.post || g.path[0], nx = g.path && g.path[1]; this.addGuard(g, at[0], at[1], g.post ? g.post[2] : Math.atan2(nx[0] - at[0], nx[1] - at[1])); }
+    const r = this.run;
+    r.baseN = r.guards.length;
+    // the crew got here first: whoever they took out is already gone
+    for (const i of r.killed) { const g = r.guards[i]; if (g) { g.synced = true; g.gone = true; g.char.health = 0; g.char.dead = true; G.npc.remove(g.char); } }
   }
   perceive(g, dt) {
     const c = g.char, r = this.run, P = G.player, pc = P.char;
@@ -700,7 +779,7 @@ export class BunkerRaid {
       if (g.bodyT <= 0) {
         g.bodyT = 1;
         for (const o of r.guards) {
-          if (o === g || !o.char.dead) continue;
+          if (o === g || !o.char.dead || o.gone) continue;
           const bx = o.char.x - c.x, bz = o.char.z - c.z, bd = Math.hypot(bx, bz);
           if (bd < 12 && Math.abs(angDiff(Math.atan2(bx, bz), c.yaw)) < 0.9 && los(c.x, c.y + 1.55, c.z, o.char.x, o.char.y + 0.3, o.char.z)) { G.ui.speech(c, 'Man down! MAN DOWN!'); this.alarm('They found a body'); return; }
         }
@@ -718,10 +797,11 @@ export class BunkerRaid {
     if (g && !g.warned && r.sus > 0.35) { g.warned = true; G.ui.speech(g.char, pick(["Hey… who's there?", 'Hello? This is a private level.', 'You! Stop right there.', 'Who let you down here?'])); }
     if (r.sus >= 1) this.alarm('Spotted by a guard');
   }
-  alarm(why) {
+  alarm(why, fromNet) {
     const r = this.run;
     if (!r || r.alarm) return;
     r.alarm = true; r.sus = 1; r.alarmWhy = why;
+    if (!fromNet) this.send('alarm', { why });
     bus.emit('sound', 'wanted');
     G.ui.bigText('ALARM', '#ff3b3b', why || "They know you're here");
     if (!r.loud) setTimeout(() => { if (this.run === r && !G.facetime.active) G.ui.toast('💻 Pixel: "Okay, so, that\'s the alarm. Plan B: everything, but faster."', 4200); }, 1200);
@@ -771,12 +851,13 @@ export class BunkerRaid {
     G.places.setPrompt(held ? `${text}… ${Math.min(100, Math.round(r.hold / secs * 100))}%` : `Hold E: ${text.toLowerCase()}`, null);
     if (r.hold >= secs) { r.hold = 0; r.holdKey = null; if (act) pc.pose.activity = null; doneFn(); }
   }
-  takeCard() {
+  takeCard(fromNet, who) {
     const r = this.run;
     if (!r || r.card) return;
     r.card = true;
     bus.emit('sound', 'ping');
-    G.ui.toast('🪪 Got the keycard. The hallway door is at the north end of the dock.', 3800);
+    if (fromNet) G.ui.toast(`🪪 ${who} found the keycard. The hallway door is at the north end of the dock.`, 3800);
+    else { G.ui.toast('🪪 Got the keycard. The hallway door is at the north end of the dock.', 3800); this.send('card'); }
     let t = 0; const c = this.card;
     const tick = () => { t += 0.016; c.scale.setScalar(Math.max(0, 1 - t * 4)); c.position.y = 0.87 + t * 1.5; if (t < 0.25) requestAnimationFrame(tick); else c.visible = false; };
     tick();
@@ -801,17 +882,36 @@ export class BunkerRaid {
       yield tween(CS, 0, 2.95, 1.8, (y) => { self.door.position.y = y; });
       CS.shake(0.06, 0.3);
       yield 0.4;
-    }, () => { self.door.position.y = 2.95; self.doorCol.on = false; self.led.material.uniforms.uCol.value.set(0x3dff8b); if (self.run === r) { r.door = true; r.stage = 'hall'; } pc.pose.reach = 0; });
+    }, () => { self.door.position.y = 2.95; self.doorCol.on = false; self.led.material.uniforms.uCol.value.set(0x3dff8b); if (self.run === r && !r.door) { r.door = true; r.stage = 'hall'; self.send('door'); } pc.pose.reach = 0; });
+  }
+  // somebody in the crew swiped it: the door goes up on its own
+  openDoor(who) {
+    const r = this.run;
+    if (!r || r.door) return;
+    r.door = true; r.card = true;
+    if (r.stage === 'pen') r.stage = 'hall';
+    this.doorCol.on = false; this.doorLift = true;
+    this.led.material.uniforms.uCol.value.set(0x3dff8b); this.card.visible = false;
+    if (G.player.interior === this.bk) bus.emit('sound', 'elevator');
+    G.ui.toast(`🚪 ${who} swiped the keycard: the hallway door is open`, 3200);
   }
 
   // ---------------------------------------------------------------- the vault: Pixel's hack, the waves, the seal
   hackStart() {
     const r = this.run, CS = G.cutscene, L = BUNK, self = this;
+    if (r.sealed) return; // (the crew already got it open)
     r.stage = 'hack'; r.wave = 0; r.waveT = 6; r.hack = 0;
     if (r.pixel) G.npc.remove(r.pixel);
     const px = r.pixel = new Character(PIXEL, L.ox - 12, L.oz + 26, 0);
     Object.assign(px, PIXEL_LOOK, { keep: true, noCash: true, invulnerable: true, friendly: true, mission: true });
     px.y = 0; G.npc.add(px);
+    if (r.hackGo) { // a crewmate got there first: he's already at the console
+      px.x = L.ox + PIXEL_AT.x; px.z = L.oz + PIXEL_AT.z; px.yaw = 0; px.pose.activity = 'kneel';
+      if (!r.alarm) this.alarm('Pixel tripped the vault alarm', true);
+      G.ui.bigText('PROTECT PIXEL', '#ff3b3b', 'The crew is at the vault door');
+      return;
+    }
+    this.send('hack');
     CS.play('bunkerPixel', function* () {
       // out of the hallway at a run (laptop under his arm), the camera picking him up and running alongside
       CS.cut(L.ox - 15.5, 2.4, L.oz + 44.5, L.ox - 12, 1.2, L.oz + 33);
@@ -858,6 +958,8 @@ export class BunkerRaid {
     const onHim = live.some((g) => dist(g.char.x, g.char.z, px.x, px.z) < 4.5);
     const allIn = r.wave >= WAVES && !live.length;
     if (!onHim) r.hack = Math.min(allIn ? 1 : 0.985, r.hack + dt / HACK_T);
+    r.syncT -= dt;
+    if (r.syncT <= 0 && r.mates.length) { r.syncT = 1.5; this.send('hackp', { v: Math.round(r.hack * 1000) / 1000 }); }
     if (onHim && Math.random() < dt * 0.6) G.ui.speech(px, pick(["They're ON me!", 'Help! HELP!', 'I am a very small target!']));
     // the lights round the vault door fill up green as he goes
     const n = Math.floor(r.hack * this.vlights.length);
@@ -868,10 +970,11 @@ export class BunkerRaid {
     return false;
   }
   // done: the shutters slam, the alarm stops, the wheel spins, the door swings open
-  seal() {
+  seal(fromNet) {
     const r = this.run, CS = G.cutscene, self = this, L = BUNK, px = r.pixel;
     if (r.sealed) return;
     r.sealed = true;
+    if (!fromNet) this.send('seal');
     for (const g of r.guards) if (!g.char.dead && g.wave) { g.char.health = 0; g.char.die(null, 'fist'); }
     CS.play('bunkerSeal', function* () {
       // the shutters, one slam each: the hallway door, then the stairs
@@ -916,7 +1019,12 @@ export class BunkerRaid {
       self.vdoor.rotation.y = -1.8; self.vaultCol.on = false; self.vaultGlow.material.uniforms.uAlpha.value = 0.35;
       self.alarmOff = true;
       if (px) { px.pose.activity = 'type'; px.yaw = Math.PI + 0.4; }
-      if (self.run === r) { r.vault = true; r.stage = 'vault'; G.ui.bigText('VAULT OPEN', '#ffd23f', 'Up to $3,000,000'); }
+      if (self.run === r) {
+        r.vault = true; r.stage = 'vault'; G.ui.bigText('VAULT OPEN', '#ffd23f', 'Up to $3,000,000');
+        // outside the room when the shutters came down (the crew hacked it, or you wandered off): you're in with the loot
+        const P = G.player, z = self.zone();
+        if (P.state === 'alive' && P.interior === self.bk && z !== 'ante' && z !== 'vault') { const a = self.bk.pts.spawnAnte; P.spawnAt(a.x, a.z, 0); G.ui.fade(); }
+      }
     });
   }
   lootUpdate() {
@@ -924,14 +1032,15 @@ export class BunkerRaid {
     G.ui.objective(`Grab the loot (${fmtMoney(n * PAY_EACH)} / ${fmtMoney(LOOT.length * PAY_EACH)})${n ? ' · walk out of the vault when you\'re done' : ''}`);
     return n >= LOOT.length || (n > 0 && z === 'ante' && G.player.char.z - BUNK.oz < VAULT.z - 3);
   }
-  take(i) {
+  take(i, who) {
     const r = this.run;
-    if (!r || r.loot.has(i)) return;
+    if (!r || r.loot.has(i) || !LOOT[i]) return;
     r.loot.add(i);
     const m = this.lootM[i];
     this.shrink = (this.shrink || []).concat([{ m, t: 0 }]);
     bus.emit('sound', 'cash');
-    G.ui.toast(`💰 ${LOOT[i].label}: +${fmtMoney(PAY_EACH)} · ${fmtMoney(r.loot.size * PAY_EACH)} in the bags`, 2600);
+    G.ui.toast(`💰 ${who ? `${who} bagged ` : ''}${LOOT[i].label}: +${fmtMoney(PAY_EACH)} · ${fmtMoney(r.loot.size * PAY_EACH)} in the bags`, 2600);
+    if (!who) this.send('loot', { i });
   }
 
   // ---------------------------------------------------------------- the escape
@@ -1045,13 +1154,13 @@ export class BunkerRaid {
       if (G.moray && G.moray.lid) G.moray.lid.rotation.x = 0;
       pc.hidden = false; pc.pose.activity = null;
       P.spawnAt(Q.board[0], Q.board[1], Math.PI);
-      if (self.run === r) r.escaped = true;
+      if (self.run === r) { r.escaped = true; self.send('done'); }
     });
   }
 
   // ---------------------------------------------------------------- the money, Tores, Ironveil
   payout() {
-    const r = this.run, d = G.save.data, take = r ? r.take : 0;
+    const r = this.run, d = G.save.data, take = r ? Math.max(r.take, r.loot.size * PAY_EACH) : 0; // (online: the whole crew's haul, each)
     d.bunkerRaids = (d.bunkerRaids || 0) + 1;
     d.bunkerT = Date.now();
     G.save.dirty();
@@ -1062,9 +1171,10 @@ export class BunkerRaid {
   reviveHook() {
     const r = this.run;
     if (!r || r.stage === 'brief') return null;
-    if (r.lives <= 0) return null;
+    if (r.lives <= 0) { r.outOfLives = true; return null; }
     r.lives--;
-    G.ui.toast(`💀 Pixel patched you up · ${r.lives ? `${r.lives} more ${r.lives === 1 ? 'time' : 'times'}` : 'that was the last time'}`, 3500);
+    if (r.online) { this.send('life', { lives: r.lives }); G.ui.toast(`💀 ${r.lives ? `${r.lives} team ${r.lives === 1 ? 'life' : 'lives'} left` : 'That was the last team life'}`, 3500); }
+    else G.ui.toast(`💀 Pixel patched you up · ${r.lives ? `${r.lives} more ${r.lives === 1 ? 'time' : 'times'}` : 'that was the last time'}`, 3500);
     return { go: () => {
       const P = G.player, pts = this.bk.pts, at = r.stage === 'hack' || r.stage === 'vault' || r.stage === 'escape' ? pts.spawnAnte : pts.spawnDock;
       if (P.vehicle) P.exitVehicle(false);
@@ -1072,7 +1182,7 @@ export class BunkerRaid {
       P.interior = this.bk;
       P.spawnAt(at.x, at.z, 0);
       G.ui.fade();
-      G.ui.bigText('BACK UP', '#ffd23f', `${r.lives} ${r.lives === 1 ? 'life' : 'lives'} left`);
+      G.ui.bigText('BACK UP', '#ffd23f', `${r.lives} ${r.online ? 'team ' : ''}${r.lives === 1 ? 'life' : 'lives'} left`);
     } };
   }
   dismount(b) {
@@ -1143,11 +1253,14 @@ export class BunkerRaid {
       if (this.card && this.card.visible) { this.card.rotation.y += dt * 1.2; this.cardHalo.material.uniforms.uAlpha.value = 0.18 + Math.sin(this.t * 4) * 0.1; }
       const strobe = r && r.alarm && !this.alarmOff;
       for (const m of this.strobes || []) { m.material.uniforms.uAmt.value = strobe ? (Math.sin(this.t * 10) > 0 ? 1.4 : 0.1) : 0.12; m.rotation.y += dt * 6; }
+      if (this.doorLift) { this.door.position.y = Math.min(2.95, this.door.position.y + dt * 1.7); if (this.door.position.y >= 2.95) this.doorLift = false; }
       if (this.shrink) this.shrink = this.shrink.filter((s) => { s.t += dt; const k = Math.min(1, s.t / 0.35); s.m.scale.setScalar(Math.max(0.001, 1 - ease(k))); s.m.position.y = k * 0.6; if (k >= 1) s.m.visible = false; return k < 1; });
     }
     this.updateIron(dt);
     if (!r) { this.hud.style.display = 'none'; return; }
     r.t += dt;
+    // guards I took out go down in the crew's copies too
+    if (r.mates.length) for (let i = 0; i < r.baseN; i++) { const g = r.guards[i]; if (g && g.char.dead && !g.synced) { g.synced = true; this.send('kill', { i }); } }
     if (r.stage !== 'brief' && G.missions.active && G.missions.active.def === r.def) {
       r.seenT += dt;
       if (!r.alarm && r.seenT > 0.6) r.sus = Math.max(0, r.sus - dt * 0.22);
@@ -1204,12 +1317,12 @@ export class BunkerRaid {
     this.hud.style.display = 'block';
     const sus = !r.alarm && r.sus > 0.01;
     const zone = { pen: 'Sub pen', hall: 'Hallway', ante: 'Vault antechamber', vault: 'The vault' }[this.zone()] || '';
-    this.hud.innerHTML = `<div class="hh-t">🗼 Bunker Raid · ${r.alarm ? 'Loud' : 'Stealthy'}${zone ? ` · ${zone}` : ''}</div>
+    this.hud.innerHTML = `<div class="hh-t">🗼 Bunker Raid · ${r.alarm ? 'Loud' : 'Stealthy'}${zone ? ` · ${zone}` : ''}${r.online ? ` · 👥 ${r.mates.length + 1}` : ''}</div>
       ${r.stage === 'hack' && !r.sealed ? `<div class="hh-v${r.hack < 0.985 ? '' : ' hot'}">💻 ${Math.floor(r.hack * 100)}%</div>` : ''}
       ${r.loot.size ? `<div class="hh-v">💰 ${fmtMoney(r.loot.size * PAY_EACH)}</div>` : ''}
       <div class="hh-b">${r.card ? '🪪 Keycard' : '🔒 No keycard yet'}${r.wave ? ` · Wave ${r.wave}/${WAVES}` : ''}</div>
       ${sus ? `<div class="hh-s"><span>👁</span><i><b style="width:${Math.round(r.sus * 100)}%"></b></i>${r.susWhy ? `<small>${r.susWhy}</small>` : ''}</div>` : ''}
-      <div class="hh-l">${'❤️'.repeat(Math.max(0, r.lives))}${'🖤'.repeat(Math.max(0, 2 - r.lives))} <small>Pixel's first aid</small></div>`;
+      <div class="hh-l">${'❤️'.repeat(Math.max(0, r.lives))}${'🖤'.repeat(Math.max(0, r.maxLives - r.lives))} <small>${r.online ? 'team lives' : "Pixel's first aid"}</small></div>`;
   }
   end(ok) {
     const r = this.run, P = G.player;
@@ -1219,7 +1332,7 @@ export class BunkerRaid {
     if (r.pixel && !r.pixel.removed) G.npc.remove(r.pixel);
     if (G.crew.get('pixel')) G.crew.remove('pixel');
     this.hud.style.display = 'none';
-    this.alarmOff = false; this.bubEmit = null;
+    this.alarmOff = false; this.bubEmit = null; this.doorLift = false;
     if (P.interior === this.bk || P.interior === this.sea) {
       if (P.state === 'alive' && !G.cutscene.active) { P.interior = null; P.spawnAt(PORT.board[0], PORT.board[1], Math.PI); G.ui.fade(); }
       else P.interior = null;

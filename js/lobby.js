@@ -138,7 +138,7 @@ export class HeistLobby {
         <div><span>Planned at</span><b>${escapeHtml(S.whName)}</b></div>
         <div><span>Host</span><b>${escapeHtml(S.leaderName)}</b></div>
       </div>
-      <div class="lp-sec">CREW ${S.members.length}/8</div>
+      <div class="lp-sec">CREW ${S.members.length}/${S.max || 8}</div>
       <div class="lp-crew">${S.members.map((m, i) => `<div><i>${i + 1}</i><b>${escapeHtml(m.name)}</b><span>${m.id === S.leaderId ? 'HOST' : 'READY'}</span></div>`).join('')}</div>
       ${S.host ? `<div class="lp-sec">INVITE · ANYONE IN YOUR SESSION</div>
         <div class="lp-inv">${others.length ? others.map((p) => `<div><b>${escapeHtml(p.name)}</b>${invited.has(p.id) ? '<span>INVITED</span>' : `<button data-l="invite" data-v="${p.id}">INVITE</button>`}</div>`).join('') : '<p>Nobody else is in your session right now.</p>'}</div>

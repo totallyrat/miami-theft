@@ -281,7 +281,7 @@ export class Phone {
     const inv = G.heists ? [...G.heists.invites.values()] : [];
     if (inv.length) {
       h += `<div class="jtag">HEIST INVITES</div>` + inv.map((i) => `<div class="jcard invite"><div class="jt">🦹 ${escapeHtml(i.name)}</div>
-        <p>${escapeHtml(({ casino: 'The Flamingo Casino Heist', spree: 'Store Spree', gov: 'The Government Raid', mil: 'Military Ops' })[i.plan.kind] || 'A heist')}${i.plan.kind === 'casino' || i.plan.kind === 'gov' ? (i.plan.approach === 'loud' ? ' · Loud' : ' · Stealthy') : i.plan.kind === 'mil' ? ` · Chapter ${i.plan.ch || 1}` : ''}</p>
+        <p>${escapeHtml(({ casino: 'The Flamingo Casino Heist', spree: 'Store Spree', gov: 'The Government Raid', mil: 'Military Ops', island: 'The Island Raid', van: 'Security Van Takedown', bunker: 'The Billionaire Bunker Raid' })[i.plan.kind] || 'A heist')}${['casino', 'gov', 'island', 'bunker'].includes(i.plan.kind) ? (i.plan.approach === 'loud' ? ' · Loud' : ' · Stealthy') : i.plan.kind === 'mil' ? ` · Chapter ${i.plan.ch || 1}` : ''}</p>
         <div class="row"><button class="jb" data-a="hjoin" data-v="${i.leader}" ${G.heists.job ? 'disabled' : ''}>Join lobby</button><button class="jb danger" data-a="hdecline" data-v="${i.leader}">Decline</button></div></div>`).join('');
     }
     if (a) h += `<div class="jcard active"><div class="jtag">${a.def.story ? 'MAIN STORY' : 'ACTIVE'}</div><div class="jt">${CONTACTS[a.def.contact].avatar} ${escapeHtml(a.def.title)}</div><p>${escapeHtml(a.def.steps[a.step] ? a.def.steps[a.step].text : 'Talking to ' + CONTACTS[a.def.contact].name + '…')}</p>
