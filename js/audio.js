@@ -15,7 +15,7 @@ export class Audio {
   }
 
   init() {
-    if (this.ctx) { if (this.ctx.state === 'suspended') this.ctx.resume(); return; }
+    if (this.ctx) { if (this.ctx.state === 'suspended' || this.ctx.state === 'interrupted') this.ctx.resume().catch(() => {}); return; }
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return;
     const ctx = this.ctx = new AC();
@@ -92,7 +92,9 @@ export class Audio {
   }
 
   play(name, x, z) {
-    if (!this.ready) return;
+    // iPad pauses the audio clock while a voice line plays: anything queued meanwhile would all fire in the same
+    // instant when the line ends (one loud beep). Drop one-shots until the clock runs again.
+    if (!this.ready || this.ctx.state !== 'running') return;
     const t = this.ctx.currentTime;
     let vol = 1;
     if (x !== undefined && G.player) {
@@ -197,7 +199,7 @@ export class Audio {
   blowOff(t, k) { this.noiseBurst(t, 0.35, 3500, 1.2, 0.09 * k, 'highpass'); }
 
   horn(v) {
-    if (!this.ready || !v) return;
+    if (!this.ready || !v || this.ctx.state !== 'running') return;
     const t = this.ctx.currentTime;
     const d = dist(v.x, v.z, G.camera.position.x, G.camera.position.z);
     const vol = clamp(1 - d / 90, 0, 1) * 0.15;
