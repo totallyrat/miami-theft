@@ -285,6 +285,7 @@ export class Heists {
   // ================================================================ start
   start(w, plan, asMember = null) {
     if (this.job) return;
+    G.police.clear(); // a heist starts clean (see Police.heistLock)
     if (plan.kind === 'mil') { if (G.milops) G.milops.start(w, plan, asMember); return; }
     if (plan.kind === 'ai') { if (G.aitakedown && !asMember) G.aitakedown.start(w); return; } // solo, once
     if (plan.kind === 'island') { if (G.islandRaid) G.islandRaid.start(w, plan, asMember); return; }

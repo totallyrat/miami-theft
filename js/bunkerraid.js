@@ -544,6 +544,7 @@ export class BunkerRaid {
     G.ui.fade();
   }
   start(loud, plan, asMember) {
+    G.police.clear();
     if (this.run) return;
     if (G.missions.active) { G.ui.toast('Finish or abandon your current job first'); return; }
     const me = this.me(), online = !!(plan && plan.crew === 'online' && G.net && G.net.connected);

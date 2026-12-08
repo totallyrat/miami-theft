@@ -133,6 +133,7 @@ export class AITakedown {
 
   // ---------------------------------------------------------------- start (heists.start hands it over)
   start(w) {
+    G.police.clear();
     const M = G.missions, d = G.save.data;
     if (d.aiDone) { G.ui.toast('LUMEN is already gone'); return; }
     if (M.active) { G.ui.toast('Finish or abandon your current job first'); return; }

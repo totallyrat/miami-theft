@@ -49,6 +49,7 @@ export class HeistLobby {
   }
   // state: { host: bool, leaderId, leaderName, plan, title, sub, take, whName, members: [{id, name, look}] }
   show(state) {
+    if (!this.open && !this.eotr && G.police.stars) { G.police.clear(); G.ui.toast('🚔 Wanted level cleared: you\'re in a heist lobby', 2600); }
     if (state.plan && state.plan.kind === 'eotr' && G.endRoad) { this.eotr = true; G.endRoad.lobbyShow(state); return; } // drawn on Tony's screen
     const first = !this.open;
     this.state = state;

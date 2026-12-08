@@ -137,6 +137,7 @@ export class IslandRaid {
 
   // ================================================================ start
   start(w, plan, asMember) {
+    G.police.clear();
     const M = G.missions;
     if (this.run) return;
     if (M.active) { G.ui.toast('Finish or abandon your current job first'); return; }

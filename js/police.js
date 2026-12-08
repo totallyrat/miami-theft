@@ -317,8 +317,17 @@ export class Police {
     return null;
   }
 
+  // during a heist the cops only come when the job calls them (set(): loud approaches, alarms, escapes). Crimes on
+  // the way don't raise your wanted level, except on the Store Spree, where the heat is the point
+  heistLock() {
+    const J = G.heists && G.heists.job;
+    if (J) return J.kind !== 'spree';
+    const a = G.missions && G.missions.active;
+    return !!((G.islandRaid && G.islandRaid.run) || (G.secVan && G.secVan.run) || (G.bunker && G.bunker.run) || (G.endRoad && G.endRoad.run) || (G.aitakedown && G.aitakedown.run) || (a && a.def && a.def.mil !== undefined));
+  }
   crime(kind, x, z) {
     const P = G.player.char;
+    if (this.heistLock()) { if (this.stars > 0) this.spotted(P.x, P.z); return; }
     if (x === undefined) { x = P.x; z = P.z; }
     const witness = this.copNear(x, z, 70);
     switch (kind) {

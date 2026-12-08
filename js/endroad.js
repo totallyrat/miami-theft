@@ -625,6 +625,7 @@ export class EndRoad {
   openScreen() {
     if (this.run || this.mode) return;
     if (G.missions.active) { G.ui.toast('Finish or abandon your current job first'); return; }
+    if (G.police.stars) G.police.clear(); // the planning screen is a heist lobby: you come in clean
     const P = G.player;
     P.activity = null; P.aiming = false; P.char.weapon = null;
     this.mode = 'screen'; this.walkTo = { x: HQ.ox + SIDE.x, z: HQ.oz + SIDE.z, yaw: Math.PI * 0.8 };
@@ -715,6 +716,7 @@ export class EndRoad {
 
   // ---------------------------------------------------------------- go time
   start(plan, asMember) {
+    G.police.clear();
     if (this.run) return;
     if (G.missions.active) { G.ui.toast('Finish or abandon your current job first'); return; }
     const me = this.me(), online = !!(plan && plan.crew === 'online' && G.net && G.net.connected);
