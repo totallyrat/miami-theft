@@ -261,6 +261,17 @@ export const WAREHOUSES = [
   { id: 'wh2', name: 'Allapattah Depot', price: 250000, x: -880, z: -560 },
   { id: 'wh3', name: 'Overtown Freight', price: 450000, x: -560, z: -60 },
 ];
+// Mission places (Salazar's warehouse, La Brisa, the Equalix safe houses): real city buildings, claimed like the
+// apartment towers and rebuilt by spots.js on the same footprint, so each one stands on its own lot with its door on
+// its own street. They're claimed after everything else is generated and roll no dice, so nothing else moves.
+export const SPOTS = [
+  { id: 'barracuda', look: 'warehouse', name: 'Barracuda Imports', x: -760, z: -470, arch: ['warehouse'], min: 13, max: 40, H: 9.5 },
+  { id: 'brisa', look: 'cafe', name: 'La Brisa', x: -240, z: -520, arch: ['shops'], min: 12, max: 24, H: 5.2 },
+  { id: 'safe0', look: 'house', name: 'Little Havana safe house', x: -740, z: 440, arch: ['house', 'shops'], min: 9, max: 26, H: 6.6 },
+  { id: 'safe1', look: 'loft', name: 'Wynwood loft', x: -300, z: -600, arch: ['loft', 'warehouse'], min: 10, max: 32, H: 12 },
+  { id: 'safe2', look: 'boathouse', name: 'Coconut Grove boathouse', x: -50, z: 800, arch: ['house'], min: 9, max: 26, H: 4.8 },
+  { id: 'safe3', look: 'garage', name: 'Allapattah garage', x: -900, z: -500, arch: ['warehouse', 'garage', 'shops'], min: 12, max: 32, H: 6.2 },
+];
 // Auto Shops: placed with "soft" reservations so the city around them keeps its layout
 const AUTOSHOPS = [
   { id: 'auto1', type: 'autoshop', name: 'Allapattah Performance', x: -1060, z: -360 },
@@ -524,6 +535,45 @@ export function buildMap() {
 
   const spans = makeSpans(rng, buildings, roads);
 
+  // the mission places (see SPOTS): the closest building with a street front, preferably of a fitting type. Never one
+  // billboards.js could put a roof board on (that would reshuffle every billboard in town).
+  const spots = {};
+  for (const S of SPOTS) {
+    let best = null, bs = 1e18;
+    for (const b of buildings) {
+      if (b.home || b.mansion || b.span || b.spot || !b.front || !b.arch) continue;
+      if (!['S', 'N', 'E', 'W'].some((k) => b.front[k])) continue;
+      const w = b.x1 - b.x0, d = b.z1 - b.z0;
+      if (Math.min(w, d) < S.min || Math.max(w, d) > S.max) continue;
+      if (['midrise', 'shops', 'loft'].includes(b.arch) && Math.min(w, d) >= 13 && b.h >= 7.5) continue;
+      const sc = Math.hypot((b.x0 + b.x1) / 2 - S.x, (b.z0 + b.z1) / 2 - S.z) + (S.arch.includes(b.arch) ? 0 : 35);
+      if (sc < bs) { bs = sc; best = b; }
+    }
+    if (!best) { console.warn('no building for', S.id); continue; }
+    const b = best, cx = (b.x0 + b.x1) / 2, cz = (b.z0 + b.z1) / 2;
+    // the door goes on the street side closest to a road
+    let side = null, sd = 1e18;
+    for (const [k, yw] of [['S', 0], ['N', Math.PI], ['E', Math.PI / 2], ['W', -Math.PI / 2]]) {
+      if (!b.front[k]) continue;
+      const half = k === 'S' || k === 'N' ? (b.z1 - b.z0) / 2 : (b.x1 - b.x0) / 2;
+      const px = cx + Math.sin(yw) * (half + 6), pz = cz + Math.cos(yw) * (half + 6);
+      let md = 1e18;
+      for (const r of roadRects) { const dx = Math.max(r.x0 - px, 0, px - r.x1), dz = Math.max(r.z0 - pz, 0, pz - r.z1); md = Math.min(md, dx * dx + dz * dz); }
+      if (md < sd) { sd = md; side = [k, yw]; }
+    }
+    const yaw = side[1], ns = side[0] === 'S' || side[0] === 'N';
+    const W = ns ? b.x1 - b.x0 : b.z1 - b.z0, D = ns ? b.z1 - b.z0 : b.x1 - b.x0;
+    const doorLx = S.look === 'warehouse' ? W / 2 - 3 : S.look === 'garage' ? W / 2 - 2.2 : S.look === 'boathouse' ? W / 2 - 2.4 : 0;
+    const fr = { cx, cz, yaw };
+    const [dx, dz] = poiToWorld(fr, doorLx, D / 2), fx = Math.sin(yaw), fz = Math.cos(yaw);
+    // how much sidewalk there is between the front wall and the road
+    let walk = 2;
+    for (let t = 0.5; t < 16; t += 0.25) { const qx = dx + fx * t, qz = dz + fz * t; if (roadRects.some((r) => qx >= r.x0 && qx <= r.x1 && qz >= r.z0 && qz <= r.z1)) { walk = t; break; } walk = t; }
+    const spot = Object.assign({}, S, { b, side: side[0], yaw, cx, cz, W, D, doorLx, door: [dx, dz], out: [dx + fx * 1.8, dz + fz * 1.8], along: [Math.cos(yaw), -Math.sin(yaw)], walk });
+    b.spot = spot; b.arch = 'spot'; b.h = S.H; b.mural = false;
+    spots[S.id] = spot;
+  }
+
   // ramps for bike stunts + jumps
   const ramps = [
     { x: 1075, z: -300, yaw: 0, w: 5, len: 9, h: 2.4 }, { x: 1075, z: 250, yaw: Math.PI, w: 5, len: 9, h: 2.4 },
@@ -561,7 +611,7 @@ export function buildMap() {
   }
   { const r = addRoad(Object.assign({ highway: true, service: true }, PORT.road)); link(r, [[r.from, r.at], [r.to, r.at]]); }
   const map = {
-    roads, nodes, edges, blocks, buildings, pois, parks, bridges, ramps, land: LAND, sand: SAND, roadRects, homes, spans,
+    roads, nodes, edges, blocks, buildings, pois, parks, bridges, ramps, land: LAND, sand: SAND, roadRects, homes, spans, spots,
     onLandRect, inRect,
   };
   // ------------------------------------------------ queries
@@ -606,6 +656,7 @@ export function buildMap() {
   map.findPath = (fromNode, toNode, plain = false) => aStar(nodes, edges, fromNode, toNode, plain); // plain: shortest distance, no avenue preference
   map.districtAt = (x, z) => DISTRICT_NAMES[district(x, z)] || 'Miami';
   map.poi = (id) => pois.find((p) => p.id === id);
+  map.spot = (id) => spots[id] || null;
   return map;
 }
 

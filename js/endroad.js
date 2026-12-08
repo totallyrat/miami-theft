@@ -453,7 +453,7 @@ export class EndRoad {
     const close = () => CS.cut(HQ.ox - 1.2, 1.75, HQ.oz + 9.6, tony.x, 1.6, tony.z);
     if (!short) { scr(); yield S('title', 'End of the Road. My masterpiece.', 3.2, 'point'); }
     twoShot(); yield S('wh', short ? 'His warehouse. Clear it, find the ledger.' : "One. His warehouse. Full of Barracudas. Salazar won't be there, he never gets his hands dirty. Clear it and find his ledger.", short ? 3 : 5.4, 'point');
-    scr(); yield S('visit', short ? 'La Brisa. He sees you, he runs.' : "Two. La Brisa, on the river. He has lunch there every day, same table. He'll see you coming and he'll run. Let him.", short ? 3 : 5.2);
+    scr(); yield S('visit', short ? 'La Brisa. He sees you, he runs.' : "Two. La Brisa, in Wynwood. He has lunch there every day, same table. He'll see you coming and he'll run. Let him.", short ? 3 : 5.2);
     close(); yield S('chase', short ? "Don't lose him." : "Three. You chase him. You stay on him. He'll run to the one place he thinks is safe.", short ? 2.4 : 4.6, 'talk');
     scr(); yield S('casino', short ? 'My casino. Go in after him.' : "Four. My casino. He's been buying my pit bosses for months. He thinks it's his already. When he runs in there, you go in after him.", short ? 3 : 5.6);
     twoShot(); yield S('pay', short ? 'Three million each.' : "Five. Three million. Each. My money. Don't ask why I'm generous, just say thank you.", short ? 2.6 : 4.6, 'shrug');
@@ -501,7 +501,7 @@ export class EndRoad {
         break;
       }
       case 'visit': {
-        head('2 · THE VISIT', 'La Brisa', 'On the river · he eats lunch here every day, same table, same view');
+        head('2 · THE VISIT', 'La Brisa', 'Wynwood · he eats lunch on the terrace every day, same table');
         c.fillStyle = '#ffffff'; c.beginPath(); c.arc(960, 360, 60, 0, 7); c.fill(); c.fillStyle = '#ff2f8a'; c.fillRect(950, 240, 20, 60); c.beginPath(); c.moveTo(860, 250); c.lineTo(1060, 250); c.lineTo(960, 200); c.fill();
         small('SALAZAR', 910, 450, 24, '#ffd23f'); small('He sees you → he runs', 60, 300, 32, '#fff');
         break;
@@ -696,7 +696,7 @@ export class EndRoad {
     if (!r || m.lead !== r.lead) return;
     switch (m.k) {
       case 'kill': { const set = m.set === 'ca' ? r.caGuards : r.whGuards, i = m.i | 0; (m.set === 'ca' ? r.caKilled : r.whKilled).add(i); const c = set[i]; if (c && !c.dead) { c.synced = true; c.health = 0; c.die(null, 'fist'); } break; }
-      case 'desk': if (!r.desk) { r.desk = true; G.ui.toast(`📒 ${who} found Salazar's ledger: La Brisa, on the river`, 4200); } break;
+      case 'desk': if (!r.desk) { r.desk = true; G.ui.toast(`📒 ${who} found Salazar's ledger: La Brisa, in Wynwood`, 4200); } break;
       case 'flee': if (!r.fled) this.flee(true); break;
       case 'car': if (r.chase && typeof m.s === 'number') { r.chase.netS = m.s; r.chase.netT = 0; } break;
       case 'arrive': if (!r.arrived) this.arriveCasino(); break;
@@ -791,21 +791,22 @@ export class EndRoad {
     P.spawnAt(cx - rx * 2.6 * sideK, cz - rz * 2.6 * sideK, Math.atan2(rx * sideK, rz * sideK));
     G.ui.fade();
     r.stage = 'wh';
-    this.whFacade();
     if (!G.missions.start(r.def, { noCall: true })) { this.end(false); return; }
     G.ui.toast('🦩 Your ride is at the curb. Salazar\'s warehouse is on the map.', 4200);
   }
-  whFacade() {
-    const r = this.run, d = this.whDoor(), b = new GeoBuilder();
-    b.push(new THREE.Matrix4().makeTranslation(d.x - Math.sin(d.yaw) * 1.4, 0, d.z - Math.cos(d.yaw) * 1.4).multiply(new THREE.Matrix4().makeRotationY(d.yaw)));
-    b.box(0, 0, -0.3, 9, 5.4, 0.4, 0x1b3a5c); b.box(0, 0, -0.08, 4.2, 3.6, 0.06, 0x8a9096, F.METAL);
-    for (let k = 0; k < 9; k++) b.box(0, 0.3 + k * 0.38, -0.04, 4.2, 0.03, 0.02, 0x5a6066);
-    b.box(0, 3.9, -0.05, 7.6, 1.0, 0.08, 0x10202e); b.box(0, 4.05, 0.0, 7.0, 0.7, 0.02, 0x29f0ff, F.EMIT);
-    b.pop();
-    const m = new THREE.Mesh(b.build(), MAT.city); this.scene.add(m); r.props.push(m);
+  // Salazar's warehouse and La Brisa are real buildings in the city (map.js SPOTS, built by spots.js)
+  whDoor() {
+    const s = G.map.spot('barracuda');
+    if (s) return { x: s.out[0], z: s.out[1], yaw: s.yaw, label: "Salazar's warehouse" };
+    const rd = G.map.nearestRoad(WH_AT[0], WH_AT[1]); return { x: rd.x, z: rd.z, yaw: 0, label: "Salazar's warehouse" };
   }
-  whDoor() { const rd = G.map.nearestRoad(WH_AT[0], WH_AT[1]), e = rd.edge, s = (WH_AT[0] - rd.x) * -e.dz + (WH_AT[1] - rd.z) * e.dx > 0 ? 1 : -1; return { x: rd.x - e.dz * 8 * s, z: rd.z + e.dx * 8 * s, yaw: Math.atan2(e.dz * s, -e.dx * s), label: "Salazar's warehouse" }; }
-  brisa() { const rd = G.map.nearestRoad(BRISA_AT[0], BRISA_AT[1]), e = rd.edge, s = (BRISA_AT[0] - rd.x) * -e.dz + (BRISA_AT[1] - rd.z) * e.dx > 0 ? 1 : -1; return { x: rd.x - e.dz * 9 * s, z: rd.z + e.dx * 9 * s, rx: rd.x, rz: rd.z, ex: e.dx, ez: e.dz, s, label: 'La Brisa' }; }
+  brisa() {
+    const s = G.map.spot('brisa');
+    const t = s && s.table ? s.table : { x: BRISA_AT[0], z: BRISA_AT[1] };
+    const o = s ? s.out : [t.x, t.z], rd = G.map.nearestRoad(o[0], o[1]), e = rd.edge;
+    const side = (o[0] - rd.x) * -e.dz + (o[1] - rd.z) * e.dx > 0 ? 1 : -1;  // which side of the road the restaurant is on
+    return { x: t.x, z: t.z, seat: s && s.seat, along: s ? s.along : [e.dx, e.dz], out: s ? [Math.sin(s.yaw), Math.cos(s.yaw)] : [0, 1], rx: rd.x, rz: rd.z, ex: e.dx, ez: e.dz, w: e.w, s: side, label: 'La Brisa' };
+  }
   casinoDoor() { const p = G.map.poi('casino'), [x, z] = poiToWorld(casinoFr(), 0, p.D / 2 + 3); return { x, z, label: 'The Flamingo Casino' }; }
   makeDef() {
     const r = this.run, self = this;
@@ -856,31 +857,25 @@ export class EndRoad {
     if (!r || r.desk) return;
     r.desk = true; this.send('desk');
     G.ui.toast("📒 Salazar's ledger: lunch at La Brisa, every day, same table", 4200);
-    setTimeout(() => { if (this.run === r) G.facetime.call('tony', "You found it? La Brisa. On the river. That snake eats lunch in public like a citizen. Go ruin his lunch.", null); }, 1500);
+    setTimeout(() => { if (this.run === r) G.facetime.call('tony', "You found it? La Brisa, in Wynwood. That snake eats lunch in public like a citizen. Go ruin his lunch.", null); }, 1500);
   }
 
   // ---------------------------------------------------------------- 2 · La Brisa: lunch, then he runs
   setupBrisa() {
     const r = this.run, B = this.brisa();
     if (r.sal) return;
-    // a little terrace on the sidewalk: a table, two chairs, an umbrella
-    const b = new GeoBuilder(), yaw = Math.atan2(B.ex, B.ez);
-    b.push(new THREE.Matrix4().makeTranslation(B.x, 0, B.z).multiply(new THREE.Matrix4().makeRotationY(yaw)));
-    b.box(0, 0, 0, 0.9, 0.75, 0.9, 0xf2f2f2); b.box(0, 0.75, 0, 1.0, 0.04, 1.0, 0xffffff);
-    b.cyl(0, 0.79, 0, 0.03, 1.6, 6, 0xdddddd); b.cyl(0, 2.3, 0, 1.6, 0.35, 10, 0xff5fa2, 255, 'y', 0.1);
-    for (const s of [-1, 1]) b.box(s * 0.9, 0, 0, 0.5, 0.45, 0.5, 0x3a2414);
-    b.box(-3, 0, 1.6, 6, 0.04, 0.05, 0xc9a75a, F.METAL);
-    b.pop();
-    const m = new THREE.Mesh(b.build(), MAT.city); this.scene.add(m); r.props.push(m);
-    const sal = r.sal = new Character('cit01', B.x - Math.sin(yaw + Math.PI / 2) * 0.8, B.z - Math.cos(yaw + Math.PI / 2) * 0.8, yaw + Math.PI / 2);
+    // his table on the terrace (the terrace itself is part of the building), Salazar in the chair facing it
+    const st = B.seat || { x: B.x + B.along[0] * 0.8, z: B.z + B.along[1] * 0.8, yaw: Math.atan2(-B.along[0], -B.along[1]) };
+    const sal = r.sal = new Character('cit01', st.x, st.z, st.yaw);
     Object.assign(sal, SAL_LOOK, { keep: true, mission: true, noCash: true, invulnerable: true, noCrime: true, name: 'Salazar' });
     sal.y = 0; sal.pose.activity = 'sit'; sal.brain = { update: (dt) => { if (!r.fled) { sal.physics(dt, 0, 0); sal.pose.activity = 'sit'; } } };
     G.npc.add(sal);
-    // his car at the curb, two Barracudas on the sidewalk
-    const car = G.vehicles.spawn('suv', B.rx - B.ez * 3.0 * B.s, B.rz + B.ex * 3.0 * B.s, yaw, 0xf4f4f4);
+    // his car at the curb in front, nose along the road; two Barracudas standing on the sidewalk by his table
+    const lane = Math.max(2.4, B.w / 2 - 1.8), yaw = Math.atan2(B.ex * B.s, B.ez * B.s);
+    const car = G.vehicles.spawn('suv', B.rx - B.ez * lane * B.s, B.rz + B.ex * lane * B.s, yaw, 0xf4f4f4);
     if (car) { Object.assign(car, { static: true, noEnter: true, keep: true, noSync: true, mission: true }); car.health = 1e9; r.salCar = car; }
     const group = r.brisaGroup = { alert: false };
-    r.brisaGuards = [[1.6, 1.4], [-1.8, 1.2]].map(([a, c2]) => this.guard(B.x + Math.cos(yaw) * a + Math.sin(yaw) * c2, B.z - Math.sin(yaw) * a + Math.cos(yaw) * c2, yaw, group, 'smg'));
+    r.brisaGuards = [-1.6, 1.6].map((k) => this.guard(B.x + B.along[0] * k * 1.4 + B.out[0] * 1.3, B.z + B.along[1] * k * 1.4 + B.out[1] * 1.3, Math.atan2(B.out[0], B.out[1]), group, 'smg'));
   }
   flee(fromNet) {
     const r = this.run;

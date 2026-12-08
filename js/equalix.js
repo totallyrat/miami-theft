@@ -43,12 +43,14 @@ const tower = () => (G.map.homes || []).find((h) => h.eqx);
 const towerDoor = (label = 'Equalix Tower') => () => { const H = tower(); const [x, z] = poiToWorld(frameOf(H), 0, H.D / 2 + 3); return { x, z, label }; };
 const road = (x, z, label) => () => { const r = G.map.nearestRoad(x, z); return { x: r.x, z: r.z, label }; };
 const hangarFront = (label = 'Whright Aviation, MIA') => () => ({ x: WHANGAR.x + 14, z: WHANGAR.z - WHANGAR.d / 2 - 12, label });
-// the safe house door is on the sidewalk next to the road; the chapter marker waits a few metres along from it
+// the safe houses are real buildings in the city (map.js SPOTS, built by spots.js): the door is in the front wall,
+// you stand on the sidewalk in front of it, and the chapter marker waits a few metres along the front
 function safeSpot(i) {
   const s = SAFE[i];
   if (!s.spot) {
-    const r = G.map.nearestRoad(s.at[0], s.at[1]), e = r.edge, off = e.w / 2 + 2.6;
-    s.spot = { x: r.x - e.dz * off, z: r.z + e.dx * off, yaw: Math.atan2(e.dz, -e.dx), along: [e.dx, e.dz] };
+    const m = G.map.spot('safe' + i);
+    if (m) s.spot = { x: m.out[0], z: m.out[1], yaw: m.yaw, along: m.along, door: m.door };
+    else { const r = G.map.nearestRoad(s.at[0], s.at[1]), e = r.edge, off = e.w / 2 + 2.6; s.spot = { x: r.x - e.dz * off, z: r.z + e.dx * off, yaw: Math.atan2(-e.dz, e.dx), along: [e.dx, e.dz], door: [r.x - e.dz * (off + 1.8), r.z + e.dx * (off + 1.8)] }; }
   }
   return s.spot;
 }
@@ -298,7 +300,7 @@ export class Equalix {
     this.safeMesh.visible = show;
     if (!show) return;
     const p = safeSpot(s.i);
-    this.safeMesh.position.set(p.x - Math.sin(p.yaw) * 1.4, Math.max(0, G.map.groundY(p.x, p.z)), p.z - Math.cos(p.yaw) * 1.4);
+    this.safeMesh.position.set(p.door[0] + Math.sin(p.yaw) * 0.16, Math.max(0, G.map.groundY(p.x, p.z)) + 0.15, p.door[1] + Math.cos(p.yaw) * 0.16); // gold frame + lamp on the door
     this.safeMesh.rotation.y = p.yaw;
     if (pc.vehicle || P.state !== 'alive' || G.cutscene.active || dist(p.x, p.z, pc.x, pc.z) > 2.4) return;
     G.places.setPrompt(this.restCd > 0 ? '🏠 Safe house (rested)' : `🏠 ${SAFE[s.i].name}: rest up`, this.restCd > 0 ? null : () => {

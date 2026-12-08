@@ -10,6 +10,7 @@ import { buildHomeExterior, buildCasinoExterior } from './buildings.js';
 import { buildArch, buildPlaza, buildSpan, text, textPx } from './archi.js';
 import { buildOutskirts } from './outskirts.js';
 import { buildGovTowerExterior } from './govbh.js';
+import { buildSpot } from './spots.js';
 import { buildMetro } from './metro.js';
 import { buildAirport } from './airport.js';
 
@@ -399,6 +400,7 @@ export class City {
   // ------------------------------------------------------------ buildings
   building(bd) {
     if (bd.home) { buildHomeExterior(this, bd); return; } // apartment towers have lobbies, floors, garages
+    if (bd.spot) { buildSpot(this, bd); return; }          // mission places (Salazar's warehouse, La Brisa, safe houses)
     if (bd.kind === 'fuera') { buildFueraHouse(this, bd); return; }
     if (bd.kind === 'mansion') { this.mansion(bd); return; }
     buildArch(this, bd); // everything else: see archi.js
