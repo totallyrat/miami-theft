@@ -54,6 +54,8 @@ import { SecVan } from './secvan.js';
 import { AutoLand } from './autoland.js';
 import { Elevator } from './elevator.js';
 import { Equalix } from './equalix.js';
+import { Moray } from './moray.js';
+import { BunkerRaid } from './bunkerraid.js';
 
 const $ = (id) => document.getElementById(id);
 // yield so the loading bar can paint; falls back to a timer if the tab is in the background
@@ -134,6 +136,8 @@ async function boot() {
   G.islandRaid = new IslandRaid(R.scene); // office job: the Island Raid
   G.secVan = new SecVan();               // office job: the Security Van Takedown
   G.equalix = new Equalix(R.scene);      // the Equalix storyline: the tower, safe houses, the finale
+  G.moray = new Moray(R.scene);          // inside the Moray: the bridge, the planning room, the moon bay
+  G.bunker = new BunkerRaid(R.scene);    // the Billionaire Bunker Raid (Tores Tower + Ironveil)
   G.admin = new Admin();
   G.timeScale = 1;
   G.indoors = buildIndoors();
@@ -360,6 +364,8 @@ function frame(now) {
     G.islandRaid.update(dt);
     G.secVan.update(dt);
     G.equalix.update(dt);
+    G.moray.update(dt);
+    G.bunker.update(dt);
     G.story.update(dt);
     G.cutscene.update(dt);
     G.scenes.update(dt);

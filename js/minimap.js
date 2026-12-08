@@ -349,7 +349,7 @@ export class Minimap {
     if (this._extras) return this._extras;
     const out = [];
     for (const H of G.map.homes || []) {
-      out.push({ type: 'home', tier: H.tier, cx: H.cx, cz: H.cz, name: H.name, ic: H.office ? '💼' : H.eqx ? '🏛' : H.tier === 'high' ? '🏙' : '🏠' });
+      out.push({ type: 'home', tier: H.tier, cx: H.cx, cz: H.cz, name: H.name, ic: H.office ? '💼' : H.eqx ? '🏛' : H.tores ? '🗼' : H.tier === 'high' ? '🏙' : '🏠' });
       if (H.garage) out.push({ type: 'pgarage', home: H, cx: H.garageX, cz: H.garageZ, name: H.name + ' garage' });
     }
     for (const B of G.map.bases || []) out.push({ type: 'base', cx: B.x, cz: B.z, name: B.name, ic: '⛁' });

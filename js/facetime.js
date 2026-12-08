@@ -16,8 +16,8 @@ const LOOKS = {
 };
 
 // contacts with a real (textured) character model: their FaceTime shows the actual person
-const REAL = { marisol: 'cit02', tony: 'tony', rosa: 'cit09', mike: 'cit03', neon: 'cit10', reyes: 'cop', zz: 'cit12', santo: 'boss', chato: 'homie2', reba: 'reba', pixel: 'cit03', wheels: 'cit10', knuckles: 'crew', colonel: 'cit04', voss: 'cit01', jeffery: 'cit06', whright: 'cit07' };
-const BG = { marisol: 'office', tony: 'mansion', rosa: 'garage', mike: 'bikes', neon: 'club', reyes: 'office', zz: 'warehouse', santo: 'street', chato: 'street', reba: 'docks', pixel: 'docks', wheels: 'docks', knuckles: 'docks', colonel: 'office', voss: 'office', jeffery: 'office', whright: 'office' };
+const REAL = { marisol: 'cit02', tony: 'tony', rosa: 'cit09', mike: 'cit03', neon: 'cit10', reyes: 'cop', zz: 'cit12', santo: 'boss', chato: 'homie2', reba: 'reba', pixel: 'cit03', wheels: 'cit10', knuckles: 'crew', colonel: 'cit04', voss: 'cit01', jeffery: 'cit06', whright: 'cit07', ruiz: 'cit06', tores: 'cit08' };
+const BG = { marisol: 'office', tony: 'mansion', rosa: 'garage', mike: 'bikes', neon: 'club', reyes: 'office', zz: 'warehouse', santo: 'street', chato: 'street', reba: 'docks', pixel: 'docks', wheels: 'docks', knuckles: 'docks', colonel: 'office', voss: 'office', jeffery: 'office', whright: 'office', ruiz: 'docks', tores: 'office' };
 
 function texMat(model) {
   const m = new THREE.ShaderMaterial({
@@ -177,6 +177,9 @@ export class FaceTime {
   // choices: [{ label, fn() -> { lines, choices } }]: buttons once the lines run out (Marisol's menu)
   call(contactId, text, onEnd, choices) {
     const lines = Array.isArray(text) ? text : String(text).match(/[^.!?]+[.!?]*\s*/g).map((s) => s.trim()).filter(Boolean);
+    // never ring over a cutscene: wait for it to end (give up waiting after ~40 s)
+    if (G.cutscene && G.cutscene.active && (this._held = (this._held || 0) + 1) < 50) { setTimeout(() => this.call(contactId, lines, onEnd, choices), 800); return; }
+    this._held = 0;
     const c = { id: contactId, lines, idx: 0, chars: 0, t: 0, phase: 'ringing', ringT: 0, onEnd, mouth: 0, blink: 2, look: 0, choices: choices || null };
     if (this.active) { this.queue.push(c); return; }
     this.start(c);
@@ -187,7 +190,7 @@ export class FaceTime {
     if (id === 'lumen') { G.phone.message('lumen', 'LUMEN does not take calls. LUMEN makes them.', null); return; }
     const m = G.missions.contactMissions(id).find((x) => !x.done && !x.locked);
     const C = CONTACTS[id];
-    const line = id === 'colonel' && G.milops ? G.milops.callLine() : (id === 'pixel' || id === 'voss') && G.aitakedown ? G.aitakedown.callLine(id) : G.story && G.story.lineFor(id) ? G.story.lineFor(id) : id === 'zz' ? "Zamazama Flex dispatch! There's always a gig. Check the Jobs app." : m ? `Hey. I've got something for you: "${m.m.title}". Sign up in your Jobs app if you're in.` : `You've done everything I asked. Respect. Enjoy Miami.`;
+    const line = id === 'ruiz' && G.moray ? G.moray.callLine() : id === 'tores' ? 'Rian Tores does not pick up for thieves.' : id === 'colonel' && G.milops ? G.milops.callLine() : (id === 'pixel' || id === 'voss') && G.aitakedown ? G.aitakedown.callLine(id) : G.story && G.story.lineFor(id) ? G.story.lineFor(id) : id === 'zz' ? "Zamazama Flex dispatch! There's always a gig. Check the Jobs app." : m ? `Hey. I've got something for you: "${m.m.title}". Sign up in your Jobs app if you're in.` : `You've done everything I asked. Respect. Enjoy Miami.`;
     if (line == null) return; // nobody picks up
     this.call(id, line, null);
     void C;

@@ -61,7 +61,7 @@ export class IronBrain {
 }
 
 // ---------------------------------------------------------------- Ironveil SUVs: ram you, a gunner leans out
-class ChaseBrain {
+export class ChaseBrain {
   constructor(mgr, c, v, gunner) { this.mgr = mgr; this.char = c; this.v = v; this.gunner = gunner; this.stuck = 0; this.reverse = 0; this.fireCd = rand(1.5, 2.5); this.seeT = 0; this.sees = false; this.path = null; this.pathT = 0; }
   onHurt() { }
   update(dt) {

@@ -19,6 +19,8 @@ export const CONTACTS = {
   santo: { name: 'El Santo', avatar: '🟢', color: '#2bd46a', bio: 'Runs San Fuerarara. Never raises his voice. Never has to.', story: true },
   chato: { name: 'Chato', avatar: '🛞', color: '#8be04e', bio: 'San Fuerarara. Lowriders, loyalty, bad jokes.', story: true },
   jeffery: { name: 'Jeffery Equalix', avatar: '🏛️', color: '#d4af37', bio: 'Equalix Capital. The gold tower is his. So, he says, is the rest of Miami. Eventually.', story: true },
+  ruiz: { name: 'Captain Ruiz', avatar: '⚓', color: '#29f0ff', bio: 'Skipper of the Moray. Forty years under water, about four words a day.' },
+  tores: { name: 'Rian Tores', avatar: '🗼', color: '#ff3040', bio: 'Real estate, crypto, two islands, one personality. Has a bunker under his tower. Had a vault in it.' },
   whright: { name: 'Whilliam Whright', avatar: '✈️', color: '#1d3f8a', bio: 'Whright Holdings, Whright Aviation, Whright everything. Hates Jeffery Equalix. Now hates you too.', story: true },
   reba: { name: 'Reba McReba', avatar: '💎', color: '#29f0ff', bio: 'Nobody has ever caught her. Nobody has ever seen her twice.', story: true },
   colonel: { name: 'Colonel Hayes', avatar: '🎖️', color: '#b8d06a', bio: 'Military Ops. Officially at a budget meeting in Virginia.', story: true },

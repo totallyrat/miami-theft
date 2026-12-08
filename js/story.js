@@ -198,9 +198,10 @@ class Storyline {
     setTimeout(() => {
       if (this.chapter > 0) return;
       const w = this.pin || this.current.where();
-      if (this.key === 'eqx') { const ln = ["Jeffery Equalix. Equalix Capital. You've made quite a name for yourself, and I collect names.", "Come up to my office. Equalix Tower, downtown. The gold one, the tallest. You can't miss it. That's the point."]; if (!G.facetime.active) G.facetime.call('jeffery', ln, () => G.minimap.setRoute(w.x, w.z, 'Equalix Tower')); else G.phone.message('jeffery', ln.join(' '), w); return; }
+      const busy = G.facetime.active || G.missions.active || G.cutscene.active;
+      if (this.key === 'eqx') { const ln = ["Jeffery Equalix. Equalix Capital. You've made quite a name for yourself, and I collect names.", "Come up to my office. Equalix Tower, downtown. The gold one, the tallest. You can't miss it. That's the point."]; if (!busy) G.facetime.call('jeffery', ln, () => G.minimap.setRoute(w.x, w.z, 'Equalix Tower')); else G.phone.message('jeffery', ln.join(' '), w); return; }
       if (this.key === 'gang') G.phone.message('chato', "Ey. Word travels. Come to Fuera Streets, west of Red Road. Look for the green S. I'll find you.", w);
-      else if (!G.facetime.active) G.facetime.call('reba', ["You don't know me. That's how I like it.", "I'm putting together a crew for something big. Come to Pier 9 at the Port. Look for the R."], () => G.minimap.setRoute(w.x, w.z, 'Reba'));
+      else if (!busy) G.facetime.call('reba', ["You don't know me. That's how I like it.", "I'm putting together a crew for something big. Come to Pier 9 at the Port. Look for the R."], () => G.minimap.setRoute(w.x, w.z, 'Reba'));
       else G.phone.message('reba', "I'm putting together a crew for something big. Pier 9, at the Port. Look for the R.", w);
     }, delay);
   }

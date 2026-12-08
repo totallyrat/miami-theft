@@ -31,12 +31,12 @@ export class Port {
     if (Math.abs(pc.x - 120) > 200 || Math.abs(pc.z - PORT.road.at) > 200) return;
     const o = PORT.office.door;
     if (dist(pc.x, pc.z, o[0], o[1]) < 2.2) {
-      if (this.owned()) G.places.setPrompt('⚓ Cutler Point Port: yours', () => G.ui.toast('⚓ The Moray is yours. She sails for the Island Raid: plan it on the screen in your office.', 4200));
+      if (this.owned()) G.places.setPrompt('⚓ Cutler Point Port: yours', () => G.ui.toast('⚓ The Moray is yours. Walk aboard from the south pier: the planning room, the bridge, the moon bay.', 4200));
       else G.places.setPrompt(`⚓ Buy Cutler Point Port (${fmtMoney(PORT.price)})`, () => this.openSale());
       return;
     }
     if (this.owned() && dist(pc.x, pc.z, PORT.board[0], PORT.board[1]) < 2.4 && !(G.islandRaid && G.islandRaid.wantsSub())) {
-      G.places.setPrompt('🌊 The Moray', () => G.ui.toast('🌊 The Moray only sails for the Island Raid. Plan it on the screen in your office.', 4200));
+      if (!this.away && G.moray) G.places.setPrompt('🌊 Board the Moray', () => G.moray.board());
     }
   }
   openSale() {

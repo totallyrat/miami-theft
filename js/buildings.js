@@ -416,7 +416,7 @@ export class Homes {
     if (pc.vehicle) return;
     // street level: lobby desks + lobby elevators
     for (const H of this.homes) {
-      if (H.office || H.eqx) continue; // offices.js / equalix.js run those lobbies
+      if (H.office || H.eqx || H.tores) continue; // offices.js / equalix.js run those lobbies (Tores Tower has none)
       if (Math.abs(pc.x - H.cx) > H.W + 10 || Math.abs(pc.z - H.cz) > H.D + 10 || !H.lobby) continue;
       const fr = frameOf(H);
       const [dx, dz] = poiToWorld(fr, H.lobby.deskL, H.lobby.lz0 + 5.0);

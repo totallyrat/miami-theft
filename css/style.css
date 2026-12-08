@@ -602,19 +602,19 @@ body.cutscene #hud > *:not(#toasts):not(#bigtext):not(#tags), body.cutscene #tou
 .qr:hover { background: #d4e6ff; }
 
 /* ---------- Heists */
-#heisthud, #isleHud, #vanHud { position: absolute; top: 64px; right: 12px; width: min(320px, 46vw); background: rgba(14, 10, 18, 0.78); border: 1px solid rgba(255, 47, 160, 0.45); border-radius: 0; padding: 8px 12px; color: #fff; pointer-events: none; z-index: 5; font-size: 12px; }
-#heisthud .hh-t, #isleHud .hh-t, #vanHud .hh-t { font-weight: 900; color: #ff5fb4; font-size: 12px; letter-spacing: 0.02em; }
-#heisthud .hh-o, #isleHud .hh-o, #vanHud .hh-o { font-size: 14px; font-weight: 700; margin-top: 3px; line-height: 1.25; }
-#heisthud .hh-v, #isleHud .hh-v, #vanHud .hh-v { margin-top: 6px; font-size: 22px; font-weight: 900; color: #3dff8b; }
-#heisthud .hh-v.hot, #isleHud .hh-v.hot, #vanHud .hh-v.hot { color: #ff4d4d; animation: blink 0.5s steps(2) infinite; }
-#heisthud .hh-b, #isleHud .hh-b, #vanHud .hh-b, #heisthud .hh-m, #isleHud .hh-m, #vanHud .hh-m { margin-top: 4px; opacity: 0.9; }
-#heisthud .hh-l, #isleHud .hh-l, #vanHud .hh-l { margin-top: 4px; font-size: 12px; letter-spacing: 1px; }
-#heisthud .hh-l small, #isleHud .hh-l small, #vanHud .hh-l small { letter-spacing: 0; opacity: 0.7; font-size: 10px; text-transform: uppercase; }
-#heisthud .hh-s, #isleHud .hh-s, #vanHud .hh-s, #heisthud .hh-c, #isleHud .hh-c, #vanHud .hh-c { display: flex; align-items: center; gap: 6px; margin-top: 6px; flex-wrap: wrap; }
-#heisthud .hh-s i, #isleHud .hh-s i, #vanHud .hh-s i, #heisthud .hh-c i, #isleHud .hh-c i, #vanHud .hh-c i { flex: 1; min-width: 80px; height: 6px; background: rgba(255, 255, 255, 0.15); border-radius: 0; overflow: hidden; display: block; }
-#heisthud .hh-s i b, #isleHud .hh-s i b, #vanHud .hh-s i b { display: block; height: 100%; background: #ffd23f; }
-#heisthud .hh-c i b, #isleHud .hh-c i b, #vanHud .hh-c i b { display: block; height: 100%; background: #3dff8b; }
-#heisthud .hh-s small, #isleHud .hh-s small, #vanHud .hh-s small { width: 100%; color: #ffb3b3; }
+#heisthud, #isleHud, #vanHud , #bunkerHud { position: absolute; top: 64px; right: 12px; width: min(320px, 46vw); background: rgba(14, 10, 18, 0.78); border: 1px solid rgba(255, 47, 160, 0.45); border-radius: 0; padding: 8px 12px; color: #fff; pointer-events: none; z-index: 5; font-size: 12px; }
+#heisthud .hh-t, #isleHud .hh-t, #vanHud .hh-t, #bunkerHud .hh-t { font-weight: 900; color: #ff5fb4; font-size: 12px; letter-spacing: 0.02em; }
+#heisthud .hh-o, #isleHud .hh-o, #vanHud .hh-o, #bunkerHud .hh-o { font-size: 14px; font-weight: 700; margin-top: 3px; line-height: 1.25; }
+#heisthud .hh-v, #isleHud .hh-v, #vanHud .hh-v, #bunkerHud .hh-v { margin-top: 6px; font-size: 22px; font-weight: 900; color: #3dff8b; }
+#heisthud .hh-v.hot, #isleHud .hh-v.hot, #vanHud .hh-v.hot, #bunkerHud .hh-v.hot { color: #ff4d4d; animation: blink 0.5s steps(2) infinite; }
+#heisthud .hh-b, #isleHud .hh-b, #vanHud .hh-b, #bunkerHud .hh-b, #heisthud .hh-m, #isleHud .hh-m, #vanHud .hh-m, #bunkerHud .hh-m { margin-top: 4px; opacity: 0.9; }
+#heisthud .hh-l, #isleHud .hh-l, #vanHud .hh-l, #bunkerHud .hh-l { margin-top: 4px; font-size: 12px; letter-spacing: 1px; }
+#heisthud .hh-l small, #isleHud .hh-l small, #vanHud .hh-l small, #bunkerHud .hh-l small { letter-spacing: 0; opacity: 0.7; font-size: 10px; text-transform: uppercase; }
+#heisthud .hh-s, #isleHud .hh-s, #vanHud .hh-s, #bunkerHud .hh-s, #heisthud .hh-c, #isleHud .hh-c, #vanHud .hh-c, #bunkerHud .hh-c { display: flex; align-items: center; gap: 6px; margin-top: 6px; flex-wrap: wrap; }
+#heisthud .hh-s i, #isleHud .hh-s i, #vanHud .hh-s i, #bunkerHud .hh-s i, #heisthud .hh-c i, #isleHud .hh-c i, #vanHud .hh-c i, #bunkerHud .hh-c i { flex: 1; min-width: 80px; height: 6px; background: rgba(255, 255, 255, 0.15); border-radius: 0; overflow: hidden; display: block; }
+#heisthud .hh-s i b, #isleHud .hh-s i b, #vanHud .hh-s i b, #bunkerHud .hh-s i b { display: block; height: 100%; background: #ffd23f; }
+#heisthud .hh-c i b, #isleHud .hh-c i b, #vanHud .hh-c i b, #bunkerHud .hh-c i b { display: block; height: 100%; background: #3dff8b; }
+#heisthud .hh-s small, #isleHud .hh-s small, #vanHud .hh-s small, #bunkerHud .hh-s small { width: 100%; color: #ffb3b3; }
 .hb-sec { margin: 12px 0 6px; font-size: 11px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; opacity: 0.7; }
 .hb-row { display: flex; gap: 8px; flex-wrap: wrap; }
 .hb-o { flex: 1 1 180px; text-align: left; border: 1px solid rgba(255, 255, 255, 0.15); background: rgba(255, 255, 255, 0.05); color: inherit; border-radius: 0; padding: 9px 10px; cursor: pointer; }
@@ -650,7 +650,7 @@ body.godmode #hud::after { content: '🛡️ GOD'; position: absolute; left: 50%
    ===================================================================================== */
 :root { --panel: rgba(0, 0, 0, 0.78); --line: rgba(255, 255, 255, 0.08); --gta-blue: #2d6eb9; --gta-green: #72cc72; --gta-gold: #f0c850; --gta-red: #d64545;
   font-family: "Barlow Condensed", "Arial Narrow", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
-h1, h2, h3, #bigtext b, .logo span, .cta, #money, #heisthud .hh-t, #isleHud .hh-t, #vanHud .hh-t, #lobbypanel .lp-h b { font-family: "Oswald", "Arial Narrow", Impact, sans-serif; }
+h1, h2, h3, #bigtext b, .logo span, .cta, #money, #heisthud .hh-t, #isleHud .hh-t, #vanHud .hh-t, #bunkerHud .hh-t, #lobbypanel .lp-h b { font-family: "Oswald", "Arial Narrow", Impact, sans-serif; }
 #dialog button, #menu button, #fullmap button, #lobbypanel button, #invbar button { border-radius: 0 !important; }
 .toast { background: rgba(0, 0, 0, 0.82); border: 0; border-left: 3px solid #fff; text-align: left; font-size: 15px; backdrop-filter: none; -webkit-backdrop-filter: none; }
 #prompt { background: rgba(0, 0, 0, 0.82); border: 0; }
@@ -678,9 +678,9 @@ h1, h2, h3, #bigtext b, .logo span, .cta, #money, #heisthud .hh-t, #isleHud .hh-
 .hb-o.on small { opacity: 0.8; }
 .ar-go, .adm-b { background: #fff; color: #000; text-transform: uppercase; }
 .adm-b.ghost { background: rgba(255, 255, 255, 0.12); color: #fff; }
-#heisthud, #isleHud, #vanHud, #airhud, #racehud { background: rgba(0, 0, 0, 0.78); border: 0; border-left: 3px solid var(--gta-blue); }
-#heisthud .hh-t, #isleHud .hh-t, #vanHud .hh-t { color: #fff; text-transform: uppercase; font-weight: 600; letter-spacing: 1px; }
-#heisthud .hh-c.bad, #isleHud .hh-c.bad, #vanHud .hh-c.bad { color: #ff8a8a; font-weight: 700; }
+#heisthud, #isleHud, #vanHud, #bunkerHud, #airhud, #racehud { background: rgba(0, 0, 0, 0.78); border: 0; border-left: 3px solid var(--gta-blue); }
+#heisthud .hh-t, #isleHud .hh-t, #vanHud .hh-t, #bunkerHud .hh-t { color: #fff; text-transform: uppercase; font-weight: 600; letter-spacing: 1px; }
+#heisthud .hh-c.bad, #isleHud .hh-c.bad, #vanHud .hh-c.bad, #bunkerHud .hh-c.bad { color: #ff8a8a; font-weight: 700; }
 /* the main menu + loading screen */
 .cta { background: #fff; color: #000; box-shadow: none; text-transform: uppercase; font-style: normal; }
 #menu { background: rgba(0, 0, 0, 0.55); }
@@ -829,3 +829,10 @@ body.inlobby #hud, body.inlobby #phone, body.inlobby #touch { visibility: hidden
 .app-raceg .ib2 { background: #26262e; } .app-raceg .ib2.add { background: #1fb83f; }
 .app-raceg .ibtn.danger { background: transparent; border-color: #ff3b3055; }
 .app-race input[type=text] { margin: 2px 0 2px !important; }
+
+/* the Bunker Raid: 40 m down (a blue murk over everything), the Moray's periscope */
+#seaTint { position: fixed; inset: 0; pointer-events: none; opacity: 0; transition: opacity 0.6s; z-index: 2; background: radial-gradient(ellipse at 50% 30%, rgba(30, 110, 140, 0.08), rgba(0, 22, 40, 0.55) 60%, rgba(0, 6, 14, 0.88) 100%); }
+#seaTint.on { opacity: 1; }
+body.scope::after { content: ''; position: fixed; inset: 0; pointer-events: none; z-index: 2; background: radial-gradient(circle at 50% 50%, transparent 0 33vmin, rgba(0, 0, 0, 0.6) 34vmin, #000 36vmin); }
+body.scope::before { content: ''; position: fixed; left: 50%; top: 50%; width: 52vmin; height: 52vmin; transform: translate(-50%, -50%); pointer-events: none; z-index: 2;
+  background: linear-gradient(rgba(0, 0, 0, 0.55), rgba(0, 0, 0, 0.55)) center / 1px 100% no-repeat, linear-gradient(rgba(0, 0, 0, 0.55), rgba(0, 0, 0, 0.55)) center / 100% 1px no-repeat; }

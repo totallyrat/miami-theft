@@ -1,0 +1,1233 @@
+// The Billionaire Bunker Raid (the planning table aboard the Moray, moray.js). Rian Tores built himself a bunker far
+// under Tores Tower on the bay, with a secret sea gate for his own submarine. We go in the same way:
+//   the dive -> his sea gate, 40 m down (Pixel hacks it open) -> the sub pen inside: guards, the keycard in the
+//   security booth -> the hallway (follow the signs) -> the vault antechamber: cover Pixel while he hacks the vault,
+//   waves of 3 -> the room seals, the vault swings open -> up to $3,000,000 -> the seal fails: back through the bunker
+//   to the Moray, out through the sea gate, home to Cutler Point.
+// Stealthy (vision, suspicion, takedowns from behind) or loud. Solo, with Pixel. Once every 20 minutes; until then
+// Tores has Ironveil (Voss's private army) watching his tower, and they come for you if you go near it.
+// The sea gate set + the bunker are built far outside the map like the other heist levels.
+import * as THREE from './three.js';
+import { G, bus, dist, rand, pick, angDiff, fmtMoney } from './game.js';
+import { GeoBuilder, F } from './models.js';
+import { MAT } from './render.js';
+import { Character } from './characters.js';
+import { PORT } from './map.js';
+import { box, wall, solid, sign } from './casinobh.js';
+import { glowMat } from './vossbunker.js';
+import { subMesh, lootMesh } from './island.js';
+import { ChaseBrain, IronBrain } from './aitakedown.js';
+import { frameOf, wbox, xz } from './buildings.js';
+import { DECK_Y, HATCH_Z, waterMat, dolly, follow, stroll, climb, tween, addHatch, swingLid, ease } from './moray.js';
+
+export const BUNK = { id: 'TORES', label: 'Tores Bunker', ox: 18000, oz: 0, W: 46, D: 142, H: 6.2, floor: 0x2e2c2a, wall: 0xd6cfc2, camMax: 3.4 };
+export const SEA = { id: 'SEAGATE', label: 'Biscayne Bay, 40 m down', ox: 20000, oz: 0, W: 90, D: 300, H: 46, floor: 0x1a2628, wall: 0x0a1a22, camMax: 3 };
+export const COOLDOWN = 20 * 60;
+const PAY_EACH = 500000, IRON_R = 170, HACK_T = 75, WAVES = 4;
+const GUARD = 'cit04', SUIT = { paint: [0.07, 0.07, 0.08], paint2: [0.1, 0.1, 0.12] }, PIXEL = 'cit03', PIXEL_LOOK = { paint: [0.2, 0.75, 0.35] };
+const IRON = 'swat';
+const STONE = 0xd6cfc2, CONC = 0x8a8d90, DARK = 0x16181c, GOLD = 0xc9a75a, YEL = 0xffc21f, RED = 0xff2a3a;
+const BX = (x, z) => [BUNK.ox + x, BUNK.oz + z];
+const los = (ax, ay, az, bx, by, bz) => { const dx = bx - ax, dy = by - ay, dz = bz - az, l = Math.hypot(dx, dy, dz) || 1; return G.city.raycast(ax, ay, az, dx / l, dy / l, dz / l, l) >= l - 0.6; };
+const fmtT = (t) => `${Math.floor(Math.max(0, t) / 60)}:${String(Math.floor(Math.max(0, t) % 60)).padStart(2, '0')}`;
+const tower = () => (G.map.homes || []).find((h) => h.tores);
+
+// the bunker, local coords (x across, z from the sea gate in the south to the vault in the north)
+const SUB_AT = { x: -10, z: -45, y: -1.15 }, TSUB_AT = { x: -18.5, z: -47 }, IGATE = { x: -10, y: -0.8, z: -71, R: 6.4 };
+const PLANK_Z = SUB_AT.z + HATCH_Z, DOCK_EDGE = -5;
+const BOOTH = { x0: 15, z0: -38, x1: 23, z1: -30 }, CARD = { x: 20.6, z: -34 }, DOOR = { x: 12, z: -21 }, READER = { x: 14.1, z: -21.25 };
+const ANTE = { z0: 34, z1: 58 }, VAULT = { x: 0, y: 3.0, z: 58, R: 2.85 }, CONSOLE = { x: -4.5, z: 55.7 }, PIXEL_AT = { x: -4.5, z: 54.95 };
+const SHUT = [{ x: -12, z: 34, axis: 'x', w: 3.2 }, { x: 18, z: 46, axis: 'z', w: 4.2 }];
+const LOOT = [
+  { x: -7.4, z: 62, kind: 'cash', label: 'a pallet of hundreds' }, { x: -7.4, z: 66.5, kind: 'gold', label: 'gold bars' },
+  { x: 7.4, z: 62, kind: 'gems', label: 'a case of diamonds' }, { x: 7.4, z: 66.5, kind: 'bonds', label: 'bearer bonds' },
+  { x: -3, z: 69.6, kind: 'gold', label: 'more gold' }, { x: 3, z: 69.6, kind: 'cash', label: 'the emergency cash' },
+];
+const PEN_GUARDS = [
+  { path: [[3, -66], [3, -48]] }, { post: [10, -62, 0] }, { post: [17, -24, Math.PI] }, { path: [[0, -45], [13, -45]] }, { post: [21.6, -36.4, -Math.PI / 2], boss: true },
+];
+const HALL_GUARDS = [{ path: [[-12, 8], [-12, 30]] }, { post: [12, 2.5, -Math.PI / 2] }];
+
+// ---------------------------------------------------------------- geometry helpers
+// half of a round gate (strips), the seam on x = 0; side +1 east half, -1 west half
+function gateHalf(R, side, depth, col) {
+  const b = new GeoBuilder(), n = 22;
+  for (let i = 0; i < n; i++) {
+    const y0 = -R + (2 * R) * i / n, y1 = -R + (2 * R) * (i + 1) / n, ym = (y0 + y1) / 2, w = Math.sqrt(Math.max(0, R * R - ym * ym));
+    b.boxMM(side > 0 ? 0 : -w, y0, -depth / 2, side > 0 ? w : 0, y1, depth / 2, col, F.METAL);
+    b.boxMM(side > 0 ? 0 : -0.5, y0, -depth / 2 - 0.03, side > 0 ? 0.5 : 0, y1, depth / 2 + 0.03, i % 2 ? DARK : YEL);
+  }
+  for (let k = 0; k < 5; k++) { const y = -R * 0.6 + k * R * 0.3; b.cyl(side * R * 0.55, y, -depth / 2 - 0.12, R * 0.05, 0.14, 8, 0x5a5f66, F.METAL, 'z'); }
+  return new THREE.Mesh(b.build(), MAT.lite);
+}
+// a wall plate with a round hole (strips either side of the circle), centred cx, cy at z, half-width hw, y0..y1
+function holePlate(b, cx, cy, z, R, hw, y0, y1, col, depth = 0.6) {
+  const n = Math.ceil((y1 - y0) / 0.25);
+  for (let i = 0; i < n; i++) {
+    const a = y0 + (y1 - y0) * i / n, c = y0 + (y1 - y0) * (i + 1) / n, ym = (a + c) / 2, dy = ym - cy;
+    const w = Math.abs(dy) < R ? Math.sqrt(R * R - dy * dy) : 0;
+    if (w <= 0) { b.boxMM(cx - hw, a, z - depth / 2, cx + hw, c, z + depth / 2, col); continue; }
+    b.boxMM(cx - hw, a, z - depth / 2, cx - w, c, z + depth / 2, col); b.boxMM(cx + w, a, z - depth / 2, cx + hw, c, z + depth / 2, col);
+  }
+}
+// a chunky ring of boxes around a circle (a gate frame / lock ring), in the x-y plane at z
+function ring(b, cx, cy, z, R, thick, depth, col, n = 24, flag = F.METAL) {
+  for (let k = 0; k < n; k++) {
+    const a = k / n * Math.PI * 2;
+    b.push(new THREE.Matrix4().makeTranslation(cx + Math.cos(a) * R, cy + Math.sin(a) * R, z).multiply(new THREE.Matrix4().makeRotationZ(a)));
+    b.box(0, -R * Math.PI / n - 0.05, 0, thick, 2 * R * Math.PI / n + 0.1, depth, col, flag);
+    b.pop();
+  }
+}
+function lampAt(lv, x, z, y, w = 1.6) { const L = lv.L; box(lv, x - w / 2, z - 0.15, x + w / 2, z + 0.15, y - 0.1, y, 0xfff6e0, F.EMIT, { bottom: true }); lv.lights.push(L.ox + x, y - 0.4, L.oz + z); }
+// a chevron arrow on a wall plate (dir: 'L', 'R', 'U' as you look at it), with VAULT under it
+function arrowSign(lv, x, y, z, faces, dir) {
+  const L = lv.L, yaw = { S: 0, N: Math.PI, E: Math.PI / 2, W: -Math.PI / 2 }[faces], b = lv.b;
+  b.push(new THREE.Matrix4().makeTranslation(L.ox + x, 0, L.oz + z).multiply(new THREE.Matrix4().makeRotationY(yaw)));
+  b.box(0, y - 0.55, -0.03, 1.5, 1.25, 0.05, 0x1a1712);
+  b.box(0, y - 0.56, -0.035, 1.56, 1.27, 0.04, GOLD, F.METAL);
+  const rot = dir === 'L' ? Math.PI : dir === 'U' ? Math.PI / 2 : 0;
+  b.push(new THREE.Matrix4().makeTranslation(0, y + 0.2, 0.01).multiply(new THREE.Matrix4().makeRotationZ(rot)));
+  b.box(-0.15, -0.04, 0, 0.6, 0.09, 0.02, 0xffd77a, F.EMIT);
+  for (const s of [-1, 1]) { b.push(new THREE.Matrix4().makeTranslation(0.14, 0, 0).multiply(new THREE.Matrix4().makeRotationZ(s * 0.78))); b.box(-0.14, -0.045, 0, 0.32, 0.09, 0.02, 0xffd77a, F.EMIT); b.pop(); }
+  b.pop();
+  b.pop();
+  sign(lv, 'VAULT', x + (faces === 'E' ? 0.02 : faces === 'W' ? -0.02 : 0), y - 0.45, z + (faces === 'S' ? 0.02 : faces === 'N' ? -0.02 : 0), faces, 1.2, 0xffd77a, 0x1a1712, 0.4);
+}
+
+// ---------------------------------------------------------------- the bunker
+function buildBunker(lv) {
+  const L = lv.L, hw = L.W / 2, hd = L.D / 2, b = lv.b, P = lv.pts;
+  // floor (the pen basin is a pit), ceiling, the outer walls
+  box(lv, DOCK_EDGE, -hd, hw, -21, 0, 0.02, 0x3a3c3f);
+  box(lv, -hw, -21, hw, hd, 0, 0.02, L.floor);
+  box(lv, -hw, -hd, hw, hd, L.H, L.H + 0.3, 0x2a2c30, 255, { top: false, bottom: true });
+  const ow = (x0, z0, x1, z1, col) => wall(lv, x0, z0, x1, z1, col);
+  ow(-hw - 0.4, hd, hw + 0.4, hd + 0.4, STONE); ow(-hw - 0.4, -hd, -hw, hd, CONC); ow(hw, -hd, hw + 0.4, hd, CONC);
+  // ---- the sub pen: the basin, the inner sea gate in the south wall, the dock, the booth
+  box(lv, -hw, -hd, DOCK_EDGE, -21, -7, -6.95, 0x0a1416);
+  box(lv, DOCK_EDGE - 0.3, -hd, DOCK_EDGE, -21, -7, 0.02, 0x5a5d60); // the dock wall going down into the water
+  box(lv, DOCK_EDGE - 0.35, -hd, DOCK_EDGE + 0.05, -21, 0.02, 0.12, YEL);
+  box(lv, -hw, -21.4, DOCK_EDGE, -21, -7, 0, CONC);
+  holePlate(b, L.ox + IGATE.x, IGATE.y, L.oz - hd + 0.3, IGATE.R + 0.1, hw, -7, L.H, 0x6a6d70, 0.6);
+  b.boxMM(L.ox + DOCK_EDGE, -7, L.oz - hd, L.ox + hw, L.H, L.oz - hd + 0.6, 0x6a6d70);
+  G.city.collider(L.ox - hw, L.oz - hd - 0.4, L.ox + hw, L.oz - hd + 0.6, L.H, 'wall', -1);
+  ring(b, L.ox + IGATE.x, IGATE.y, L.oz - hd + 0.75, IGATE.R + 0.35, 0.7, 0.5, 0x3a3d42);
+  sign(lv, 'SEA GATE', IGATE.x, 5.4, -hd + 0.68, 'S', 3.4, 0xffffff, 0x8a1a1a, 0.6);
+  // behind the gate: the flooded tunnel out to sea (dim strip lights fading into the dark)
+  const tx0 = IGATE.x - 8, tx1 = IGATE.x + 8, tz = -hd - 0.4, tl = 46;
+  box(lv, tx0 - 0.3, tz - tl, tx0, tz, -7, L.H + 1, 0x24292c); box(lv, tx1, tz - tl, tx1 + 0.3, tz, -7, L.H + 1, 0x24292c);
+  box(lv, tx0, tz - tl, tx1, tz, L.H + 1, L.H + 1.3, 0x1c2124, 255, { bottom: true }); box(lv, tx0, tz - tl, tx1, tz, -7, -6.95, 0x081012);
+  box(lv, tx0, tz - tl - 0.3, tx1, tz - tl, -7, L.H + 1, 0x061014);
+  for (let k = 0; k < 6; k++) { const z = tz - 4 - k * 7, c = k < 3 ? 0x8ff8ff : 0x2a8a9a; box(lv, tx0, z - 1.2, tx0 + 0.05, z, 2.0, 2.2, c, F.EMIT); box(lv, tx1 - 0.05, z - 1.2, tx1, z, 2.0, 2.2, c, F.EMIT); }
+  // the railing along the dock edge (a gap by the gangplank is closed by a little gate: board from the prompt)
+  for (let z = -hd + 1; z < -21.5; z += 2.5) box(lv, DOCK_EDGE + 0.15, z - 0.04, DOCK_EDGE + 0.23, z + 0.04, 0, 1.05, 0xc8ccd2, F.METAL);
+  box(lv, DOCK_EDGE + 0.12, -hd + 0.8, DOCK_EDGE + 0.26, -21.4, 1.0, 1.08, YEL, F.METAL);
+  G.city.collider(L.ox + DOCK_EDGE - 0.3, L.oz - hd, L.ox + DOCK_EDGE + 0.3, L.oz - 21, 1.2, 'wall', -1);
+  // the gangplank across to the Moray (rails both sides)
+  box(lv, SUB_AT.x + 1.0, PLANK_Z - 0.6, DOCK_EDGE, PLANK_Z + 0.6, 0.0, 0.1, 0x6a5a3a);
+  for (const s of [-1, 1]) box(lv, SUB_AT.x + 1.0, PLANK_Z + s * 0.6 - 0.03, DOCK_EDGE, PLANK_Z + s * 0.6 + 0.03, 0.9, 0.95, 0xc8ccd2, F.METAL);
+  P.board = { x: L.ox + DOCK_EDGE + 0.8, z: L.oz + PLANK_Z };
+  // dock clutter: crates, pallets, a crane, barrels, mooring bollards; walls with pipes
+  for (const [x, z, s] of [[2, -60, 1.2], [3.6, -60, 0.9], [2.6, -58.4, 1.0], [20, -66, 1.3], [20, -63.6, 1.1], [8, -48, 1.0], [9.4, -48.6, 0.8], [-2, -26, 1.0], [18, -50, 1.2]]) solid(lv, x - 0.6 * s, z - 0.6 * s, x + 0.6 * s, z + 0.6 * s, 1.2 * s, 0x6a5a3a);
+  for (const [x, z] of [[14, -58], [14.8, -58], [14.4, -57.2], [6, -30], [6.8, -30]]) { b.cyl(L.ox + x, 0, L.oz + z, 0.32, 1.0, 10, 0x2a5a8a, F.METAL); G.city.collider(L.ox + x - 0.32, L.oz + z - 0.32, L.ox + x + 0.32, L.oz + z + 0.32, 1.0, 'wall', -1); }
+  for (const z of [-62, -52, -38, -28]) b.cyl(L.ox + DOCK_EDGE + 0.8, 0, L.oz + z, 0.22, 0.5, 10, 0x2a2c30, F.METAL);
+  box(lv, 21.5, -70, 22.3, -69.2, 0, L.H, YEL, F.METAL); box(lv, -4, -70, 22.3, -69.2, L.H - 0.9, L.H - 0.5, YEL, F.METAL);
+  for (const y of [1.4, 1.7, 4.4]) b.cyl(L.ox + hw - 0.3, y, L.oz - hd, 0.1, 50, 8, y > 4 ? 0x8a7a5a : 0x5a7a8a, F.METAL, 'z');
+  sign(lv, 'TORES', 4, 4.2, -21.45, 'N', 6, 0xffffff, 0x8a1a1a, 1.3);
+  sign(lv, 'DOCK 1', DOCK_EDGE + 2.5, 3.2, -hd + 0.65, 'S', 2.4, 0x111111, YEL, 0.5);
+  // the security booth: glass walls, a desk, monitors (the keycard sits on the desk)
+  const glass = (x0, z0, x1, z1) => { box(lv, x0, z0, x1, z1, 0.9, 2.6, 0x9fd8ff, F.GLASS); box(lv, x0, z0, x1, z1, 0, 0.9, 0x3a3d42); box(lv, x0, z0, x1, z1, 2.6, 2.8, 0x3a3d42); G.city.collider(L.ox + Math.min(x0, x1), L.oz + Math.min(z0, z1), L.ox + Math.max(x0, x1), L.oz + Math.max(z0, z1), 2.8, 'wall', -1); };
+  glass(BOOTH.x0, BOOTH.z1 - 0.1, BOOTH.x1, BOOTH.z1); glass(BOOTH.x0, BOOTH.z0, BOOTH.x1, BOOTH.z0 + 0.1);
+  glass(BOOTH.x0, BOOTH.z0, BOOTH.x0 + 0.1, -35.2); glass(BOOTH.x0, -33.0, BOOTH.x0 + 0.1, BOOTH.z1);
+  box(lv, BOOTH.x0, BOOTH.z0, BOOTH.x1, BOOTH.z1, 2.8, 2.9, 0x2a2c30);
+  solid(lv, 19.9, -36.2, 22.6, -31.8, 0.85, 0x2a2420);
+  for (let k = 0; k < 3; k++) box(lv, 22.5, -35.6 + k * 1.3, 22.6, -34.6 + k * 1.3, 1.0, 1.7, 0x3a8aff, F.EMIT);
+  sign(lv, 'SECURITY', 19, 3.1, BOOTH.z1 + 0.02, 'S', 2.6, 0xffffff, 0x1d2a3a, 0.45);
+  // the hallway door: a heavy door that slides up (its own mesh); the card reader; hazard frame
+  ow(-hw, -21.2, DOOR.x - 1.2, -20.8, STONE); ow(DOOR.x + 1.2, -21.2, hw, -20.8, STONE);
+  box(lv, DOOR.x - 1.2, -21.2, DOOR.x + 1.2, -20.8, 3.0, L.H, STONE);
+  for (const s of [-1, 1]) box(lv, DOOR.x + s * 1.2 - 0.08, -21.3, DOOR.x + s * 1.2 + 0.08, -20.7, 0, 3.0, YEL, F.METAL);
+  box(lv, DOOR.x - 1.28, -21.3, DOOR.x + 1.28, -20.7, 2.95, 3.08, YEL, F.METAL);
+  box(lv, READER.x - 0.14, -21.32, READER.x + 0.14, -21.2, 1.15, 1.55, 0x2a2c30, F.METAL);
+  P.reader = { x: L.ox + READER.x, y: 1.45, z: L.oz - 21.34 };
+  // ---- the hallway: up, a left turn, up again (low ceilings, wall lights, signs to the vault)
+  const hwall = (x0, z0, x1, z1) => ow(x0, z0, x1, z1, STONE);
+  hwall(10.2, -21, 10.5, 1); hwall(13.5, -21, 13.8, 4.3); hwall(-10.5, 4, 13.8, 4.3); hwall(-13.8, 0.7, 10.5, 1); hwall(-13.8, 0.7, -13.5, 34); hwall(-10.5, 4, -10.2, 34);
+  for (const [x0, z0, x1, z1] of [[10.5, -21, 13.5, 4], [-13.5, 1, 13.5, 4], [-13.5, 1, -10.5, 34]]) { box(lv, x0, z0, x1, z1, 3.4, 3.5, 0xe8e2d6, 255, { top: false, bottom: true }); box(lv, x0, z0, x1, z1, 0.02, 0.03, 0x4a3a2a); }
+  for (const [x0, z0, x1, z1] of [[10.52, -21, 10.56, 4], [13.44, -21, 13.48, 4], [-13.48, 1, -13.44, 34], [-10.56, 4, -10.52, 34]]) box(lv, x0, z0, x1, z1, 0.95, 1.0, GOLD, F.METAL);
+  for (let z = -16; z < 2; z += 6) lampAt(lv, 12, z, 3.4, 1.2);
+  for (let x = -8; x < 12; x += 6) lampAt(lv, x, 2.5, 3.4, 1.2);
+  for (let z = 6; z < 34; z += 6) lampAt(lv, -12, z, 3.4, 1.2);
+  // paintings + plants along the way (the corridor is narrow: little cover)
+  for (const [x, z, f, c] of [[10.54, -12, 'E', 0x8a3a2a], [13.46, -4, 'W', 0x2a5a8a], [-13.46, 14, 'E', 0x6a2a6a], [-10.54, 22, 'W', 0x2a6a3a]]) {
+    const dx = f === 'E' ? 1 : -1;
+    box(lv, x, z - 0.9, x + dx * 0.04, z + 0.9, 1.3, 2.5, GOLD, F.METAL); box(lv, x + dx * 0.04, z - 0.8, x + dx * 0.06, z + 0.8, 1.4, 2.4, c);
+  }
+  for (const [x, z] of [[13.1, -19.5], [-13.1, 32.5]]) { solid(lv, x - 0.3, z - 0.3, x + 0.3, z + 0.3, 0.6, 0x3a3226); box(lv, x - 0.45, z - 0.45, x + 0.45, z + 0.45, 0.6, 1.5, 0x2a6a3a); }
+  // (a sign facing N points 'R' toward -x; one facing E points 'L' toward +z)
+  arrowSign(lv, 10.54, 2.4, -14, 'E', 'L'); // first leg: keep going north
+  arrowSign(lv, 12, 2.4, 3.97, 'N', 'R');   // the end of the first leg: turn west
+  arrowSign(lv, -13.47, 2.4, 2.5, 'E', 'L'); // the bend: north
+  arrowSign(lv, -13.47, 2.4, 20, 'E', 'L');
+  sign(lv, 'PRIVATE', 12, 3.3, -21.42, 'N', 2.2, 0xffffff, 0x8a1a1a, 0.45);
+  // ---- the vault antechamber: marble, gold, pillars, two ways in (both get shutters), the vault door
+  const az0 = ANTE.z0, az1 = ANTE.z1;
+  ow(-hw, az0 - 0.3, -13.5, az0, STONE); ow(-10.5, az0 - 0.3, hw, az0, STONE);
+  box(lv, -13.5, az0 - 0.3, -10.5, az0, 3.4, L.H, STONE);
+  ow(18, az0, 18.3, 44, STONE); ow(18, 48, 18.3, az1, STONE); box(lv, 18, 44, 18.3, 48, 3.4, L.H, STONE);
+  ow(18, 43.7, hw, 44, CONC); ow(18, 48, hw, 48.3, CONC);
+  sign(lv, 'STAIRS B2', 20.5, 2.8, 44.02, 'S', 2.4, 0xffffff, 0x1d2a3a, 0.4);
+  box(lv, -hw, az0, 18, az1, 0.02, 0.03, 0x1c1a18);
+  for (let x = -21; x < 18; x += 3) box(lv, x, az0, x + 0.06, az1, 0.031, 0.034, GOLD, F.METAL);
+  for (let z = az0 + 3; z < az1; z += 3) box(lv, -hw, z, 18, z + 0.06, 0.031, 0.034, GOLD, F.METAL);
+  for (const [x, z] of [[-6, 41], [6, 41], [-6, 51], [6, 51]]) { solid(lv, x - 0.7, z - 0.7, x + 0.7, z + 0.7, L.H, 0xe8e2d6); box(lv, x - 0.78, z - 0.78, x + 0.78, z + 0.78, 0, 0.3, GOLD, F.METAL); box(lv, x - 0.78, z - 0.78, x + 0.78, z + 0.78, L.H - 0.3, L.H, GOLD, F.METAL); }
+  for (const [x, z] of [[-20, 37], [15, 37], [-20, 55], [15, 55]]) { solid(lv, x - 0.6, z - 0.6, x + 0.6, z + 0.6, 0.9, 0x3a3226); box(lv, x - 0.7, z - 0.7, x + 0.7, z + 0.7, 0.9, 1.9, 0x2a6a3a); }
+  solid(lv, -17.5, 45.6, -14.5, 46.4, 0.5, 0x5a3a22); solid(lv, 8.5, 45.6, 11.5, 46.4, 0.5, 0x5a3a22);
+  for (const [x, z] of [[-16, 40], [-16, 52], [12, 40], [12, 52], [0, 38]]) lampAt(lv, x, z, L.H, 2.2);
+  sign(lv, 'TORES', 0, 5.0, az1 - 0.34, 'N', 5, 0xffd77a, 0x1a1712, 1.0);
+  // the vault wall: a plate with the round hole, a frame ring, status lights (separate), the console
+  holePlate(b, L.ox + VAULT.x, VAULT.y, L.oz + az1, VAULT.R + 0.05, hw, 0, L.H, 0x7a7f86, 0.6);
+  ring(b, L.ox + VAULT.x, VAULT.y, L.oz + az1 - 0.42, VAULT.R + 0.32, 0.6, 0.4, 0x9aa0a6);
+  G.city.collider(L.ox - hw, L.oz + az1 - 0.3, L.ox - VAULT.R - 0.05, L.oz + az1 + 0.3, L.H, 'wall', -1);
+  G.city.collider(L.ox + VAULT.R + 0.05, L.oz + az1 - 0.3, L.ox + hw, L.oz + az1 + 0.3, L.H, 'wall', -1);
+  solid(lv, CONSOLE.x - 0.5, CONSOLE.z - 0.25, CONSOLE.x + 0.5, CONSOLE.z + 0.25, 1.0, 0x2a2c30);
+  box(lv, CONSOLE.x - 0.45, CONSOLE.z - 0.2, CONSOLE.x + 0.45, CONSOLE.z + 0.15, 1.0, 1.02, 0x3dff8b, F.EMIT);
+  // ---- the vault: steel, gold light, pedestals for the loot, art on the walls
+  const vz0 = az1 + 0.3, vz1 = hd;
+  ow(-10.3, vz0, -10, vz1, 0x8a8f96); ow(10, vz0, 10.3, vz1, 0x8a8f96);
+  box(lv, -10, vz0, 10, vz1, 0.03, 0.05, 0x3a3a3a);
+  for (let x = -9; x < 10; x += 1.5) box(lv, x, vz1 - 0.1, x + 0.75, vz1 - 0.02, 0.3, L.H - 0.3, 0x9aa0a6, F.METAL);
+  for (const t of LOOT) solid(lv, t.x - 0.75, t.z - 0.5, t.x + 0.75, t.z + 0.5, 0.95, 0x2a2420);
+  for (const [x, z, f, c] of [[-9.95, 59.8, 'E', 0x2a4a8a], [9.95, 59.8, 'W', 0x8a2a2a]]) { const dx = f === 'E' ? 1 : -1; box(lv, x, z - 0.9, x + dx * 0.05, z + 0.9, 1.4, 3.2, GOLD, F.METAL); box(lv, x + dx * 0.05, z - 0.8, x + dx * 0.07, z + 0.8, 1.5, 3.1, c); }
+  for (const [x, z] of [[-5, 61], [5, 61], [0, 66]]) lampAt(lv, x, z, L.H, 2.4);
+  box(lv, -0.6, 64.4, 0.6, 65.6, 0, 1.0, 0x2a2420); b.cyl(L.ox, 1.0, L.oz + 65, 0.28, 0.9, 10, 0xffc93c, F.METAL); b.box(L.ox, 1.9, L.oz + 65, 0.34, 0.34, 0.3, 0xffc93c, F.METAL);
+  G.city.collider(L.ox - 0.6, L.oz + 64.4, L.ox + 0.6, L.oz + 65.6, 2, 'wall', -1);
+  // the pen lights (big floods), the dock lamps
+  for (const [x, z] of [[4, -62], [14, -62], [4, -46], [14, -46], [4, -30], [-12, -60], [-12, -38]]) lampAt(lv, x, z, L.H, 2.6);
+  P.spawnDock = { x: L.ox + DOCK_EDGE + 1.8, z: L.oz + PLANK_Z };
+  P.spawnAnte = { x: L.ox - 2, z: L.oz + 38 };
+}
+// Tores's own sub: shorter, white, a gold stripe, a glass bubble up front
+function toresSubMesh() {
+  const b = new GeoBuilder(), W = 0xf2f0ea;
+  b.cyl(0, -0.4, -11, 2.0, 18, 18, W, F.METAL, 'z');
+  b.cyl(0, -0.4, 7, 2.0, 4, 18, W, F.METAL, 'z', 0.4);
+  b.cyl(0, -0.4, -14.5, 0.4, 3.5, 18, W, F.METAL, 'z', 2.0);
+  b.cyl(0, -0.4, -3, 2.04, 0.3, 18, GOLD, F.METAL, 'z');
+  b.box(0, 1.4, -2, 1.4, 1.2, 5, W, F.METAL); b.box(0, 1.6, 0.2, 1.3, 0.8, 0.7, 0x1a2a3a, F.GLASS);
+  b.box(0, -0.6, -15, 4.6, 0.16, 1.2, W, F.METAL); b.box(0, -2.6, -15, 0.2, 4, 1.4, W, F.METAL);
+  return new THREE.Mesh(b.build(), MAT.lite);
+}
+// ---------------------------------------------------------------- the sea gate, 40 m down
+function buildSea(lv) {
+  const L = lv.L, hw = L.W / 2, hd = L.D / 2, b = lv.b, P = lv.pts;
+  box(lv, -hw, -hd, hw, hd, 0, 0.05, L.floor);
+  for (const [x0, z0, x1, z1] of [[-hw - 1, -hd, -hw, hd], [hw, -hd, hw + 1, hd], [-hw, -hd - 1, hw, -hd]]) box(lv, x0, z0, x1, z1, 0, L.H, L.wall);
+  box(lv, -hw, -hd, hw, hd, L.H, L.H + 1, 0x0a2a36, 255, { top: false, bottom: true });
+  // the seabed: rocks, kelp, a sunken anchor chain
+  let s = 7;
+  const rnd = () => { s = (s * 16807) % 2147483647; return s / 2147483647; };
+  for (let i = 0; i < 70; i++) { const x = -hw + 4 + rnd() * (L.W - 8), z = -hd + 6 + rnd() * (L.D - 60), w = 1 + rnd() * 5, h = 0.6 + rnd() * 3.5; b.boxMM(L.ox + x - w / 2, 0, L.oz + z - w / 2, L.ox + x + w / 2, h, L.oz + z + w * 0.4, rnd() < 0.5 ? 0x1c2628 : 0x26302e); }
+  for (let i = 0; i < 90; i++) { const x = -hw + 3 + rnd() * (L.W - 6), z = -hd + 6 + rnd() * (L.D - 50), h = 3 + rnd() * 11; b.box(L.ox + x, 0, L.oz + z, 0.18, h, 0.18, 0x1f4a2a); b.box(L.ox + x + 0.15, h * 0.4, L.oz + z, 0.5, 0.06, 0.3, 0x2a5a32); }
+  // the sea wall + the gate frame, TORES lit in red over it
+  const gz = 110, gy = 15, R = 9;
+  holePlate(b, L.ox, gy, L.oz + gz, R + 0.1, hw, 0, L.H, 0x3a4448, 1.6);
+  ring(b, L.ox, gy, L.oz + gz - 1.0, R + 0.7, 1.4, 0.8, 0x4a5258, 28);
+  ring(b, L.ox, gy, L.oz + gz - 1.45, R + 1.5, 0.3, 0.2, 0x7a1a1a, 28, F.EMIT);
+  sign(lv, 'TORES', 0, gy + R + 4, gz - 0.85, 'N', 12, 0xff3040, 0x111417, 2.4);
+  // the tunnel behind: a long box with strip lights running off into the distance
+  for (const [x0, y0, x1, y1] of [[-11.5, 3, -10.5, 28], [10.5, 3, 11.5, 28], [-11.5, 3, 11.5, 4.5], [-11.5, 26.5, 11.5, 28]]) b.boxMM(L.ox + x0, y0, L.oz + gz + 0.8, L.ox + x1, y1, L.oz + hd, 0x0b1c22, F.EMIT, { bottom: true }); // (self-lit: the sky's light doesn't get down here)
+  for (let z = gz + 4; z < hd; z += 5) for (const x of [-10.3, 10.3]) b.boxMM(L.ox + x - 0.1, 14, L.oz + z, L.ox + x + 0.1, 16, L.oz + z + 2, 0xbfe8ff, F.EMIT);
+  b.boxMM(L.ox - 11.5, 3, L.oz + hd - 0.6, L.ox + 11.5, 28, L.oz + hd, 0x040c10, F.EMIT); // the far end: just dark water
+  P.gate = { x: L.ox, y: gy, z: L.oz + gz, R };
+}
+function buildLevel(L, fn, anchor) {
+  const lv = { L, id: L.id, name: L.label, b: new GeoBuilder(), pts: {}, lights: [], camMax: L.camMax, anchor };
+  fn(lv);
+  const mesh = new THREE.Mesh(lv.b.build(), MAT.city);
+  mesh.matrixAutoUpdate = false; mesh.updateMatrix(); mesh.receiveShadow = true; mesh.visible = false;
+  lv.mesh = mesh; lv.b = null;
+  return lv;
+}
+
+// ---------------------------------------------------------------- guards
+class TBrain {
+  constructor(mgr, c, spec) {
+    this.mgr = mgr; this.char = c; this.spec = spec; this.pi = 0; this.wait = 0; this.look = rand(0, 6);
+    this.fireCd = rand(0.8, 1.6); this.seeT = rand(0, 0.3); this.sees = false; this.d = 99; this.range = 20; this.strafe = Math.random() < 0.5 ? 1 : -1; this.strafeT = rand(1.5, 3); this.warned = false; this.bodyT = rand(0, 1);
+  }
+  onHurt() { this.mgr.alarm('A guard got hurt'); }
+  update(dt) {
+    const c = this.char, M = this.mgr, r = M.run;
+    if (c.dead || !r) return;
+    if (c.pose.state === 'ragdoll') { c.knockT -= dt; c.physics(dt, 0, 0, 3); if (c.knockT <= 0) { c.pose.state = 'stand'; c.pose.fall = 0; } return; }
+    if (G.cutscene.active) { c.physics(dt, 0, 0); c.pose.aim = false; return; }
+    if (r.alarm || this.spec.rush) { this.fight(dt); return; }
+    c.weapon = c.gun; c.pose.aim = false;
+    M.perceive(this, dt);
+    const pc = G.player.char, sp = this.spec;
+    if (this.sees && r.sus > 0.3) { c.physics(dt, 0, 0); c.yaw += angDiff(Math.atan2(pc.x - c.x, pc.z - c.z), c.yaw) * Math.min(1, dt * 3); return; }
+    if (sp.path) {
+      const [tx, tz] = sp.path[this.pi], dx = tx - c.x, dz = tz - c.z, d = Math.hypot(dx, dz);
+      if (d < 0.6) { this.wait += dt; c.physics(dt, 0, 0); this.look += dt; c.yaw += Math.sin(this.look * 1.3) * dt * 0.8; if (this.wait > 2.4) { this.wait = 0; this.pi = (this.pi + 1) % sp.path.length; } }
+      else { c.physics(dt, dx / d * 1.25, dz / d * 1.25, 6); c.yaw += angDiff(Math.atan2(dx, dz), c.yaw) * Math.min(1, dt * 4); }
+    } else {
+      const [px, pz, py] = sp.post, dx = px - c.x, dz = pz - c.z, d = Math.hypot(dx, dz);
+      if (d > 0.5) { c.physics(dt, dx / d * 1.3, dz / d * 1.3, 6); c.yaw += angDiff(Math.atan2(dx, dz), c.yaw) * Math.min(1, dt * 4); return; }
+      c.physics(dt, 0, 0);
+      this.look += dt * 0.45;
+      c.yaw += angDiff(py + Math.sin(this.look) * 0.7, c.yaw) * Math.min(1, dt * 2.5);
+    }
+  }
+  fight(dt) {
+    const c = this.char, P = G.player, pc = P.char;
+    if (P.state !== 'alive' || pc.hidden) { c.physics(dt, 0, 0); c.pose.aim = false; return; }
+    const dx = pc.x - c.x, dz = pc.z - c.z, d = Math.hypot(dx, dz) || 1;
+    this.seeT -= dt;
+    if (this.seeT <= 0) { this.seeT = 0.35; this.sees = d < 60 && los(c.x, c.y + 1.5, c.z, pc.x, pc.y + 1.2, pc.z); }
+    c.yaw += angDiff(Math.atan2(dx, dz), c.yaw) * Math.min(1, dt * 8);
+    c.pose.aim = this.sees || this.spec.rush; c.weapon = c.gun;
+    this.strafeT -= dt;
+    if (this.strafeT <= 0) { this.strafeT = rand(1.5, 3.5); this.strafe = -this.strafe; }
+    const want = !this.sees ? (this.spec.rush ? 1 : 0) : d > 20 ? 0.7 : d < 6 ? -0.6 : 0, k = this.sees ? 0.45 * this.strafe : 0;
+    c.physics(dt, (dx / d * want - dz / d * k) * 3.4, (dz / d * want + dx / d * k) * 3.4);
+    this.fireCd -= dt;
+    if (this.fireCd <= 0 && this.sees && d < 50) {
+      this.fireCd = rand(0.6, 1.25);
+      const ox = c.x, oy = c.y + 1.45, oz = c.z, ex = pc.x + rand(-1.4, 1.4), ey = pc.y + 1.1, ez = pc.z + rand(-1.4, 1.4);
+      const l = Math.hypot(ex - ox, ey - oy, ez - oz);
+      G.weapons.fire(c, c.gun, ox + (ex - ox) / l * 0.6, oy, oz + (ez - oz) / l * 0.6, (ex - ox) / l, (ey - oy) / l, (ez - oz) / l, { dmgMul: 0.2 });
+    }
+  }
+}
+
+// ================================================================ the job
+export class BunkerRaid {
+  constructor(scene) {
+    this.scene = scene;
+    this.run = null; this.bk = null; this.sea = null; this.parts = []; this.t = 0; this.iron = null; this.ironCd = 0;
+    this.hud = document.createElement('div'); this.hud.id = 'bunkerHud'; this.hud.style.display = 'none';
+    (document.getElementById('hud') || document.body).appendChild(this.hud);
+    this.tint = document.createElement('div'); this.tint.id = 'seaTint';
+    document.body.appendChild(this.tint);
+    this.buildTower();
+    bus.on('gunshot', (shooter) => this.onShot(shooter));
+    bus.on('missionFailed', (def) => { const r = this.run; if (r && def === r.def) this.end(false); });
+    bus.on('missionComplete', (def) => { const r = this.run; if (r && def === r.def) this.end(true); });
+    G.player.reviveHooks.push(() => this.reviveHook());
+  }
+  coolLeft() { const t = G.save.data.bunkerT || 0; return Math.max(0, COOLDOWN - (Date.now() - t) / 1000); }
+
+  // ---------------------------------------------------------------- Tores Tower: black glass, a red crown, his name
+  buildTower() {
+    const H = tower();
+    if (!H) return;
+    const fr = frameOf(H), b = new GeoBuilder(), top = H.h, hw = H.W / 2, hd = H.D / 2;
+    for (let k = 0; k < 4; k++) wbox(b, fr, -hw - 0.25, -hd - 0.25, hw + 0.25, hd + 0.25, top - 14 + k * 3.6, top - 13.6 + k * 3.6, 0xff2a3a, F.EMIT);
+    wbox(b, fr, -hw * 0.75, -hd * 0.75, hw * 0.75, hd * 0.75, top, top + 8, 0x16181c, F.METAL);
+    wbox(b, fr, -hw * 0.75 - 0.2, -hd * 0.75 - 0.2, hw * 0.75 + 0.2, hd * 0.75 + 0.2, top + 8, top + 8.5, 0xff2a3a, F.EMIT);
+    const c = xz(fr, 0, 0);
+    b.cyl(c.x, top + 8.5, c.z, 0.6, 26, 8, 0x8a8f96, F.METAL, 'y', 0.1);
+    b.cyl(c.x, top + 34.5, c.z, 0.55, 1.2, 8, 0xff3030, F.EMIT);
+    wbox(b, fr, -7, hd + 0.1, 7, hd + 4.6, 5.0, 5.3, 0x16181c, F.METAL);
+    for (const s of [-1, 1]) wbox(b, fr, s * 6.7 - 0.15, hd + 4.3, s * 6.7 + 0.15, hd + 4.6, 0, 5.0, 0xff2a3a, F.EMIT);
+    const m = new THREE.Mesh(b.build(), MAT.city);
+    m.matrixAutoUpdate = false; m.updateMatrix();
+    this.scene.add(m);
+    const cv = document.createElement('canvas'); cv.width = 1024; cv.height = 192;
+    const x = cv.getContext('2d');
+    x.shadowColor = '#ff3040'; x.shadowBlur = 26; x.fillStyle = '#ffffff'; x.font = '900 136px Helvetica, Arial, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
+    x.fillText('TORES', 512, 100);
+    const tex = new THREE.CanvasTexture(cv), mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false });
+    for (let k = 0; k < 4; k++) {
+      const yaw = H.yaw + k * Math.PI / 2, depth = (k % 2 ? hw : hd) + 0.6, w = Math.min(H.W, H.D) * 0.8;
+      const s = new THREE.Mesh(new THREE.PlaneGeometry(w, w * 0.19), mat);
+      s.position.set(H.cx + Math.sin(yaw) * depth, top - 20, H.cz + Math.cos(yaw) * depth); s.rotation.y = yaw;
+      this.scene.add(s);
+    }
+  }
+
+  // ---------------------------------------------------------------- levels
+  ensure() {
+    if (this.bk) return;
+    const sc = this.scene, add = (m, where) => { m.visible = false; m.userData.where = where; sc.add(m); this.parts.push(m); return m; };
+    this.bk = buildLevel(BUNK, buildBunker, [PORT.board[0], PORT.board[1]]);
+    this.sea = buildLevel(SEA, buildSea, [PORT.board[0], PORT.board[1]]);
+    sc.add(this.bk.mesh); sc.add(this.sea.mesh);
+    const L = BUNK, P = this.bk.pts;
+    // the Moray for the raid scenes (the one at Cutler Point stays home: she's "away"), with her own hatch + a headlight
+    this.sub = add(subMesh(), 'both');
+    this.subLid = addHatch(this.sub);
+    const lm = glowMat(0xcfefff, { transparent: true, additive: true }); lm.uniforms.uAlpha.value = 0.07;
+    const cone = new THREE.Mesh(new THREE.ConeGeometry(7, 40, 20, 1, true), lm);
+    cone.geometry.translate(0, -20, 0); cone.geometry.rotateX(-Math.PI / 2);
+    cone.position.set(0, 0, 24); this.sub.add(cone); this.subLight = cone;
+    this.tsub = add(toresSubMesh(), 'bunk');
+    this.tsub.position.set(L.ox + TSUB_AT.x, SUB_AT.y, L.oz + TSUB_AT.z);
+    // the basin water
+    const pen = add(new THREE.Mesh(new THREE.PlaneGeometry(BUNK.W / 2 + DOCK_EDGE, 50), waterMat(0x0b3a46)), 'bunk');
+    pen.rotation.x = -Math.PI / 2; pen.position.set(L.ox + (-BUNK.W / 2 + DOCK_EDGE) / 2, -1.2, L.oz - 46);
+    const tun = add(new THREE.Mesh(new THREE.PlaneGeometry(16, 46), waterMat(0x082a33)), 'bunk');
+    tun.rotation.x = -Math.PI / 2; tun.position.set(L.ox + IGATE.x, -1.2, L.oz - BUNK.D / 2 - 0.4 - 23);
+    this.water = [pen, tun];
+    // the inner sea gate (two halves) + the outer one, 40 m down (two halves + a lock ring + status lights)
+    this.igate = [1, -1].map((s) => { const m = add(gateHalf(IGATE.R, s, 0.7, 0x5a5f66), 'bunk'); m.position.set(L.ox + IGATE.x, IGATE.y, L.oz + IGATE.z + 0.6); m.userData.s = s; return m; });
+    const Gt = this.sea.pts.gate;
+    this.ogate = [1, -1].map((s) => { const m = add(gateHalf(Gt.R, s, 1.2, 0x4a5258), 'sea'); m.position.set(Gt.x, Gt.y, Gt.z); m.userData.s = s; return m; });
+    const rb = new GeoBuilder(); ring(rb, 0, 0, 0, Gt.R + 0.15, 0.5, 0.5, 0x8a8f96, 16);
+    for (let k = 0; k < 8; k++) { const a = k / 8 * Math.PI * 2; rb.box(Math.cos(a) * (Gt.R + 0.1), Math.sin(a) * (Gt.R + 0.1) - 0.5, -0.4, 0.5, 1.0, 0.4, YEL, F.METAL); }
+    this.lockRing = add(new THREE.Mesh(rb.build(), MAT.lite), 'sea'); this.lockRing.position.set(Gt.x, Gt.y, Gt.z - 0.9);
+    this.gateLights = []; for (let k = 0; k < 8; k++) { const a = k / 8 * Math.PI * 2 + Math.PI / 8; const m = add(new THREE.Mesh(new THREE.SphereGeometry(0.35, 10, 8), glowMat(RED)), 'sea'); m.position.set(Gt.x + Math.cos(a) * (Gt.R + 1.9), Gt.y + Math.sin(a) * (Gt.R + 1.9), Gt.z - 1.6); this.gateLights.push(m); }
+    const sw = add(new THREE.Mesh(new THREE.PlaneGeometry(SEA.W, SEA.D), waterMat(0x2a8a9a)), 'sea');
+    sw.rotation.x = Math.PI / 2; sw.position.set(SEA.ox, SEA.H - 0.2, SEA.oz); this.water.push(sw);
+    // marine snow + bubbles (points)
+    const snowG = new THREE.BufferGeometry(), sn = new Float32Array(900 * 3);
+    for (let i = 0; i < 900; i++) { sn[i * 3] = SEA.ox + rand(-SEA.W / 2, SEA.W / 2); sn[i * 3 + 1] = rand(0, SEA.H); sn[i * 3 + 2] = SEA.oz + rand(-SEA.D / 2, SEA.D / 2 - 40); }
+    snowG.setAttribute('position', new THREE.BufferAttribute(sn, 3));
+    this.snow = add(new THREE.Points(snowG, new THREE.PointsMaterial({ color: 0x9fc8c8, size: 0.16, transparent: true, opacity: 0.55, depthWrite: false })), 'sea');
+    const bubG = new THREE.BufferGeometry(); this.bubP = new Float32Array(160 * 3); this.bubV = new Float32Array(160);
+    bubG.setAttribute('position', new THREE.BufferAttribute(this.bubP, 3));
+    this.bubbles = add(new THREE.Points(bubG, new THREE.PointsMaterial({ color: 0xdff8ff, size: 0.28, transparent: true, opacity: 0.8, depthWrite: false })), 'both');
+    this.bubbles.frustumCulled = false; this.bubN = 0; this.bubEmit = null;
+    // the hallway door (slides up), the card reader light, the keycard, the shutters, the vault door + wheel + its lights
+    const db = new GeoBuilder();
+    db.boxMM(-1.2, 0, -0.15, 1.2, 3.0, 0.15, 0x5a5f66, F.METAL);
+    for (let k = 0; k < 6; k++) db.boxMM(-1.15 + k * 0.4, 0.15, -0.18, -0.95 + k * 0.4, 2.85, -0.15, k % 2 ? DARK : 0x7a7f86, F.METAL);
+    this.door = add(new THREE.Mesh(db.build(), MAT.lite), 'bunk'); this.door.position.set(L.ox + DOOR.x, 0, L.oz + DOOR.z);
+    this.doorCol = G.city.collider(L.ox + DOOR.x - 1.2, L.oz + DOOR.z - 0.3, L.ox + DOOR.x + 1.2, L.oz + DOOR.z + 0.3, 3.2, 'wall', -1);
+    this.led = add(new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.06, 0.04), glowMat(RED)), 'bunk'); this.led.position.set(P.reader.x, P.reader.y, P.reader.z);
+    const cb = new GeoBuilder(); cb.box(0, 0, 0, 0.34, 0.02, 0.22, 0xf2f2ee); cb.box(-0.06, 0.021, 0, 0.12, 0.005, 0.12, GOLD, F.METAL); cb.box(0.09, 0.021, 0.06, 0.1, 0.005, 0.03, RED, F.EMIT);
+    this.card = add(new THREE.Mesh(cb.build(), MAT.lite), 'bunk'); this.card.position.set(L.ox + CARD.x, 0.87, L.oz + CARD.z); this.card.rotation.y = 0.4;
+    const cardGlow = glowMat(0x3dff8b, { transparent: true, additive: true }); cardGlow.uniforms.uAlpha.value = 0.25;
+    this.cardHalo = new THREE.Mesh(new THREE.SphereGeometry(0.32, 12, 8), cardGlow); this.card.add(this.cardHalo);
+    this.shutters = SHUT.map((s) => {
+      const sb = new GeoBuilder(), w = s.w;
+      if (s.axis === 'x') { sb.boxMM(-w / 2, 0, -0.18, w / 2, 3.4, 0.18, 0x4a4f56, F.METAL); for (let k = 0; k < 7; k++) sb.boxMM(-w / 2 + 0.05, 0.2 + k * 0.45, -0.21, w / 2 - 0.05, 0.3 + k * 0.45, -0.18, k % 2 ? YEL : DARK); }
+      else { sb.boxMM(-0.18, 0, -w / 2, 0.18, 3.4, w / 2, 0x4a4f56, F.METAL); for (let k = 0; k < 7; k++) sb.boxMM(-0.21, 0.2 + k * 0.45, -w / 2 + 0.05, -0.18, 0.3 + k * 0.45, w / 2 - 0.05, k % 2 ? YEL : DARK); }
+      const m = add(new THREE.Mesh(sb.build(), MAT.lite), 'bunk'); m.position.set(L.ox + s.x, 3.45, L.oz + s.z);
+      const col = s.axis === 'x' ? G.city.collider(L.ox + s.x - w / 2, L.oz + s.z - 0.3, L.ox + s.x + w / 2, L.oz + s.z + 0.3, 3.4, 'wall', -1) : G.city.collider(L.ox + s.x - 0.3, L.oz + s.z - w / 2, L.ox + s.x + 0.3, L.oz + s.z + w / 2, 3.4, 'wall', -1);
+      col.on = false;
+      return { m, col };
+    });
+    const vb = new GeoBuilder(), R = VAULT.R;
+    vb.cyl(-R, 0, -0.45, R, 0.9, 32, 0x9aa0a6, F.METAL, 'z'); vb.cyl(-R, 0, -0.5, R * 0.86, 0.06, 32, 0x7a7f86, F.METAL, 'z');
+    for (let k = 0; k < 12; k++) { const a = k / 12 * Math.PI * 2; vb.cyl(-R + Math.cos(a) * (R - 0.25), Math.sin(a) * (R - 0.25), 0.45, 0.16, 0.5, 8, 0xc8ccd2, F.METAL, 'z'); }
+    vb.box(-0.12, -0.9, 0, 0.3, 1.8, 0.9, 0x5a5f66, F.METAL);
+    this.vdoor = add(new THREE.Group(), 'bunk'); this.vdoor.position.set(L.ox + VAULT.x + R, VAULT.y, L.oz + VAULT.z);
+    this.vdoor.add(new THREE.Mesh(vb.build(), MAT.lite));
+    const wb = new GeoBuilder();
+    wb.cyl(0, 0, 0, 0.22, 0.3, 12, GOLD, F.METAL, 'z');
+    for (let k = 0; k < 4; k++) { wb.push(new THREE.Matrix4().makeRotationZ(k * Math.PI / 4)); wb.box(0, -0.06, 0.12, 2.2, 0.12, 0.12, GOLD, F.METAL); wb.pop(); }
+    this.wheel = new THREE.Mesh(wb.build(), MAT.lite); this.wheel.position.set(-R, 0, -0.8); this.vdoor.add(this.wheel);
+    this.vaultCol = G.city.collider(L.ox - R - 0.1, L.oz + VAULT.z - 0.5, L.ox + R + 0.1, L.oz + VAULT.z + 0.5, L.H, 'vault', -1);
+    this.vlights = []; for (let k = 0; k < 10; k++) { const a = k / 10 * Math.PI * 2 + Math.PI / 2; const m = add(new THREE.Mesh(new THREE.SphereGeometry(0.12, 8, 6), glowMat(RED)), 'bunk'); m.position.set(L.ox + Math.cos(a) * (R + 0.75), VAULT.y + Math.sin(a) * (R + 0.75), L.oz + VAULT.z - 0.7); this.vlights.push(m); }
+    const vg = glowMat(0xffc860, { transparent: true, additive: true }); vg.uniforms.uAlpha.value = 0.0;
+    this.vaultGlow = add(new THREE.Mesh(new THREE.PlaneGeometry(19, 6), vg), 'bunk'); this.vaultGlow.position.set(L.ox, 3.0, L.oz + 70.8); this.vaultGlow.rotation.y = Math.PI;
+    this.lootM = LOOT.map((t) => { const m = add(lootMesh(t.kind), 'bunk'); m.position.set(L.ox + t.x, 0, L.oz + t.z); return m; });
+    // the alarm strobes: red lamps on the walls of the antechamber + pen
+    this.strobes = [[-22.6, 46], [17.6, 40], [-22.6, -50], [22.6, -50], [12, -20.9], [-12, 33.6]].map(([x, z]) => { const m = add(new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.3, 0.3), glowMat(RED)), 'bunk'); m.position.set(L.ox + x, 3.8, L.oz + z); return m; });
+  }
+  show(where) {
+    this.ensure();
+    this.bk.mesh.visible = where === 'bunk'; this.sea.mesh.visible = where === 'sea';
+    for (const m of this.parts) m.visible = !!where && (m.userData.where === where || m.userData.where === 'both');
+    this.where = where;
+    this.tint.classList.toggle('on', where === 'sea');
+    if (G.R) G.R.fogOverride = where === 'sea' ? (this.seaFog || (this.seaFog = new THREE.Color(0x072a33))) : null; // deep water, not the sky
+  }
+  resetProps() {
+    if (!this.bk) return;
+    const L = BUNK;
+    this.door.position.y = 0; this.doorCol.on = true;
+    this.led.material.uniforms.uCol.value.set(RED);
+    this.card.visible = true; this.card.scale.setScalar(1);
+    for (const s of this.shutters) { s.m.position.y = 3.45; s.col.on = false; }
+    this.vdoor.rotation.y = 0; this.wheel.rotation.z = 0; this.vaultCol.on = true;
+    this.vaultGlow.material.uniforms.uAlpha.value = 0;
+    for (const m of this.vlights) m.material.uniforms.uCol.value.set(RED);
+    this.lootM.forEach((m) => { m.visible = true; m.scale.setScalar(1); });
+    for (const m of this.igate) m.position.x = L.ox + IGATE.x;
+    for (const m of this.ogate) m.position.x = this.sea.pts.gate.x;
+    this.lockRing.rotation.z = 0;
+    for (const m of this.gateLights) m.material.uniforms.uCol.value.set(RED);
+    this.sub.position.set(L.ox + SUB_AT.x, SUB_AT.y, L.oz + SUB_AT.z); this.sub.rotation.set(0, 0, 0); this.subLid.rotation.x = 0;
+    this.subLight.visible = false;
+  }
+  zone() {
+    const pc = G.player.char, z = pc.z - BUNK.oz;
+    if (!this.run || G.player.interior !== this.bk) return null;
+    return z < -21 ? 'pen' : z < ANTE.z0 ? 'hall' : z < ANTE.z1 + 0.3 ? 'ante' : 'vault';
+  }
+
+  // ---------------------------------------------------------------- the planning table
+  openPlan() {
+    const left = this.coolLeft();
+    if (this.run) return;
+    if (G.missions.active) { G.ui.toast('Finish or abandon your current job first'); return; }
+    if (left > 0) { G.ui.toast(`🗼 Tores is still on alert (Ironveil is guarding the tower). Try again in ${fmtT(left)}.`, 4200); return; }
+    const first = !(G.save.data.bunkerRaids > 0);
+    G.ui.dialog(`<h2>🗼 The Billionaire Bunker Raid</h2><p class="muted">Rian Tores built a bunker far under Tores Tower, with a secret sea gate for his own submarine. We go in the same way. Pixel hacks the gate, you find a keycard, follow the signs, and cover Pixel while he opens the vault. Then get everything back to the Moray.</p>
+      <div class="dealer"><div class="vcard"><div class="vhead"><b>Up to ${fmtMoney(LOOT.length * PAY_EACH)}</b><span class="etier">Solo · with Pixel</span></div><div class="stats">🌊 In and out by the Moray<br>⏱️ Once every 20 minutes. Afterwards, Ironveil guards the tower${first ? '<br>⭐ First time' : ''}</div></div></div>
+      <div class="row"><button class="primary" id="bq">🤫 Stealthy</button><button class="primary" id="bl">🔫 Loud</button><button data-close>Not now</button></div>`, (root) => {
+      root.querySelector('#bq').addEventListener('click', () => { G.ui.closeDialog(); this.start(false); });
+      root.querySelector('#bl').addEventListener('click', () => { G.ui.closeDialog(); this.start(true); });
+    });
+  }
+  start(loud) {
+    if (this.run || G.missions.active) return;
+    this.ensure(); this.resetProps();
+    const r = this.run = { loud, alarm: false, sus: 0, seenT: 9, susWhy: '', guards: [], card: false, door: false, hack: 0, wave: 0, waveT: 0, waveLeft: 0, sealed: false, vault: false, loot: new Set(), take: 0, lives: 2, stage: 'brief', escaped: false, t: 0, reinfT: 35, pixel: null, cancel: false };
+    r.def = this.makeDef();
+    if (loud) this.gear();
+    if (G.player.equip) G.player.equip(loud ? 'rifle' : 'fist');
+    G.ui.bigText('BUNKER RAID', '#ff3040', `The Billionaire Bunker Raid · ${loud ? 'Loud' : 'Stealthy'}`);
+    if (G.moray) G.moray.syncNpcs(G.moray.deck); // Pixel's off his desk: he's coming
+    this.briefing(() => { if (this.run !== r || r.cancel) return; this.dive(() => { if (this.run !== r || r.cancel) return; this.arrive(); }); });
+  }
+  gear() {
+    const inv = G.save.data.inv;
+    for (const [id, m, rs] of [['rifle', 30, 270], ['pistol', 12, 48]]) { inv.weapons[id] = inv.weapons[id] || { mag: m, reserve: 0 }; inv.weapons[id].reserve += rs; inv.weapons[id].mag = m; }
+    inv.armor = (inv.armor || 0) + 1; G.player.char.armor = 100;
+    bus.emit('invChanged'); bus.emit('sound', 'reload'); G.save.dirty();
+    G.ui.toast('🪖 Ruiz opened the arms locker: a rifle, ammo and a vest.', 4000);
+  }
+  makeDef() {
+    const r = this.run, self = this;
+    const steps = [
+      { type: 'custom', text: r.loud ? 'Find the keycard: the security booth on the dock' : 'Find the keycard in the security booth on the dock. Stay out of sight', noMarker: true, update: () => r.card },
+      { type: 'custom', text: 'Swipe the keycard at the hallway door', noMarker: true, update: () => r.door },
+      { type: 'custom', text: 'Follow the signs to the vault', noMarker: true, update: () => { const z = self.zone(); return z === 'ante' || z === 'vault'; } },
+      { type: 'custom', text: 'Protect Pixel while he hacks the vault', noMarker: true, onStart: () => self.hackStart(), update: (a, dt) => self.hackUpdate(dt) },
+      { type: 'custom', text: 'Grab the loot', noMarker: true, update: () => self.lootUpdate() },
+      { type: 'custom', text: 'Get back to the Moray (the sub pen)', noMarker: true, onStart: () => self.escapeStart(), update: () => r.escaped },
+    ];
+    return { id: 'bunkerraid', contact: 'pixel', title: 'The Billionaire Bunker Raid', pay: 0, desc: "Rian Tores's bunker under Tores Tower.", intro: '', outro: '', payout: () => self.payout(), steps };
+  }
+
+  // ---------------------------------------------------------------- cutscenes: the briefing, the dive, the gate, the pen
+  briefing(done) {
+    const CS = G.cutscene, M = G.moray, self = this, r = this.run;
+    if (CS.active || !M || !M.d1) { done(); return; }
+    const T = M.d1.pts.table, mats = M.holoMats;
+    const pulse = (m) => { let t = 0; CS.tasks.push((dt) => { t += dt; m.uniforms.uAlpha.value = 0.5 + Math.abs(Math.sin(t * 5)) * 0.5; if (t > 3.6 || dt > 50) { m.uniforms.uAlpha.value = 0.45; return true; } return false; }); };
+    CS.play('bunkerBrief', function* () {
+      const px = CS.spawnChar(PIXEL, T.x + 1.9, T.z + 2.4, Math.PI + 0.6, PIXEL_LOOK); px.y = 0;
+      const pc = G.player.char;
+      pc.x = T.x - 0.4; pc.z = T.z + 1.9; pc.yaw = Math.PI;
+      yield CS.walkTo(px, T.x + 1.4, T.z + 1.5, 1.4);
+      px.yaw = Math.PI + 0.7; px.pose.activity = 'talk';
+      // wide from the corner, easing in; then round the table behind Pixel's shoulder
+      yield dolly(CS, [T.x - 3.6, 2.55, T.z + 4.4, T.x, 1.35, T.z], [T.x - 2.8, 2.35, T.z + 3.5, T.x, 1.45, T.z], 2.6);
+      CS.say('Pixel', 'Rian Tores. Real estate, crypto, two islands, one personality. Last year he dug a bunker under his tower. Way under.');
+      pulse(mats.tower);
+      yield dolly(CS, [T.x - 2.8, 2.35, T.z + 3.5, T.x, 1.45, T.z], [T.x + 3.1, 2.3, T.z + 3.0, T.x - 0.2, 1.5, T.z], 4.4);
+      CS.say('Pixel', "And because he's Rian Tores, it has its own sea gate, so he can come and go in his own submarine. Nobody watches that door. We have a submarine.");
+      pulse(mats.tunnel);
+      yield 4.6;
+      // down into the model: the dock, then the vault
+      CS.cut(T.x + 1.6, 2.0, T.z - 2.5, T.x + 0.2, 1.25, T.z + 0.1);
+      CS.glide(T.x + 1.1, 1.8, T.z - 1.9, T.x + 0.25, 1.2, T.z + 0.2, 0.5);
+      CS.say('Pixel', r.loud ? 'His guards park their keycards in the security booth on the dock. Grab one, and shoot anybody who asks you why.' : 'Guards on the dock, and a keycard in the security booth. Nobody sees you, nobody gets hurt. Well. Hurt less.');
+      pulse(mats.bunker);
+      yield 4.6;
+      CS.cut(T.x - 1.4, 1.95, T.z - 2.2, T.x + 0.3, 1.2, T.z + 0.4);
+      CS.glide(T.x - 0.9, 1.8, T.z - 1.8, T.x + 0.35, 1.2, T.z + 0.45, 0.5);
+      CS.say('Pixel', "Then the hallway to his vault. I'll come up behind you and hack it. It takes time and it's LOUD. They'll send everybody. Keep them off me.");
+      pulse(mats.vault);
+      yield 4.6;
+      // the two of you, from across the table, past the hologram
+      CS.cut(T.x + 2.1, 1.85, T.z - 2.6, T.x + 0.5, 1.5, T.z + 1.7);
+      CS.glide(T.x + 1.9, 1.8, T.z - 2.3, T.x + 0.5, 1.5, T.z + 1.7, 0.4);
+      CS.say('Pixel', 'Three million dollars, give or take a Picasso. Ruiz! Take us down.');
+      px.pose.activity = 'celebrate';
+      yield 2.6;
+      G.ui.black(true); yield 0.5;
+    }, () => { G.ui.black(false); CS.say(null); done(); });
+  }
+  // the bridge, the viewport going dark; then 40 m down: the sea gate opens for us; the tunnel
+  dive(done) {
+    const CS = G.cutscene, M = G.moray, self = this, Lp = this.sea.pts.gate, S = this.sub, P = G.player, pc = P.char;
+    if (CS.active) { done(); return; }
+    CS.play('bunkerDive', function* () {
+      const V = M.d1.pts.view;
+      M.show(1);
+      // the bridge: Ruiz at the helm, you and Pixel either side of him, the sea going dark in the viewport
+      pc.x = V.x - 2.1; pc.z = V.z - 4.9; pc.y = 0; pc.yaw = 0.15; pc.hidden = false; pc.pose.activity = null;
+      const px = CS.spawnChar(PIXEL, V.x + 2.2, V.z - 3.5, -0.35, PIXEL_LOOK); px.y = 0;
+      CS.cut(V.x + 2.7, 2.35, V.z - 7.4, V.x - 0.3, 1.5, V.z);
+      G.ui.black(false);
+      CS.glide(V.x + 1.9, 2.15, V.z - 5.9, V.x - 0.3, 1.55, V.z, 0.3);
+      CS.say('Captain Ruiz', 'Diving. Make your depth forty metres.');
+      bus.emit('sound', 'drop'); CS.shake(0.015, 5);
+      yield tween(CS, 0, 1, 5.2, (v) => { M.view.material.uniforms.uDepth.value = v; });
+      CS.say('Captain Ruiz', "Tores's gate is two miles out under the bay. Sit down. Touch nothing. That means you, Pixel.");
+      yield 2.8;
+      G.ui.black(true); yield 0.6;
+      // ---- 40 m down
+      M.hide(); M.view.material.uniforms.uDepth.value = 0;
+      self.show('sea');
+      P.interior = self.sea; pc.hidden = true; pc.x = SEA.ox; pc.z = SEA.oz - 120; pc.y = 0;
+      S.position.set(SEA.ox - 4, 14, SEA.oz - 140); S.rotation.set(0, 0, 0); self.subLight.visible = true;
+      self.bubEmit = { obj: S, back: -25, rate: 30 };
+      CS.cut(SEA.ox + 16, 3, SEA.oz - 60, S.position.x, S.position.y, S.position.z);
+      G.ui.black(false);
+      CS.say(null);
+      const run = tween(CS, 0, 1, 15, (k) => { S.position.z = SEA.oz - 140 + 210 * k; S.position.x = SEA.ox - 4 + 4 * k; S.rotation.z = Math.sin(k * 6) * 0.03; }, (k) => k < 0.85 ? k / 0.85 * 0.92 : 0.92 + (1 - Math.pow(1 - (k - 0.85) / 0.15, 2)) * 0.08);
+      // (the pan: the camera stays put on the seabed and turns to watch her go by)
+      CS.tasks.push((dt) => { if (dt > 50 || S.position.z > SEA.oz - 50) return true; CS.cam.tPos.set(SEA.ox + 16, 3, SEA.oz - 60); CS.cam.tLook.copy(S.position); CS.cam.lerp = 99; return false; });
+      yield () => S.position.z > SEA.oz - 50;
+      follow(CS, { position: S.position }, [7, 6, -26], [0, 2, 40], () => S.position.z > SEA.oz + 50, 3);
+      CS.say('Pixel (radio)', "There it is. Tores's front door. Well. His back door. His sea door.");
+      yield () => S.position.z > SEA.oz + 50;
+      // ---- the gate: close up
+      CS.cut(Lp.x - 13, Lp.y - 4, Lp.z - 22, Lp.x, Lp.y, Lp.z);
+      CS.glide(Lp.x - 9, Lp.y - 2, Lp.z - 17, Lp.x, Lp.y, Lp.z, 0.25);
+      yield run;
+      self.bubEmit = null;
+      CS.say('Pixel (radio)', 'Give me a second… his password is his own birthday. Billionaires.');
+      for (let k = 0; k < 8; k++) { const m = self.gateLights[k]; setTimeout(() => { if (m) m.material.uniforms.uCol.value.set(0xffb020); }, k * 180); }
+      yield 1.8;
+      for (let k = 0; k < 8; k++) { const m = self.gateLights[k]; setTimeout(() => { if (m) m.material.uniforms.uCol.value.set(0x3dff8b); }, k * 120); }
+      bus.emit('sound', 'ping');
+      yield 1.0;
+      bus.emit('sound', 'vault');
+      yield tween(CS, 0, Math.PI / 4, 1.3, (a) => { self.lockRing.rotation.z = a; });
+      CS.shake(0.18, 0.7);
+      self.burst(Lp.x, Lp.y, Lp.z - 1, Lp.R, 60);
+      CS.cut(Lp.x + 4, Lp.y - 6, Lp.z - 30, Lp.x, Lp.y + 1, Lp.z);
+      CS.glide(Lp.x + 2, Lp.y - 3, Lp.z - 26, Lp.x, Lp.y + 1, Lp.z, 0.3);
+      bus.emit('sound', 'elevator');
+      yield tween(CS, 0, Lp.R * 1.15, 3.6, (o) => { for (const m of self.ogate) m.position.x = Lp.x + m.userData.s * o; });
+      CS.say('Pixel (radio)', "We're in. Welcome to Tores's garage.");
+      // ---- into the tunnel, the camera tucked in behind her
+      const inT = tween(CS, Lp.z - 40, Lp.z + 36, 7, (z) => { S.position.z = z; S.position.x = Lp.x; S.position.y = Lp.y - 1; }, (k) => k * k);
+      self.bubEmit = { obj: S, back: -25, rate: 40 };
+      follow(CS, { position: S.position }, [0, 5.5, -34], [0, 1, 20], () => false, 4);
+      yield 5.2;
+      G.ui.black(true); yield 0.8;
+      void inT;
+    }, () => {
+      self.bubEmit = null; CS.say(null); G.ui.black(false);
+      M.view.material.uniforms.uDepth.value = 0;
+      done();
+    });
+  }
+  // the inner gate opens, the Moray noses into Tores's pen; out of the hatch, across the plank
+  arrive() {
+    const CS = G.cutscene, self = this, P = G.player, pc = P.char, L = BUNK, S = this.sub, r = this.run;
+    if (G.moray) G.moray.hide();
+    this.show('bunk');
+    P.interior = this.bk;
+    if (G.port) { G.port.away = true; G.port.sub.visible = false; }
+    this.spawnGuards();
+    const gx = L.ox + IGATE.x, gz = L.oz + IGATE.z, sx = L.ox + SUB_AT.x, sz = L.oz + SUB_AT.z, hx = sx, hz = sz + HATCH_Z;
+    CS.play('bunkerArrive', function* () {
+      pc.hidden = true; pc.x = L.ox + 4; pc.z = L.oz - 40; pc.y = 0;
+      S.position.set(gx, SUB_AT.y - 0.4, gz - 30); S.rotation.set(0, 0, 0); self.subLight.visible = true; self.subLid.rotation.x = 0;
+      CS.cut(L.ox + 3, 3.4, L.oz - 52, gx, 0.5, gz);
+      G.ui.black(false);
+      CS.glide(L.ox + 1, 3.0, L.oz - 56, gx, 0.2, gz, 0.3);
+      bus.emit('sound', 'elevator');
+      yield tween(CS, 0, IGATE.R * 1.1, 2.6, (o) => { for (const m of self.igate) m.position.x = gx + m.userData.s * o; });
+      self.bubEmit = { obj: S, back: -25, rate: 50, surface: SUB_AT.y };
+      const sail = tween(CS, gz - 30, sz, 7.5, (z) => { S.position.z = z; S.position.y = SUB_AT.y - 0.4 + 0.4 * Math.min(1, (z - gz + 30) / 30); S.rotation.z = Math.sin(z * 0.4) * 0.01; }, (k) => 1 - Math.pow(1 - k, 2.4));
+      CS.say('Pixel (radio)', 'Tores parks right there. We park right here. Nobody screams. Good start.');
+      // she noses out of the tunnel towards us, then the camera rides along above the dock railing
+      CS.tasks.push((dt) => { if (dt > 50 || S.position.z > gz + 5) return true; CS.cam.tLook.set(S.position.x, S.position.y + 1, S.position.z + 4); return false; });
+      yield () => S.position.z > gz + 5;
+      follow(CS, { position: S.position }, [10, 5.6, 9], [0, 0.6, 2], () => S.position.z > sz - 2, 1.2);
+      yield sail;
+      self.bubEmit = null; S.rotation.z = 0;
+      CS.shake(0.04, 0.4); bus.emit('sound', 'door');
+      yield tween(CS, IGATE.R * 1.1, 0, 2.4, (o) => { for (const m of self.igate) m.position.x = gx + m.userData.s * o; });
+      // out of the hatch, onto the plank, onto the dock
+      CS.cut(hx + 4.2, 2.6, hz + 3.6, hx, 1.2, hz);
+      yield swingLid(CS, self.subLid, true);
+      pc.hidden = false; P.equip && P.equip(r.loud ? 'rifle' : 'fist');
+      yield* climb(CS, pc, hx, hz, Math.PI / 2, SUB_AT.y + DECK_Y - 1.9, SUB_AT.y + DECK_Y, 1.3);
+      CS.glide(L.ox + DOCK_EDGE + 3.5, 2.2, hz + 3.5, hx, 1.0, hz, 1.2);
+      yield* stroll(CS, pc, hx + 1.2, hz, SUB_AT.y + DECK_Y, 1.8);
+      yield* stroll(CS, pc, L.ox + DOCK_EDGE + 1.6, L.oz + PLANK_Z, 0, 2.2);
+      if (r.loud) { CS.say('Tores security', 'WHO THE HELL IS THAT?!'); yield 1.4; }
+      else { CS.say('Pixel (radio)', "I'll wait in the sub. Find that keycard. Don't let anybody see you."); yield 2.4; }
+    }, () => {
+      self.bubEmit = null; CS.say(null); G.ui.black(false);
+      S.position.set(sx, SUB_AT.y, sz); S.rotation.set(0, 0, 0); self.subLid.rotation.x = 0; self.subLight.visible = false;
+      for (const m of self.igate) m.position.x = gx;
+      pc.hidden = false; pc.pose.activity = null;
+      P.interior = self.bk;
+      P.spawnAt(self.bk.pts.spawnDock.x, self.bk.pts.spawnDock.z, Math.PI / 2);
+      if (self.run !== r) return;
+      r.stage = 'pen';
+      if (!G.missions.start(r.def, { noCall: true })) { self.end(false); return; }
+      if (r.loud) self.alarm('Loud: they know you\'re here');
+      else G.ui.toast('🤫 Stay out of their sight. Takedowns from behind. Gunshots set off the alarm.', 4200);
+    });
+  }
+  burst(x, y, z, R, n) { for (let i = 0; i < n; i++) { const a = rand(0, Math.PI * 2), rr = rand(0, R); this.addBubble(x + (i % 2 ? 0.2 : -0.2) * rand(0, 1), y + Math.sin(a) * rr, z + rand(-0.5, 0.5), rand(1.5, 4)); } }
+  addBubble(x, y, z, v) { const i = this.bubN++ % 160; this.bubP[i * 3] = x; this.bubP[i * 3 + 1] = y; this.bubP[i * 3 + 2] = z; this.bubV[i] = v; }
+
+  // ---------------------------------------------------------------- guards, stealth
+  addGuard(spec, x, z, yaw) {
+    const r = this.run, L = BUNK;
+    const c = new Character(GUARD, L.ox + x, L.oz + z, yaw || 0);
+    Object.assign(c, SUIT, { hostile: true, mission: true, keep: true, noCash: false, noCrime: true, gun: spec.gun || (Math.random() < 0.5 ? 'smg' : 'pistol'), bunker: true });
+    c.health = spec.hp || 90; c.armor = spec.rush ? 25 : 10; c.y = 0;
+    const sp = Object.assign({}, spec);
+    if (sp.post) sp.post = [L.ox + sp.post[0], L.oz + sp.post[1], sp.post[2]];
+    if (sp.path) sp.path = sp.path.map(([px, pz]) => [L.ox + px, L.oz + pz]);
+    c.brain = new TBrain(this, c, sp);
+    G.npc.add(c);
+    r.guards.push(c.brain);
+    return c.brain;
+  }
+  spawnGuards() {
+    // (a patrol starts out facing its next waypoint)
+    for (const g of PEN_GUARDS.concat(HALL_GUARDS)) { const at = g.post || g.path[0], nx = g.path && g.path[1]; this.addGuard(g, at[0], at[1], g.post ? g.post[2] : Math.atan2(nx[0] - at[0], nx[1] - at[1])); }
+  }
+  perceive(g, dt) {
+    const c = g.char, r = this.run, P = G.player, pc = P.char;
+    if (P.state !== 'alive' || pc.hidden || r.stage === 'brief') { g.sees = false; return; }
+    g.seeT -= dt;
+    if (g.seeT <= 0) {
+      g.seeT = 0.25;
+      const dx = pc.x - c.x, dz = pc.z - c.z, d = Math.hypot(dx, dz);
+      let see = false;
+      if (d < 20) { const ang = Math.abs(angDiff(Math.atan2(dx, dz), c.yaw)); if (ang < 0.9 || d < 2.0) see = los(c.x, c.y + 1.55, c.z, pc.x, pc.y + 1.2, pc.z); }
+      g.sees = see; g.d = d; g.range = 20;
+      g.bodyT -= 0.25;
+      if (g.bodyT <= 0) {
+        g.bodyT = 1;
+        for (const o of r.guards) {
+          if (o === g || !o.char.dead) continue;
+          const bx = o.char.x - c.x, bz = o.char.z - c.z, bd = Math.hypot(bx, bz);
+          if (bd < 12 && Math.abs(angDiff(Math.atan2(bx, bz), c.yaw)) < 0.9 && los(c.x, c.y + 1.55, c.z, o.char.x, o.char.y + 0.3, o.char.z)) { G.ui.speech(c, 'Man down! MAN DOWN!'); this.alarm('They found a body'); return; }
+        }
+      }
+    }
+    if (!g.sees) return;
+    let rate = Math.max(0.35, 1.35 - g.d / g.range);
+    if (pc.weapon && pc.weapon !== 'fist' && (G.player.aiming || pc.pose.aim)) rate *= 2;
+    this.raise(rate * dt, g, 'A guard can see you');
+  }
+  raise(amount, g, why) {
+    const r = this.run;
+    if (!r || r.alarm) return;
+    r.sus = Math.min(1, r.sus + amount); r.seenT = 0; r.susWhy = why || r.susWhy;
+    if (g && !g.warned && r.sus > 0.35) { g.warned = true; G.ui.speech(g.char, pick(["Hey… who's there?", 'Hello? This is a private level.', 'You! Stop right there.', 'Who let you down here?'])); }
+    if (r.sus >= 1) this.alarm('Spotted by a guard');
+  }
+  alarm(why) {
+    const r = this.run;
+    if (!r || r.alarm) return;
+    r.alarm = true; r.sus = 1; r.alarmWhy = why;
+    bus.emit('sound', 'wanted');
+    G.ui.bigText('ALARM', '#ff3b3b', why || "They know you're here");
+    if (!r.loud) setTimeout(() => { if (this.run === r && !G.facetime.active) G.ui.toast('💻 Pixel: "Okay, so, that\'s the alarm. Plan B: everything, but faster."', 4200); }, 1200);
+  }
+  onShot(shooter) {
+    const r = this.run, wid = G.player.equipped;
+    if (!r || r.alarm || shooter !== G.player.char || G.player.interior !== this.bk) return;
+    if (!wid || wid === 'fist' || wid === 'knife' || wid === 'bat') return;
+    this.alarm('Gunshots!');
+  }
+  takedownPrompt() {
+    const r = this.run, pc = G.player.char;
+    if (pc.vehicle || r.alarm) return false;
+    for (const g of r.guards) {
+      const c = g.char;
+      if (c.dead || g.spec.rush) continue;
+      if (dist(pc.x, pc.z, c.x, c.z) > 1.8) continue;
+      if (Math.abs(angDiff(Math.atan2(pc.x - c.x, pc.z - c.z), c.yaw)) < 1.9) continue;
+      G.places.setPrompt('🤫 Takedown', () => this.takedown(g));
+      return true;
+    }
+    return false;
+  }
+  takedown(g) {
+    const c = g.char, pc = G.player.char;
+    if (c.dead) return;
+    pc.yaw = Math.atan2(c.x - pc.x, c.z - pc.z);
+    pc.pose.punch = 0.01;
+    c.lastDir = [Math.sin(pc.yaw) * 0.4, Math.cos(pc.yaw) * 0.4];
+    c.health = 0; c.die(pc, 'fist');
+    bus.emit('sound', 'punch', c.x, c.z);
+  }
+  reinforce() {
+    const r = this.run;
+    if (r.guards.filter((g) => !g.char.dead).length >= 9) return;
+    const at = r.door ? [[0, 2.5], [2, 2.5]] : [[17, -24], [18, -26]];
+    for (const [x, z] of at) this.addGuard({ rush: false }, x, z, Math.PI);
+    G.ui.toast('🚪 More of Tores\'s security', 2200);
+  }
+
+  // ---------------------------------------------------------------- the keycard + the door
+  hold(dt, key, secs, text, doneFn, act) {
+    const r = this.run, held = G.input.held.use, pc = G.player.char;
+    if (r.holdKey !== key) { r.holdKey = key; r.hold = 0; }
+    r.holding = held;
+    if (held) { r.hold += dt; if (act) pc.pose.activity = act; } else { r.hold = 0; if (pc.pose.activity === act) pc.pose.activity = null; }
+    G.places.setPrompt(held ? `${text}… ${Math.min(100, Math.round(r.hold / secs * 100))}%` : `Hold E: ${text.toLowerCase()}`, null);
+    if (r.hold >= secs) { r.hold = 0; r.holdKey = null; if (act) pc.pose.activity = null; doneFn(); }
+  }
+  takeCard() {
+    const r = this.run;
+    if (!r || r.card) return;
+    r.card = true;
+    bus.emit('sound', 'ping');
+    G.ui.toast('🪪 Got the keycard. The hallway door is at the north end of the dock.', 3800);
+    let t = 0; const c = this.card;
+    const tick = () => { t += 0.016; c.scale.setScalar(Math.max(0, 1 - t * 4)); c.position.y = 0.87 + t * 1.5; if (t < 0.25) requestAnimationFrame(tick); else c.visible = false; };
+    tick();
+    if (typeof requestAnimationFrame !== 'function') c.visible = false;
+  }
+  swipe() {
+    const r = this.run, CS = G.cutscene, pc = G.player.char, self = this, L = BUNK, P = this.bk.pts;
+    if (!r || r.door || CS.active) return;
+    CS.play('bunkerSwipe', function* () {
+      // over the right shoulder: up to the reader, card out, swipe
+      CS.cut(L.ox + 16.2, 1.9, L.oz - 25.2, L.ox + 13.4, 1.25, L.oz - 21.4);
+      CS.glide(L.ox + 15.4, 1.7, L.oz - 23.9, L.ox + 13.7, 1.3, L.oz - 21.3, 0.7);
+      yield* stroll(CS, pc, READER.x + L.ox - 0.1, L.oz - 21.95, 0, 1.2);
+      yield tween(CS, pc.yaw, 0, 0.3, (y) => { pc.yaw = y; });
+      pc.pose.reach = 0.01;
+      CS.tasks.push((dt) => { pc.pose.reach = Math.min(1, pc.pose.reach + dt * 1.6); if (pc.pose.reach >= 1 || dt > 50) { pc.pose.reach = 0; return true; } return false; });
+      yield 0.45;
+      bus.emit('sound', 'ping'); self.led.material.uniforms.uCol.value.set(0x3dff8b);
+      yield 0.5;
+      CS.cut(L.ox + DOOR.x - 2.6, 1.4, L.oz - 25.5, L.ox + DOOR.x, 1.6, L.oz - 20);
+      bus.emit('sound', 'elevator'); CS.shake(0.03, 1.4);
+      yield tween(CS, 0, 2.95, 1.8, (y) => { self.door.position.y = y; });
+      CS.shake(0.06, 0.3);
+      yield 0.4;
+    }, () => { self.door.position.y = 2.95; self.doorCol.on = false; self.led.material.uniforms.uCol.value.set(0x3dff8b); if (self.run === r) { r.door = true; r.stage = 'hall'; } pc.pose.reach = 0; });
+  }
+
+  // ---------------------------------------------------------------- the vault: Pixel's hack, the waves, the seal
+  hackStart() {
+    const r = this.run, CS = G.cutscene, L = BUNK, self = this;
+    r.stage = 'hack'; r.wave = 0; r.waveT = 6; r.hack = 0;
+    if (r.pixel) G.npc.remove(r.pixel);
+    const px = r.pixel = new Character(PIXEL, L.ox - 12, L.oz + 26, 0);
+    Object.assign(px, PIXEL_LOOK, { keep: true, noCash: true, invulnerable: true, friendly: true, mission: true });
+    px.y = 0; G.npc.add(px);
+    CS.play('bunkerPixel', function* () {
+      // out of the hallway at a run (laptop under his arm), the camera picking him up and running alongside
+      CS.cut(L.ox - 15.5, 2.4, L.oz + 44.5, L.ox - 12, 1.2, L.oz + 33);
+      yield CS.walkTo(px, L.ox - 12, L.oz + 36, 4.6);
+      CS.say('Pixel', 'Coming through, coming through! Okay. Okay. Wow, that is a big door.');
+      follow(CS, px, [-5, 2.3, -1.5], [1.8, 1.2, 5], () => px.z > L.oz + 52.5, 2.6);
+      yield CS.walkTo(px, L.ox - 10, L.oz + 53.5, 4.2);
+      // the door, and him skidding up to the console
+      CS.glide(L.ox - 12.5, 2.3, L.oz + 50.5, L.ox - 3, 1.4, L.oz + 56.5, 1.4);
+      yield CS.walkTo(px, L.ox + PIXEL_AT.x, L.oz + PIXEL_AT.z, 2.4);
+      px.yaw = 0; px.pose.activity = 'kneel';
+      CS.cut(L.ox + PIXEL_AT.x - 1.6, 1.3, L.oz + PIXEL_AT.z - 1.9, L.ox + CONSOLE.x, 1.0, L.oz + CONSOLE.z);
+      CS.glide(L.ox + PIXEL_AT.x - 1.2, 1.2, L.oz + PIXEL_AT.z - 1.4, L.ox + CONSOLE.x, 1.0, L.oz + CONSOLE.z, 0.5);
+      CS.say('Pixel', "I'm in his system. This sets off every alarm he owns. Seventy-five seconds. Keep them OFF me.");
+      yield 3.4;
+    }, () => {
+      CS.say(null);
+      if (self.run !== r) return;
+      px.x = L.ox + PIXEL_AT.x; px.z = L.oz + PIXEL_AT.z; px.yaw = 0; px.pose.activity = 'kneel';
+      if (!r.alarm) self.alarm('Pixel tripped the vault alarm');
+      G.ui.bigText('PROTECT PIXEL', '#ff3b3b', `${WAVES} waves of 3`);
+    });
+  }
+  spawnWave() {
+    const r = this.run;
+    r.wave++;
+    const fromB = r.wave % 2 === 0, base = fromB ? [21.5, 46] : [-12, 27];
+    for (let k = 0; k < 3; k++) {
+      const x = base[0] + (fromB ? k * 0.4 : (k - 1) * 0.9), z = base[1] + (fromB ? (k - 1) * 1.1 : -k * 1.4);
+      const g = this.addGuard({ rush: true, gun: k === 0 ? 'rifle' : 'smg', hp: 100 }, x, z, fromB ? -Math.PI / 2 : 0);
+      g.wave = r.wave;
+    }
+    r.waveT = 26;
+    G.ui.bigText(`WAVE ${r.wave}/${WAVES}`, '#ff3b3b', fromB ? 'From the stairs (east)' : 'Down the hallway (west)');
+    bus.emit('sound', 'wanted');
+  }
+  hackUpdate(dt) {
+    const r = this.run, CS = G.cutscene, px = r.pixel;
+    if (r.sealed) return r.vault;
+    if (CS.active || !px) return false;
+    const live = r.guards.filter((g) => !g.char.dead && g.wave);
+    r.waveT -= dt;
+    if (r.wave < WAVES && (r.waveT <= 0 || (r.wave > 0 && !live.length && r.waveT < 22))) this.spawnWave();
+    const onHim = live.some((g) => dist(g.char.x, g.char.z, px.x, px.z) < 4.5);
+    const allIn = r.wave >= WAVES && !live.length;
+    if (!onHim) r.hack = Math.min(allIn ? 1 : 0.985, r.hack + dt / HACK_T);
+    if (onHim && Math.random() < dt * 0.6) G.ui.speech(px, pick(["They're ON me!", 'Help! HELP!', 'I am a very small target!']));
+    // the lights round the vault door fill up green as he goes
+    const n = Math.floor(r.hack * this.vlights.length);
+    this.vlights.forEach((m, i) => m.material.uniforms.uCol.value.set(i < n ? 0x3dff8b : RED));
+    G.ui.robProgress({ label: onHim ? '💻 Pixel can\'t work: get them off him!' : r.hack >= 0.985 && !allIn ? '💻 Almost: clear the room!' : '💻 Pixel is hacking the vault…', progress: r.hack });
+    G.ui.objective(`Protect Pixel while he hacks the vault · ${Math.floor(r.hack * 100)}% · wave ${Math.max(1, r.wave)}/${WAVES}`);
+    if (r.hack >= 1) this.seal();
+    return false;
+  }
+  // done: the shutters slam, the alarm stops, the wheel spins, the door swings open
+  seal() {
+    const r = this.run, CS = G.cutscene, self = this, L = BUNK, px = r.pixel;
+    if (r.sealed) return;
+    r.sealed = true;
+    for (const g of r.guards) if (!g.char.dead && g.wave) { g.char.health = 0; g.char.die(null, 'fist'); }
+    CS.play('bunkerSeal', function* () {
+      // the shutters, one slam each: the hallway door, then the stairs
+      const slam = (i) => {
+        const sh = self.shutters[i]; if (!sh) return;
+        bus.emit('sound', 'elevator');
+        let t = 0;
+        CS.tasks.push((dt) => { t += dt; if (dt > 50) { sh.m.position.y = 0; return true; } const k = Math.min(1, t / 0.45); sh.m.position.y = 3.45 * (1 - k * k); if (k >= 1) { CS.shake(0.22, 0.5); bus.emit('sound', 'crash', sh.m.position.x, sh.m.position.z); return true; } return false; });
+      };
+      CS.cut(L.ox - 16.8, 2.5, L.oz + 41.5, L.ox - 12, 1.8, L.oz + 34);
+      CS.glide(L.ox - 16.2, 2.3, L.oz + 40.5, L.ox - 12, 1.7, L.oz + 34, 0.5);
+      CS.say('Pixel', "I'M IN! Sealing the room. Nobody else comes in here.");
+      yield 0.9;
+      slam(0);
+      yield 1.0;
+      CS.cut(L.ox + 12.2, 2.4, L.oz + 40.6, L.ox + 18, 1.7, L.oz + 46);
+      CS.glide(L.ox + 12.8, 2.2, L.oz + 41.4, L.ox + 18, 1.7, L.oz + 46, 0.5);
+      yield 0.3;
+      slam(1);
+      yield 1.4;
+      self.alarmOff = true;
+      CS.say(null);
+      yield 0.6;
+      // the vault door
+      CS.cut(L.ox - 4.5, 1.7, L.oz + 52.5, L.ox, VAULT.y, L.oz + VAULT.z);
+      CS.glide(L.ox - 3.2, 1.9, L.oz + 53.6, L.ox, VAULT.y, L.oz + VAULT.z, 0.4);
+      bus.emit('sound', 'vault');
+      yield tween(CS, 0, Math.PI * 3, 2.6, (a) => { self.wheel.rotation.z = a; });
+      CS.shake(0.08, 0.4); bus.emit('sound', 'door');
+      yield 0.4;
+      // from over Pixel's shoulder (the door swings out to the east, away from him)
+      CS.cut(L.ox - 6.0, 2.5, L.oz + 50.2, L.ox + 0.5, VAULT.y - 0.6, L.oz + VAULT.z + 2);
+      CS.glide(L.ox - 2.6, 2.0, L.oz + 54.0, L.ox, 1.6, L.oz + VAULT.z + 6, 0.35);
+      yield tween(CS, 0, -1.8, 3.4, (a) => { self.vdoor.rotation.y = a; self.vaultGlow.material.uniforms.uAlpha.value = Math.min(0.35, -a * 0.25); });
+      if (px) { px.pose.activity = 'celebrate'; }
+      CS.say('Pixel', 'Three million dollars. Give or take a Picasso. Take what you can carry.');
+      yield dolly(CS, [L.ox - 1.4, 1.9, L.oz + 54.8, L.ox, 1.4, L.oz + 64], [L.ox - 0.3, 1.7, L.oz + 59.5, L.ox, 1.3, L.oz + 67], 3.2);
+      yield 0.6;
+    }, () => {
+      CS.say(null);
+      for (const s of self.shutters) { s.m.position.y = 0; s.col.on = true; }
+      self.vdoor.rotation.y = -1.8; self.vaultCol.on = false; self.vaultGlow.material.uniforms.uAlpha.value = 0.35;
+      self.alarmOff = true;
+      if (px) { px.pose.activity = 'type'; px.yaw = Math.PI + 0.4; }
+      if (self.run === r) { r.vault = true; r.stage = 'vault'; G.ui.bigText('VAULT OPEN', '#ffd23f', 'Up to $3,000,000'); }
+    });
+  }
+  lootUpdate() {
+    const r = this.run, n = r.loot.size, z = this.zone();
+    G.ui.objective(`Grab the loot (${fmtMoney(n * PAY_EACH)} / ${fmtMoney(LOOT.length * PAY_EACH)})${n ? ' · walk out of the vault when you\'re done' : ''}`);
+    return n >= LOOT.length || (n > 0 && z === 'ante' && G.player.char.z - BUNK.oz < VAULT.z - 3);
+  }
+  take(i) {
+    const r = this.run;
+    if (!r || r.loot.has(i)) return;
+    r.loot.add(i);
+    const m = this.lootM[i];
+    this.shrink = (this.shrink || []).concat([{ m, t: 0 }]);
+    bus.emit('sound', 'cash');
+    G.ui.toast(`💰 ${LOOT[i].label}: +${fmtMoney(PAY_EACH)} · ${fmtMoney(r.loot.size * PAY_EACH)} in the bags`, 2600);
+  }
+
+  // ---------------------------------------------------------------- the escape
+  escapeStart() {
+    const r = this.run, CS = G.cutscene, self = this, L = BUNK, px = r.pixel;
+    r.stage = 'escape';
+    r.take = r.loot.size * PAY_EACH; r.def.pay = r.take;
+    CS.play('bunkerBreak', function* () {
+      CS.cut(L.ox - 4, 2.6, L.oz + 42, L.ox - 12, 1.4, L.oz + 34);
+      CS.say('Pixel', "Uh-oh. The seal's rebooting. They're right outside. Back to the sub, back to the sub!");
+      self.alarmOff = false; bus.emit('sound', 'wanted');
+      yield 1.2;
+      CS.shake(0.05, 1.6); bus.emit('sound', 'elevator');
+      yield tween(CS, 0, 3.45, 1.6, (y) => { for (const s of self.shutters) s.m.position.y = y; });
+      yield 0.4;
+    }, () => {
+      CS.say(null);
+      for (const s of self.shutters) { s.m.position.y = 3.45; s.col.on = false; }
+      if (self.run !== r) return;
+      // Pixel sticks with you now; they're waiting in the hallway and the pen
+      if (px && !px.removed) { G.npc.remove(px); r.pixel = null; }
+      const c = G.crew.add('pixel', PIXEL, { at: [L.ox + PIXEL_AT.x, L.oz + PIXEL_AT.z - 1], gun: 'pistol' });
+      Object.assign(c, PIXEL_LOOK); c.y = 0;
+      r.buddy = true;
+      for (const [x, z] of [[-12, 30], [-11.5, 28], [-12.5, 26]]) self.addGuard({ rush: true, gun: 'smg', hp: 90 }, x, z, 0);
+      for (const [x, z] of [[2, 2.5], [5, 2.5], [12, -8]]) self.addGuard({ post: [x, z, Math.PI], gun: 'rifle', hp: 90 }, x, z, Math.PI);
+      for (const [x, z] of [[4, -27], [10, -40], [0, -48], [16, -56]]) self.addGuard({ post: [x, z, Math.PI], gun: 'smg', hp: 90 }, x, z, Math.PI);
+      G.ui.bigText('GET OUT', '#ff3b3b', 'Back through the bunker to the Moray');
+    });
+  }
+  // across the plank, down the hatch, out through both gates, home
+  subOut() {
+    const r = this.run, CS = G.cutscene, self = this, P = G.player, pc = P.char, L = BUNK, S = this.sub, Q = PORT, PS = G.port && G.port.sub;
+    if (!r || CS.active || r.escaped) return;
+    const sx = L.ox + SUB_AT.x, sz = L.oz + SUB_AT.z, hx = sx, hz = sz + HATCH_Z, gx = L.ox + IGATE.x, gz = L.oz + IGATE.z, Lp = this.sea.pts.gate;
+    G.crew.remove('pixel');
+    CS.play('bunkerOut', function* () {
+      const px = CS.spawnChar(PIXEL, L.ox + DOCK_EDGE + 1.0, L.oz + PLANK_Z + 0.8, -Math.PI / 2, PIXEL_LOOK); px.y = 0;
+      CS.cut(L.ox + DOCK_EDGE + 4, 2.4, hz - 4, hx, 1.2, hz);
+      CS.glide(L.ox + DOCK_EDGE + 2.5, 2.2, hz - 3.2, hx, 1.2, hz, 0.8);
+      if (self.subLid.rotation.x < 1) swingLid(CS, self.subLid, true);
+      const pxDone = stroll(CS, px, hx + 0.6, hz + 0.4, SUB_AT.y + DECK_Y, 3.8);
+      yield* pxDone;
+      px.hidden = true;
+      yield* stroll(CS, pc, hx + 1.0, hz, SUB_AT.y + DECK_Y, 3.6);
+      yield* climb(CS, pc, hx, hz, Math.PI / 2, SUB_AT.y + DECK_Y, SUB_AT.y + DECK_Y - 2, 0.9);
+      pc.hidden = true;
+      swingLid(CS, self.subLid, false, 0.6);
+      if (r.alarm) for (let i = 0; i < 6; i++) setTimeout(() => bus.emit('sound', 'smg', hx + 8, hz), 200 + i * 230);
+      // she sinks, the inner gate opens, she backs out
+      CS.cut(L.ox + 8, 3.6, L.oz - 30, sx, -1, sz - 4);
+      CS.say('Rian Tores (intercom)', r.alarm ? 'WHO IS IN MY HOUSE?! Shoot the submarine! SHOOT THE SUBMARINE!' : 'Hello? Security? Why is my vault door open?');
+      self.bubEmit = { obj: S, back: 0, rate: 70, wide: 4 };
+      bus.emit('sound', 'splash');
+      yield tween(CS, SUB_AT.y, -6, 3.0, (y) => { S.position.y = y; });
+      bus.emit('sound', 'elevator');
+      tween(CS, 0, IGATE.R * 1.1, 2.2, (o) => { for (const m of self.igate) m.position.x = gx + m.userData.s * o; });
+      CS.glide(L.ox + 6, 3.0, L.oz - 52, gx, -1, gz, 0.4);
+      yield tween(CS, sz, gz - 30, 4.6, (z) => { S.position.z = z; }, (k) => k * k);
+      self.bubEmit = null;
+      G.ui.black(true); yield 0.6;
+      // ---- outside: out through the sea gate and away, the gate shutting behind her
+      self.show('sea');
+      P.interior = self.sea; pc.x = SEA.ox; pc.z = SEA.oz - 120;
+      for (const m of self.ogate) m.position.x = Lp.x + m.userData.s * Lp.R * 1.15;
+      S.position.set(Lp.x, Lp.y - 1, Lp.z + 30); S.rotation.set(0, 0, 0); self.subLight.visible = true;
+      CS.cut(Lp.x + 10, 2.5, Lp.z - 60, Lp.x, Lp.y, Lp.z);
+      G.ui.black(false);
+      CS.say(null);
+      self.bubEmit = { obj: S, back: 22, rate: 40 };
+      // she reverses out of the tunnel, swings round, and goes
+      yield tween(CS, Lp.z + 30, Lp.z - 30, 4.4, (z) => { S.position.z = z; }, ease);
+      CS.say('Pixel (radio)', r.alarm ? "Okay. Okay okay okay. We're out. My heart is doing a thing." : 'And we are out. Tores is going to be SO mad.');
+      bus.emit('sound', 'elevator');
+      tween(CS, Lp.R * 1.15, 0, 3.4, (o) => { for (const m of self.ogate) m.position.x = Lp.x + m.userData.s * o; });
+      for (const m of self.gateLights) m.material.uniforms.uCol.value.set(RED);
+      self.bubEmit = { obj: S, back: -25, rate: 40 };
+      const turn = tween(CS, 0, Math.PI, 4.0, (a) => { S.rotation.y = a; S.position.z = Lp.z - 30 - Math.sin(a / 2) * 12; S.position.x = Lp.x + Math.sin(a) * 9; });
+      CS.glide(Lp.x - 6, 4, Lp.z - 70, Lp.x, Lp.y - 2, Lp.z - 40, 0.5);
+      yield turn;
+      tween(CS, Lp.z - 42, Lp.z - 200, 6, (z) => { S.position.z = z; }, (k) => k * k);
+      yield 2.6;
+      G.ui.black(true); yield 0.8;
+      self.bubEmit = null;
+      // ---- home: Cutler Point, the Moray comes up in her pen
+      self.show(null);
+      P.interior = null;
+      if (PS) {
+        G.port.away = true; G.port.anim = true; PS.visible = true; PS.rotation.set(0, Math.PI / 2, 0);
+        CS.cut(Q.board[0] - 18, 7, Q.board[1] - 12, Q.sub.x, 0, Q.sub.z);
+        G.ui.black(false);
+        yield tween(CS, 0, 1, 4.6, (k) => { PS.position.set(Q.sub.x + 40 * (1 - k), -7 * (1 - k), Q.sub.z); }, (k) => 1 - Math.pow(1 - k, 2.2));
+        CS.shake(0.02, 0.3);
+        const lid = G.moray && G.moray.lid;
+        const hx2 = Q.sub.x + HATCH_Z, hz2 = Q.sub.z;
+        CS.cut(hx2 + 3.4, DECK_Y + 1.4, hz2 + 2.8, hx2, DECK_Y + 0.6, hz2);
+        if (lid) yield swingLid(CS, lid, true);
+        pc.hidden = false;
+        yield* climb(CS, pc, hx2, hz2, -Math.PI / 2, DECK_Y - 1.9, DECK_Y, 1.2);
+        CS.say('Captain Ruiz', 'Home. I did not see anything, I do not want to know anything.');
+        CS.glide(hx2 + 4.5, DECK_Y + 2.0, hz2 + 3.6, hx2 - 3, DECK_Y + 0.8, hz2, 1.0);
+        yield* stroll(CS, pc, hx2 - 1.4, hz2, DECK_Y, 1.8);
+        if (lid) swingLid(CS, lid, false, 0.7);
+        yield 1.0;
+      } else { G.ui.black(false); }
+    }, () => {
+      self.bubEmit = null; CS.say(null); G.ui.black(false);
+      self.show(null);
+      if (P.interior === self.bk || P.interior === self.sea) P.interior = null;
+      if (G.port) { G.port.anim = false; G.port.home(); }
+      if (G.moray && G.moray.lid) G.moray.lid.rotation.x = 0;
+      pc.hidden = false; pc.pose.activity = null;
+      P.spawnAt(Q.board[0], Q.board[1], Math.PI);
+      if (self.run === r) r.escaped = true;
+    });
+  }
+
+  // ---------------------------------------------------------------- the money, Tores, Ironveil
+  payout() {
+    const r = this.run, d = G.save.data, take = r ? r.take : 0;
+    d.bunkerRaids = (d.bunkerRaids || 0) + 1;
+    d.bunkerT = Date.now();
+    G.save.dirty();
+    if (take > 0) { if (G.qb) G.qb.receive(take, 'Pixel', 'The Billionaire Bunker Raid'); else { G.save.addMoney(take); G.ui.moneyPop(take); } }
+    const n = r ? r.loot.size : 0;
+    setTimeout(() => G.facetime.call('tores', [`You. You think you can walk into MY house? Through MY door? In a SUBMARINE?`, `${n >= LOOT.length ? 'You took ALL of it.' : 'You took my money.'} I've hired Ironveil. Come anywhere near my tower and they'll put you in the bay.`], () => setTimeout(() => G.phone.message('pixel', `Your cut's in. ${fmtMoney(take)}. Also Tores hired Ironveil to sit on his tower for the next twenty minutes, so, maybe go to the beach instead.`, null, 'Pixel'), 1500)), 3000);
+  }
+  reviveHook() {
+    const r = this.run;
+    if (!r || r.stage === 'brief') return null;
+    if (r.lives <= 0) return null;
+    r.lives--;
+    G.ui.toast(`💀 Pixel patched you up · ${r.lives ? `${r.lives} more ${r.lives === 1 ? 'time' : 'times'}` : 'that was the last time'}`, 3500);
+    return { go: () => {
+      const P = G.player, pts = this.bk.pts, at = r.stage === 'hack' || r.stage === 'vault' || r.stage === 'escape' ? pts.spawnAnte : pts.spawnDock;
+      if (P.vehicle) P.exitVehicle(false);
+      this.show('bunk');
+      P.interior = this.bk;
+      P.spawnAt(at.x, at.z, 0);
+      G.ui.fade();
+      G.ui.bigText('BACK UP', '#ffd23f', `${r.lives} ${r.lives === 1 ? 'life' : 'lives'} left`);
+    } };
+  }
+  dismount(b) {
+    const v = b.v, g = { alert: true };
+    v.ctrl.throttle = 0; v.ctrl.handbrake = true;
+    [b.char, b.gunner].forEach((c, i) => {
+      if (!c || c.dead) return;
+      const [x, z] = v.doorPos(i ? -1 : 1);
+      c.vehicle = null; c.hidden = false; c.pose.state = 'stand'; c.pose.sitBlend = 1; c.x = x + rand(-0.4, 0.4); c.z = z + rand(-0.4, 0.4); c.y = Math.max(0, G.map.groundY(c.x, c.z));
+      c.brain = new IronBrain(c, g, null);
+      if (!G.npc.chars.includes(c)) G.npc.add(c);
+    });
+    b.gunner = null;
+    if (v.driver === b.char) v.driver = null;
+  }
+  ironChar(x, z, yaw, add = true) {
+    const c = new Character(IRON, x, z, yaw);
+    Object.assign(c, { hostile: true, mission: true, keep: true, noCash: false, noCrime: true, gun: 'rifle' });
+    c.health = 85; c.armor = 25; c.y = Math.max(0, G.map.groundY(x, z));
+    if (add) G.npc.add(c);
+    this.iron.chars.push(c);
+    return c;
+  }
+  // Ironveil: two SUVs come for you, a squad on foot holds the tower's front door
+  ironStart(H) {
+    const pc = G.player.char, tg = pc.vehicle || pc;
+    this.iron = { chars: [], vehs: [], t: 0 };
+    G.ui.bigText('IRONVEIL', '#ff3040', 'Tores hired an army. Get away from his tower');
+    bus.emit('sound', 'wanted');
+    const fr = frameOf(H);
+    for (let k = 0; k < 4; k++) { const p = xz(fr, -4.5 + k * 3, H.D / 2 + 7); const c = this.ironChar(p.x, p.z, H.yaw); c.brain = new IronBrain(c, { alert: true }, null); }
+    for (let n = 0; n < 2; n++) {
+      let best = null;
+      for (const k of [120, 90, 150]) {
+        for (const side of [0, 30, -30]) {
+          const a = rand(0, Math.PI * 2), bx = tg.x + Math.cos(a) * k + side, bz = tg.z + Math.sin(a) * k;
+          const rd = G.map.nearestRoad(bx, bz);
+          if (!rd || rd.d > 60 || !G.map.onLand(rd.x, rd.z) || G.vehicles.near(rd.x, rd.z, 7).length || dist(rd.x, rd.z, tg.x, tg.z) < 60) continue;
+          best = rd; break;
+        }
+        if (best) break;
+      }
+      if (!best) continue;
+      const yaw = Math.atan2(tg.x - best.x, tg.z - best.z), v = G.vehicles.spawn('suv', best.x, best.z, yaw, 0x15171b);
+      v.keep = true; v.mission = true;
+      const drv = this.ironChar(best.x, best.z, yaw), gun = this.ironChar(best.x, best.z, yaw, false);
+      drv.vehicle = v; v.driver = drv; gun.vehicle = v; gun.hidden = true;
+      drv.brain = new ChaseBrain(this, drv, v, gun);
+      this.iron.vehs.push(v);
+    }
+  }
+  ironEnd() {
+    const I = this.iron;
+    if (!I) return;
+    this.iron = null; this.ironCd = 60;
+    for (const c of I.chars) { if (c.dead) c.keep = false; else if (!c.vehicle || c.vehicle.driver === c || c.hidden) G.npc.remove(c); }
+    for (const v of I.vehs) if (!v.removed && G.player.char.vehicle !== v) G.vehicles.remove(v);
+  }
+
+  // ---------------------------------------------------------------- per frame
+  update(dt) {
+    this.t += dt;
+    const r = this.run, P = G.player, pc = P.char, CS = G.cutscene;
+    if (this.where) {
+      for (const w of this.water || []) if (w.visible) w.material.uniforms.uT.value = this.t;
+      this.updateBubbles(dt);
+      if (this.where === 'sea' && this.snow) { const p = this.snow.geometry.attributes.position; for (let i = 0; i < p.count; i++) p.array[i * 3 + 1] = (p.array[i * 3 + 1] - dt * 0.4 + SEA.H) % SEA.H; p.needsUpdate = true; }
+      if (this.card && this.card.visible) { this.card.rotation.y += dt * 1.2; this.cardHalo.material.uniforms.uAlpha.value = 0.18 + Math.sin(this.t * 4) * 0.1; }
+      const strobe = r && r.alarm && !this.alarmOff;
+      for (const m of this.strobes || []) { m.material.uniforms.uAmt.value = strobe ? (Math.sin(this.t * 10) > 0 ? 1.4 : 0.1) : 0.12; m.rotation.y += dt * 6; }
+      if (this.shrink) this.shrink = this.shrink.filter((s) => { s.t += dt; const k = Math.min(1, s.t / 0.35); s.m.scale.setScalar(Math.max(0.001, 1 - ease(k))); s.m.position.y = k * 0.6; if (k >= 1) s.m.visible = false; return k < 1; });
+    }
+    this.updateIron(dt);
+    if (!r) { this.hud.style.display = 'none'; return; }
+    r.t += dt;
+    if (r.stage !== 'brief' && G.missions.active && G.missions.active.def === r.def) {
+      r.seenT += dt;
+      if (!r.alarm && r.seenT > 0.6) r.sus = Math.max(0, r.sus - dt * 0.22);
+      if (r.alarm && !r.sealed && r.stage !== 'hack' && r.stage !== 'escape') { r.reinfT -= dt; if (r.reinfT <= 0) { r.reinfT = 40; this.reinforce(); } }
+      if (P.state === 'alive' && !CS.active && P.interior === this.bk) this.prompts(dt);
+      if (r.holdKey && !r.holding && pc.pose.activity === 'count') pc.pose.activity = null;
+      r.holding = false;
+    }
+    this.updateHud();
+  }
+  prompts(dt) {
+    const r = this.run, pc = G.player.char, L = BUNK;
+    const near = (x, z, rad) => dist(pc.x, pc.z, L.ox + x, L.oz + z) < rad;
+    if (this.takedownPrompt()) return;
+    if (!r.card && near(CARD.x - 1.2, CARD.z, 1.5)) { this.hold(dt, 'card', 1.0, 'Taking the keycard', () => this.takeCard(), 'count'); return; }
+    if (!r.door && near(DOOR.x, DOOR.z - 1.2, 1.9)) { if (r.card) G.places.setPrompt('🪪 Swipe the keycard', () => this.swipe()); else G.places.setPrompt('🔒 Locked: you need a keycard (the security booth)', null); return; }
+    if (r.vault && r.stage === 'vault') {
+      for (let i = 0; i < LOOT.length; i++) {
+        if (r.loot.has(i)) continue;
+        const t = LOOT[i];
+        const ex = Math.max(0, Math.abs(pc.x - L.ox - t.x) - 0.75), ez = Math.max(0, Math.abs(pc.z - L.oz - t.z) - 0.5);
+        if (Math.hypot(ex, ez) < 0.9) { this.hold(dt, 'loot' + i, 1.6, `Bagging ${t.label}`, () => this.take(i), 'count'); return; }
+      }
+    }
+    if (r.stage === 'escape' && near(DOCK_EDGE + 0.8, PLANK_Z, 1.8)) G.places.setPrompt('🌊 Board the Moray', () => this.subOut());
+  }
+  updateBubbles(dt) {
+    if (!this.bubbles) return;
+    const e = this.bubEmit;
+    if (e && e.obj) {
+      const o = e.obj, yaw = o.rotation.y, n = Math.min(8, Math.round(e.rate * dt + Math.random()));
+      for (let i = 0; i < n; i++) { const w = e.wide || 1.2; this.addBubble(o.position.x + Math.sin(yaw) * e.back + rand(-w, w), o.position.y + rand(-1, 1) - (e.surface !== undefined ? 0 : 0), o.position.z + Math.cos(yaw) * e.back + rand(-w, w), rand(1, 3)); }
+    }
+    const p = this.bubP;
+    for (let i = 0; i < 160; i++) { if (!this.bubV[i]) continue; p[i * 3 + 1] += this.bubV[i] * dt; p[i * 3] += Math.sin(this.t * 3 + i) * dt * 0.3; if (this.where === 'bunk' && p[i * 3 + 1] > -1.2) { this.bubV[i] = 0; p[i * 3 + 1] = -999; } if (p[i * 3 + 1] > SEA.H) { this.bubV[i] = 0; p[i * 3 + 1] = -999; } }
+    this.bubbles.geometry.attributes.position.needsUpdate = true;
+  }
+  updateIron(dt) {
+    const H = tower(), pc = G.player.char;
+    this.ironCd = Math.max(0, this.ironCd - dt);
+    if (this.iron) {
+      this.iron.t += dt;
+      const far = !H || dist(pc.x, pc.z, H.cx, H.cz) > 650, gone = this.iron.chars.every((c) => c.dead);
+      if (far || gone || this.coolLeft() <= 0 || G.player.state !== 'alive' && this.iron.t > 5) { if (far && !gone) G.ui.toast('🗼 Ironveil lost you', 2600); this.ironEnd(); }
+      return;
+    }
+    if (!H || this.run || this.ironCd > 0 || this.coolLeft() <= 0) return;
+    if (G.player.interior || G.cutscene.active || G.player.state !== 'alive' || (G.homes && G.homes.at)) return;
+    if (dist(pc.x, pc.z, H.cx, H.cz) < IRON_R) this.ironStart(H);
+  }
+  updateHud() {
+    const r = this.run, M = G.missions, a = M.active;
+    if (!r || !a || a.def !== r.def) { this.hud.style.display = 'none'; return; }
+    this.hud.style.display = 'block';
+    const sus = !r.alarm && r.sus > 0.01;
+    const zone = { pen: 'Sub pen', hall: 'Hallway', ante: 'Vault antechamber', vault: 'The vault' }[this.zone()] || '';
+    this.hud.innerHTML = `<div class="hh-t">🗼 Bunker Raid · ${r.alarm ? 'Loud' : 'Stealthy'}${zone ? ` · ${zone}` : ''}</div>
+      ${r.stage === 'hack' && !r.sealed ? `<div class="hh-v${r.hack < 0.985 ? '' : ' hot'}">💻 ${Math.floor(r.hack * 100)}%</div>` : ''}
+      ${r.loot.size ? `<div class="hh-v">💰 ${fmtMoney(r.loot.size * PAY_EACH)}</div>` : ''}
+      <div class="hh-b">${r.card ? '🪪 Keycard' : '🔒 No keycard yet'}${r.wave ? ` · Wave ${r.wave}/${WAVES}` : ''}</div>
+      ${sus ? `<div class="hh-s"><span>👁</span><i><b style="width:${Math.round(r.sus * 100)}%"></b></i>${r.susWhy ? `<small>${r.susWhy}</small>` : ''}</div>` : ''}
+      <div class="hh-l">${'❤️'.repeat(Math.max(0, r.lives))}${'🖤'.repeat(Math.max(0, 2 - r.lives))} <small>Pixel's first aid</small></div>`;
+  }
+  end(ok) {
+    const r = this.run, P = G.player;
+    if (!r) return;
+    this.run = null; r.cancel = true;
+    for (const g of r.guards) { if (g.char.dead) g.char.keep = false; else G.npc.remove(g.char); }
+    if (r.pixel && !r.pixel.removed) G.npc.remove(r.pixel);
+    if (G.crew.get('pixel')) G.crew.remove('pixel');
+    this.hud.style.display = 'none';
+    this.alarmOff = false; this.bubEmit = null;
+    if (P.interior === this.bk || P.interior === this.sea) {
+      if (P.state === 'alive' && !G.cutscene.active) { P.interior = null; P.spawnAt(PORT.board[0], PORT.board[1], Math.PI); G.ui.fade(); }
+      else P.interior = null;
+    }
+    if (!G.cutscene.active) { this.show(null); this.resetProps(); }
+    else setTimeout(() => { if (!this.run) { this.show(null); this.resetProps(); } }, 400);
+    if (G.port && !G.cutscene.active) { G.port.anim = false; G.port.home(); }
+    if (G.moray && G.moray.deck) G.moray.syncNpcs(G.moray.deck);
+    void ok;
+  }
+}

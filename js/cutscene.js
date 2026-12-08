@@ -36,7 +36,7 @@ export class Cutscenes {
   play(name, genFn, onEnd) {
     if (this.active) { if (onEnd) onEnd(true); return; }
     this.active = { name, gen: genFn.call(this), wait: 0, until: null, onEnd, spawned: [], t: 0 };
-    this.tasks = [];
+    this.tasks = []; this.shakeT = 0;
     document.body.classList.add('cutscene');
     G.player.cinematic = true;
     G.input.unlock();
@@ -87,11 +87,19 @@ export class Cutscenes {
     const c = this.cam, cam = G.camera;
     const k = 1 - Math.exp(-c.lerp * dt);
     c.pos.lerp(c.tPos, c.lerp >= 50 ? 1 : k); c.look.lerp(c.tLook, c.lerp >= 50 ? 1 : k);
-    cam.position.copy(c.pos); cam.lookAt(c.look); cam.updateMatrixWorld();
+    cam.position.copy(c.pos); cam.lookAt(c.look);
+    if (this.shakeT > 0) { // a hit, a slam, a blast: the camera jolts and settles
+      this.shakeT -= dt;
+      const amp = this.shakeAmp * Math.min(1, this.shakeT / 0.35), tt = a.t * 47;
+      cam.position.x += Math.sin(tt * 1.7) * amp; cam.position.y += Math.sin(tt * 2.3 + 1) * amp * 0.7; cam.position.z += Math.sin(tt * 1.3 + 2) * amp;
+      cam.rotation.z += Math.sin(tt * 1.9) * amp * 0.04;
+    }
+    cam.updateMatrixWorld();
     if (Math.abs(cam.fov - 50) > 0.5) { cam.fov = 50; cam.updateProjectionMatrix(); }
   }
 
   // ------------------------------------------------------------ helpers
+  shake(amp = 0.12, secs = 0.6) { this.shakeAmp = Math.max(amp, this.shakeT > 0 ? this.shakeAmp || 0 : 0); this.shakeT = Math.max(secs, this.shakeT || 0); }
   cut(px, py, pz, lx, ly, lz) { const c = this.cam; c.tPos.set(px, py, pz); c.tLook.set(lx, ly, lz); c.pos.copy(c.tPos); c.look.copy(c.tLook); c.lerp = 99; }
   glide(px, py, pz, lx, ly, lz, speed = 1.2) { const c = this.cam; c.tPos.set(px, py, pz); c.tLook.set(lx, ly, lz); c.lerp = speed; }
   say(name, line) {

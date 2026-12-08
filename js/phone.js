@@ -252,7 +252,7 @@ export class Phone {
     const sub = g ? `<small>${g.members.map((m) => escapeHtml(m.uid === G.groups.myUid() ? 'You' : m.name)).join(', ')}</small>` : '';
     return `<div class="thead"><button class="tback" data-a="back" aria-label="Back">‹</button><span class="av" style="background:${t.color}">${t.avatar}</span><b>${escapeHtml(t.name)}</b>${sub}${CONTACTS[t.id] ? `<button class="ft" data-a="callback" data-v="${t.id}" title="FaceTime">📹</button>` : ''}${g ? `<button class="ft gi" data-a="ginfo" title="Group info">ⓘ</button>` : ''}</div>
       <div class="msgs">${this.bubbles(t)}</div>
-      ${t.id === 'tony' ? this.tonyReplies() : ''}${t.id === 'marisol' && G.offices ? G.offices.replies() : ''}
+      ${t.id === 'tony' ? this.tonyReplies() : ''}${t.id === 'marisol' && G.offices ? G.offices.replies() : ''}${t.id === 'ruiz' && G.moray ? G.moray.replies() : ''}
       ${canSend ? `<div class="composer"><button data-a="shareloc" title="Share location">📍</button><input id="chatin" type="text" maxlength="200" placeholder="iMessage"><button data-a="send" class="send">↑</button></div>` : ''}`;
   }
 
@@ -470,7 +470,7 @@ export class Phone {
       out += `<div class="hsec">For sale</div>`;
       const tiers = { high: '★★★', mid: '★★', low: '★' };
       for (const h of G.map.homes) {
-        if (h.office || h.eqx) continue;
+        if (h.office || h.eqx || h.tores) continue;
         const perks = [h.garage && '🅿️ garage', h.gym && '💪 gym', h.roof === 'pool' && '🏊 rooftop pool', h.roof && '🍸 rooftop bar'].filter(Boolean).join(' · ');
         out += `<div class="ecard"><div class="hhead"><b>${escapeHtml(h.name)}</b><span class="etier">${tiers[h.tier]}</span></div>
           <small>${escapeHtml(G.map.districtAt(h.cx, h.cz))}${perks ? ' · ' + perks : ''}</small>
@@ -762,6 +762,7 @@ export class Phone {
       case 'hjoin': if (G.heists) G.heists.acceptInvite(v); break;
       case 'hdecline': if (G.heists) { G.heists.declineInvite(v); this.render(); this.updateBadge(); } break;
       case 'offq': if (G.offices) { G.offices.reply(v); this.render(); } break;
+      case 'ruizq': if (G.moray) { G.moray.reply(v); this.render(); } break;
       case 'ftchoice': G.facetime.choose(+v); break;
       case 'tonyask': if (G.airRaces) { G.airRaces.askTony(+v); this.render(); } break;
       case 'callback': G.facetime && G.facetime.callFrom(v); break;

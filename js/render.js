@@ -406,6 +406,7 @@ export class Renderer {
     lerpHex(U.uAmb.value, a[4], b[4], t);
     U.uNight.value = lerp(a[5], b[5], t);
     U.uFogColor.value.copy(su.uHor.value).lerp(su.uZen.value, 0.25);
+    if (this.fogOverride) U.uFogColor.value.copy(this.fogOverride); // e.g. 40 m under the bay
     // sun arc: rises east (+x), sets west
     const ang = ((h - 6) / 12) * Math.PI;
     const sd = U.uSunDir.value.set(Math.cos(ang), Math.max(Math.sin(ang), 0.15), 0.35).normalize();
