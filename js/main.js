@@ -53,6 +53,7 @@ import { IslandRaid } from './islandraid.js';
 import { SecVan } from './secvan.js';
 import { AutoLand } from './autoland.js';
 import { Elevator } from './elevator.js';
+import { Equalix } from './equalix.js';
 
 const $ = (id) => document.getElementById(id);
 // yield so the loading bar can paint; falls back to a timer if the tab is in the background
@@ -132,6 +133,7 @@ async function boot() {
   G.port = new Port(R.scene);           // Cutler Point Port + the Moray
   G.islandRaid = new IslandRaid(R.scene); // office job: the Island Raid
   G.secVan = new SecVan();               // office job: the Security Van Takedown
+  G.equalix = new Equalix(R.scene);      // the Equalix storyline: the tower, safe houses, the finale
   G.admin = new Admin();
   G.timeScale = 1;
   G.indoors = buildIndoors();
@@ -357,6 +359,7 @@ function frame(now) {
     G.port.update(dt);
     G.islandRaid.update(dt);
     G.secVan.update(dt);
+    G.equalix.update(dt);
     G.story.update(dt);
     G.cutscene.update(dt);
     G.scenes.update(dt);

@@ -16,8 +16,8 @@ const LOOKS = {
 };
 
 // contacts with a real (textured) character model: their FaceTime shows the actual person
-const REAL = { marisol: 'cit02', tony: 'tony', rosa: 'cit09', mike: 'cit03', neon: 'cit10', reyes: 'cop', zz: 'cit12', santo: 'boss', chato: 'homie2', reba: 'reba', pixel: 'cit03', wheels: 'cit10', knuckles: 'crew', colonel: 'cit04', voss: 'cit01' };
-const BG = { marisol: 'office', tony: 'mansion', rosa: 'garage', mike: 'bikes', neon: 'club', reyes: 'office', zz: 'warehouse', santo: 'street', chato: 'street', reba: 'docks', pixel: 'docks', wheels: 'docks', knuckles: 'docks', colonel: 'office', voss: 'office' };
+const REAL = { marisol: 'cit02', tony: 'tony', rosa: 'cit09', mike: 'cit03', neon: 'cit10', reyes: 'cop', zz: 'cit12', santo: 'boss', chato: 'homie2', reba: 'reba', pixel: 'cit03', wheels: 'cit10', knuckles: 'crew', colonel: 'cit04', voss: 'cit01', jeffery: 'cit06', whright: 'cit07' };
+const BG = { marisol: 'office', tony: 'mansion', rosa: 'garage', mike: 'bikes', neon: 'club', reyes: 'office', zz: 'warehouse', santo: 'street', chato: 'street', reba: 'docks', pixel: 'docks', wheels: 'docks', knuckles: 'docks', colonel: 'office', voss: 'office', jeffery: 'office', whright: 'office' };
 
 function texMat(model) {
   const m = new THREE.ShaderMaterial({

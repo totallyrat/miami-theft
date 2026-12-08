@@ -73,6 +73,8 @@ export const AIRPORT = {
     { id: 'h5', name: 'Hangar 5 (jumbo)', price: 1500000, plane: 'airliner', x: -1355, z: -1115, w: 62, d: 46 },
   ],
 };
+// Whright Aviation (equalix.js): a private hangar on the MIA apron, built by airport.js, not for sale
+export const WHANGAR = { id: 'whright', name: 'Whright Aviation', private: true, x: -1230, z: -1112, w: 46, d: 36 };
 export const FUERA = { x0: -1740, z0: -600, x1: -1200, z1: 600 }; // the sketchy west side
 // Reba's hideout: a warehouse on the Port of Miami docks
 export const HIDEOUT = { x0: 452, z0: 326, x1: 478, z1: 350, door: [465, 350] }; // 26 x 24 m
@@ -98,6 +100,8 @@ export const HOMES = [
     units: [{ id: 'loft-2', name: 'Loft 2', size: 'M', floor: 0.5, price: 65000 }] },
   { id: 'havanawalk', name: 'Calle Ocho Walk-up', x: -820, z: 250, kind: 'house', tier: 'low', minH: 9,
     units: [{ id: 'walkup-2', name: 'Studio 2', size: 'S', floor: 0.55, price: 28000 }] },
+  // Equalix Tower (equalix.js): Jeffery Equalix's gold tower, the tallest in Miami. No units: his penthouse is on top
+  { id: 'equalix', eqx: true, name: 'Equalix Tower', x: -22, z: 184, kind: 'tower', tier: 'high', minH: 262, color: 0xc9a043, units: [] },
   // Offices (offices.js): the same office up top in all three. The tower decides where you are, the garage underneath
   // and the price. office: basic (1 floor, 5 cars) / mid (1 floor, 10) / lux (2 floors, 20). Helipad on every roof.
   { id: 'off-midtown', office: 'basic', name: 'Midtown Works', x: -438, z: -79, kind: 'tower', tier: 'high', minH: 64, roof: 'helipad', garage: true, color: 0xa7a29a, price: 950000, units: [] },

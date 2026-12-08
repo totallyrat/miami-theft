@@ -6,6 +6,7 @@ import { GeoBuilder, F } from './models.js';
 import { MAT } from './render.js';
 import { poiToWorld } from './map.js';
 import { GANG, REBA } from './stories.js';
+import { EQX } from './equalix.js';
 
 // location helpers (evaluated when used, after the map exists)
 const poi = (id, label) => () => { const p = G.map.poi(id); return { x: p.doorX, z: p.doorZ, label: label || p.name }; };
@@ -129,10 +130,13 @@ export const STORY = [
 // Three storylines share it: Tony (T), San Fuerarara (S) and Reba McReba (R). Each chapter waits at a lettered
 // marker. Arriving starts it with a FaceTime call, a letterboxed cutscene (Tony) or a walk-and-talk scene.
 const LINES = [
-  { key: 'tony', saveKey: 'story', name: 'Main Story', contact: 'tony', letter: 'T', color: '#ff5fa2', hex: 0xff5fa2, chapters: STORY },
-  { key: 'gang', saveKey: 'gangStory', name: 'San Fuerarara', contact: 'chato', letter: 'S', color: '#2bd46a', hex: 0x2bd46a, chapters: GANG },
-  { key: 'reba', saveKey: 'rebaStory', name: 'The Big One', contact: 'reba', letter: 'R', color: '#29f0ff', hex: 0x29f0ff, chapters: REBA,
+  { key: 'tony', saveKey: 'story', name: 'Main Story', contact: 'tony', letter: 'T', icon: '🦩', color: '#ff5fa2', hex: 0xff5fa2, chapters: STORY },
+  { key: 'gang', saveKey: 'gangStory', name: 'San Fuerarara', contact: 'chato', letter: 'S', icon: '🟢', color: '#2bd46a', hex: 0x2bd46a, chapters: GANG },
+  { key: 'reba', saveKey: 'rebaStory', name: 'The Big One', contact: 'reba', letter: 'R', icon: '💎', color: '#29f0ff', hex: 0x29f0ff, chapters: REBA,
     unlock: () => (G.save.data.story || 0) + (G.save.data.gangStory || 0) >= 2 },
+  // Equalix (equalix.js): the longest one, opens up once you've done a few story chapters anywhere
+  { key: 'eqx', saveKey: 'eqxStory', name: 'Equalix', contact: 'jeffery', letter: 'E', icon: '🏛️', color: '#d4af37', hex: 0xd4af37, chapters: EQX,
+    unlock: () => (G.save.data.story || 0) + (G.save.data.gangStory || 0) + (G.save.data.rebaStory || 0) >= 3 },
 ];
 for (const L of LINES) for (const ch of L.chapters) { ch.story = true; ch.line = L.key; if (!ch.contact) ch.contact = L.contact; }
 
@@ -167,7 +171,7 @@ class Storyline {
   }
   update(dt) {
     const ch = this.current;
-    if (this.waitT > 0) { this.waitT -= dt; if (this.waitT <= 0 && ch) { const w = ch.where(); G.ui.toast(`${this.letter === 'T' ? '🦩' : this.letter === 'S' ? '🟢' : '💎'} ${this.name}: a new chapter waits for you (look for the ${this.letter} on the map)`); G.phone.message(this.contact, `Come see me. ${w.label}.`, w); } }
+    if (this.waitT > 0) { this.waitT -= dt; if (this.waitT <= 0 && ch) { const w = ch.where(); G.ui.toast(`${this.icon} ${this.name}: a new chapter waits for you (look for the ${this.letter} on the map)`); G.phone.message(this.contact, this.key === 'eqx' ? `New job. Come to the ${w.label}. Look for the E.` : `Come see me. ${w.label}.`, w); } }
     if (this.unlocked && !this.announced && !this.done) this.announce();
     const p = this.pin;
     const show = !!p && G.started && !G.player.interior && !(G.homes && G.homes.at);
@@ -181,7 +185,7 @@ class Storyline {
     const d = dist(p.x, p.z, pc.x, pc.z);
     if (d > 12) this.armed = true;
     if (!this.armed || d > (pc.vehicle ? 7 : 4) || P.state !== 'alive' || P.trans || G.cutscene.active || G.facetime.active || G.scenes.running || G.missions.active) return;
-    if (pc.vehicle && (Math.abs(pc.vehicle.speed) > 4 || ch.meet === 'scene')) { G.places.setPrompt(ch.meet === 'scene' ? 'Get out and walk over' : 'Slow down', null); return; }
+    if (pc.vehicle && (Math.abs(pc.vehicle.speed) > 4 || ch.meet === 'scene' || ch.meet === 'custom')) { G.places.setPrompt(ch.meet === 'scene' || ch.meet === 'custom' ? 'Get out and walk over' : 'Slow down', null); return; }
     if (G.police.stars > 0) { G.places.setPrompt('Lose the cops first', null); return; }
     this.armed = false;
     this.begin(ch);
@@ -190,10 +194,11 @@ class Storyline {
   announce() {
     this.announced = true;
     if (this.chapter > 0 || this.key === 'tony') return;
-    const delay = this.key === 'gang' ? 150000 : 6000;
+    const delay = this.key === 'gang' ? 150000 : this.key === 'eqx' ? 40000 : 6000;
     setTimeout(() => {
       if (this.chapter > 0) return;
       const w = this.pin || this.current.where();
+      if (this.key === 'eqx') { const ln = ["Jeffery Equalix. Equalix Capital. You've made quite a name for yourself, and I collect names.", "Come up to my office. Equalix Tower, downtown. The gold one, the tallest. You can't miss it. That's the point."]; if (!G.facetime.active) G.facetime.call('jeffery', ln, () => G.minimap.setRoute(w.x, w.z, 'Equalix Tower')); else G.phone.message('jeffery', ln.join(' '), w); return; }
       if (this.key === 'gang') G.phone.message('chato', "Ey. Word travels. Come to Fuera Streets, west of Red Road. Look for the green S. I'll find you.", w);
       else if (!G.facetime.active) G.facetime.call('reba', ["You don't know me. That's how I like it.", "I'm putting together a crew for something big. Come to Pier 9 at the Port. Look for the R."], () => G.minimap.setRoute(w.x, w.z, 'Reba'));
       else G.phone.message('reba', "I'm putting together a crew for something big. Pier 9, at the Port. Look for the R.", w);
@@ -205,6 +210,8 @@ class Storyline {
     if (ch.req === 'drill' && !G.save.data.inv.drill) G.ui.toast('🪛 You will need a drill for this one (Zamazama → Hammer Depot)');
     if (ch.meet === 'scene') {
       G.scenes.play(ch.scene, { onEnd: (skip, actors) => { if (G.player.state === 'alive') G.missions.start(ch, { noCall: true, actors }); } });
+    } else if (ch.meet === 'custom') {
+      ch.meetFn(ch, () => G.missions.start(ch, { noCall: true }));
     } else if (ch.meet === 'cutscene') {
       G.cutscene.meetTony(ch, () => G.missions.start(ch, { noCall: true }));
     } else {
@@ -220,13 +227,13 @@ class Storyline {
       const rec = G.save.garageAdd('supercar', 0xff5fa2);
       setTimeout(() => G.ui.bigText('KING OF MIAMI', '#ff5fa2', rec ? 'A pink Neon Diablo is waiting in your garage' : 'Make room in your garage for your Neon Diablo'), 6000);
     } else if (i + 1 >= this.chapters.length) {
-      setTimeout(() => G.ui.bigText(this.key === 'gang' ? 'FAMILIA' : 'THE BIG ONE', this.color, `${this.name}: complete`), 5000);
+      if (this.key !== 'eqx') setTimeout(() => G.ui.bigText(this.key === 'gang' ? 'FAMILIA' : 'THE BIG ONE', this.color, `${this.name}: complete`), 5000); // (Equalix ends in its own scene)
     } else this.waitT = 25;
     this._pin = null;
     G.save.dirty();
   }
   callLine() {
-    if (this.done) return this.key === 'tony' ? "You did it, kid. Miami is ours. Come by the casino sometime." : this.key === 'gang' ? 'Familia. Come by El Patio, there\'s always food.' : "Lying low. You should too. I'll call.";
+    if (this.done) return this.key === 'tony' ? "You did it, kid. Miami is ours. Come by the casino sometime." : this.key === 'gang' ? 'Familia. Come by El Patio, there\'s always food.' : this.key === 'eqx' ? "Whright's in a cell, his jet's in my hangar and you're rich. Keep your phone on. I'll call when the next one comes." : "Lying low. You should too. I'll call.";
     if (G.missions.active && G.missions.active.def.line === this.key) return 'What are you calling me for? Finish the job!';
     const p = this.pin;
     return p ? `Come and see me. ${p.label}. Look for the ${this.letter}.` : "Give me a minute, I'll call you when I need you.";
@@ -239,7 +246,7 @@ export class Story {
     this.by = {}; for (const l of this.lines) this.by[l.key] = l;
     bus.on('missionComplete', (def) => { if (def.story && this.by[def.line]) this.by[def.line].onComplete(def); });
   }
-  get pins() { const out = []; for (const l of this.lines) { const p = l.pin; if (p) out.push({ ...p, letter: l.letter, color: l.color, name: l.name }); } return out; }
+  get pins() { const out = []; for (const l of this.lines) { const p = l.pin; if (p) out.push({ ...p, letter: l.letter, color: l.color, name: l.name }); } const sh = G.equalix && this.by.eqx.unlocked && G.equalix.safePin(); if (sh) out.push(sh); return out; }
   get pin() { return this.by.tony.pin; }
   update(dt) { for (const l of this.lines) l.update(dt); }
   // right after the welcome screen
@@ -253,7 +260,8 @@ export class Story {
   }
   // what a story contact says when you FaceTime them from Messages
   lineFor(id) {
-    const l = id === 'tony' ? this.by.tony : id === 'chato' || id === 'santo' ? this.by.gang : id === 'reba' ? this.by.reba : null;
+    if (id === 'whright') return (G.save.data.eqxStory || 0) >= EQX.length ? null : 'You have some nerve calling me. Tell Equalix he can\'t hide behind you forever.';
+    const l = id === 'tony' ? this.by.tony : id === 'chato' || id === 'santo' ? this.by.gang : id === 'reba' ? this.by.reba : id === 'jeffery' ? this.by.eqx : null;
     return l ? l.callLine() : null;
   }
 }

@@ -19,7 +19,7 @@ const los = (ax, ay, az, bx, by, bz) => { const dx = bx - ax, dy = by - ay, dz =
 const shuffle = (a) => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 
 // ---------------------------------------------------------------- Ironveil on foot
-class IronBrain {
+export class IronBrain {
   constructor(c, group, post) { this.char = c; this.group = group; this.post = post; this.fireCd = rand(0.9, 1.8); this.seeT = 0; this.sees = false; this.strafe = Math.random() < 0.5 ? 1 : -1; this.strafeT = rand(1.5, 3); }
   onHurt() { this.group.alert = true; }
   update(dt) {

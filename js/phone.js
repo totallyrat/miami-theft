@@ -470,7 +470,7 @@ export class Phone {
       out += `<div class="hsec">For sale</div>`;
       const tiers = { high: '★★★', mid: '★★', low: '★' };
       for (const h of G.map.homes) {
-        if (h.office) continue;
+        if (h.office || h.eqx) continue;
         const perks = [h.garage && '🅿️ garage', h.gym && '💪 gym', h.roof === 'pool' && '🏊 rooftop pool', h.roof && '🍸 rooftop bar'].filter(Boolean).join(' · ');
         out += `<div class="ecard"><div class="hhead"><b>${escapeHtml(h.name)}</b><span class="etier">${tiers[h.tier]}</span></div>
           <small>${escapeHtml(G.map.districtAt(h.cx, h.cz))}${perks ? ' · ' + perks : ''}</small>

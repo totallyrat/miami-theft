@@ -56,7 +56,7 @@ export class QuickBuck {
       <div class="wl"><div class="ws">Career</div>
       <div class="wrow">Total earned <b>${fmtMoney(s.earned)}</b></div><div class="wrow">Stores robbed <b>${s.robberies}</b></div><div class="wrow">Vaults cracked <b>${s.vaults}</b></div>
       <div class="wrow">Heists <b>${s.heists || 0}</b></div><div class="wrow">Jobs done <b>${s.missions}</b></div><div class="wrow">Cars owned <b>${d.garage.length}</b></div>
-      <div class="wrow">🦩 Tony <b>${Math.min(d.story || 0, 8)}/8</b></div><div class="wrow">🟢 San Fuerarara <b>${Math.min(d.gangStory || 0, 7)}/7</b></div><div class="wrow">💎 Reba <b>${Math.min(d.rebaStory || 0, 6)}/6</b></div><div class="wrow">🎖️ Military Ops <b>${Math.min(d.milStory || 0, 5)}/5</b></div></div>
+      <div class="wrow">🦩 Tony <b>${Math.min(d.story || 0, 8)}/8</b></div><div class="wrow">🟢 San Fuerarara <b>${Math.min(d.gangStory || 0, 7)}/7</b></div><div class="wrow">💎 Reba <b>${Math.min(d.rebaStory || 0, 6)}/6</b></div><div class="wrow">🎖️ Military Ops <b>${Math.min(d.milStory || 0, 5)}/5</b></div><div class="wrow">🏛️ Equalix <b>${Math.min(d.eqxStory || 0, 10)}/10</b></div></div>
       <div class="wl"><div class="ws">Fitness</div><div class="wrow">💪 Strength <b>${d.fitness.str}/100</b></div><div class="wrow">🏃 Stamina <b>${d.fitness.sta}/100</b></div><div class="wrow">❤️ Max health <b>${G.player.maxHealth()}</b></div></div>`;
   }
 }

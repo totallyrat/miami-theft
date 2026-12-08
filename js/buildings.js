@@ -416,7 +416,7 @@ export class Homes {
     if (pc.vehicle) return;
     // street level: lobby desks + lobby elevators
     for (const H of this.homes) {
-      if (H.office) continue; // offices.js runs those lobbies
+      if (H.office || H.eqx) continue; // offices.js / equalix.js run those lobbies
       if (Math.abs(pc.x - H.cx) > H.W + 10 || Math.abs(pc.z - H.cz) > H.D + 10 || !H.lobby) continue;
       const fr = frameOf(H);
       const [dx, dz] = poiToWorld(fr, H.lobby.deskL, H.lobby.lz0 + 5.0);
@@ -480,6 +480,7 @@ export class Homes {
   // ------------------------------------------------------------ the elevator
   openElevator(H, from) {
     if (H.office && G.offices) return G.offices.openElevator(H, from);
+    if (H.eqx && G.equalix) return G.equalix.openElevator(H, from);
     const opts = [];
     if (from !== 'lobby') opts.push({ k: 'lobby', label: '🛎️ Lobby', ok: true });
     for (const u of H.units) opts.push({ k: 'unit', u, label: `🏠 ${u.name}`, sub: this.owned(u.id) ? 'your home' : 'residents only', ok: this.owned(u.id) });
@@ -508,6 +509,7 @@ export class Homes {
     if (dest.k === 'unit') fl = this.floor(H, 'unit:' + dest.u.id, () => buildApartment(H, dest.u, this.unitY(H, dest.u)));
     else if (dest.k === 'gym') fl = this.floor(H, 'gym', () => buildGym(H, this.gymY()));
     else if (dest.k === 'office') fl = this.floor(H, 'office', () => G.offices.buildFloor(H, this.unitY(H, { floor: 'top' })));
+    else if (dest.k === 'eqx') fl = this.floor(H, 'eqx', () => G.equalix.buildFloor(H, this.unitY(H, { floor: 'top' }) - 2.2)); // double height
     else fl = this.floor(H, 'roof', () => roofFloor(H));
     fl.colliders.forEach((c) => (c.on = true));
     if (fl.mesh) fl.mesh.visible = true; if (fl.glass) fl.glass.visible = true;
@@ -550,7 +552,7 @@ export class Homes {
         case 'tv': G.places.setPrompt(G.audio.homeRadio ? 'Turn the stereo off' : 'Turn on the stereo (Vice FM)', () => { G.audio.homeRadio = !G.audio.homeRadio; }); break;
         case 'bar': G.places.setPrompt('Order a drink', () => this.openBar()); break;
         case 'gym': G.places.setPrompt(`${s.label}`, () => this.workout(H, s)); break;
-        default: if (G.offices) G.offices.spot(H, s, dest);
+        default: if (H.eqx && G.equalix) G.equalix.spot(H, s); else if (G.offices) G.offices.spot(H, s, dest);
       }
     }
     // pool on the roof: swim

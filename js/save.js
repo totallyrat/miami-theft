@@ -36,7 +36,8 @@ function defaults() {
     story: 0,                          // Tony main story chapter
     gangStory: 0,                      // San Fuerarara chapter
     rebaStory: 0,                      // Reba McReba chapter
-    milStory: 0,                       // Military Ops chapters done (base owners)
+    milStory: 0,
+    eqxStory: 0,                       // Equalix chapters done (eqxCp: 'flight' = finale checkpoint)                       // Military Ops chapters done (base owners)
     qb: [],                            // QuickBuck activity feed
     casino: { chips: 0, wheelDay: -1, won: 0, lost: 0 },
     office: null,                      // { id, since, island: runs done, van: runs done } (offices.js)

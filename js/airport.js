@@ -5,7 +5,7 @@
 import * as THREE from './three.js';
 import { G, bus, smooth } from './game.js';
 import { F, GeoBuilder } from './models.js';
-import { AIRPORT } from './map.js';
+import { AIRPORT, WHANGAR } from './map.js';
 import { MAT } from './render.js';
 import { text, textPx, buildArch, buildPlaza } from './archi.js';
 
@@ -45,6 +45,7 @@ export function buildAirport(city) {
   fences(city, refs);
   terminal(city, refs);
   for (const h of A.hangars) hangar(city, h, refs);
+  hangar(city, WHANGAR, refs);
   tower(city, -362, -1100);
   extras(city);
   landside(city);
@@ -367,6 +368,7 @@ function hangar(city, h, refs) {
   b.boxMM(x1 - 9, 0, z1 - 7, x1 - 0.4, 6.8, z1 - 0.4, 0xe8e4dc, F.WIN);
   city.collider(x1 - 9, z1 - 7, x1 - 0.4, z1 - 0.4, 6.8, 'building');
   city.collider(x0 + 1, z1 - 1.6, x0 + 12, z1 - 0.4, 1.4, 'wall');
+  if (h.private) return; // Whright's: always open, no planning board
   planningBoard(city, h);
   // the door: a collider that switches off when you own the hangar (panels animated in Airport)
   const dc = city.collider(h.x - dw / 2, z0 - 0.3, h.x + dw / 2, z0 + 0.3, WH - 1.2, 'wall');
@@ -526,7 +528,7 @@ export class Airport {
     this.t += dt;
     const P = G.player, c = P.char, v = c.vehicle;
     const px = v ? v.x : c.x, pz = v ? v.z : c.z, py = v ? v.y : c.y;
-    const owner = this.owned().length > 0;
+    const owner = this.owned().length > 0 || !!(G.missions && G.missions.active && /^eqx(8|10)$/.test(G.missions.active.def.id)); // Equalix jobs at Whright's hangar: no trespass heat on top
     // gate arms: lift for owners, snap when someone crashes through
     for (const arm of this.arms) {
       const near = Math.hypot(px - arm.g.x, pz - arm.g.z) < 28;

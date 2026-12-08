@@ -14,6 +14,7 @@ export const ACTORS = {
   reba: { model: 'reba', vehicle: 'coupe', vpaint: 0xe0e0e8 },
   santo: { model: 'boss', vehicle: 'lowrider', vpaint: 0x2a6b5a },
   reyes: { model: 'cop', vehicle: 'police' },
+  jeffery: { model: 'cit06', vehicle: 'limo', vpaint: 0xd4af37, paint: [0.93, 0.9, 0.82], paint2: [0.93, 0.9, 0.82], skin: [0.86, 0.66, 0.5] },
 };
 
 const _v = new THREE.Vector3();
