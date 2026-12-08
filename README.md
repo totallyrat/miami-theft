@@ -181,6 +181,7 @@ device? **Ultra (Extra)** adds on top: sharper and wider sun shadows (4K shadow 
 Open the phone and tap the **dynamic island** (the black pill at the top of the screen) **10 times** quickly. Nothing shows until the 10th tap. The Admin cheats window has:
 - **God mode** (no damage, no knock-downs, never wasted; a 🛡️ GOD tag shows at the top while it's on), heal, clear your wanted level
 - **Stories:** pass the next chapter (or the whole storyline) of the Main Story, San Fuerarara, The Big One and Military Ops, with the pay and rewards
+- **↺ Replay** (on each storyline in Stories): pick a chapter, or **Start over** from chapter 1. Your progress goes back to it and you're dropped next to its marker (on foot in the street; otherwise the GPS is set). Money, cars and property you already got stay yours.
 - **Estates:** unlock every apartment, gym membership, hangar, warehouse, base and base upgrade
 - **Vehicles:** any vehicle free into your garage (cars, bikes, the tank) or dropped right next to you (helicopters and planes too)
 - **Money:** +$10k / $100k / $1M / $10M or any amount

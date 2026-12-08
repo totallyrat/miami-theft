@@ -6,6 +6,7 @@ import { VEH } from './vehicles.js';
 import { AIRPORT } from './map.js';
 import { UPGRADES } from './bases.js';
 import { CHAPTERS } from './milops.js';
+import { eotrSave } from './tonytower.js';
 
 const TABS = [['god', '🛡️ God mode'], ['story', '📖 Stories'], ['estates', '🏙️ Estates'], ['cars', '🚗 Vehicles'], ['money', '💰 Money']];
 const GARAGE_KINDS = new Set(['car', 'bike', 'tank']);
@@ -37,7 +38,7 @@ export class Admin {
   }
   mount(root) {
     root.querySelectorAll('[data-tab]').forEach((b) => b.addEventListener('click', () => { this.tab = b.dataset.tab; this.render(); }));
-    root.querySelectorAll('[data-do]').forEach((b) => b.addEventListener('click', () => { this.act(b.dataset.do, b.dataset.v, root); this.render(); }));
+    root.querySelectorAll('[data-do]').forEach((b) => b.addEventListener('click', () => { if (this.act(b.dataset.do, b.dataset.v, root) === 'close') G.ui.closeDialog(); else this.render(); }));
     const inp = root.querySelector('#admmoney');
     if (inp) {
       G.input.blockKeys = true;
@@ -69,8 +70,15 @@ export class Admin {
       return `<div class="adm-card"><div><b>${escapeHtml(L.name)}</b> <span class="adm-k">${k}/${n}</span>
           <small>${L.done ? 'Complete ✓' : `Next: ${escapeHtml(cur.title)} (${fmtMoney(cur.pay)})${active ? ' · in progress' : ''}${!L.unlocked ? ' · still locked' : ''}`}</small></div>
         <div class="adm-btns"><button class="adm-b" data-do="pass" data-v="${L.key}" ${L.done || busy ? 'disabled' : ''}>Pass chapter</button>
-        <button class="adm-b ghost" data-do="passall" data-v="${L.key}" ${L.done || busy ? 'disabled' : ''}>Pass all</button></div></div>`;
-    }).join('') + this.milCard(busy) + this.aiCard(busy) + '<p class="muted">Passing a chapter pays it out, unlocks its rewards and opens the next one straight away.</p>';
+        <button class="adm-b ghost" data-do="passall" data-v="${L.key}" ${L.done || busy ? 'disabled' : ''}>Pass all</button>
+        <button class="adm-b ghost" data-do="replaymenu" data-v="${L.key}" ${busy ? 'disabled' : ''}>↺ Replay${this.replayOpen === L.key ? ' ▴' : ''}</button></div></div>`
+        + (this.replayOpen === L.key ? this.replayList(L.chapters.map((c) => c.title), 'replay', L.key) : '');
+    }).join('') + this.milCard(busy) + this.aiCard(busy) + '<p class="muted">Passing a chapter pays it out, unlocks its rewards and opens the next one straight away. Replay takes your progress back to the chapter you pick: everything after it has to be played again (or passed again here).</p>';
+  }
+  // the chapter list under a storyline: tap one to go back to it
+  replayList(titles, what, key) {
+    return `<div class="adm-replay"><small>Pick where to start. You'll be put next to its marker, just walk in.</small>
+      ${titles.map((t, i) => `<button class="adm-b ghost" data-do="${what}" data-v="${key}:${i}">${i ? `▶ ${i + 1}. ${escapeHtml(t)}` : `⟲ Start over · 1. ${escapeHtml(t)}`}</button>`).join('')}</div>`;
   }
   milCard(busy) {
     const d = G.save.data, n = CHAPTERS.length, k = Math.min(d.milStory || 0, n), done = k >= n, cur = CHAPTERS[Math.min(k, n - 1)];
@@ -78,7 +86,9 @@ export class Admin {
     return `<div class="adm-card"><div><b>🎖️ Military Ops</b> <span class="adm-k">${k}/${n}</span>
         <small>${done ? 'Complete ✓' : `Next: ${escapeHtml(cur.title)} (${fmtMoney(cur.pay)})${active ? ' · in progress' : ''}${!(d.bases || []).length ? ' · starts at your base' : ''}`}</small></div>
       <div class="adm-btns"><button class="adm-b" data-do="milpass" ${done || busy ? 'disabled' : ''}>Pass chapter</button>
-      <button class="adm-b ghost" data-do="milpassall" ${done || busy ? 'disabled' : ''}>Pass all</button></div></div>`;
+      <button class="adm-b ghost" data-do="milpassall" ${done || busy ? 'disabled' : ''}>Pass all</button>
+      <button class="adm-b ghost" data-do="replaymenu" data-v="mil" ${busy ? 'disabled' : ''}>↺ Replay${this.replayOpen === 'mil' ? ' ▴' : ''}</button></div></div>`
+      + (this.replayOpen === 'mil' ? this.replayList(CHAPTERS.map((c) => c.title), 'milreplay', 'mil').replace("You'll be put next to its marker, just walk in.", "It's back on your base's ops board.") : '');
   }
   // The AI Takedown only happens once: this puts it back on the board (to see the other ending)
   aiCard(busy) {
@@ -138,6 +148,9 @@ export class Admin {
       case 'estate': this.unlock(v); break;
       case 'milpass': this.milPass(); break;
       case 'aireset': delete d.aiDone; delete d.missions.done.aitakedown; G.save.dirty(); if (G.billboards) G.billboards.paintAds(); G.ui.toast('🤖 The AI Takedown is back on your heist board'); break;
+      case 'replaymenu': this.replayOpen = this.replayOpen === v ? null : v; break;
+      case 'replay': { const [key, i] = String(v).split(':'); return this.replay(key, +i); }
+      case 'milreplay': { const i = +String(v).split(':')[1]; return this.milReplay(i); }
       case 'milpassall': { let n = 0; while ((d.milStory || 0) < CHAPTERS.length && n++ < 10) if (!this.milPass()) break; break; }
       case 'garage': {
         const def = VEH[v];
@@ -170,6 +183,50 @@ export class Admin {
     L.armed = true;
     G.ui.toast(`📖 ${L.name}: "${ch.title}" passed (+${fmtMoney(ch.pay)})`);
     G.save.dirty();
+  }
+  // Replay: a storyline goes back to chapter i (0 = from the very start). Rewards you already got stay yours.
+  replay(key, i) {
+    const L = G.story && G.story.by[key], d = G.save.data, M = G.missions, ch = L && L.chapters[i];
+    if (!ch || G.cutscene.active || (G.scenes && G.scenes.running)) return;
+    if (M.active) M.abandon();                                       // nothing may be running, or the marker stays hidden
+    d[L.saveKey] = i;
+    for (const c of L.chapters.slice(i)) delete d.missions.done[c.id];
+    if (key === 'tony') {
+      const s = eotrSave(); s.called = i >= 5; s.briefed = false;  // Tony Towah's invite comes back with Flamingo Down
+      if (G.tonyStory) G.tonyStory.cleanupRun();
+    }
+    if (i === 0) L.announced = false;                               // the contact's first call happens again
+    L.waitT = 0; L.armed = true; L._pin = null;
+    G.save.dirty();
+    const w = ch.where(), there = this.goNear(w);
+    G.minimap.setRoute(w.x, w.z, w.label);
+    G.ui.toast(`${L.icon} ${L.name}: back to chapter ${i + 1}, "${ch.title}". ${there ? `Walk up to the ${L.letter}` : `Head to the ${L.letter} (GPS is set)`}`, 4500);
+    return 'close';
+  }
+  milReplay(i) {
+    const d = G.save.data, M = G.missions, C = CHAPTERS[i];
+    if (!C) return;
+    if (M.active && M.active.def.mil) M.abandon();
+    d.milStory = i;
+    for (let j = i; j < CHAPTERS.length; j++) delete d.missions.done['mil' + (j + 1)];
+    G.save.dirty();
+    G.ui.toast(`🎖️ Military Ops: back to chapter ${i + 1}, "${C.title}". It's on your base's ops board`, 4500);
+    return 'close';
+  }
+  // drop the player a few steps from a marker, on land and not inside a wall (only from the street, on foot)
+  goNear(w) {
+    const P = G.player, pc = P.char, out = {};
+    if (P.interior || pc.vehicle || (G.homes && G.homes.at) || P.state !== 'alive' || P.trans) return false;
+    for (const r of [8, 6, 10]) for (let k = 0; k < 8; k++) {
+      const a = k * Math.PI / 4, x = w.x + Math.sin(a) * r, z = w.z + Math.cos(a) * r;
+      if (!G.map.onLand(x, z)) continue;
+      G.city.collideCircle(x, z, 0.8, Math.max(0, G.map.groundY(x, z)), out);
+      if (out.hit) continue;
+      G.ui.fade();
+      P.spawnAt(x, z, Math.atan2(w.x - x, w.z - z));
+      return true;
+    }
+    return false;
   }
   milPass() {
     const d = G.save.data, M = G.missions, ch = Math.min(CHAPTERS.length, (d.milStory || 0) + 1), C = CHAPTERS[ch - 1];
