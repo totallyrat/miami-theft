@@ -5,48 +5,48 @@ import { G } from './game.js';
 
 // key: [gender m/f/x, accents in order of preference, pitch 0-2, rate, preferred voice names]
 const PROFILES = {
-  tony: ['m', ['en-US'], 0.72, 1.04, ['rocko', 'fred', 'aaron', 'guy', 'david']],
-  salazar: ['m', ['en-US', 'en-GB'], 0.55, 0.9, ['grandpa', 'reed', 'mark', 'daniel']],
-  valentina: ['f', ['en-US', 'en-GB'], 1.06, 0.97, ['samantha', 'ava', 'aria', 'zira']],
-  paulie: ['m', ['en-US'], 0.85, 1.08, ['reed', 'eddy', 'fred']],
-  reyes: ['m', ['en-US'], 0.82, 0.98, ['aaron', 'guy', 'mark']],
-  ruiz: ['m', ['en-GB', 'en-AU', 'en-US'], 0.9, 1.0, ['gordon', 'arthur', 'daniel']],
-  rosa: ['f', ['en-US'], 1.12, 1.06, []],
-  mike: ['m', ['en-US'], 0.55, 0.95, ['rocko', 'grandpa']],
-  neon: ['m', ['en-AU', 'en-US'], 1.15, 1.14, ['gordon', 'lee']],
-  zz: ['m', ['en-US'], 1.1, 1.15, ['eddy', 'fred']],
-  santo: ['m', ['en-US'], 0.78, 0.94, ['reed', 'rocko']],
-  chato: ['m', ['en-US'], 1.18, 1.12, ['eddy', 'aaron']],
-  flaco: ['m', ['en-US'], 1.3, 1.1, []],
-  lupe: ['f', ['en-US'], 1.2, 1.06, ['flo', 'sandy']],
-  jeffery: ['m', ['en-GB'], 0.98, 1.02, ['daniel', 'arthur', 'oliver']],
-  whright: ['m', ['en-GB'], 0.78, 0.92, ['arthur', 'daniel']],
-  tores: ['m', ['en-GB', 'en-US'], 0.66, 0.94, ['daniel', 'arthur']],
-  reba: ['f', ['en-US', 'en-AU'], 1.08, 1.08, ['karen', 'samantha', 'jenny']],
-  colonel: ['m', ['en-US'], 0.62, 0.95, ['grandpa', 'mark', 'david']],
-  pixel: ['m', ['en-US', 'en-GB'], 1.35, 1.2, ['eddy', 'aaron']],
-  voss: ['m', ['en-GB'], 0.72, 0.95, ['daniel', 'arthur']],
-  marisol: ['f', ['en-US', 'en-GB'], 1.05, 1.0, ['samantha', 'martha', 'aria']],
-  lumen: ['x', ['en-US', 'en-GB'], 0.3, 0.86, ['zarvox', 'trinoids', 'albert']],
-  andresk: ['m', ['en-GB', 'en-IE', 'en-US'], 0.7, 0.92, ['arthur', 'daniel']],
+  tony: ['m', ['en-US'], 0.82, 1.02, ['aaron']],
+  salazar: ['m', ['en-GB', 'en-US'], 0.78, 0.92, ['arthur', 'daniel']],
+  valentina: ['f', ['en-US', 'en-IE'], 1.05, 0.98, ['samantha']],
+  paulie: ['m', ['en-US'], 1.0, 1.08, ['aaron']],
+  reyes: ['m', ['en-US'], 0.92, 1.0, ['aaron']],
+  ruiz: ['m', ['en-AU', 'en-GB'], 0.92, 1.0, ['gordon']],
+  rosa: ['f', ['en-US'], 1.12, 1.06, ['nicky', 'samantha']],
+  mike: ['m', ['en-US'], 0.76, 0.96, ['aaron']],
+  neon: ['m', ['en-AU', 'en-US'], 1.1, 1.12, ['gordon']],
+  zz: ['m', ['en-US'], 1.1, 1.12, ['aaron']],
+  santo: ['m', ['en-GB', 'en-US'], 0.84, 0.94, ['daniel']],
+  chato: ['m', ['en-US'], 1.15, 1.1, ['aaron']],
+  flaco: ['m', ['en-IN', 'en-US'], 1.2, 1.08, ['rishi']],
+  lupe: ['f', ['en-ZA', 'en-US'], 1.15, 1.05, ['tessa']],
+  jeffery: ['m', ['en-GB'], 1.0, 1.0, ['daniel']],
+  whright: ['m', ['en-GB'], 0.84, 0.94, ['arthur']],
+  tores: ['m', ['en-GB', 'en-US'], 0.78, 0.94, ['daniel']],
+  reba: ['f', ['en-AU', 'en-US'], 1.06, 1.06, ['karen']],
+  colonel: ['m', ['en-US'], 0.78, 0.95, ['aaron']],
+  pixel: ['m', ['en-IN', 'en-US'], 1.25, 1.15, ['rishi']],
+  voss: ['m', ['en-GB'], 0.8, 0.95, ['arthur']],
+  marisol: ['f', ['en-US', 'en-GB'], 1.05, 1.0, ['nicky', 'samantha']],
+  lumen: ['x', ['en-GB', 'en-US'], 0.75, 0.88, ['daniel']],
+  andresk: ['m', ['en-GB', 'en-IE', 'en-US'], 0.8, 0.92, ['arthur']],
   wheels: ['m', ['en-US'], 1.05, 1.1, []],
-  knuckles: ['m', ['en-US'], 0.5, 0.92, ['rocko']],
-  hammer: ['m', ['en-US'], 0.6, 1.0, []],
+  knuckles: ['m', ['en-AU', 'en-US'], 0.76, 0.92, ['gordon']],
+  hammer: ['m', ['en-US'], 0.8, 1.0, []],
   manager: ['m', ['en-GB'], 1.0, 1.0, ['daniel']],
-  officer: ['m', ['en-US'], 0.85, 1.05, []],
-  guard: ['m', ['en-US'], 0.8, 1.0, []],
-  pilot: ['m', ['en-US', 'en-GB'], 0.95, 1.08, []],
-  deckhand: ['m', ['en-AU', 'en-US'], 0.9, 1.08, []],
-  moray: ['x', ['en-US'], 0.6, 0.95, []],
-  lenny: ['m', ['en-US'], 1.3, 1.22, ['eddy', 'fred']],
-  chico: ['m', ['en-US'], 0.95, 1.12, []],
-  vanderbilt: ['f', ['en-GB', 'en-US'], 1.0, 0.95, ['martha', 'kate', 'serena']],
-  valet: ['m', ['en-US'], 1.1, 1.1, []],
+  officer: ['m', ['en-US'], 0.9, 1.05, []],
+  guard: ['m', ['en-US'], 0.86, 1.0, []],
+  pilot: ['m', ['en-GB', 'en-US'], 0.95, 1.06, []],
+  deckhand: ['m', ['en-AU', 'en-US'], 0.95, 1.06, []],
+  moray: ['x', ['en-US'], 0.8, 0.95, []],
+  lenny: ['m', ['en-US'], 1.25, 1.2, ['aaron']],
+  chico: ['m', ['en-US'], 1.0, 1.1, []],
+  vanderbilt: ['f', ['en-GB', 'en-US'], 1.0, 0.95, ['martha']],
+  valet: ['m', ['en-US'], 1.1, 1.08, []],
 };
 // names as they appear on screen -> profile
 const ALIAS = { 'tony': 'tony', 'flamingo': 'tony', 'captain reyes': 'reyes', 'captain ruiz': 'ruiz', 'el santo': 'santo', 'big mike': 'mike', 'dj neon': 'neon', 'zamazama flex': 'zz', 'jeffery equalix': 'jeffery', 'whilliam whright': 'whright', 'rian tores': 'tores', 'tores security': 'guard', 'reba mcreba': 'reba', 'colonel hayes': 'colonel', 'adrian voss': 'voss', 'mr. whitmore': 'manager', 'the moray': 'moray', 'hammerhead': 'hammer', 'mrs. vanderbilt-ruiz': 'vanderbilt' };
 const FEMALE_MODELS = new Set(['female', 'reba', 'cit02', 'cit09', 'cit13']);
-const NOVELTY = /albert|bad news|bahh|bells|boing|bubbles|cellos|wobble|good news|jester|organ|superstar|trinoids|whisper|zarvox|deranged|hysterical/i;
+const NOVELTY = /albert|bad news|bahh|bells|boing|bubbles|cellos|wobble|good news|jester|organ|superstar|trinoids|whisper|zarvox|deranged|hysterical|fred|junior|kathy|ralph|eddy|flo\b|grandma|grandpa|reed|rocko|sandy|shelley|eloquence/i;
 const MALE = /\b(male|aaron|fred|daniel|arthur|gordon|rishi|jorge|juan|diego|carlos|luca|thomas|alex|tom|oliver|lee|reed|rocko|eddy|grandpa|ralph|junior|david|mark|guy|james|ryan|brian|eric|roger|christopher|andrew|william|george|matthew|steffan|liam|thomas|nathan|evan|martin|xander|aaron|tony|davis|jason|brandon|tim)\b/i;
 const FEMALE = /\b(female|samantha|karen|moira|tessa|fiona|victoria|kathy|nicky|martha|catherine|serena|susan|kate|allison|ava|zoe|joelle|monica|mónica|paulina|angelica|isabela|soledad|alice|federica|amelie|audrey|anna|zira|hazel|aria|jenny|sonia|libby|michelle|emma|natasha|flo|sandy|shelley|grandma|vicki|princess|ellen|sara|nora|jane|nancy|amber|ashley|cora|elizabeth|ana)\b/i;
 
@@ -96,8 +96,7 @@ export class Voice {
   pick(k, pr) {
     if (this.cache[k] !== undefined) return this.cache[k];
     const [g, langs, , , prefer] = pr, all = this.voices;
-    const robot = g === 'x' && prefer.length;
-    const usable = all.filter((v) => robot || !NOVELTY.test(v.name));
+    const usable = all.filter((v) => !NOVELTY.test(v.name));
     const gOf = (v) => MALE.test(v.name) ? 'm' : FEMALE.test(v.name) ? 'f' : '?';
     let v = null;
     for (const p of prefer) { v = usable.find((x) => x.name.toLowerCase().includes(p)); if (v) break; }
@@ -127,18 +126,22 @@ export class Voice {
     let [gender, , pitch, rate] = pr;
     if (v && gender !== 'x' && (MALE.test(v.name) ? 'm' : FEMALE.test(v.name) ? 'f' : gender) !== gender) pitch *= gender === 'm' ? 0.75 : 1.3;
     try {
-      S.cancel();
       const u = new SpeechSynthesisUtterance(clean);
       if (v) { u.voice = v; u.lang = v.lang; } else u.lang = pr[1][0];
-      u.pitch = Math.max(0, Math.min(2, pitch)); u.rate = Math.max(0.5, Math.min(1.6, rate * (opts.rate || 1)));
+      // stay well inside the pitch / speed range iPad's engine handles cleanly (extremes crackle and beep)
+      u.pitch = Math.max(0.75, Math.min(1.35, pitch)); u.rate = Math.max(0.85, Math.min(1.25, rate * (opts.rate || 1)));
       const s = G.save && G.save.data.settings;
       u.volume = Math.max(0, Math.min(1, (s ? s.volume / 0.7 : 1) * (opts.vol === undefined ? 1 : opts.vol)));
       this.prio = prio; this.until = now + 600 + clean.length * 70;
       this.speaking = true;
-      u.onend = u.onerror = () => { if (this.cur !== u) return; this.speaking = false; setTimeout(() => { if (!this.speaking) this.duck(false); }, 150); };
+      u.onend = u.onerror = () => { if (this.cur !== u) return; this.speaking = false; setTimeout(() => { if (!this.speaking) this.duck(false); }, 250); };
       this.cur = u;
-      S.speak(u);
-      this.duck(true);
+      // cutting a line off mid-word and starting the next in the same instant is what glitches: stop, breathe, go
+      const busy = S.speaking || S.pending;
+      if (busy) S.cancel();
+      clearTimeout(this._go);
+      const go = () => { if (this.cur === u) { S.speak(u); this.duck(true); } };
+      if (busy) this._go = setTimeout(go, 90); else go();
     } catch (e) { this.speaking = false; }
   }
   // still reading the last line? (FaceTime waits for it before moving on)
@@ -153,7 +156,7 @@ export class Voice {
     this.ducked = on;
     try {
       if (!on && ctx.state !== 'running') ctx.resume();
-      const s = G.save && G.save.data.settings, base = s ? s.volume : 0.7, g = A.master.gain, t = ctx.currentTime, low = base * 0.2;
+      const s = G.save && G.save.data.settings, base = s ? s.volume : 0.7, g = A.master.gain, t = ctx.currentTime, low = base * 0.45;
       g.cancelScheduledValues(t);
       g.setValueAtTime(on ? g.value : Math.min(g.value, low), t);
       g.linearRampToValueAtTime(on ? low : base, t + (on ? 0.12 : 1.0));

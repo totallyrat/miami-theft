@@ -100,8 +100,8 @@ class Batch {
     geo.setAttribute('col', new THREE.BufferAttribute(col, 4, true));
     geo.setAttribute('aPart', new THREE.BufferAttribute(part, 1, false));
     if (uvs) geo.setAttribute('aUv', new THREE.BufferAttribute(uvs, 2, true));
-    // skin stretching across joints: vertices near an elbow / knee / shoulder / hip also follow the neighbouring
-    // part (50/50 right at the joint, fading out over ~10 cm), so seams stay closed instead of opening into gaps
+    // skin stretching across joints: skin right at an elbow / knee / hip seam also follows the neighbouring part
+    // (50/50 on the seam, fading out over a few cm), so seams stay closed instead of opening into gaps
     const { part2, w, pos2 } = jointBlend(model, pos, part, n);
     geo.setAttribute('aPart2', new THREE.BufferAttribute(part2, 1, false));
     geo.setAttribute('aW', new THREE.BufferAttribute(w, 1, false));
@@ -156,73 +156,60 @@ class Batch {
 }
 
 // ---------------------------------------------------------------- joint blending (fake skinning at the seams)
+// The people are split into rigid parts. Where two parts were cut apart (elbows, knees, hips) both keep a copy of
+// the cut's vertices: the seam. Bending the joint would tear the seam open, so skin near it follows both parts:
+// half and half right on the seam, fading back to its own part within a few centimetres. Only the skin AT the
+// seam blends, so nothing else gets dragged along (a raised arm used to pull the whole side of the chest with it).
+// Joints with no seam (the shoulders: arms are separate pieces that tuck into the torso) stay rigid.
 export function jointBlend(model, pos, part, n) {
   const part2 = new Uint8Array(n), w = new Float32Array(n), pos2 = new Float32Array(n * 3);
   part2.set(part); pos2.set(pos);
   const ps = model.parts;
   if (ps.length < 9) return { part2, w, pos2 };
-  const V = (a) => new THREE.Vector3(a[0], a[1], a[2]);
-  const piv = ps.map((p) => V(p.pivot));
-  const dir = (a, b) => b.clone().sub(a).normalize();
-  const hand = (s, e) => (model.wrist ? V(model.wrist[s === 1 ? 0 : 1]) : piv[e].clone().add(dir(piv[s], piv[e]).multiplyScalar(0.25)));
-  const down = new THREE.Vector3(0, -1, 0);
-  // [parent part, child part, joint, direction towards the child's end, blend half-length L, limb radius R]
-  const J = [
-    [0, 1, piv[1], dir(piv[1], piv[2]), 0.2, 0.22], [1, 2, piv[2], dir(piv[2], hand(1, 2)), 0.1, 0.15],
-    [0, 3, piv[3], dir(piv[3], piv[4]), 0.2, 0.22], [3, 4, piv[4], dir(piv[4], hand(3, 4)), 0.1, 0.15],
-    [0, 5, piv[5], dir(piv[5], piv[6]), 0.18, 0.24], [5, 6, piv[6], down, 0.11, 0.18],
-    [0, 7, piv[7], dir(piv[7], piv[8]), 0.18, 0.24], [7, 8, piv[8], down, 0.11, 0.18],
-  ];
-  // one smooth weight field per joint, shared by both parts: c(t) = how much the child's motion applies at
-  // distance t along the limb. Both copies of a seam point then end up in exactly the same place.
+  const piv = ps.map((p) => p.pivot);
+  // [part a, part b, fade distance]
+  const J = [[1, 2, 0.07], [3, 4, 0.07], [5, 6, 0.08], [7, 8, 0.08], [0, 5, 0.12], [0, 7, 0.12], [0, 1, 0.06], [0, 3, 0.06]];
   const ss = (a, b, x) => { const k = Math.min(1, Math.max(0, (x - a) / (b - a))); return k * k * (3 - 2 * k); };
-  const r = new THREE.Vector3(), q = new THREE.Vector3();
-  // where does each joint's seam really run on this model? (outfits move it: coats, skirts, baggy jeans)
-  // -> stretch each joint's blend zone to cover its whole seam
-  const seen = new Map(), keys = new Array(n), partsAt = new Map();
+  const X = new Float32Array(n * 3);
+  const at = new Map();
   for (let i = 0; i < n; i++) {
-    const x = pos[i * 3] + piv[part[i]].x, y = pos[i * 3 + 1] + piv[part[i]].y, z = pos[i * 3 + 2] + piv[part[i]].z;
-    const k = keys[i] = Math.round(x * 500) + ',' + Math.round(y * 500) + ',' + Math.round(z * 500);
-    (partsAt.get(k) || partsAt.set(k, new Set()).get(k)).add(part[i]);
-    const e = seen.get(k);
-    if (!e) seen.set(k, [part[i], x, y, z]);
-    else if (e[0] !== part[i]) {
-      for (const jt of J) {
-        if (!((jt[0] === e[0] && jt[1] === part[i]) || (jt[1] === e[0] && jt[0] === part[i]))) continue;
-        q.set(x, y, z).sub(jt[2]);
-        const t = q.dot(jt[3]), rad = q.addScaledVector(jt[3], -t).length();
-        if (rad > 0.4) continue;
-        jt[6] = Math.min(jt[6] === undefined ? -jt[4] : jt[6], t - 0.04); jt[7] = Math.max(jt[7] === undefined ? jt[4] : jt[7], t + 0.04);
-        jt[8] = Math.max(jt[8] || 0, rad + 0.03);
-      }
-    }
+    const p = piv[part[i]], x = X[i * 3] = pos[i * 3] + p[0], y = X[i * 3 + 1] = pos[i * 3 + 1] + p[1], z = X[i * 3 + 2] = pos[i * 3 + 2] + p[2];
+    const k = Math.round(x * 500) + ',' + Math.round(y * 500) + ',' + Math.round(z * 500);
+    let e = at.get(k); if (!e) at.set(k, e = { parts: new Set(), x, y, z }); e.parts.add(part[i]);
   }
+  const seams = J.map(([a, b]) => { const out = []; for (const e of at.values()) if (e.parts.has(a) && e.parts.has(b)) out.push(e.x, e.y, e.z); return out; });
+  const hipY = (piv[5][1] + piv[7][1]) / 2, cx = (piv[5][0] + piv[7][0]) / 2, skirts = [];
+  J.forEach(([a, b], j) => {
+    const S = seams[j];
+    if (a !== 0 || (b !== 5 && b !== 7) || S.length < 9) return;
+    let ys = 0; for (let k = 1; k < S.length; k += 3) ys += S[k];
+    const hemY = ys / (S.length / 3);
+    if (hemY < hipY - 0.15) skirts.push({ leg: b, hemY, side: Math.sign(piv[b][0] - cx) });
+  });
   for (let i = 0; i < n; i++) {
-    const p = part[i];
-    r.set(pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]).add(piv[p]); // rest position in model space
-    let best = 0, other = p, near = Infinity;
-    const at = partsAt.get(keys[i]); // a seam point: it must use the joint between exactly these two parts
-    const forced = at && at.size > 1 ? J.find((jt) => (jt[0] === p && at.has(jt[1])) || (jt[1] === p && at.has(jt[0]))) : null;
-    for (const jt of J) {
-      const [pa, ch, jp, d, L, R, t0 = -L, t1 = L, rs = R * 0.65] = jt;
-      if (p !== pa && p !== ch) continue;
-      if (forced && jt !== forced) continue;
-      q.copy(r).sub(jp);
-      const t = q.dot(d), radial = q.addScaledVector(d, -t).length();
-      const rIn = Math.max(R * 0.65, rs), rOut = rIn + 0.07;
-      if (radial >= rOut) continue;
-      const c = ss(t0, t1, t), fade = 1 - ss(rIn, rOut, radial);
-      // beyond the blend zone the influence dies off again (keeps e.g. the chest from following a raised arm)
-      const span = Math.max(0.08, (t1 - t0) * 0.5);
-      const k = p === ch ? (1 - c) * (t < t0 ? 1 - ss(0, span, t0 - t) : 1) : c * (t > t1 ? 1 - ss(0, span, t - t1) : 1);
-      const wgt = k * fade;
-      // a vertex near two joints (short thighs: hip and knee zones overlap) follows the seam it's closest to
-      const cl = Math.abs(t - (t0 + t1) / 2) / Math.max(0.05, (t1 - t0) / 2);
-      if (wgt > 0.002 && cl < near) { near = cl; best = wgt; other = p === ch ? pa : ch; }
+    const p = part[i], x = X[i * 3], y = X[i * 3 + 1], z = X[i * 3 + 2];
+    let best = 0, other = p;
+    for (let j = 0; j < J.length; j++) {
+      const [a, b, L] = J[j], S = seams[j];
+      if ((p !== a && p !== b) || S.length < 9) continue; // fewer than 3 seam points: not a real cut
+      let d2 = Infinity;
+      for (let k = 0; k < S.length; k += 3) { const dx = x - S[k], dy = y - S[k + 1], dz = z - S[k + 2], q = dx * dx + dy * dy + dz * dz; if (q < d2) d2 = q; }
+      const sk = a === 0 && skirts.find((q) => q.leg === b);
+      if (sk && p === b) continue;                                      // skirt hem: the leg stays rigid...
+      const wt = (sk ? 1 : 0.5) * (1 - ss(0, L, Math.sqrt(d2)));        // ...and the hem follows it all the way
+      if (wt > best) { best = wt; other = p === a ? b : a; }
+    }
+    // skirts, dresses, long coats: the hip seam is the hem, well below the hips. The skirt (part of the torso) then
+    // follows its side's leg more and more on the way down, all the way at the hem, so sitting / walking doesn't
+    // leave a rigid tube of fabric with the legs poking out of it
+    if (p === 0 && y < hipY - 0.03) for (const sk of skirts) {
+      if (Math.sign(x - cx) !== sk.side) continue;
+      const wt = ss(hipY - 0.03, sk.hemY, y) * ss(0.01, 0.08, Math.abs(x - cx));
+      if (wt > best) { best = wt; other = sk.leg; }
     }
     if (best > 0.002) {
       w[i] = best; part2[i] = other;
-      pos2[i * 3] = r.x - piv[other].x; pos2[i * 3 + 1] = r.y - piv[other].y; pos2[i * 3 + 2] = r.z - piv[other].z;
+      pos2[i * 3] = x - piv[other][0]; pos2[i * 3 + 1] = y - piv[other][1]; pos2[i * 3 + 2] = z - piv[other][2];
     }
   }
   return { part2, w, pos2 };
