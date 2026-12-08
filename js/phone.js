@@ -1,7 +1,7 @@
 // The phone: the main UI. Opens on the right side of the screen. Every app has its own look.
 import { G, bus, fmtMoney, escapeHtml, dist, clamp } from './game.js';
 import { CONTACTS, MISSIONS } from './missions.js';
-import { ZSHOPS, itemOwned } from './drones.js';
+import { ZSHOPS, itemOwned, hasExpress, carEta, EXPRESS_PRICE, EXPRESS_ITEM, EXPRESS_CAR } from './drones.js';
 import { VEH } from './vehicles.js';
 import { WEAPONS } from './weapons.js';
 import { QUALITY } from './render.js';
@@ -318,8 +318,10 @@ export class Phone {
     if (G.drones.orders.length) h += `<button class="ztrackbar" data-a="track">🚁 ${G.drones.orders.length} order${G.drones.orders.length > 1 ? 's' : ''} on the way — track</button>`;
     const sel = this.zshop;
     if (!sel) {
-      h += `<div class="zsec">Shops</div>` + ZSHOPS.map((s) => `<button class="zshop" data-a="zshop" data-v="${s.id}"><span class="zsi" style="background:${s.color}">${s.icon}</span><span class="zsn"><b>${escapeHtml(s.name)}</b><small>${s.items.length} items · 10 sec drone delivery</small></span><span class="zch">›</span></button>`).join('');
-      h += `<div class="zpromo">⚡ <b>Prime Air</b> — every order arrives by drone in 10 seconds. Anywhere in Miami.</div>`;
+      const ex = hasExpress();
+      h += `<div class="zsec">Shops</div>` + ZSHOPS.map((s) => `<button class="zshop" data-a="zshop" data-v="${s.id}"><span class="zsi" style="background:${s.color}">${s.icon}</span><span class="zsn"><b>${escapeHtml(s.name)}</b><small>${s.items.length} items · ${ex ? `⚡ ${EXPRESS_ITEM} sec ExpressAir` : '10 sec drone delivery'}</small></span><span class="zch">›</span></button>`).join('');
+      h += ex ? `<div class="zexpress own"><b>⚡ ExpressAir</b><span>Member ✓ · items in ${EXPRESS_ITEM} s, cars in ${EXPRESS_CAR} s. Forever.</span></div>`
+        : `<div class="zexpress"><b>⚡ ExpressAir</b><span>Items in <b>${EXPRESS_ITEM} seconds</b>, your cars in <b>${EXPRESS_CAR} seconds</b>, from any garage. Pay once, keep it forever.</span><button class="zbuy${this.zxArm ? ' arm' : ''}" data-a="zexpress">${this.zxArm ? 'Tap again to buy' : `Get it · ${fmtMoney(EXPRESS_PRICE)}`}</button></div>`;
       return h;
     }
     const s = ZSHOPS.find((x) => x.id === sel);
@@ -344,7 +346,7 @@ export class Phone {
         <div class="tbig">${prog >= 1 ? 'Delivered!' : `Arriving in <b>${Math.ceil(left)}s</b>`}</div>
         <div class="tpath"><span class="tw">${o.car ? '🅿️' : '🏭'}</span><div class="tline"><i style="width:${prog * 100}%"></i><span class="tdrone" style="left:${prog * 100}%">🚁</span></div><span class="tw">📍</span></div>
         <ol class="tsteps">${steps.map((t, i) => `<li class="${i <= stage ? 'on' : ''}">${t}</li>`).join('')}</ol>
-        <small class="muted">${o.car ? 'Heavy-lift drone · $100' : 'Prime Air drone · leave it at the door'}</small>
+        <small class="muted">${o.express ? '⚡ ExpressAir' + (o.car ? ' heavy-lift drone · $100' : ' drone · leave it at the door') : o.car ? 'Heavy-lift drone · $100' : 'Prime Air drone · leave it at the door'}</small>
       </div>
       ${G.drones.orders.length > 1 ? `<div class="zsec">Other orders</div>` + G.drones.orders.filter((x) => x !== o).map((x) => `<button class="zshop" data-a="trackthis" data-v="${G.drones.orders.indexOf(x)}"><span class="zsi" style="background:#ff9900">${x.icon}</span><span class="zsn"><b>${escapeHtml(x.label)}</b><small>${Math.max(0, Math.ceil(x.eta - x.t))}s</small></span></button>`).join('') : ''}
       <button class="zback" data-a="app" data-v="${o.car ? 'zcar' : 'zama'}">‹ Keep shopping</button>`;
@@ -353,7 +355,7 @@ export class Phone {
   r_zcar() {
     const recs = G.save.data.garage.slice().sort((a, b) => a.floor * 10 + a.spot - (b.floor * 10 + b.spot));
     const g = G.places.myGarage();
-    let h = `<div class="zcbanner"><div class="zl">zamazama<span class="zdot">.</span><em>car</em></div><small>Your cars, anywhere. $100 · flown out of whichever garage it's parked in</small></div>
+    let h = `<div class="zcbanner"><div class="zl">zamazama<span class="zdot">.</span><em>car</em></div><small>${hasExpress() ? `Your cars, anywhere. $100 · ⚡ ExpressAir: ${EXPRESS_CAR} seconds from any garage` : "Your cars, anywhere. $100 · flown out of whichever garage it's parked in"}</small></div>
       <div class="zcg">🅿️ <b>${escapeHtml(g.name)}</b> <button class="link" data-a="route" data-x="${g.doorX}" data-z="${g.doorZ}" data-l="${escapeHtml(g.name)}">route ›</button></div>`;
     if (!recs.length) return h + '<p class="muted">No cars yet. Buy one at Sunset Motors or Wheelie World, or drive any car into your garage.</p>';
     // grouped by the garage each car is parked in: that's where the drone picks it up
@@ -361,7 +363,7 @@ export class Phone {
     for (const r of recs) { const H = G.garage.homeOf(r); if (!groups.has(H.key)) groups.set(H.key, { H, recs: [] }); groups.get(H.key).recs.push(r); }
     const pc = G.player.char;
     for (const { H, recs: rs } of [...groups.values()].sort((a, b) => (a.H.key === 'main' ? -1 : b.H.key === 'main' ? 1 : 0))) {
-      const far = Math.round(clamp(5 + dist(H.x, H.z, pc.x, pc.z) / 75, 5, 40));
+      const far = carEta(dist(H.x, H.z, pc.x, pc.z));
       if (H.key !== 'main') h += `<div class="zcg">${H.icon} <b>${escapeHtml(H.name)}</b> <small class="muted">~${far}s</small> <button class="link" data-a="route" data-x="${H.x}" data-z="${H.z}" data-l="${escapeHtml(H.name)}">route ›</button></div>`;
       else h += `<div class="zcg sub"><small class="muted">~${far}s by drone</small></div>`;
       h += rs.map((r) => {
@@ -836,6 +838,7 @@ export class Phone {
         this.render();
         break;
       }
+      case 'zexpress': if (!this.zxArm) { this.zxArm = true; this.render(); setTimeout(() => { if (this.zxArm) { this.zxArm = false; if (this.app === 'zama') this.render(); } }, 3500); } else { this.zxArm = false; G.drones.buyExpress(); this.render(); } break;
       case 'buy': { const s = ZSHOPS.find((x) => x.id === b.dataset.s); const it = s.items.find((x) => x.id === v); const o = G.drones.order(s, it); if (o) { this.trackOrder = o; this.go('track'); } break; }
       case 'deliver': { const rec = G.save.data.garage.find((r) => r.id === +v); const o = rec && G.drones.orderCar(rec); if (o) { this.trackOrder = o; this.go('track'); } break; }
       case 'gcol': this.gcol = v; this.render(); break;

@@ -27,6 +27,11 @@ export function itemOwned(it) {
   return false;
 }
 
+export const EXPRESS_PRICE = 50000, EXPRESS_ITEM = 3, EXPRESS_CAR = 5;
+export const hasExpress = () => !!G.save.data.expressAir;
+// how long a car takes from a garage (or 5 s flat with ExpressAir)
+export function carEta(far) { return hasExpress() ? EXPRESS_CAR : Math.round(clamp(5 + far / 75, 5, 40)); }
+
 export class Drones {
   constructor() {
     this.list = [];      // { kind: 'item'|'car', x,y,z, phase, t, eta, ... }
@@ -39,10 +44,11 @@ export class Drones {
     if (item.weapon && inv.weapons[item.weapon]) { G.ui.toast('You already own that — buy ammo instead'); return false; }
     if (itemOwned(item)) { G.ui.toast('You already own that'); return false; }
     if (!G.save.spend(item.price)) { G.ui.toast(`Not enough cash (${fmtMoney(item.price)})`); bus.emit('sound', 'click'); return false; }
-    const o = { label: item.name, icon: item.icon || shop.icon, item, eta: 10, t: 0 };
+    const eta = hasExpress() ? EXPRESS_ITEM : 10;
+    const o = { label: item.name, icon: item.icon || shop.icon, item, eta, t: 0, express: hasExpress() };
     this.orders.push(o);
-    this.launch('item', 10, o);
-    G.ui.toast(`📦 Zamazama: ${item.name} arriving in 10s by drone`);
+    this.launch('item', eta, o);
+    G.ui.toast(hasExpress() ? `⚡ ExpressAir: ${item.name} arriving in ${eta}s` : `📦 Zamazama: ${item.name} arriving in 10s by drone`);
     bus.emit('sound', 'ui');
     return o;
   }
@@ -55,13 +61,24 @@ export class Drones {
     // the drone lifts it out of the garage it's parked in and flies it over: across town takes a while
     const home = G.garage && G.garage.homeOf ? G.garage.homeOf(rec) : null, pc = G.player.char;
     const far = home ? dist(home.x, home.z, pc.x, pc.z) : 70;
-    const eta = Math.round(clamp(5 + far / 75, 5, 40));
-    const o = { label: VEH[rec.type].name, icon: VEH[rec.type].kind === 'bike' ? '🏍️' : '🚗', rec, eta, t: 0, car: true, from: home && home.name };
+    const eta = carEta(far), ex = hasExpress();
+    const o = { label: VEH[rec.type].name, icon: VEH[rec.type].kind === 'bike' ? '🏍️' : '🚗', rec, eta, t: 0, car: true, from: home && home.name, express: ex };
     this.orders.push(o);
-    this.launch('car', eta, o, home && far > 60 ? home : null);
-    G.ui.toast(`🚁 Zamazama Car: your ${VEH[rec.type].name} is leaving ${home ? home.name : 'the garage'}, lands in ${eta}s`);
+    // (ExpressAir drones are already circling nearby: they come in from close by instead of across town)
+    this.launch('car', eta, o, home && far > 60 && !ex ? home : null);
+    G.ui.toast(ex ? `⚡ ExpressAir: your ${VEH[rec.type].name} lands in ${eta}s` : `🚁 Zamazama Car: your ${VEH[rec.type].name} is leaving ${home ? home.name : 'the garage'}, lands in ${eta}s`);
     bus.emit('garageChanged');
     return o;
+  }
+
+  buyExpress() {
+    const d = G.save.data;
+    if (d.expressAir) return true;
+    if (!G.save.spend(EXPRESS_PRICE)) { G.ui.toast(`ExpressAir costs ${fmtMoney(EXPRESS_PRICE)}`); bus.emit('sound', 'click'); return false; }
+    d.expressAir = true; G.save.dirty();
+    bus.emit('sound', 'cash');
+    G.ui.bigText('EXPRESSAIR', '#ff9900', `Items in ${EXPRESS_ITEM} s · cars in ${EXPRESS_CAR} s · forever`);
+    return true;
   }
 
   launch(kind, eta, order, from) {

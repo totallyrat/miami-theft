@@ -37,6 +37,7 @@ function defaults() {
     gangStory: 0,                      // San Fuerarara chapter
     rebaStory: 0,                      // Reba McReba chapter
     milStory: 0,
+    expressAir: false,                 // Zamazama ExpressAir ($50k, forever): items in 3 s, cars in 5 s
     bunkerT: 0, bunkerRaids: 0,        // the Billionaire Bunker Raid: last run (ms, 20-min cooldown), runs done (moray: { heli } = the moon bay helicopter)
     eqxStory: 0,                       // Equalix chapters done (eqxCp: 'flight' = finale checkpoint)                       // Military Ops chapters done (base owners)
     qb: [],                            // QuickBuck activity feed
