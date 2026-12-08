@@ -175,23 +175,31 @@ export class FaceTime {
 
   // lines: array of strings. onEnd(answered)
   // choices: [{ label, fn() -> { lines, choices } }]: buttons once the lines run out (Marisol's menu)
-  call(contactId, text, onEnd, choices) {
+  // opts: { out } = you're calling them (the Phone app): "Calling…", they pick up; { noAnswer } = they don't
+  call(contactId, text, onEnd, choices, opts) {
     const lines = Array.isArray(text) ? text : String(text).match(/[^.!?]+[.!?]*\s*/g).map((s) => s.trim()).filter(Boolean);
+    const out = !!((opts && opts.out) || this._dial); this._dial = false;
     // never ring over a cutscene: wait for it to end (give up waiting after ~40 s)
-    if (G.cutscene && G.cutscene.active && (this._held = (this._held || 0) + 1) < 50) { setTimeout(() => this.call(contactId, lines, onEnd, choices), 800); return; }
+    if (G.cutscene && G.cutscene.active && (this._held = (this._held || 0) + 1) < 50) { setTimeout(() => this.call(contactId, lines, onEnd, choices, Object.assign({}, opts, { out })), 800); return; }
     this._held = 0;
-    const c = { id: contactId, lines, idx: 0, chars: 0, t: 0, phase: 'ringing', ringT: 0, onEnd, mouth: 0, blink: 2, look: 0, choices: choices || null };
-    if (this.active) { this.queue.push(c); return; }
+    const c = { id: contactId, lines, idx: 0, chars: 0, t: 0, phase: 'ringing', ringT: 0, onEnd, mouth: 0, blink: 2, look: 0, choices: choices || null, out, noAnswer: !!(opts && opts.noAnswer) };
+    if (this.active) { if (out) { G.ui.toast("You're already on a call"); return; } this.queue.push(c); return; }
     this.start(c);
   }
-  callFrom(id) {
+  // outgoing = you rang them from the Phone app / a Messages thread (otherwise: they're calling you about a job)
+  callFrom(id, outgoing) {
+    if (outgoing && this.active) { G.ui.toast("You're already on a call"); return; }
+    this._dial = !!outgoing;
+    try { this.callFrom2(id, outgoing); } finally { this._dial = false; }
+  }
+  callFrom2(id, outgoing) {
     // calling a contact back: they tell you what they've got
     if (id === 'marisol' && G.offices) { G.offices.facetime(); return; }
     if (id === 'lumen') { G.phone.message('lumen', 'LUMEN does not take calls. LUMEN makes them.', null); return; }
     const m = G.missions.contactMissions(id).find((x) => !x.done && !x.locked);
     const C = CONTACTS[id];
     const line = id === 'ruiz' && G.moray ? G.moray.callLine() : id === 'tores' ? 'Rian Tores does not pick up for thieves.' : id === 'colonel' && G.milops ? G.milops.callLine() : (id === 'pixel' || id === 'voss') && G.aitakedown ? G.aitakedown.callLine(id) : G.story && G.story.lineFor(id) ? G.story.lineFor(id) : id === 'zz' ? "Zamazama Flex dispatch! There's always a gig. Check the Jobs app." : m ? `Hey. I've got something for you: "${m.m.title}". Sign up in your Jobs app if you're in.` : `You've done everything I asked. Respect. Enjoy Miami.`;
-    if (line == null) return; // nobody picks up
+    if (line == null) { if (outgoing) this.call(id, [], null, null, { out: true, noAnswer: true }); return; } // nobody picks up
     this.call(id, line, null);
     void C;
   }
@@ -204,12 +212,14 @@ export class FaceTime {
     G.phone.app = 'facetime';
     if (!G.phone.open) G.phone.toggle(true); else G.phone.render();
     bus.emit('sound', 'ring');
+    G.phone.know(c.id); // talking to someone = they're in your contacts now
   }
 
   accept() { const c = this.active; if (!c) return; c.phase = 'talking'; c.t = 0; c.chars = 0; G.phone.render(); }
   decline() {
     const c = this.active;
     if (!c) return;
+    if (c.out) { this.finish(false); return; }
     // they text you instead
     G.phone.message(c.id, c.lines.join(' '), null);
     this.finish(false);
@@ -226,6 +236,8 @@ export class FaceTime {
   finish(answered) {
     const c = this.active;
     this.active = null;
+    if (c) G.phone.logCall(c.id, c.out ? (c.noAnswer || c.phase === 'ringing' ? 'noanswer' : 'out') : answered && c.phase !== 'ringing' ? 'in' : 'missed');
+    if (c && c.out && c.noAnswer) G.ui.toast(`${CONTACTS[c.id].name} didn't pick up`);
     if (c && this.rigs[c.id]) this.scene.remove(this.rigs[c.id].group);
     G.phone.app = 'home';
     if (G.phone.open) G.phone.render();
@@ -237,6 +249,8 @@ export class FaceTime {
     const c = this.active;
     if (!c) return '';
     const C = CONTACTS[c.id];
+    if (c.phase === 'ringing' && c.out) return `<div class="ftring out"><div class="fav" style="background:${C.color}">${C.avatar}</div><div class="fn">${escapeHtml(C.name)}</div><div class="fs">Calling…</div>
+      <div class="ftbtns"><div><button class="no" data-a="ftend">✕</button><small>End</small></div></div></div>`;
     if (c.phase === 'ringing') return `<div class="ftring"><div class="fav" style="background:${C.color}">${C.avatar}</div><div class="fn">${escapeHtml(C.name)}</div><div class="fs">FaceTime Video…</div>
       <div class="ftbtns"><div><button class="no" data-a="ftdecline">✕</button><small>Decline</small></div><div><button class="ok" data-a="ftaccept">📹</button><small>Accept</small></div></div></div>`;
     const ch = c.choices && c.idx >= c.lines.length ? `<div class="ftch">${c.choices.map((o, i) => `<button data-a="ftchoice" data-v="${i}">${escapeHtml(o.label)}</button>`).join('')}</div>` : '';
@@ -258,6 +272,7 @@ export class FaceTime {
     if (c.phase === 'ringing') {
       c.ringT += dt;
       if (Math.floor(c.ringT * 1.2) !== Math.floor((c.ringT - dt) * 1.2)) bus.emit('sound', 'ring');
+      if (c.out) { if (c.noAnswer ? c.ringT > 7 : c.ringT > 2.2) { if (c.noAnswer) this.finish(false); else this.accept(); } return; } // they pick up (or don't)
       if (c.ringT > 14) this.decline();
       return;
     }
@@ -268,7 +283,7 @@ export class FaceTime {
       if (!c.shown) { c.shown = true; G.phone.render(); }
       this.animate(dt); return;
     }
-    if (!line) { c.endT = (c.endT || 0) + dt; c.mouth = smooth(c.mouth, 0, 12, dt); if (c.endT > 0.8) this.finish(true); this.animate(dt); return; }
+    if (!line) { c.endT = (c.endT || 0) + dt; c.mouth = smooth(c.mouth, 0, 12, dt); if (c.endT > 0.8) { this.finish(true); return; } this.animate(dt); return; } // (finished: nothing left to animate)
     const prev = Math.floor(c.chars);
     c.chars += dt * 17;
     const ch = line[Math.min(Math.floor(c.chars), line.length - 1)] || ' ';

@@ -124,6 +124,7 @@ export class Offices {
     }
     const prev = d.office;
     d.office = { id: H.id, since: Date.now(), island: prev ? prev.island || 0 : 0, van: prev ? prev.van || 0 : 0 };
+    G.phone.know('marisol'); // your new receptionist
     G.save.dirty(); bus.emit('garageChanged');
     if (G.qb) G.qb.log(cost, 'Zamazama Estates', `Office · ${H.name}`, 'out');
     G.ui.bigText('NEW OFFICE', '#ffd27a', H.name);

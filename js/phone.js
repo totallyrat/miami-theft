@@ -13,6 +13,7 @@ import { COURSES } from './airrace.js';
 import { RACE_GROUP_PRICE } from './groups.js';
 
 const APPS = [
+  { id: 'phone', name: 'Phone', icon: '📞', bg: '#34c759' },
   { id: 'missions', name: 'Jobs', icon: '🎯', bg: '#c4161c' },
   { id: 'messages', name: 'Messages', icon: '💬', bg: '#1fb83f' },
   { id: 'gangs', name: 'Gangs', icon: '🦈', bg: '#5a1fd6' },
@@ -27,15 +28,22 @@ const APPS = [
   { id: 'mp', name: 'Online', icon: '🌐', bg: '#123fd1' },
   { id: 'settings', name: 'Settings', icon: '⚙️', bg: '#5c5c66' },
 ];
-const DOCK = ['messages', 'missions', 'zama', 'map'];
+const DOCK = ['phone', 'messages', 'missions', 'zama'];
 const GANG_COLORS = ['#ff2fa0', '#29f0ff', '#3dff8b', '#ffe14d', '#ff7b3a', '#b05cff', '#ff3b3b', '#ffffff'];
-const TITLES = { missions: 'Jobs', messages: 'Messages', gangs: 'Gangs', zcar: 'Zamazama Car', stats: 'QuickBuck', dark: 'Dark Estates', mp: 'Online', settings: 'Settings', homes: 'Zamazama Estates', vinfo: 'Vehicle Info', race: 'Race', raceg: 'Race group', racep: 'Plane Races', newgroup: 'New group', ginfo: 'Group info' };
+const TITLES = { phone: 'Phone', pcard: 'Contact', missions: 'Jobs', messages: 'Messages', gangs: 'Gangs', zcar: 'Zamazama Car', stats: 'QuickBuck', dark: 'Dark Estates', mp: 'Online', settings: 'Settings', homes: 'Zamazama Estates', vinfo: 'Vehicle Info', race: 'Race', raceg: 'Race group', racep: 'Plane Races', newgroup: 'New group', ginfo: 'Group info' };
 // where the back arrow goes
-const BACK = { thread: 'messages', newgroup: 'messages', ginfo: 'thread', racek: 'race', raceg: 'race', racep: 'race', track: 'zama' };
+const BACK = { pcard: 'phone', thread: 'messages', newgroup: 'messages', ginfo: 'thread', racek: 'race', raceg: 'race', racep: 'race', track: 'zama' };
 const RKIND = { car: { name: 'Miami Race', icon: '🏁', thread: 'race' }, bike: { name: 'Miami Bike Race', icon: '🏍️', thread: 'bikerace' } };
 const clockStr = (s) => { s = Math.max(0, Math.ceil(s)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 const hhmm = (h) => { h = ((h % 24) + 24) % 24; const m = Math.floor((h % 1) * 60); return `${String(Math.floor(h)).padStart(2, '0')}:${String(m).padStart(2, '0')}`; };
 const SIZE_NAME = { S: 'Studio', M: '1 bed', L: '2 bed', XL: 'Penthouse' };
+// "now", "5m", "3h", "Yesterday", "Mon", "12 Mar": how long ago a call was (real time)
+const ago = (t) => {
+  const s = (Date.now() - t) / 1000;
+  if (s < 60) return 'now'; if (s < 3600) return Math.floor(s / 60) + 'm'; if (s < 86400) return Math.floor(s / 3600) + 'h';
+  if (s < 172800) return 'Yesterday';
+  const d = new Date(t); return s < 604800 ? d.toLocaleDateString(undefined, { weekday: 'short' }) : d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+};
 
 export class Phone {
   constructor() {
@@ -94,7 +102,83 @@ export class Phone {
   }
 
   // incoming text from a contact or player. link = {x, z, label}
+  // ------------------------------------------------------------ Phone: your contacts (saved) + recent calls
+  // People land in here as you get to know them: the first time they call you, text you, or you meet them.
+  known() {
+    const d = G.save.data;
+    if (!Array.isArray(d.contacts)) d.contacts = this.seedContacts(); // saves from before the Phone app
+    return d.contacts;
+  }
+  know(id) {
+    const C = CONTACTS[id];
+    if (!C) return;
+    const list = this.known();
+    if (list.includes(id)) return;
+    list.push(id); G.save.dirty();
+    G.ui.toast(`📇 ${C.name} added to your contacts`, 2600);
+    if (this.open && (this.app === 'phone' || this.app === 'home')) this.render();
+  }
+  // who you've obviously met already, judging by how far you've got
+  seedContacts() {
+    const d = G.save.data, s = new Set();
+    for (const id in (d.missions && d.missions.done) || {}) { const m = MISSIONS.find((x) => x.id === id); if (m && CONTACTS[m.contact]) s.add(m.contact); }
+    if (d.missions && d.missions.zz) s.add('zz');
+    if (d.story > 0) s.add('tony');
+    if (d.gangStory > 0) { s.add('chato'); s.add('santo'); }
+    if (d.rebaStory > 0) s.add('reba');
+    if (d.milStory > 0) s.add('colonel');
+    if (d.eqxStory > 0) s.add('jeffery');
+    if (d.eqxStory > 2) s.add('whright');
+    if (d.aiDone) { s.add('pixel'); s.add('voss'); s.add('lumen'); }
+    if (d.office) s.add('marisol');
+    if (d.port) s.add('ruiz');
+    if (d.bunkerRaids > 0) { s.add('tores'); s.add('pixel'); }
+    return [...s];
+  }
+  logCall(id, dir) {
+    if (!CONTACTS[id]) return;
+    const d = G.save.data;
+    if (!Array.isArray(d.calls)) d.calls = [];
+    d.calls.unshift({ id, dir, t: Date.now() });
+    if (d.calls.length > 40) d.calls.length = 40;
+    G.save.dirty();
+    if (this.open && (this.app === 'phone' || this.app === 'pcard')) this.render();
+  }
+  r_phone() {
+    const tab = this.ptab || 'contacts', ids = this.known().filter((id) => CONTACTS[id]);
+    const seg = `<div class="pseg"><button class="${tab === 'recents' ? 'on' : ''}" data-a="ptab" data-v="recents">Recents</button><button class="${tab === 'contacts' ? 'on' : ''}" data-a="ptab" data-v="contacts">Contacts</button></div>`;
+    const av = (C) => `<span class="av" style="background:${C.color}">${C.avatar}</span>`;
+    if (tab === 'recents') {
+      const calls = (G.save.data.calls || []).filter((c) => CONTACTS[c.id]);
+      if (!calls.length) return seg + '<p class="muted center pempty">No calls yet.</p>';
+      const DIR = { out: ['↗', 'Outgoing'], noanswer: ['↗', 'No answer'], in: ['↙', 'Incoming'], missed: ['↙', 'Missed'] };
+      return seg + `<div class="ilist">` + calls.map((c) => {
+        const C = CONTACTS[c.id], [arr, lbl] = DIR[c.dir] || DIR.out, red = c.dir === 'missed' || c.dir === 'noanswer';
+        return `<div class="thread prow" data-a="pcard" data-v="${c.id}">${av(C)}<div><b class="${red ? 'pmiss' : ''}">${escapeHtml(C.name)}</b><small>${arr} FaceTime Video · ${lbl}</small></div><span class="ptime">${ago(c.t)}</span><button class="pcq" data-a="pcall" data-v="${c.id}" aria-label="Call">📹</button></div>`;
+      }).join('') + '</div>';
+    }
+    if (!ids.length) return seg + `<p class="muted center pempty">No contacts yet.<br>People are added here as you get to know them: when they call you, text you, or you meet them.</p>`;
+    const sorted = ids.slice().sort((a, b) => CONTACTS[a].name.replace(/^\W+/, '').localeCompare(CONTACTS[b].name.replace(/^\W+/, '')));
+    let h = seg + `<div class="ios-sub">${sorted.length} contact${sorted.length > 1 ? 's' : ''}</div><div class="ilist">`, letter = '';
+    for (const id of sorted) {
+      const C = CONTACTS[id], L = C.name.replace(/^\W+/, '')[0].toUpperCase();
+      if (L !== letter) { letter = L; h += `<div class="pletter">${L}</div>`; }
+      h += `<div class="thread prow" data-a="pcard" data-v="${id}">${av(C)}<div><b>${escapeHtml(C.name)}</b><small>${escapeHtml(C.bio)}</small></div><button class="pcq" data-a="pcall" data-v="${id}" aria-label="Call">📹</button></div>`;
+    }
+    return h + '</div>';
+  }
+  r_pcard() {
+    const id = this.pcard, C = CONTACTS[id];
+    if (!C) return '';
+    const calls = (G.save.data.calls || []).filter((c) => c.id === id).slice(0, 6);
+    const DIR = { out: 'Outgoing', noanswer: 'No answer', in: 'Incoming', missed: 'Missed' };
+    return `<div class="pcard"><div class="pbig" style="background:${C.color}">${C.avatar}</div><div class="pname">${escapeHtml(C.name)}</div><div class="pbio">${escapeHtml(C.bio)}</div>
+      <div class="pacts"><button data-a="pmsg" data-v="${id}"><i>💬</i>message</button><button data-a="pcall" data-v="${id}"><i>📹</i>FaceTime</button></div></div>
+      ${calls.length ? `<div class="ios-sub">Recent calls</div><div class="ilist plog">${calls.map((c) => `<div class="thread"><div><b class="${c.dir === 'missed' || c.dir === 'noanswer' ? 'pmiss' : ''}">${DIR[c.dir] || 'Call'}</b><small>FaceTime Video</small></div><span class="ptime">${ago(c.t)}</span></div>`).join('')}</div>` : ''}`;
+  }
+
   message(threadId, text, link, from) {
+    if (CONTACTS[threadId]) this.know(threadId);
     const th = this.threads[threadId] || this.ensureThread(threadId, from || threadId, '👤', '#888');
     th.msgs.push({ from: from || 'them', text, link, t: Date.now() });
     if (th.msgs.length > 60) th.msgs.shift();
@@ -158,7 +242,7 @@ export class Phone {
     this._scrollKey = key;
     const fn = this['r_' + this.app] || this.r_home;
     const h = G.R.hour, hh = Math.floor(h), mm = Math.floor((h - hh) * 60);
-    const dark = !['messages', 'thread', 'zama', 'settings', 'track', 'homes', 'stats', 'newgroup', 'ginfo'].includes(this.app);
+    const dark = !['phone', 'pcard', 'messages', 'thread', 'zama', 'settings', 'track', 'homes', 'stats', 'newgroup', 'ginfo'].includes(this.app);
     this.screen.className = 'screen app-' + this.app + (dark ? ' dark' : ' light');
     const title = this.app === 'racek' ? RKIND[this.rkind || 'car'].name : TITLES[this.app];
     const back = !['home', 'facetime', 'welcome'].includes(this.app);
@@ -767,7 +851,11 @@ export class Phone {
       case 'ruizq': if (G.moray) { G.moray.reply(v); this.render(); } break;
       case 'ftchoice': G.facetime.choose(+v); break;
       case 'tonyask': if (G.airRaces) { G.airRaces.askTony(+v); this.render(); } break;
-      case 'callback': G.facetime && G.facetime.callFrom(v); break;
+      case 'callback': G.facetime && G.facetime.callFrom(v, true); break;
+      case 'ptab': this.ptab = v; this.render(); break;
+      case 'pcard': this.pcard = v; this.go('pcard'); break;
+      case 'pcall': if (G.facetime) G.facetime.callFrom(v, true); break;
+      case 'pmsg': this.ret = 'pcard'; this.ensureThread(v, CONTACTS[v].name, CONTACTS[v].avatar, CONTACTS[v].color); this.go('thread', v); break;
       case 'dm': { const p = G.net.remoteList().find((x) => x.id === v); if (p) { this.ensureThread('p:' + v, p.name, '👤', p.gangColor || '#555'); this.go('thread', 'p:' + v); } break; }
       case 'send': case 'shareloc': {
         const inp = this.screen.querySelector('#chatin');
