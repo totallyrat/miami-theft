@@ -60,7 +60,7 @@ export class Admin {
         <button class="adm-sw${s.god ? ' on' : ''}" data-do="god">${s.god ? 'ON' : 'OFF'}</button></div>
       <div class="adm-card"><div><b>Heal up</b><small>Full health and a fresh vest.</small></div><button class="adm-b" data-do="heal">Heal</button></div>
       <div class="adm-card"><div><b>Lose the cops</b><small>Clears your wanted level right now.</small></div><button class="adm-b" data-do="stars" ${G.police.stars ? '' : 'disabled'}>Clear ${'★'.repeat(G.police.stars) || 'stars'}</button></div>
-      ${G.hollow ? `<div class="adm-card"><div><b>Go to the Hollow</b><small>Jeffery's bunker in the Everglades (no roads lead there).</small></div><button class="adm-b" data-do="hollow">Go</button></div>` : ''}`;
+      ${G.hollow && G.hollow.open ? `<div class="adm-card"><div><b>Go to the Hollow</b><small>Jeffery's bunker in the Everglades (no roads lead there). Opens with Equalix chapter 11.</small></div><button class="adm-b" data-do="hollow">Go</button></div>` : ''}`;
   }
   t_story() {
     if (!G.story) return '<p class="muted">Stories are not loaded.</p>';

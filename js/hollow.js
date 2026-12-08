@@ -18,6 +18,7 @@ import { frameOf } from './buildings.js';
 import { text, textPx } from './archi.js';
 import { placePassenger } from './crew.js';
 import { WEAPONS } from './weapons.js';
+import { glowMat } from './vossbunker.js';
 
 const GOLD = 0xd4af37, GOLDS = '#d4af37', HAZ = 0xffc21a, CONC = 0x8d8a82, DARKC = 0x2a2b2e;
 const JEFF = { model: 'cit06', paint: [0.93, 0.9, 0.82], paint2: [0.93, 0.9, 0.82], skin: [0.86, 0.66, 0.5] };
@@ -46,7 +47,7 @@ const tower = () => (G.map.homes || []).find((h) => h.eqx);
 const tw = (lx, lz) => { const H = tower(); return poiToWorld(frameOf(H), lx, lz); };
 const BEACH = [1110, 212];
 const lw = (L, x, z) => [L.ox + x, L.oz + z];
-const OPEN_ALL = true;   // test build: the Hollow is open to everyone before chapter 11 exists
+const OPEN_ALL = false;  // true = open to everyone (testing), false = it opens with chapter 11
 
 // ---------------------------------------------------------------- little geometry helpers
 // a rect minus a rect -> up to 4 rects
@@ -436,14 +437,16 @@ function dolly(CS, a, b, secs, curve = ease) {
   let t = 0;
   const c = CS.cam;
   const set = (k) => { c.tPos.set(a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k); c.tLook.set(a[3] + (b[3] - a[3]) * k, a[4] + (b[4] - a[4]) * k, a[5] + (b[5] - a[5]) * k); c.pos.copy(c.tPos); c.look.copy(c.tLook); c.lerp = 99; };
+  camStop(CS);
   set(0);
-  const job = { on: true };
+  const job = { on: true }; CS._hj = job;
   CS.tasks.push((dt) => { if (!job.on) return true; t = Math.min(secs, t + dt); set(curve(t / secs)); return t >= secs; });
   return job;
 }
 // a tracking shot: fn(dt, t) -> [px,py,pz, lx,ly,lz] every frame; softness: 0 = locked on, higher = lazier
 function track(CS, fn, soft = 0) {
-  const c = CS.cam, job = { on: true };
+  camStop(CS);
+  const c = CS.cam, job = { on: true }; CS._hj = job;
   let t = 0;
   const step = (dt) => { t += dt; const r = fn(dt, t); c.tPos.set(r[0], r[1], r[2]); c.tLook.set(r[3], r[4], r[5]); if (soft) c.lerp = soft; else { c.pos.copy(c.tPos); c.look.copy(c.tLook); c.lerp = 99; } };
   step(0); if (soft) { c.pos.copy(c.tPos); c.look.copy(c.tLook); }
@@ -451,6 +454,96 @@ function track(CS, fn, soft = 0) {
   return job;
 }
 const hand = (t, a = 1) => [Math.sin(t * 1.3) * 0.05 * a, Math.sin(t * 1.9 + 1) * 0.035 * a, Math.sin(t * 1.1 + 2) * 0.05 * a];
+
+// ---------------------------------------------------------------- chapter 11 helpers
+// one camera move at a time: a new cut, glide, dolly or tracking shot stops the one before it
+function camStop(CS) { if (CS._hj) { CS._hj.on = false; CS._hj = null; } }
+const cut = (CS, ...a) => { camStop(CS); CS.cut(...a); };
+const glide = (CS, ...a) => { camStop(CS); CS.glide(...a); };
+// a spoken line: subtitles + voice, then wait until it's been said (or long enough to read it)
+function* talk(CS, who, text, after = 0.3) {
+  CS.say(who, text);
+  const t0 = G.t, est = 1.1 + text.length * 0.052, vo = !!(G.voice && G.voice.on);
+  yield () => { const e = G.t - t0; return e > est + 4 || (vo ? e > 0.9 && !G.voice.busy() : e > est); };
+  if (after) yield after;
+}
+// done when f() is, or after secs whatever happens
+const until = (f, secs) => { const t0 = G.t; return () => f() || G.t - t0 > secs; };
+// a number from a to b over secs (set(k) every frame); returns "done?"
+function tw8(CS, a, b, secs, set) {
+  let t = 0, done = false;
+  CS.tasks.push((dt) => { t = dt > 50 ? secs : Math.min(secs, t + dt); set(a + (b - a) * (t / secs)); if (t >= secs) { done = true; return true; } return false; });
+  return () => done;
+}
+// walk / run somewhere; if something's in the way, they get there anyway after maxT
+function go(CS, c, x, z, sp, maxT = 6) {
+  let t = 0, done = false;
+  CS.tasks.push((dt) => {
+    t += dt;
+    const dx = x - c.x, dz = z - c.z, d = Math.hypot(dx, dz);
+    if (d < 0.25 || dt > 50 || t > maxT) { if (d >= 0.25) { c.x = x; c.z = z; } c.vx = c.vz = 0; done = true; return true; }
+    c.yaw += angDiff(Math.atan2(dx, dz), c.yaw) * Math.min(1, dt * 9);
+    const s = Math.min(sp, 0.8 + d * 2.5);
+    c.physics(dt, dx / d * s, dz / d * s, 10);
+    return false;
+  });
+  return () => done;
+}
+// an agent sprinting into the lobby (gone once they're through the door)
+const stagger = (c, delay, x, z, sp = 5.4) => {
+  let t = 0;
+  return (dt) => {
+    if (dt > 50) { c.hidden = true; return true; }
+    t += dt;
+    if (t < delay) return false;
+    const dx = x - c.x, dz = z - c.z, d = Math.hypot(dx, dz);
+    if (d < 0.7 || t > delay + 6) { c.hidden = true; c.vx = c.vz = 0; return true; }
+    c.yaw += angDiff(Math.atan2(dx, dz), c.yaw) * Math.min(1, dt * 8);
+    c.physics(dt, dx / d * sp, dz / d * sp, 10);
+    return false;
+  };
+};
+// a point in a vehicle's own frame (x right, y up, z forward) -> the world
+const _hm = new THREE.Matrix4(), _hv = new THREE.Vector3(), _bv = new THREE.Vector3(), DOWN = new THREE.Vector3(0, -1, 0);
+const local = (v, x, y, z) => { v.bodyMatrix(_hm); _hv.set(x, y, z).applyMatrix4(_hm); return [_hv.x, _hv.y, _hv.z]; };
+// fly a helicopter along pts ([x,y,z], ...) in secs: it eases in and out, turns into the direction it's going, dips its
+// nose with speed and banks into turns. cam(v) -> [px,py,pz, lx,ly,lz, lerp?] runs right after it moves (no lag)
+function fly(CS, v, pts, secs, { cam, ei = true, eo = true } = {}) {
+  const L = [0];
+  for (let i = 1; i < pts.length; i++) L.push(L[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1], pts[i][2] - pts[i - 1][2]));
+  const total = L[L.length - 1] || 1, curve = (k) => (ei && eo ? ease(k) : ei ? easeIn(k) : eo ? easeOut(k) : k);
+  const at = (s) => { let i = 1; while (i < L.length - 1 && L[i] < s) i++; const a = pts[i - 1], b = pts[i], k = clamp((s - L[i - 1]) / Math.max(1e-3, L[i] - L[i - 1]), 0, 1); return [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k]; };
+  let t = 0, done = false;
+  const job = { on: true };
+  if (cam) { camStop(CS); CS._hj = job; }
+  CS.tasks.push((dt) => {
+    const skip = dt > 50;
+    if (skip) dt = 0.016;
+    t = skip ? secs : Math.min(secs, t + dt);
+    const s = curve(t / secs) * total, p = at(s), ox = v.x, oz = v.z;
+    v.x = p[0]; v.y = p[1]; v.z = p[2];
+    const sp = Math.hypot(v.x - ox, v.z - oz) / dt;
+    const q = at(Math.min(total, s + 8)), qx = q[0] - p[0], qz = q[2] - p[2];
+    let rate = 0;
+    if (qx * qx + qz * qz > 0.5) { const dy = angDiff(Math.atan2(qx, qz), v.yaw) * Math.min(1, dt * 2.2); v.yaw += dy; rate = dy / dt; }
+    const k = Math.min(1, dt * 2.5);
+    v.pitch = (v.pitch || 0) + (clamp(sp / 46, 0, 1) * 0.2 - (v.pitch || 0)) * k;
+    v.roll = (v.roll || 0) + (clamp(-rate * 0.45, -0.4, 0.4) - (v.roll || 0)) * k;
+    if (cam && job.on && !skip) { const c = cam(v), C = CS.cam; C.tPos.set(c[0], c[1], c[2]); C.tLook.set(c[3], c[4], c[5]); if (c[6]) C.lerp = c[6]; else { C.pos.copy(C.tPos); C.look.copy(C.tLook); C.lerp = 99; } }
+    if (t >= secs) { done = true; return true; }
+    return false;
+  });
+  return () => done;
+}
+// what Jeffery (and you) say on the drive: [who, line, seconds before the next one]
+const CHAT = [
+  [['j', 'Get in the car! Hurry, hurry, hurry!', 10], ['j', 'What are you waiting for? The keys are in it! Get in!', 14]],
+  [['j', "Go, go, go! Don't you dare stop for a red light!", 9], ['j', 'Oh, they have helicopters. Of course they have helicopters! I pay for those helicopters with my taxes!', 11], ['j', 'Left! No, your other left! Oh, never mind, just lose them!', 12]],
+  [['j', 'I think we lost them... I think we actually lost them! Okay. Breathe, Jeffery. Breathe.', 4], ['j', "My helicopter is on Miami Beach, by the lifeguard tower. Don't ask me why it's on the beach. It's a long story.", 3],
+    ['you', 'Why is your helicopter on the beach, Jeffery?', 3], ['j', '...Fine! I landed it there for brunch. It was a very good brunch!', 14],
+    ['j', 'Thirty years! Thirty years I spent building that company, and they took it in one afternoon with a warrant and some cardboard boxes!', 12],
+    ['j', 'Somebody tipped them off. Somebody close. And when I find out who it was, oh, they are going to wish the FBI had found them first.', 30]],
+];
 
 // ---------------------------------------------------------------- the Hollow
 export class Hollow {
@@ -506,7 +599,7 @@ export class Hollow {
     const scr = new THREE.Mesh(new THREE.PlaneGeometry(SCR.w, SCR.h), new THREE.MeshBasicMaterial({ map: this.stex, toneMapped: false }));
     scr.position.set(B2.ox, SCR.y, B2.oz + SCR.z); b2.group.add(scr);
     this.lv = { b1, b2, b3 };
-    this.show(this.open ? 'idle' : 'off');
+    this.show(this.home ? 'next' : this.open ? 'idle' : 'off');
     return this.lv;
   }
   lightsOn(b2, n) { b2.banks.forEach((m, i) => { m.visible = i < n; }); b2.lights.length = 0; for (let i = 0; i < n; i++) b2.lights.push(...b2.bankLights[i]); }
@@ -594,14 +687,14 @@ export class Hollow {
         P.interior = lv.b1; self.vis();
         move();
         ride(lid, 0); setDoors(doors, top, h, 0); S.beacons.visible = false;
-        CS.cut(...under());
+        cut(CS, ...under());
         t = 0;
         yield () => { t += G.dt; ride(inLid, UP * (1 - easeOut(clamp(t / 3.0, 0, 1)))); return t > 3.0 || CS.active.skipping; };
         ride(inLid, 0); CS.shake(0.08, 0.4); bus.emit('sound', 'door');
-        G.weapons.smoke(B1.ox + low[0] + h - 1, 0.4, B1.oz + low[1] + h - 1, 1.4, true); G.weapons.smoke(B1.ox + low[0] - h + 1, 0.4, B1.oz + low[1] - h + 1, 1.4, true);
+        G.weapons.smoke(B1.ox + low[0] + h - 1, 0.4, B1.oz + low[1] + h - 1, 1.4, false); G.weapons.smoke(B1.ox + low[0] - h + 1, 0.4, B1.oz + low[1] - h + 1, 1.4, false);
         yield 0.6;
       } else {
-        CS.cut(...under());
+        cut(CS, ...under());
         let t = 0;
         yield () => { t += G.dt; ride(inLid, UP * easeIn(clamp(t / 2.8, 0, 1))); return t > 2.9 || CS.active.skipping; };
         ride(inLid, 0);
@@ -635,6 +728,10 @@ export class Hollow {
     this.blink += dt;
     this.S.red.visible = Math.floor(this.blink * 1.2) % 2 === 0;
     this.manageHeli(dt);
+    if ((d.eqxStory || 0) === 10 && !d.eqxP2 && !this.called && P.state === 'alive') {
+      const free = !G.missions.active && !G.facetime.active && !G.cutscene.active && !(G.scenes && G.scenes.running);
+      if (free && (this.callT += dt) > 30) { this.called = true; this.partTwoCall(); }
+    }
     if (this.lv) {
       this.vis();
       const f = this.floorOf();
@@ -715,7 +812,7 @@ export class Hollow {
     ];
   }
   placeJeff() {
-    const [x, z] = lw(B2, JSPOT[0], JSPOT[1]);
+    const sp = this.jeffAt || JSPOT, [x, z] = lw(B2, sp[0], sp[1]);
     const c = this.jeff = new Character(JEFF.model, x, z, Math.PI);
     Object.assign(c, { keep: true, noCash: true, invulnerable: true, mission: true, friendly: true, noCrime: true, voice: 'jeffery' });
     c.paint = JEFF.paint; c.paint2 = JEFF.paint2; c.skin = JEFF.skin; c.y = 0; c.brain = null;
@@ -723,6 +820,587 @@ export class Hollow {
   }
   dropJeff() { if (this.jeff) { G.npc.remove(this.jeff); this.jeff = null; } }
 
+  // ================================================================ chapter 11: Margin Call
+  // the fire exit on the west wall of Equalix Tower (it only matters once: Jeffery comes flying out of it)
+  fireDoor() {
+    if (this.fire) return this.fire;
+    const H = tower();
+    if (!H) return null;
+    const [x, z] = poiToWorld(frameOf(H), -H.W / 2 - 0.04, H.D / 2 - 10);
+    const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = H.yaw - Math.PI / 2;   // +z = out of the wall
+    const b = new GeoBuilder();
+    b.box(0, 0, 0.05, 1.8, 2.62, 0.1, 0x1c1e22); b.box(0, 2.72, 0.09, 0.72, 0.26, 0.06, 0x17c24e, F.EMIT);
+    b.box(-0.95, 0, 0.08, 0.12, 2.66, 0.14, 0x5a5f66, F.METAL); b.box(0.95, 0, 0.08, 0.12, 2.66, 0.14, 0x5a5f66, F.METAL); b.box(0, 2.6, 0.08, 2.0, 0.1, 0.14, 0x5a5f66, F.METAL);
+    g.add(new THREE.Mesh(b.build(), MAT.city));
+    const pb = new GeoBuilder();
+    pb.box(0.7, 0.02, 0, 1.38, 2.42, 0.07, 0x4a4f56, F.METAL); pb.box(0.72, 1.02, 0.06, 1.05, 0.07, 0.06, 0xb8bec6, F.METAL);
+    const hinge = new THREE.Group(); hinge.position.set(-0.7, 0, 0.16); hinge.add(new THREE.Mesh(pb.build(), MAT.city)); g.add(hinge);
+    this.scene.add(g);
+    return (this.fire = { g, hinge });
+  }
+  // the police helicopter's searchlight: a soft cone you can move around
+  beam() {
+    if (this.cone) return this.cone;
+    const m = glowMat(0xfff2d2, { transparent: true, additive: true }); m.uniforms.uAlpha.value = 0.075;
+    const geo = new THREE.ConeGeometry(7, 90, 20, 1, true); geo.translate(0, -45, 0);
+    this.cone = new THREE.Mesh(geo, m); this.cone.visible = false; this.cone.frustumCulled = false; this.scene.add(this.cone);
+    return this.cone;
+  }
+  aimBeam(from, at) { const c = this.beam(); c.visible = true; c.position.set(from[0], from[1] - 1.2, from[2]); _bv.set(at[0] - from[0], at[1] - from[1] + 1.2, at[2] - from[2]).normalize(); c.quaternion.setFromUnitVectors(DOWN, _bv); }
+  endRun(ok) {
+    const r = this.run;
+    this.run = null;
+    if (this.cone) this.cone.visible = false;
+    if (this.fire) this.fire.hinge.rotation.y = 0;
+    this.dim(0);
+    if (!r) return;
+    const pv = G.player.char.vehicle;
+    for (const v of r.vehs) if (v && !v.removed && v !== pv && !(ok && v === this.heli)) G.vehicles.remove(v);
+    for (const c of r.chars) if (c && !c.removed) G.npc.remove(c);
+    if (r.j && !r.j.removed) { if (G.crew.get('jeffery') === r.j) G.crew.remove('jeffery'); else G.npc.remove(r.j); }
+    if (!ok && r.heli && this.heli === r.heli) this.heli = null;
+    if (this.lv && !ok) { this.lightsOn(this.lv.b2, 4); this.vis(); }
+    if (ok) setTimeout(() => G.ui.bigText('EQUALIX · PART TWO', GOLDS, 'The Hollow is your safe house now'), 4200);
+  }
+  get marginSteps() {
+    if (this._ms) return this._ms;
+    const self = this;
+    return (this._ms = [
+      { type: 'custom', text: "Get in Jeffery's gold car", loc: () => { const v = self.run && self.run.coupe; return v ? { x: v.x, z: v.z, label: "Jeffery's car" } : MARGIN_CALL.where(); },
+        onStart: () => { if (!self.run) self.raidState(); }, update: (a, dt) => self.runTick(dt, 0) },
+      { type: 'custom', text: 'Lose the feds', noMarker: true,
+        onStart: () => { G.police.set(3); self.run.chatT = 1.2; }, update: (a, dt) => self.runTick(dt, 1) },
+      { type: 'custom', text: "Get to Jeffery's helicopter on Miami Beach", msg: "My helicopter is on Miami Beach, by the lifeguard tower. Please drive like a normal person until we get there!",
+        loc: () => ({ x: BEACH[0] - 4, z: BEACH[1] + 16, label: "Jeffery's helicopter" }),
+        onStart: () => self.beachHeli(), update: (a, dt) => self.runTick(dt, 2) },
+      { type: 'custom', text: 'Fly to the Hollow', noMarker: true, onStart: () => self.flightScene(), update: () => !!(self.run && self.run.flown) },
+      { type: 'custom', text: 'The Hollow', noMarker: true, onStart: () => self.warRoomScene(), update: () => !!(self.run && self.run.briefed) },
+    ]);
+  }
+  // where everything is around the tower for the raid (the street out front, the one down the west side)
+  raidGeo() {
+    const H = tower(), fr = frameOf(H), T = (lx, lz) => poiToWorld(fr, lx, lz), hw = H.W / 2, hd = H.D / 2;
+    const toward = (r, e) => { let n = [-e.dz, e.dx]; if (n[0] * (H.cx - r.x) + n[1] * (H.cz - r.z) < 0) n = [-n[0], -n[1]]; return n; };
+    const r1 = G.map.nearestRoad(...T(0, hd + 12)), e1 = r1.edge, n1 = toward(r1, e1);
+    const r2 = G.map.nearestRoad(...T(-hw - 8, hd - 10)), e2 = r2.edge, n2 = toward(r2, e2);
+    const curb = (r, e, n, t, k = e.w / 2 - 1.5) => [r.x + e.dx * t + n[0] * k, r.z + e.dz * t + n[1] * k];
+    // parked with the passenger side to the sidewalk
+    const sideYaw = (n) => Math.atan2(n[1], -n[0]);
+    const suvYaw = sideYaw(n1), sf = [Math.sin(suvYaw), Math.cos(suvYaw)];
+    const along = (sf[0] * e1.dx + sf[1] * e1.dz) > 0 ? 1 : -1;            // which way along the street the SUVs drive
+    const stops = [-9, 0, 9].map((t) => curb(r1, e1, n1, t * along + 4 * along));
+    return { H, T, hw, hd, r1, e1, n1, r2, e2, n2, curb, suvYaw, sf, stops, coupe: curb(r2, e2, n2, 1.5, e2.w / 2 - 1.4), coupeYaw: sideYaw(n2),
+      me: T(3, hd + 6.2), door: T(-hw - 0.04, hd - 10), out: T(-hw - 2.4, hd - 10), wait: T(-hw - 3.4, hd - 5.6), lobby: T(0, hd + 0.4), holt: T(2.4, hd + 4.9) };
+  }
+  // the props that outlast the cutscene: the SUVs, two agents at the door, Jeffery's car, Jeffery
+  raidProps(R) {
+    const r = this.run;
+    if (r.coupe) return;
+    r.suvs = R.stops.map(([x, z]) => { const v = G.vehicles.spawn('suv', x - R.sf[0] * 70, z - R.sf[1] * 70, R.suvYaw, 0x0b0c10); v.keep = true; v.noEnter = true; v.static = true; v.noSync = true; r.vehs.push(v); return v; });
+    r.coupe = G.vehicles.spawn('coupe', R.coupe[0], R.coupe[1], R.coupeYaw, GOLD); r.coupe.keep = true; r.coupe.mission = true; r.vehs.push(r.coupe);
+    const j = r.j = new Character(JEFF.model, R.door[0], R.door[1], 0);
+    Object.assign(j, { keep: true, noCash: true, invulnerable: true, mission: true, friendly: true, noCrime: true, voice: 'jeffery' });
+    j.paint = JEFF.paint; j.paint2 = JEFF.paint2; j.skin = JEFF.skin; j.hidden = true; j.brain = null; G.npc.add(j);
+  }
+  // the raid is over: everything where it ends up (after the scene, or after a skip)
+  raidState() {
+    const R = this.raidGeo(), P = G.player, pc = P.char;
+    if (!this.run) this.run = { vehs: [], chars: [], chatI: 0, chatT: 0 };
+    const r = this.run;
+    this.raidProps(R);
+    r.suvs.forEach((v, i) => { v.x = R.stops[i][0]; v.z = R.stops[i][1]; v.yaw = R.suvYaw; v.speed = v.vx = v.vz = 0; v.siren = true; });
+    if (!r.chars.length) for (const [k, i] of [[0, 0], [2, 1]]) {
+      const [x, z] = R.stops[k], c = new Character(FEDS[i + 2], x + R.n1[0] * 2.6, z + R.n1[1] * 2.6, R.suvYaw + Math.PI / 2);
+      Object.assign(c, fed(i + 2), { keep: true, noCash: true, invulnerable: true, mission: true, friendly: true, noCrime: true, brain: null });
+      c.pose.activity = 'guard'; G.npc.add(c); r.chars.push(c);
+    }
+    const v = r.coupe;
+    v.x = R.coupe[0]; v.z = R.coupe[1]; v.yaw = R.coupeYaw; v.speed = v.vx = v.vz = 0;
+    r.j.hidden = false; r.j.pose.activity = null; placePassenger(r.j, v, 0);
+    const [dx, dz] = v.doorPos(1);
+    P.spawnAt(dx, dz, v.yaw - Math.PI / 2); pc.pose.activity = null; pc.weapon = null;
+    if (this.fire) this.fire.hinge.rotation.y = -1.75;
+    if (r.copter && !r.copter.removed) G.vehicles.remove(r.copter);
+    r.copter = null; if (this.cone) this.cone.visible = false;
+    G.R.hour = Math.max(G.R.hour, 18.4);
+  }
+  raidScene(done) {
+    const H = tower(), P = G.player, pc = P.char, self = this;
+    if (!H) { done(); return; }
+    if (pc.vehicle) P.exitVehicle(false);
+    this.endRun();
+    G.police.clear();
+    G.R.hour = 18.35;
+    this.fireDoor();
+    const R = this.raidGeo(), r = this.run = { vehs: [], chars: [], chatI: 0, chatT: 0 }, Y = H.yaw;
+    this.raidProps(R);
+    const W3 = (lx, y, lz) => { const [x, z] = R.T(lx, lz); return [x, y, z]; };
+    const east = Math.atan2(-R.sf[0], -R.sf[1]);                   // where the SUVs come from
+    G.cutscene.play('eqxraid', function* () {
+      const CS = this, j = r.j;
+      pc.x = R.me[0]; pc.z = R.me[1]; pc.y = 0; pc.yaw = Y; pc.weapon = null; pc.pose.activity = 'phone';
+      // 1. Equalix Tower at dusk, the phone ringing
+      dolly(CS, [...W3(-14, 1.4, R.hd + 26), ...W3(0, 70, 0)], [...W3(-9, 26, R.hd + 44), ...W3(0, 120, 0)], 5.2, ease);
+      bus.emit('sound', 'ring'); yield 1.6; bus.emit('sound', 'ring'); yield 2.2;
+      // 2. on the phone, close
+      const face = () => [Math.sin(pc.yaw), Math.cos(pc.yaw)];
+      const close = (side = 0.55, d = 1.5) => { const f = face(), s = [f[1], -f[0]]; return [pc.x + f[0] * d + s[0] * side, 1.66, pc.z + f[1] * d + s[1] * side, pc.x, 1.55, pc.z]; };
+      cut(CS, ...close()); glide(CS, ...close(0.45, 1.25), 0.25);
+      yield* talk(CS, JP, "Hey! Are you outside my building right now? Please tell me you're outside my building!");
+      cut(CS, ...close(-0.7, 1.7));
+      yield* talk(CS, you(), "I'm right out front. Why? What's going on?");
+      cut(CS, ...close(0.55, 1.3));
+      yield* talk(CS, JP, "Look down the street. Do you see a bunch of black SUVs? Please tell me you don't see a bunch of black SUVs!");
+      // 3. over the shoulder, down the street: here they come
+      CS.tasks.push((dt) => { pc.yaw += angDiff(east, pc.yaw) * Math.min(1, dt * 3); return dt > 50 || Math.abs(angDiff(east, pc.yaw)) < 0.02; });
+      const drv = r.suvs.map((v, i) => { const [sx, sz] = R.stops[i], back = 70, pts = []; for (let k = back; k >= 0; k -= 6) pts.push([sx - R.sf[0] * k - R.n1[0] * 2.2 * Math.min(1, k / 12), sz - R.sf[1] * k - R.n1[1] * 2.2 * Math.min(1, k / 12)]); v.siren = true; return CS.driveAlong(v, pts, 17, true); });
+      const sh = [pc.x - Math.sin(east) * 1.3 - R.n1[0] * 0.5, 1.72, pc.z - Math.cos(east) * 1.3 - R.n1[1] * 0.5];
+      cut(CS, ...sh, pc.x + Math.sin(east) * 40, 1.6, pc.z + Math.cos(east) * 40);
+      yield 2.4;
+      yield* talk(CS, you(), "Yeah... I see them. Jeffery, they're stopping right in front of me!", 0);
+      yield () => drv.every((f) => f());
+      // 4. low at the curb: doors fly open, agents everywhere
+      const mid = r.suvs[1];
+      cut(CS, mid.x + R.sf[0] * 4.5 + R.n1[0] * 2.3, 0.55, mid.z + R.sf[1] * 4.5 + R.n1[1] * 2.3, mid.x, 1.15, mid.z);
+      CS.shake(0.04, 0.3);
+      const agents = [];
+      r.suvs.forEach((v, i) => { G.vehicles.door(v, 1, 0.05 * i, 0); G.vehicles.door(v, 1, 0.15 + 0.05 * i, -1); });
+      yield 0.35;
+      for (let i = 0; i < 6; i++) {
+        const v = r.suvs[i % 3], [dx, dz] = v.doorPos(-1), back = i < 3 ? 0 : -1.4;
+        const m = i === 1 || i === 4 ? 'swat' : FEDS[i % FEDS.length];
+        const c = CS.spawnChar(m, dx + R.sf[0] * back, dz + R.sf[1] * back, Math.atan2(R.n1[0], R.n1[1]), m === 'swat' ? null : fed(i));
+        c.weapon = i === 1 ? 'rifle' : 'pistol'; agents.push(c);
+      }
+      const holt = agents[0];
+      agents.forEach((c, i) => { if (i) CS.tasks.push(stagger(c, i * 0.18, R.lobby[0] + (i % 3 - 1) * 1.2, R.lobby[1])); });
+      const hw = CS.walkTo(holt, R.holt[0], R.holt[1], 5.2);
+      yield 1.3;
+      r.suvs.forEach((v, i) => G.vehicles.door(v, 0, 0.2 + 0.1 * i, -1));
+      yield until(hw, 3);
+      holt.pose.activity = 'point'; holt.yaw = Math.atan2(R.lobby[0] - holt.x, R.lobby[1] - holt.z);
+      cut(CS, holt.x - Math.sin(holt.yaw) * 2.6 + R.sf[0] * 1.1, 1.7, holt.z - Math.cos(holt.yaw) * 2.6 + R.sf[1] * 1.1, holt.x, 1.55, holt.z);
+      glide(CS, holt.x - Math.sin(holt.yaw) * 2.1 + R.sf[0] * 0.9, 1.68, holt.z - Math.cos(holt.yaw) * 2.1 + R.sf[1] * 0.9, holt.x, 1.6, holt.z, 0.6);
+      yield* talk(CS, 'Agent Holt', 'FBI! We have a warrant! Everybody down on the floor, right now!', 0.2);
+      holt.pose.activity = null; CS.tasks.push(stagger(holt, 0, R.lobby[0], R.lobby[1]));
+      // 5. the whole tower, a helicopter circling it with a searchlight
+      const cp = r.copter = G.vehicles.spawn('heli', H.cx + 60, H.cz, 0, 0x16233d); cp.static = true; cp.keep = true; cp.noEnter = true; cp.noSync = true; cp.y = 96; r.vehs.push(cp);
+      let ca = 0;
+      CS.tasks.push((dt) => {
+        if (dt > 50 || cp.removed) return true;
+        ca += dt * 0.2; cp.rotor = (cp.rotor || 0) + dt * 32;
+        cp.x = H.cx + Math.cos(ca) * 62; cp.z = H.cz + Math.sin(ca) * 62; cp.yaw = Math.atan2(-Math.sin(ca), Math.cos(ca)); cp.roll = -0.18; cp.pitch = 0.1;
+        self.aimBeam([cp.x, cp.y, cp.z], [H.cx + Math.cos(ca) * 14, 70 + Math.sin(ca * 3) * 18, H.cz + Math.sin(ca) * 14]);
+        return false;
+      });
+      dolly(CS, [...W3(-8, 1.1, R.hd + 11), ...W3(0, 60, 0)], [...W3(-5, 1.3, R.hd + 9), ...W3(0, 98, 0)], 7, ease);
+      yield 0.8;
+      yield* talk(CS, JP, "They're on every floor! Forty agents, two helicopters, and not one of them made an appointment!");
+      // 6. you, phone to your ear, watching them pour into the lobby
+      pc.yaw = Math.atan2(R.lobby[0] - pc.x, R.lobby[1] - pc.z);
+      cut(CS, ...close(0.6, 1.9)); glide(CS, ...close(0.45, 1.45), 0.3);
+      yield* talk(CS, you(), 'What did you do, Jeffery?');
+      cut(CS, ...close(-0.5, 1.2));
+      yield* talk(CS, JP, "Nothing! Nothing they can prove, and that's what scares me. Somebody handed them proof, and it wasn't me!");
+      cut(CS, ...close(0.5, 1.6));
+      yield* talk(CS, JP, "Okay, listen to me. I'm taking the fire stairs down to the west side. My car is parked right outside. Meet me there, and please, hurry!", 0.1);
+      pc.pose.activity = null;
+      // 7. run! round the corner of the tower
+      const corner = W3(-R.hw - 3.6, 0, R.hd + 6.4);
+      const run1 = go(CS, pc, corner[0], corner[2], 5.6, 4);
+      track(CS, () => { const f = [Math.sin(pc.yaw), Math.cos(pc.yaw)]; return [pc.x - f[0] * 4.2 - R.n1[0] * 1.2, 1.75, pc.z - f[1] * 4.2 - R.n1[1] * 1.2, pc.x + f[0] * 5, 1.2, pc.z + f[1] * 5]; }, 3.2);
+      yield run1;
+      const run2 = go(CS, pc, R.wait[0], R.wait[1], 5.6, 4);
+      yield run2;
+      // 8. the fire door bangs open
+      pc.yaw = Math.atan2(R.door[0] - pc.x, R.door[1] - pc.z);
+      const dv = [R.out[0] - R.door[0], R.out[1] - R.door[1]], dl = Math.hypot(dv[0], dv[1]), dn = [dv[0] / dl, dv[1] / dl];
+      cut(CS, R.door[0] + dn[0] * 6.5 - R.e2.dx * 3.2, 1.45, R.door[1] + dn[1] * 6.5 - R.e2.dz * 3.2, R.door[0], 1.35, R.door[1]);
+      yield 0.5;
+      const fd = self.fireDoor();
+      bus.emit('sound', 'door'); CS.shake(0.05, 0.25);
+      tw8(CS, 0, -1.75, 0.22, (k) => { fd.hinge.rotation.y = k; });
+      j.hidden = false; j.x = R.door[0] - dn[0] * 0.3; j.z = R.door[1] - dn[1] * 0.3; j.y = 0; j.yaw = Math.atan2(dn[0], dn[1]);
+      const jr = go(CS, j, R.out[0], R.out[1], 5.4, 3);
+      yield 0.25;
+      // backing away in front of him as he runs at us
+      const v = r.coupe, [px, pz] = v.doorPos(-1);
+      track(CS, () => { const f = [Math.sin(j.yaw), Math.cos(j.yaw)]; return [j.x + f[0] * 3.4 + f[1] * 0.8, 1.55, j.z + f[1] * 3.4 - f[0] * 0.8, j.x, 1.45, j.z]; }, 5);
+      yield jr;
+      const jr2 = go(CS, j, px, pz, 5.2, 4);
+      yield 0.5;
+      const ag = CS.spawnChar(FEDS[0], R.door[0] - dn[0] * 0.2, R.door[1] - dn[1] * 0.2, Math.atan2(dn[0], dn[1]), fed(0));
+      ag.weapon = 'pistol';
+      const ar = go(CS, ag, R.out[0] - dn[0] * 0.6, R.out[1] - dn[1] * 0.6, 4.6, 2);
+      yield 0.4;
+      yield* talk(CS, 'FBI Agent', 'Freeze! Jeffery Equalix, stop right there!', 0);
+      yield ar; ag.pose.aim = true; ag.yaw = Math.atan2(j.x - ag.x, j.z - ag.z);
+      j.pose.activity = 'run';
+      yield* talk(CS, J, "I'm so sorry! I'm terribly late for something!", 0);
+      yield jr2;
+      j.pose.activity = null;
+      // 9. over the roof of his car
+      const [dx, dz] = v.doorPos(1);
+      pc.x = dx; pc.z = dz; pc.yaw = v.yaw - Math.PI / 2; pc.pose.activity = null;
+      j.yaw = v.yaw + Math.PI / 2;
+      cut(CS, px + R.n2[0] * 1.9 + Math.sin(v.yaw) * 1.6, 1.72, pz + R.n2[1] * 1.9 + Math.cos(v.yaw) * 1.6, dx, 1.5, dz);
+      j.pose.activity = 'point'; G.vehicles.door(v, 1, 0, 0);
+      yield* talk(CS, J, "Take my car! The gold one! The keys are in it, I always leave the keys in it!", 0.1);
+      j.pose.activity = null; placePassenger(j, v, 0);
+      G.vehicles.door(v, 0, 0.5, 0);
+      CS.tasks.push((dt) => { if (dt > 50) return true; placePassenger(j, v, 0); return !CS.active; });
+      cut(CS, dx - R.n2[0] * 5 + Math.sin(v.yaw) * 6, 0.9, dz - R.n2[1] * 5 + Math.cos(v.yaw) * 6, v.x, 1.0, v.z);
+      yield 1.2;
+      CS.say(null);
+    }, () => { self.raidState(); done(); });
+  }
+  // Jeffery rides along (and the chatter) while you drive; fails if you lose him
+  runTick(dt, stage) {
+    const r = this.run, P = G.player, pc = P.char;
+    if (!r || !r.j) return false;
+    const j = r.j, pv = pc.vehicle, buddy = G.crew.get('jeffery') === j;
+    if (!buddy) {
+      // still sitting in his car: wait for you to get in (or in another car: he gets out and runs over)
+      if (r.coupe && !r.coupe.removed && !r.coupe.destroyed) placePassenger(j, r.coupe, 0);
+      if (pv) {
+        G.crew.add('jeffery', JEFF.model, { char: j });
+        j.brain.shootFrom = function () { this.char.pose.aim = false; this.char.weapon = null; };
+        if (pv === r.coupe) { j.rideIn = pv; j.seat = 0; }
+        else { j.rideIn = null; j.pose.state = 'stand'; const [x, z] = r.coupe.doorPos(-1); j.x = x; j.z = z; j.y = 0; j.hidden = false; }
+      }
+    }
+    if (dist(j.x, j.z, pc.x, pc.z) > 200) { G.missions.fail('You left Jeffery behind.'); return false; }
+    // chatter (when he's with you and nobody else is talking)
+    const with_ = j.rideIn ? j.rideIn === pv : dist(j.x, j.z, pc.x, pc.z) < 10;
+    r.chatT -= dt;
+    const L = CHAT[stage];
+    if (L && with_ && r.chatT <= 0 && !(G.voice && G.voice.busy()) && !(G.scenes && G.scenes.running) && (r.chatS !== stage || r.chatI < L.length)) {
+      if (r.chatS !== stage) { r.chatS = stage; r.chatI = 0; }
+      if (r.chatI < L.length) {
+        const [who, line, gap] = L[r.chatI++];
+        G.scenes.chatter(who === 'you' ? 'you' : J, line);
+        r.chatT = gap || 7;
+      }
+    }
+    if (r.copter && !r.copter.removed && stage === 0) {
+      const H = tower(), cp = r.copter; r.ca = (r.ca || 0) + dt * 0.2; cp.rotor += dt * 32;
+      cp.x = H.cx + Math.cos(r.ca) * 62; cp.z = H.cz + Math.sin(r.ca) * 62; cp.yaw = Math.atan2(-Math.sin(r.ca), Math.cos(r.ca));
+      this.aimBeam([cp.x, cp.y, cp.z], [pc.x, 0, pc.z]);
+    }
+    if (stage === 0) return !!pv;
+    if (stage === 1) return G.police.stars === 0;
+    // the beach: close enough to the chopper with Jeffery
+    const h = r.heli;
+    if (!h) return false;
+    const d = dist(pc.x, pc.z, h.x, h.z);
+    if (d < 34 && dist(j.x, j.z, h.x, h.z) > 40) { G.ui.objective('Wait for Jeffery!'); return false; }
+    if (d < 34 && Math.abs(pv ? pv.speed : 0) > 6) { G.ui.objective('Stop by the helicopter'); return false; }
+    return d < 34;
+  }
+  beachHeli() {
+    const r = this.run;
+    if (r.copter && !r.copter.removed) { G.vehicles.remove(r.copter); r.copter = null; if (this.cone) this.cone.visible = false; }
+    if (r.heli && !r.heli.removed) return;
+    const v = r.heli = G.vehicles.spawn('halcyon', BEACH[0], BEACH[1], -Math.PI / 2, GOLD);
+    v.keep = true; v.noEnter = true; v.static = true; v.noSync = true; v.y = 0; v.eqx = true;
+    r.vehs.push(v);
+  }
+  // ---------------------------------------------------------------- the flight: Miami Beach -> past the tower -> the Hollow
+  flightScene() {
+    const r = this.run, P = G.player, pc = P.char, self = this;
+    if (!r) return;
+    this.beachHeli();
+    const h = r.heli, j = r.j, lv = this.ensure(), S = this.S, H = tower();
+    if (pc.vehicle) P.exitVehicle(false);
+    if (G.crew.get('jeffery') === j) G.crew.remove('jeffery', true);
+    Object.assign(j, { brain: null, rideIn: null, hidden: false, vehicle: null }); j.pose.state = 'stand'; j.pose.activity = null;
+    if (this.heli && this.heli !== h && !this.heli.removed) G.vehicles.remove(this.heli);
+    this.heli = h;
+    G.police.clear();
+    G.R.hour = Math.max(G.R.hour, 18.9);
+    let seated = false, spin = 0.06, dustT = 0;
+    const seat = () => { if (!seated || h.removed) return; h.placeDriver(j); j.pose.state = 'sit'; j.pose.sitBlend = 1; j.hidden = false; placePassenger(pc, h, 0); pc.hidden = false; };
+    G.cutscene.play('eqxflight', function* () {
+      const CS = this;
+      // the rotor, the sand it kicks up, the two of them in their seats (pushed first: runs after anything that moves the chopper)
+      CS.tasks.push((dt) => {
+        if (dt > 50) return true;
+        h.rotor = (h.rotor || 0) + dt * spin * 32; seat();
+        if (spin > 0.45 && h.y < 12 && h.x < 4500 && (dustT -= dt) < 0) { dustT = 0.09; const a = rand(0, Math.PI * 2), d = rand(3, 8); G.weapons.smoke(h.x + Math.cos(a) * d, 0.3, h.z + Math.sin(a) * d, rand(1.0, 1.8), false); }
+        return false;
+      });
+      for (const m of S.padLights) m.visible = false;
+      // 1. the beach at sunset: running for it
+      pc.x = BEACH[0] - 3.5; pc.z = BEACH[1] + 21; pc.y = 0; pc.pose.activity = null; pc.weapon = null;
+      j.x = BEACH[0] - 6.5; j.z = BEACH[1] + 20; j.y = 0;
+      const [jdx, jdz] = h.doorPos(1);
+      const gj = go(CS, j, jdx - 1.0, jdz + 0.4, 5.4, 6), gp = go(CS, pc, jdx + 1.6, jdz + 1.0, 5.2, 6);
+      cut(CS, BEACH[0] - 22, 2.0, BEACH[1] + 28, BEACH[0] - 2, 2.3, BEACH[1] + 2); glide(CS, BEACH[0] - 19, 1.7, BEACH[1] + 25, BEACH[0] - 2, 2.0, BEACH[1] + 2, 0.25);
+      yield 0.5;
+      yield* talk(CS, J, "Get in, get in! I'm flying!", 0);
+      yield gj; yield gp;
+      // 2. at the door
+      j.yaw = Math.atan2(pc.x - j.x, pc.z - j.z); pc.yaw = Math.atan2(j.x - pc.x, j.z - pc.z);
+      const mx = (j.x + pc.x) / 2, mz = (j.z + pc.z) / 2;
+      cut(CS, mx - 4.6, 1.65, mz + 4.2, mx, 1.45, mz);
+      pc.pose.activity = 'shrug';
+      yield* talk(CS, you(), 'Wait, YOU can fly this thing?');
+      pc.pose.activity = null; j.pose.activity = 'talk';
+      cut(CS, pc.x + (j.x - pc.x) * 0.25 - 1.2, 1.65, pc.z + (j.z - pc.z) * 0.25 + 1.4, j.x, 1.55, j.z);
+      yield* talk(CS, J, "Of course I can! I have a license! It's... somewhere. In a drawer, probably!");
+      j.pose.activity = null;
+      // 3. in the cabin, spooling up; the police pull onto the sand
+      seated = true; seat();
+      track(CS, () => [...local(h, -0.1, 2.05, -1.6), ...local(h, 0.15, 1.35, 6)]);
+      tw8(CS, 0.06, 1, 3.6, (k) => { spin = k; });
+      const cars = [[-62, -14, -18, -8], [-60, 34, -17, 14]].map(([ax, az, bx, bz]) => {
+        const v = CS.spawnCar('police', BEACH[0] + ax, BEACH[1] + az, Math.atan2(bx - ax, bz - az), 0xffffff); v.siren = true;
+        return { v, done: CS.driveAlong(v, [[BEACH[0] + ax, BEACH[1] + az], [BEACH[0] + (ax + bx) / 2, BEACH[1] + (az + bz) / 2], [BEACH[0] + bx, BEACH[1] + bz]], 15, true) };
+      });
+      yield 2.2;
+      const c0 = cars[0].v;
+      cut(CS, c0.x - 9, 1.0, c0.z - 4.5, BEACH[0], 2.4, BEACH[1]);
+      yield until(cars[0].done, 4);
+      CS.shake(0.03, 0.25);
+      const [cx, cz] = c0.doorPos(1), cop = CS.spawnChar('cop', cx, cz, Math.atan2(h.x - cx, h.z - cz));
+      cop.weapon = 'pistol'; cop.pose.aim = true;
+      cut(CS, cop.x - Math.sin(cop.yaw) * 2.4 + Math.cos(cop.yaw) * 0.8, 1.62, cop.z - Math.cos(cop.yaw) * 2.4 - Math.sin(cop.yaw) * 0.8, h.x, 2.2, h.z);
+      yield* talk(CS, 'Police Officer', 'Stop! Land the aircraft, right now!', 0.1);
+      // 4. lift off
+      cut(CS, cop.x - Math.sin(cop.yaw) * 3.2, 0.9, cop.z - Math.cos(cop.yaw) * 3.2, h.x, 5, h.z);
+      glide(CS, cop.x - Math.sin(cop.yaw) * 3.6, 1.1, cop.z - Math.cos(cop.yaw) * 3.6, h.x, 14, h.z, 0.9);
+      const up = tw8(CS, 0, 1, 3.6, (k) => { h.y = 18 * easeIn(k); h.pitch = -0.05 * Math.sin(k * Math.PI); h.roll = 0.03 * Math.sin(k * 6); });
+      yield* talk(CS, J, 'Not today, officer! Have a lovely evening!', 0);
+      yield up;
+      // 5. out over the bay, Miami ahead
+      let view = (v) => { const f = [Math.sin(v.yaw), Math.cos(v.yaw)], s = [f[1], -f[0]]; return [v.x - f[0] * 21 + s[0] * 8, v.y + 5.5, v.z - f[1] * 21 + s[1] * 8, v.x + f[0] * 34, v.y - 4, v.z + f[1] * 34, 3]; };
+      const cabJ = (v) => [...local(v, -0.85, 1.82, 1.75), ...local(v, 0.45, 1.6, 0.62)];
+      const cabP = (v) => [...local(v, 0.75, 1.82, 1.8), ...local(v, -0.45, 1.6, 0.62)];
+      const bay = fly(CS, h, [[h.x, 18, h.z], [h.x - 30, 26, h.z - 2], [h.x - 110, 42, h.z - 8], [h.x - 230, 56, h.z - 16], [h.x - 390, 64, h.z - 22], [h.x - 560, 70, h.z - 24]], 12, { eo: false, cam: (v) => view(v) });
+      yield 2.4;
+      yield* talk(CS, you(), "So where are we going? They'll be watching every airport in Florida!");
+      view = cabJ;
+      yield* talk(CS, J, "We're not going to an airport. We're going somewhere that doesn't exist.");
+      yield until(bay, 4);
+      // 6. past his tower: a police helicopter still circling it with the searchlight
+      const R = 78, Y = 165, a0 = Math.atan2(h.z - H.cz, h.x - H.cx), arc = [];
+      for (let i = 0; i <= 14; i++) { const a = a0 + i / 14 * 2.2; arc.push([H.cx + Math.cos(a) * R, Y + Math.sin(i / 14 * Math.PI) * 6, H.cz + Math.sin(a) * R]); }
+      h.x = arc[0][0]; h.y = arc[0][1]; h.z = arc[0][2]; h.yaw = Math.atan2(arc[1][0] - arc[0][0], arc[1][2] - arc[0][2]);
+      const cp = CS.spawnCar('heli', H.cx + 60, H.cz, 0, 0x16233d); cp.y = 92; let ca = 0;
+      CS.tasks.push((dt) => { if (dt > 50) return true; ca += dt * 0.25; cp.rotor = (cp.rotor || 0) + dt * 32; cp.x = H.cx + Math.cos(ca) * 58; cp.z = H.cz + Math.sin(ca) * 58; cp.yaw = Math.atan2(-Math.sin(ca), Math.cos(ca)); cp.roll = -0.2; cp.pitch = 0.1; self.aimBeam([cp.x, cp.y, cp.z], [H.cx + Math.cos(ca) * 14, 80 + Math.sin(ca * 2.4) * 30, H.cz + Math.sin(ca) * 14]); return false; });
+      const far = [H.cx + Math.cos(a0 + 1.0) * 215, 128, H.cz + Math.sin(a0 + 1.0) * 215];
+      view = (v) => [...far, v.x, v.y, v.z];
+      const orbit = fly(CS, h, arc, 26, { ei: false, eo: false, cam: (v) => view(v) });
+      yield 1.2;
+      yield* talk(CS, J, 'Look at that. Thirty years I spent building that tower. And now it is full of strangers going through my desk drawers.');
+      view = cabJ;
+      yield* talk(CS, J, "There's a very embarrassing poetry collection in one of those drawers.");
+      view = cabP;
+      yield* talk(CS, you(), 'Jeffery, focus! Who would do this to you?');
+      view = (v) => { const f = [Math.sin(v.yaw), Math.cos(v.yaw)], s = [f[1], -f[0]]; return [v.x + s[0] * 9 - f[0] * 2, v.y + 1.2, v.z + s[1] * 9 - f[1] * 2, v.x, v.y + 0.6, v.z]; };
+      yield* talk(CS, J, "I don't know! Whilliam is sitting in a cell, his money's frozen, and his friends won't even return his calls. It can't be him. It shouldn't be him!");
+      yield until(orbit, 3);
+      if (self.cone) self.cone.visible = false;
+      // 7. over the Everglades, the sun going down
+      G.ui.fade();
+      const glades = [[-1500, 82, 452], [-1700, 72, 466], [-1900, 62, 482], [-2080, 52, 500], [HX + 70, 44, HZ + 4]];
+      h.x = glades[0][0]; h.y = glades[0][1]; h.z = glades[0][2]; h.yaw = Math.atan2(glades[1][0] - glades[0][0], glades[1][2] - glades[0][2]); h.roll = 0;
+      view = (v) => { const f = [Math.sin(v.yaw), Math.cos(v.yaw)], s = [f[1], -f[0]]; return [v.x + f[0] * 18 + s[0] * 4, v.y - 3.5, v.z + f[1] * 18 + s[1] * 4, v.x, v.y + 0.5, v.z, 4]; };
+      const gl = fly(CS, h, glades, 30, { ei: false, cam: (v) => view(v) });
+      yield 1.6;
+      yield* talk(CS, you(), "There's nothing out here but swamp and alligators!");
+      view = cabJ;
+      yield* talk(CS, J, 'Exactly! Back in 1962, the government dug a giant hole out here to survive the end of the world.');
+      view = (v) => { const f = [Math.sin(v.yaw), Math.cos(v.yaw)], s = [f[1], -f[0]]; return [v.x - s[0] * 11 + f[0] * 3, v.y + 0.5, v.z - s[1] * 11 + f[1] * 3, v.x, v.y + 0.4, v.z]; };
+      yield* talk(CS, J, 'And in 2009, I bought it. Through four shell companies and a man named Gustavo.');
+      view = cabP;
+      yield* talk(CS, you(), "Who's Gustavo?");
+      view = cabJ;
+      yield* talk(CS, J, 'Nobody knows who Gustavo is! That is what makes Gustavo so good!');
+      yield until(gl, 14);
+      // 8. the clearing: a crane down as the pad lights come on and he sets it down
+      const [px, pz] = PADC;
+      dolly(CS, [HX + 26, 62, HZ + 50, px, 0, pz], [px + 17, 3.6, pz + 19, px, 2.6, pz], 11, ease);
+      const hov = fly(CS, h, [[h.x, h.y, h.z], [px + 14, 26, pz], [px, 17, pz]], 5, { ei: false });
+      yield hov;
+      for (let i = 0; i < 4; i++) { S.padLights[i].visible = true; bus.emit('sound', 'click'); yield 0.32; }
+      const land = tw8(CS, 0, 1, 4.6, (k) => { h.y = 17 - (17 - PADTOP) * easeOut(k); h.pitch *= 0.95; h.roll *= 0.95; });
+      yield land;
+      h.y = PADTOP; h.pitch = 0; h.roll = 0;
+      tw8(CS, 1, 0.35, 2.0, (k) => { spin = k; });
+      yield 0.8;
+      // 9. down: the beacons, the pad sinking with us on it, the blast doors closing over our heads
+      S.beacons.visible = true; bus.emit('sound', 'vault');
+      let flash = true;
+      CS.tasks.push((dt) => { if (dt > 50 || !flash) { S.beacons.visible = false; return true; } self.blink += dt; S.beacons.visible = Math.floor(self.blink * 5) % 2 === 0; return false; });
+      cut(CS, px + PADH + 2.6, 4.8, pz + PADH + 3.2, px, -3, pz); glide(CS, px + PADH + 2.2, 5.6, pz + PADH + 2.6, px, -6, pz, 0.35);
+      const sink = tw8(CS, 0, 1, 3.8, (k) => { S.pad.position.y = -DEEP * easeIn(k); h.y = S.pad.position.y + PADTOP; setDoors(S.padDoors, PADC, PADH, ease(clamp((k - 0.72) / 0.28, 0, 1))); });
+      yield 1.1;
+      yield* talk(CS, J, 'Welcome to the Hollow.', 0);
+      yield sink;
+      // 10. B1: the pad comes down through the hangar ceiling
+      flash = false; S.beacons.visible = false; S.pad.position.y = 0; setDoors(S.padDoors, PADC, PADH, 0);
+      P.interior = lv.b1; self.vis();
+      const lx = B1.ox + HPAD[0], lz = B1.oz + HPAD[1];
+      h.x = lx; h.z = lz; lv.b1.pad.position.y = UP; h.y = UP + PADTOP;
+      cut(CS, lx + 17, 1.3, lz + 13, lx, 6.5, lz); glide(CS, lx + 15.5, 1.5, lz + 12, lx, 3.5, lz, 0.4);
+      const down = tw8(CS, 0, 1, 3.6, (k) => { lv.b1.pad.position.y = UP * (1 - easeOut(k)); h.y = lv.b1.pad.position.y + PADTOP; });
+      yield down;
+      CS.shake(0.09, 0.45); bus.emit('sound', 'door');
+      for (const [sx, sz] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) G.weapons.smoke(lx + sx * (PADH - 0.6), 0.4, lz + sz * (PADH - 0.6), 1.6, false);
+      tw8(CS, 0.35, 0, 2.2, (k) => { spin = k; });
+      yield 1.0;
+      // 11. out of the chopper
+      seated = false;
+      const [dx1, dz1] = h.doorPos(1), [dx2, dz2] = h.doorPos(-1);
+      Object.assign(j, { x: dx1, z: dz1, y: PADTOP, hidden: false }); j.pose.state = 'stand'; j.pose.sitBlend = 0; j.yaw = h.yaw + Math.PI / 2;
+      Object.assign(pc, { x: dx2, z: dz2, y: PADTOP, hidden: false }); pc.pose.state = 'stand'; pc.pose.sitBlend = 0; pc.yaw = h.yaw - Math.PI / 2;
+      const wj = go(CS, j, h.x + Math.sin(h.yaw) * 5.5 + Math.cos(h.yaw) * 1.0, h.z + Math.cos(h.yaw) * 5.5 - Math.sin(h.yaw) * 1.0, 1.6, 4);
+      const wp = go(CS, pc, h.x + Math.sin(h.yaw) * 5.0 - Math.cos(h.yaw) * 1.0, h.z + Math.cos(h.yaw) * 5.0 + Math.sin(h.yaw) * 1.0, 1.6, 4);
+      cut(CS, h.x + Math.sin(h.yaw) * 11 + 3, 1.6, h.z + Math.cos(h.yaw) * 11, h.x, 1.8, h.z);
+      yield wj; yield wp;
+      j.yaw = Math.atan2(pc.x - j.x, pc.z - j.z); pc.yaw = Math.atan2(j.x - pc.x, j.z - pc.z);
+      const m2 = [(j.x + pc.x) / 2, (j.z + pc.z) / 2], fh = [Math.sin(h.yaw), Math.cos(h.yaw)];
+      cut(CS, m2[0] + fh[0] * 3.6, 1.62, m2[1] + fh[1] * 3.6, m2[0], 1.45, m2[1]);
+      j.pose.activity = 'celebrate';
+      yield* talk(CS, J, 'Ha! You see that? Nobody died. That, my friend, is a successful flight!');
+      j.pose.activity = 'point';
+      cut(CS, pc.x - fh[0] * 0.3 + (pc.x - j.x) * 0.55, 1.7, pc.z - fh[1] * 0.3 + (pc.z - j.z) * 0.55, j.x, 1.55, j.z);
+      yield* talk(CS, J, "Hangar, workshop, enough fuel for a month. The bunks are on the bottom floor. Come on, the best part is upstairs. Well, downstairs. It's all downstairs!");
+      j.pose.activity = null;
+      const [ex, ez] = lw(B1, ELEV.b1[0] - 1.2, ELEV.b1[1]);
+      go(CS, j, ex, ez - 0.6, 1.7, 14); go(CS, pc, ex - 0.4, ez + 0.8, 1.6, 14);
+      cut(CS, h.x + fh[0] * 2 - 4, 2.4, h.z + fh[1] * 2 + 7, ex, 1.6, ez);
+      yield 3.2;
+      G.ui.fade(); yield 0.4;
+      CS.say(null);
+    }, () => {
+      seated = false;
+      S.beacons.visible = false; S.pad.position.y = 0; setDoors(S.padDoors, PADC, PADH, 0);
+      for (const m of S.padLights) m.visible = true;
+      if (self.cone) self.cone.visible = false;
+      lv.b1.pad.position.y = 0;
+      Object.assign(h, { x: B1.ox + HPAD[0], z: B1.oz + HPAD[1], y: PADTOP, pitch: 0, roll: 0, static: true, keep: true, noEnter: false, vx: 0, vz: 0, vy: 0 });
+      self.save().heli = 'hangar'; G.save.dirty();
+      P.interior = lv.b1; self.vis();
+      const [ex, ez] = lw(B1, ELEV.b1[0] - 1.2, ELEV.b1[1]);
+      P.spawnAt(ex, ez, ELEV.b1[2]); pc.hidden = false;
+      Object.assign(j, { x: ex - 0.2, z: ez - 1.2, y: 0, hidden: false, yaw: ELEV.b1[2] }); j.pose.state = 'stand'; j.pose.sitBlend = 0; j.pose.activity = null;
+      G.police.clear();
+      if (self.run) self.run.flown = true;
+    });
+  }
+  banks(b2, on) { b2.banks.forEach((m, i) => { m.visible = on.includes(i); }); b2.lights.length = 0; for (const i of on) b2.lights.push(...b2.bankLights[i]); }
+  // ---------------------------------------------------------------- B2: lights, the screen, and bad news
+  warRoomScene() {
+    const r = this.run, P = G.player, pc = P.char, self = this;
+    if (!r) return;
+    const lv = this.ensure(), b2 = lv.b2, j = r.j, A3 = (x, y, z) => [B2.ox + x, y, B2.oz + z], at = (x, z) => [B2.ox + x, B2.oz + z];
+    const ME = [2.2, 2.7], JE = [9.3, -1.3], SCRN = [0, -13.8];
+    const face = (c, x, z) => { c.yaw = Math.atan2(B2.ox + x - c.x, B2.oz + z - c.z); };
+    P.interior = b2; this.vis();
+    this.banks(b2, []); this.show('off'); this.dim(0.82);
+    G.cutscene.play('eqxwar', function* () {
+      const CS = this;
+      Object.assign(pc, { x: B2.ox - 0.9, z: B2.oz + 11.6, y: 0, yaw: Math.PI, hidden: false }); pc.pose.state = 'stand'; pc.pose.activity = null;
+      Object.assign(j, { x: B2.ox + 0.9, z: B2.oz + 11.6, y: 0, yaw: Math.PI, hidden: false }); j.pose.state = 'stand'; j.pose.activity = null;
+      bus.emit('sound', 'elevator');
+      // 1. pitch black: the two of them in the elevator doorway
+      cut(CS, ...A3(0.5, 1.7, 5.6), ...A3(0, 1.45, 11.6)); glide(CS, ...A3(0.4, 1.7, 6.6), ...A3(0, 1.5, 11.6), 0.3);
+      yield 1.3;
+      j.pose.activity = 'wave';
+      yield* talk(CS, J, 'Lights, please!', 0.15);
+      j.pose.activity = null;
+      // 2. the banks come on, one after another, racing away from us towards the screen
+      cut(CS, ...A3(0.2, 2.3, 13.3), ...A3(0, 2.4, -10));
+      const on = [];
+      for (const i of [3, 2, 1, 0]) { on.push(i); self.banks(b2, on); self.dim(Math.max(0, 0.82 - on.length * 0.205)); bus.emit('sound', 'door'); CS.shake(0.02, 0.14); yield 0.62; }
+      self.dim(0);
+      // 3. a crane up over the table as they walk in
+      const wp = go(CS, pc, ...at(...ME), 1.5, 10), wj = go(CS, j, ...at(...JE), 1.6, 12);
+      dolly(CS, [...A3(0, 0.95, 7.6), ...A3(0, 2.3, -6)], [...A3(0, 6.6, 12.6), ...A3(0, 4.3, -13)], 7.5, ease);
+      yield 1.6;
+      yield* talk(CS, J, 'This is the war room. Every single step of my comeback starts right here, in front of that screen.');
+      yield until(() => wp() && wj(), 7);
+      face(pc, ...SCRN); face(j, ...SCRN);
+      // 4. the screen wakes up: the news
+      cut(CS, ...A3(3.3, 2.0, 5.5), ...A3(-0.4, 4.6, -13.8));
+      bus.emit('sound', 'ping');
+      tw8(CS, 0, 1, 2.4, (k) => self.show('boot', k));
+      yield 2.6;
+      self.show('news'); bus.emit('sound', 'ping');
+      yield 1.4;
+      cut(CS, ...A3(7.2, 1.74, -3.7), ...A3(JE[0], 1.6, JE[1])); glide(CS, ...A3(7.5, 1.72, -3.3), ...A3(JE[0], 1.6, JE[1]), 0.3);
+      j.pose.activity = 'talk'; j.pose.style = 1;
+      yield* talk(CS, J, "Missing! They're calling me missing! You know what? I'll take missing. Missing is better than arrested.");
+      j.pose.activity = null;
+      // 5. an alert: Whilliam Whright, released
+      bus.emit('sound', 'wanted');
+      tw8(CS, 0, 1, 4.5, (k) => self.show('bail', k));
+      cut(CS, ...A3(6.6, 2.5, 6.8), ...A3(0, 4.4, -13.8));
+      yield 0.5; bus.emit('sound', 'wanted'); yield 1.6;
+      dolly(CS, [...A3(7.0, 1.72, -4.2), ...A3(JE[0], 1.62, JE[1])], [...A3(8.35, 1.68, -2.6), ...A3(JE[0], 1.63, JE[1])], 4.5, easeOut);
+      j.pose.activity = 'facepalm';
+      yield* talk(CS, J, "No. No, no, no, no. That's not possible.", 0.4);
+      j.pose.activity = null;
+      face(pc, ...JE); pc.pose.activity = 'shrug';
+      cut(CS, ...A3(ME[0] + 0.6, 1.72, ME[1] - 2.6), ...A3(ME[0], 1.56, ME[1]));
+      yield* talk(CS, you(), 'Fifty million dollars? Who has that kind of cash lying around?');
+      pc.pose.activity = null;
+      face(j, ...ME); j.pose.activity = 'talk'; j.pose.style = 2;
+      cut(CS, ...A3(ME[0] + 1.3, 1.72, ME[1] - 0.3), ...A3(JE[0], 1.58, JE[1]));
+      yield* talk(CS, J, "Not Whilliam! Whilliam doesn't have fifty million dollars, I made sure of that! I took everything that man owned!");
+      j.pose.activity = 'listen';
+      cut(CS, ...A3(6.2, 1.9, 6.8), ...A3(5.8, 1.45, 0.7));
+      yield* talk(CS, you(), 'So somebody paid it for him.');
+      face(j, ...SCRN); j.pose.activity = 'point';
+      yield* talk(CS, J, "Somebody paid his bail, and somebody sent the FBI to my door. On the very same day! That's not a coincidence. That's a message.");
+      j.pose.activity = 'think';
+      dolly(CS, [...A3(2.2, 3.0, 0.8), ...A3(0, 3.2, -13.8)], [...A3(1.0, 3.0, -6.8), ...A3(0, 3.0, -13.8)], 5.5, ease);
+      yield* talk(CS, J, "Meridian Private Trust... I've never even heard of them. And believe me, I have heard of everyone.", 0.6);
+      // 6. what happens now
+      const jn = [ME[0] + 2.1, ME[1] - 0.6];
+      const wk = go(CS, j, ...at(...jn), 1.4, 4);
+      cut(CS, ...A3(7.0, 1.75, 6.0), ...A3(3.4, 1.5, 2.2));
+      yield wk;
+      face(j, ...ME); face(pc, ...jn); j.pose.activity = 'talk'; j.pose.style = 0;
+      yield* talk(CS, J, "Okay. Here's what we're going to do. Tonight, you sleep. There's a bunk downstairs with your name on it. And I mean that literally, I had it engraved!");
+      cut(CS, ...A3(ME[0] - 0.5, 1.78, ME[1] + 0.9), ...A3(jn[0], 1.6, jn[1]));
+      j.pose.style = 3;
+      yield* talk(CS, J, 'And tomorrow, we start taking my life back. One piece at a time.');
+      self.show('next'); bus.emit('sound', 'ping');
+      face(j, ...SCRN); face(pc, ...SCRN); j.pose.activity = 'point';
+      cut(CS, ...A3(3.6, 1.85, 6.4), ...A3(1.0, 3.9, -13.8));
+      yield* talk(CS, J, "Starting with my hard drives. The FBI took them, and we're going to take them right back.", 0.3);
+      j.pose.activity = null;
+      // 7. pull back: the two of them, the table, COLD STORAGE on the screen
+      CS.say(null);
+      dolly(CS, [...A3(2.9, 1.8, 4.8), ...A3(0, 4.2, -13.8)], [...A3(0, 7.3, 12.8), ...A3(0, 3.6, -12)], 7, ease);
+      yield 6.6;
+    }, () => {
+      self.lightsOn(b2, 4); self.dim(0); self.show('next');
+      P.interior = b2; self.vis();
+      P.spawnAt(...at(...ME), Math.PI);
+      if (j && !j.removed) { j.hidden = true; self.jeffAt = [j.x - B2.ox, j.z - B2.oz]; }
+      if (self.run) self.run.briefed = true;
+      G.save.dirty();
+    });
+  }
+  // ---------------------------------------------------------------- Part Two starts with a phone call
+  partTwoCall() {
+    const d = G.save.data;
+    if ((d.eqxStory || 0) !== 10) return;
+    clearTimeout(this._callT);
+    if (G.facetime.active || G.missions.active || G.cutscene.active || G.player.state !== 'alive') { this._callT = setTimeout(() => this.partTwoCall(), 12000); return; }
+    d.eqxP2 = 1; G.save.dirty();
+    const w = MARGIN_CALL.where();
+    G.ui.toast('🏛️ Equalix: Part Two. Jeffery is calling...', 3000);
+    G.facetime.call('jeffery', [
+      "Hey! Hey, it's me. Are you busy? Actually, don't answer that, I don't care. Listen to me.",
+      "There are three black SUVs parked outside my tower, and they've been sitting there for three hours. Nobody sits in a car for three hours without eating a sandwich!",
+      "Something is very wrong. Please, come to the tower. I'd feel a lot better with you standing outside.",
+    ], () => G.minimap.setRoute(w.x, w.z, w.label));
+  }
   // admin: drop the player at the edge of the clearing
   toSurface() {
     const P = G.player;
@@ -732,3 +1410,15 @@ export class Hollow {
     G.ui.fade();
   }
 }
+
+// ---------------------------------------------------------------- Equalix chapter 11 (EQX in equalix.js picks it up)
+export const MARGIN_CALL = {
+  id: 'eqx11', title: 'Margin Call', meet: 'custom', pay: 100000, noPayout: true,
+  where: () => { const H = tower(); const [x, z] = poiToWorld(frameOf(H), 0, H.D / 2 + 3); return { x, z, label: 'Equalix Tower' }; },
+  meetFn: (ch, done) => G.hollow.raidScene(done),
+  onReady: () => G.hollow.partTwoCall(),
+  intro: [],
+  desc: 'Equalix Part Two. The FBI raids Equalix Tower: get Jeffery out, lose the feds and get him to his helicopter.',
+  get steps() { return G.hollow ? G.hollow.marginSteps : []; },
+  outro: '',
+};

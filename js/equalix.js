@@ -19,6 +19,7 @@ import { text, textPx } from './archi.js';
 import { initPlane } from './flight.js';
 import { IronBrain } from './aitakedown.js';
 import { box, wall, solid, shell } from './casinobh.js';
+import { MARGIN_CALL } from './hollow.js';
 
 const GOLD = 0xd4af37, GOLDS = '#d4af37';
 export const EQX_PAY = 1500000;
@@ -187,6 +188,7 @@ export const EQX = [
     payout: () => G.equalix.finalPayout(),
     outro: '' },
 ];
+EQX.push(MARGIN_CALL);   // Part Two (hollow.js): the FBI raid, the escape, the Hollow
 export const EQX_ICON = '🏛️';
 
 // ---------------------------------------------------------------- Whright in the cabin: a brawler
@@ -278,8 +280,9 @@ export class Equalix {
   // ---------------------------------------------------------------- safe houses
   safeNow() {
     const k = G.save.data.eqxStory || 0;
+    if (k >= 11) return null;                        // Part Two: the Hollow is home now (hollow.js)
     const i = SAFE_AFTER[Math.min(k, SAFE_AFTER.length - 1)];
-    if (i < 0 || (k >= EQX.length && !G.save.data.eqxKeep)) return k >= EQX.length ? { i: 3 } : null;
+    if (i < 0 || (k >= 10 && !G.save.data.eqxKeep)) return k >= 10 ? { i: 3 } : null;
     return { i };
   }
   safePin() { const s = this.safeNow(); if (!s) return null; const p = safeSpot(s.i); return { x: p.x, z: p.z, letter: '⌂', color: GOLDS, name: 'Safe house', label: SAFE[s.i].name }; }
@@ -378,8 +381,8 @@ export class Equalix {
   inPenthouse() { const at = G.homes && G.homes.at; return !!(at && at.H.eqx); }
   // the lobby elevator (and the one upstairs): the penthouse is by appointment only until you've met him
   openElevator(H, from) {
-    const met = (G.save.data.eqxStory || 0) >= 1;
-    const opts = from === 'lobby' ? [{ k: 'eqx', label: '🏛️ Penthouse', sub: met ? 'Equalix Capital' : 'by appointment only', ok: met }] : [{ k: 'lobby', label: '🛎️ Lobby', ok: true, down: true }];
+    const met = (G.save.data.eqxStory || 0) >= 1, sealed = (G.save.data.eqxStory || 0) >= 11;
+    const opts = from === 'lobby' ? [{ k: 'eqx', label: '🏛️ Penthouse', sub: sealed ? 'sealed by the FBI' : met ? 'Equalix Capital' : 'by appointment only', ok: met && !sealed }] : [{ k: 'lobby', label: '🛎️ Lobby', ok: true, down: true }];
     G.elevator.open({ title: 'Equalix Tower', opts, onPick: (o) => this.go(H, o) });
   }
   go(H, o) { G.homes.travel(H, o); if (o.k === 'eqx') { this.placeJeff(H); G.ui.toast('🏛️ Equalix Capital · Penthouse', 2200); } else this.dropJeff(); }
@@ -389,7 +392,7 @@ export class Equalix {
   }
   jeffLine() {
     const k = G.save.data.eqxStory || 0;
-    if (k >= EQX.length) return pickLine(["Whright's gone. His friends aren't. Keep your phone on.", 'You know what the best thing about this view is? Whright can\'t see it anymore.', 'Look out for my calls. I have more work. Always more work.']);
+    if (k >= 10) return pickLine(["Whright's gone. His friends aren't. Keep your phone on.", 'You know what the best thing about this view is? Whright can\'t see it anymore.', 'Look out for my calls. I have more work. Always more work.']);
     const s = this.safeNow();
     return s ? `Shouldn't you be at the ${SAFE[s.i].name}? I'll call when I need you.` : 'Welcome to Equalix Capital.';
   }
@@ -866,7 +869,7 @@ export class Equalix {
       give();
       if (v && !v.destroyed) { v.mission = false; v.noEnter = false; }
       self.endRun(true);
-      setTimeout(() => G.ui.bigText('EQUALIX', GOLDS, 'To be continued. Look out for Jeffery\'s calls'), 1500);
+      setTimeout(() => G.ui.bigText('EQUALIX', GOLDS, 'Part One complete · Jeffery will call you soon'), 1500);
     });
   }
   endRun(keepJet) {
@@ -889,7 +892,7 @@ export class Equalix {
     if (Math.abs(pc.x - H.cx) > H.W + 10 || Math.abs(pc.z - H.cz) > H.D + 10) return;
     const fr = frameOf(H), [ex, ez] = poiToWorld(fr, 0, H.lobby.elevZ), [dx, dz] = poiToWorld(fr, H.lobby.deskL, H.lobby.lz0 + 5.0);
     if (dist(ex, ez, pc.x, pc.z) < 3) G.places.setPrompt('Elevator', () => this.openElevator(H, 'lobby'));
-    else if (dist(dx, dz, pc.x, pc.z) < 2.6) G.places.setPrompt('Equalix Capital: reception', () => G.ui.toast((G.save.data.eqxStory || 0) >= 1 ? '🏛️ "Mr. Equalix is expecting you. Penthouse, take the elevator."' : '🏛️ "Mr. Equalix sees people by appointment only."', 3000));
+    else if (dist(dx, dz, pc.x, pc.z) < 2.6) G.places.setPrompt('Equalix Capital: reception', () => G.ui.toast((G.save.data.eqxStory || 0) >= 11 ? '🏛️ "The FBI sealed the upper floors. Mr. Equalix is... not available. Please stop asking."' : (G.save.data.eqxStory || 0) >= 1 ? '🏛️ "Mr. Equalix is expecting you. Penthouse, take the elevator."' : '🏛️ "Mr. Equalix sees people by appointment only."', 3000));
   }
 }
 function pickLine(a) { return a[Math.floor(Math.random() * a.length)]; }

@@ -63,7 +63,7 @@ class Storyline {
   }
   update(dt) {
     const ch = this.current;
-    if (this.waitT > 0) { this.waitT -= dt; if (this.waitT <= 0 && ch) { const w = ch.where(); G.ui.toast(`${this.icon} ${this.name}: a new chapter waits for you (look for the ${this.letter} on the map)`); G.phone.message(this.contact, this.key === 'eqx' ? `New job. Come to the ${w.label}. Look for the E.` : `Come see me. ${w.label}.`, w); } }
+    if (this.waitT > 0) { this.waitT -= dt; if (this.waitT <= 0 && ch) { const w = ch.where(); if (ch.onReady) { ch.onReady(w); return; } G.ui.toast(`${this.icon} ${this.name}: a new chapter waits for you (look for the ${this.letter} on the map)`); G.phone.message(this.contact, this.key === 'eqx' ? `New job. Come to the ${w.label}. Look for the E.` : `Come see me. ${w.label}.`, w); } }
     if (this.unlocked && !this.announced && !this.done) this.announce();
     const p = this.pin;
     const show = !!p && G.started && !G.player.interior && !(G.homes && G.homes.at);
@@ -135,8 +135,9 @@ class Storyline {
   }
   callLine() {
     if (this.key === 'tony' && this.current && this.current.meet === 'eotr') return "Not on the phone, kid. Tony Towah, top floor. Take the elevator.";
-    if (this.done) return this.key === 'tony' ? "You did it, kid. Miami is ours. Come by the backroom sometime." : this.key === 'gang' ? 'Familia. Come by El Patio, there\'s always food.' : this.key === 'eqx' ? "Whright's in a cell, his jet's in my hangar and you're rich. Keep your phone on. I'll call when the next one comes." : "Lying low. You should too. I'll call.";
+    if (this.done) return this.key === 'tony' ? "You did it, kid. Miami is ours. Come by the backroom sometime." : this.key === 'gang' ? 'Familia. Come by El Patio, there\'s always food.' : this.key === 'eqx' ? "The Hollow is quiet, the coffee is terrible, and the FBI still can't find me. Get some sleep! I'll call you the second I have our next move." : "Lying low. You should too. I'll call.";
     if (G.missions.active && G.missions.active.def.line === this.key) return 'What are you calling me for? Finish the job!';
+    if (this.key === 'eqx' && this.current && this.current.id === 'eqx11') return "Please, just come to the tower! I'm looking out the window right now, and I really don't like what I'm seeing.";
     const p = this.pin;
     return p ? `Come and see me. ${p.label}. Look for the ${this.letter}.` : "Give me a minute, I'll call you when I need you.";
   }
