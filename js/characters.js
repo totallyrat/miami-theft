@@ -463,6 +463,13 @@ function activityPose(P, set) {
     }
     case 'celebrate': { const k = Math.abs(s(t * 6)); P.rootY = k * 0.08; set(1, -2.8 + k * 0.3, 0, 0.3); set(3, -2.8 + k * 0.3, 0, -0.3); set(2, -0.4, 0, 0); set(4, -0.4, 0, 0); break; }
     case 'shrug': { const k = Math.min(1, t * 4) * Math.max(0, Math.min(1, (1.6 - t) * 3)); set(1, -0.4 * k, 0, 0.5 * k); set(2, -1.5 * k, 0, 0); set(3, -0.4 * k, 0, -0.5 * k); set(4, -1.5 * k, 0, 0); P.rootY = 0.03 * k; break; }
+    case 'smash': { // wind up over the shoulder, bring it down on the glass, scoop
+      const k = (t % 0.9) / 0.9, up = k < 0.55 ? k / 0.55 : Math.max(0, 1 - (k - 0.55) / 0.12);
+      set(3, -0.7 - up * 2.1, 0, -0.25); set(4, -0.2 - up * 0.9, 0, 0); set(1, -0.7, 0, 0.3); set(2, -1.3, 0, 0);
+      set(0, 0.32 - up * 0.2, 0.15 - up * 0.2, 0); set(5, -0.25, 0, 0.1); set(6, 0.3, 0, 0); set(7, 0.1, 0, -0.1);
+      break;
+    }
+    case 'grab': { const k = s(t * 9) * 0.15; set(0, 0.45, 0, 0); set(1, -1.3 + k, 0, 0.2); set(2, -0.4, 0, 0); set(3, -1.3 - k, 0, -0.2); set(4, -0.4, 0, 0); break; }
     case 'facepalm': set(3, -1.2, 0, -0.5); set(4, -2.5, 0, 0); set(0, 0.25, 0, 0); break;
     case 'handshake': { const k = s(t * 8) * 0.08; set(3, -1.0 + k, 0.1, -0.1); set(4, -0.4, 0, 0); break; }
     case 'smoke': { const up = ((t % 5) < 1.4) ? 1 : 0; set(3, -0.5 - up * 0.3, 0, -0.3); set(4, -1.4 - up * 0.9, 0, 0); set(1, 0.1, 0, 0.12); break; }

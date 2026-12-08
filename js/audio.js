@@ -132,6 +132,10 @@ export class Audio {
       case 'crash': this.noiseBurst(t, 0.3, 400, 0.6, 0.7 * vol, 'lowpass'); this.noiseBurst(t, 0.15, 3000, 1, 0.3 * vol); break;
       case 'drop': this.tone(t, 'sine', 300, 150, 0.2, 0.3); break;
       case 'scream': this.tone(t, 'sawtooth', 900, 1200, 0.4, 0.06 * vol); break;
+      case 'glass': this.noiseBurst(t, 0.18, 4200, 0.7, 0.55 * vol, 'highpass'); this.noiseBurst(t + 0.02, 0.1, 900, 1, 0.3 * vol, 'lowpass');
+        for (let i = 0; i < 5; i++) this.tone(t + 0.06 + i * 0.05 + Math.random() * 0.03, 'sine', 3200 + Math.random() * 2600, 2900 + Math.random() * 2000, 0.06, 0.05 * vol); break;
+      case 'alarm': this.tone(t, 'square', 1250, 1250, 0.22, 0.07 * vol); this.tone(t + 0.25, 'square', 950, 950, 0.22, 0.07 * vol); break;
+      case 'pick': this.tone(t, 'square', 2600 + Math.random() * 600, 2400, 0.015, 0.06); break;
     }
   }
 

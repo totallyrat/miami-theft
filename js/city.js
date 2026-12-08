@@ -4,7 +4,7 @@ import * as THREE from './three.js';
 import { GeoBuilder, F, palm, tree, lamp } from './models.js';
 import { MAT } from './render.js';
 import { Rng, G } from './game.js';
-import { SIDEWALK, poiToWorld, WORLD, HIDEOUT } from './map.js';
+import { SIDEWALK, poiToWorld, WORLD, HIDEOUT, JEWEL } from './map.js';
 import { buildFueraHouse, buildFueraBlock, buildFueraEdge, buildPatio, buildTaco, buildHopCity, buildHideout, buildReserve } from './fuera.js';
 import { buildHomeExterior, buildCasinoExterior } from './buildings.js';
 import { buildArch, buildPlaza, buildSpan, text, textPx } from './archi.js';
@@ -634,7 +634,12 @@ export class City {
     const t = 0.4;
     p.interior = { W, D, H };
     this.poiBox(p, -W / 2, -D / 2, W / 2, D / 2, 0.15, 0.03, floorCol, 255, false);
-    this.poiBox(p, -W / 2, -D / 2, W / 2, -D / 2 + t, 0.15, H, wallCol, opts.win ? F.WIN : 255);
+    if (opts.back) { // a staff door in the back wall (the door itself is a moving part in places.js)
+      const b = opts.back;
+      this.poiBox(p, -W / 2, -D / 2, b.lx - b.w / 2, -D / 2 + t, 0.15, H, wallCol, opts.win ? F.WIN : 255);
+      this.poiBox(p, b.lx + b.w / 2, -D / 2, W / 2, -D / 2 + t, 0.15, H, wallCol, opts.win ? F.WIN : 255);
+      this.poiBox(p, b.lx - b.w / 2, -D / 2, b.lx + b.w / 2, -D / 2 + t, 2.35, H - 2.2, wallCol, 255, false);
+    } else this.poiBox(p, -W / 2, -D / 2, W / 2, -D / 2 + t, 0.15, H, wallCol, opts.win ? F.WIN : 255);
     this.poiBox(p, -W / 2, -D / 2, -W / 2 + t, D / 2, 0.15, H, wallCol, opts.win ? F.WIN : 255);
     this.poiBox(p, W / 2 - t, -D / 2, W / 2, D / 2, 0.15, H, wallCol, opts.win ? F.WIN : 255);
     this.poiBox(p, -W / 2, D / 2 - t, -doorW / 2, D / 2, 0.15, H, wallCol);
@@ -702,10 +707,57 @@ export class City {
       p.cx = save.cx; p.cz = save.cz;
       return;
     }
-    this.room(p, W, D, H, SUB.wall, 3, SUB.floor);
-    this.shopInterior(p, W, D, H, SUB);
+    if (p.sub === 'jewel') {
+      this.room(p, W, D, H, SUB.wall, 3, SUB.floor, { back: JEWEL.back });
+      this.jewelInterior(p, W, D, H, SUB);
+    } else {
+      this.room(p, W, D, H, SUB.wall, 3, SUB.floor);
+      this.shopInterior(p, W, D, H, SUB);
+    }
     this.sign(p, W * 0.7, H - 1.4, SUB.sign);
     p.shopCx = p.cx; p.shopCz = p.cz;
+  }
+
+  // jewelers: velvet-lined glass cases (the glass + jewels are live meshes in places.js), a marble counter, and a
+  // staff storeroom at the back: alarm panel, safe, a back door out to the alley. The storeroom door only opens
+  // from the inside, so the quiet way in is round the back.
+  jewelInterior(p, W, D, H, SUB) {
+    const GOLD = 0xd4af37, J = JEWEL, R = J.room;
+    this.poiBox(p, -6, -2.7, 0.5, -1.9, 0.15, 1.05, 0xe8e4dc);                   // marble counter
+    this.poiD(p, -6, -1.92, 0.5, -1.88, 0.95, 0.06, GOLD, F.METAL);
+    this.poiBox(p, -2.6, -2.6, -1.8, -2.0, 1.2, 0.3, 0x111111, 255, false);       // register
+    for (const [x0, z0, x1, z1] of J.cases) {
+      this.poiBox(p, x0, z0, x1, z1, 0.15, 0.85, 0x15151c);                       // case base
+      this.poiD(p, x0 + 0.04, z0 + 0.04, x1 - 0.04, z1 - 0.04, 1.0, 0.03, 0x7a0f2a); // velvet
+      this.poiD(p, x0 - 0.02, z0 - 0.02, x1 + 0.02, z1 + 0.02, 0.96, 0.04, GOLD, F.METAL);
+    }
+    // mirrors + spot strips on the side walls, a chandelier, carpet runner
+    for (const sx of [-1, 1]) this.poiD(p, sx > 0 ? W / 2 - 0.45 : -W / 2 + 0.4, -1.5, sx > 0 ? W / 2 - 0.4 : -W / 2 + 0.45, 4.5, 1.4, 1.6, 0xcfe3f0, F.EMIT);
+    this.poiD(p, -0.6, 0.4, 0.6, 1.6, H - 1.1, 0.5, 0xfff3c4, F.EMIT, { bottom: true });
+    this.poiD(p, -1.2, -1.6, 1.2, D / 2 - 0.5, 0.16, 0.02, 0x5a0f22);
+    this.poiD(p, -W / 2 + 0.45, -2.4, -W / 2 + 0.5, -0.8, 2.4, 1.0, SUB.sign, F.EMIT);
+    // the storeroom: two partition walls, the inner door gap (door is live), lintel
+    this.poiBox(p, R.x0, R.z0, R.x0 + 0.2, R.z1, 0.15, H, 0x2a2a34);
+    const I = J.inner;
+    this.poiBox(p, R.x0, R.z1 - 0.2, I.lx - I.w / 2, R.z1, 0.15, H, 0x2a2a34);
+    this.poiBox(p, I.lx + I.w / 2, R.z1 - 0.2, R.x1, R.z1, 0.15, H, 0x2a2a34);
+    this.poiBox(p, I.lx - I.w / 2, R.z1 - 0.2, I.lx + I.w / 2, R.z1, 2.35, H - 2.2, 0x2a2a34, 255, false);
+    this.poiD(p, I.lx - 0.5, R.z1 + 0.01, I.lx + 0.5, R.z1 + 0.03, 2.45, 0.25, 0xd62828, F.EMIT); // STAFF ONLY
+    this.poiBox(p, 6.4, R.z0 + 0.05, 7.5, R.z0 + 1.0, 0.15, 1.3, 0x55595f);       // safe
+    this.poiD(p, 6.9, R.z0 + 1.0, 7.1, R.z0 + 1.03, 0.6, 0.3, 0x9aa0a6, F.METAL);
+    this.poiBox(p, R.x0 + 0.25, R.z1 - 0.9, R.x0 + 1.3, R.z1 - 0.25, 0.15, 0.7, 0xa0784a); // boxes
+    this.poiD(p, R.x0 + 0.35, R.z1 - 0.8, R.x0 + 1.1, R.z1 - 0.35, 0.85, 0.45, 0x8a6a40);
+    this.poiD(p, R.x0 + 0.2, R.z0 + 0.4, R.x0 + 0.3, R.z0 + 1.2, 1.2, 0.9, 0x3a3f46);     // CCTV monitor
+    this.poiD(p, R.x0 + 0.3, R.z0 + 0.45, R.x0 + 0.32, R.z0 + 1.15, 1.28, 0.74, 0x4ab3ff, F.EMIT);
+    this.poiD(p, R.x0 + 0.3, R.z0 + 0.6, R.x1 - 1.3, R.z1 - 0.8, H - 0.1, 0.08, 0xfffbe8, F.EMIT, { bottom: true });
+    // outside the back door: a caged lamp, a dumpster, a STAFF ENTRANCE plate
+    const B = J.back;
+    this.poiD(p, B.lx - 0.25, -D / 2 - 0.25, B.lx + 0.25, -D / 2 - 0.02, 2.7, 0.25, 0xfff1b0, F.EMIT);
+    this.poiD(p, B.lx - 0.45, -D / 2 - 0.06, B.lx + 0.45, -D / 2 - 0.02, 2.0, 0.22, 0x2a2a34);
+    this.poiBox(p, -4.5, -D / 2 - 1.9, -1.5, -D / 2 - 0.4, 0, 1.4, 0x2e6b3a);
+    this.poiD(p, -4.55, -D / 2 - 1.95, -1.45, -D / 2 - 0.35, 1.4, 0.08, 0x1f4a28);
+    this.poiD(p, W / 2 - 1.2, -D / 2 + 0.5, W / 2 - 0.8, -D / 2 + 0.9, H - 0.6, 0.3, 0x111111); // camera
+    p.cashier = { lx: -2.5, lz: -3.6 };
   }
 
   shopInterior(p, W, D, H, SUB) {

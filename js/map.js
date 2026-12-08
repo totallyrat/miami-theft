@@ -255,6 +255,14 @@ const MORE_STORES = [
   ['cafe2', -640, -330], ['bodega', -450, -700], ['ammo', -1200, -600], ['sunny', -1550, 300], ['cigar', -560, 300], ['surf', 700, 640],
   ['cell', -260, 760], ['donut', -780, -250],
 ];
+// more jewelers (squeezed in like the corner stores), and every jeweler's layout: glass cases to smash, a staff
+// storeroom at the back with the alarm panel, a back door off a cleared alley
+const JEWELERS = [['Diamond District', -150, -400], ['Havana Gold', -760, -120], ['Ice Box Jewelry', -330, 470]];
+export const JEWEL = {
+  cases: [[-7.45, -0.7, -6.55, 0.9], [-7.45, 1.5, -6.55, 3.1], [6.55, -1.9, 7.45, -0.3], [6.55, 0.3, 7.45, 1.9], [6.55, 2.5, 7.45, 4.1],
+    [-2.1, 0.6, -0.4, 1.4], [0.4, 0.6, 2.1, 1.4]],
+  back: { lx: 5.4, w: 1.3 }, inner: { lx: 4.9, w: 1.2, lz: -3.5 }, room: { x0: 2.6, x1: 7.6, z0: -5.6, z1: -3.4 }, panel: { lx: 3.3, lz: -5.5, y: 1.45 },
+};
 const QB_BANKS = [[-380, -480], [-650, 230], [-420, 620], [900, -250], [-1000, -500], [-300, 50], [780, 400], [-850, 520], [-1300, -50], [-50, -600]];
 export const WAREHOUSES = [
   { id: 'wh1', name: 'Wynwood Warehouse', price: 350000, x: -420, z: -650 },
@@ -437,6 +445,12 @@ export function buildMap() {
   MORE_STORES.forEach(([sub, x, z], i) => placePoi({ id: 'st' + i, type: 'shop', sub, name: STORE_KINDS[sub], x, z, soft: true, avoid: true }));
   QB_BANKS.forEach(([x, z], i) => placePoi({ id: 'qb' + i, type: 'bank', name: 'QuickBuck', small: true, ic: 'Q', x, z, soft: true, avoid: true }));
   placePoi({ id: 'govtower', type: 'govtower', name: 'Government Tower', ic: '🏛', x: -210, z: 55, soft: true, avoid: true });
+  JEWELERS.forEach(([name, x, z], i) => placePoi({ id: 'jw' + i, type: 'shop', sub: 'jewel', name, x, z, soft: true, avoid: true }));
+  // the alley behind every jeweler (and a walkway down its right side) stays clear so the back door is reachable
+  for (const p of pois) if (p.sub === 'jewel') {
+    const box = (lx0, lz0, lx1, lz1) => { const [ax, az] = poiToWorld(p, lx0, lz0), [bx, bz] = poiToWorld(p, lx1, lz1); return { soft: true, x0: Math.min(ax, bx), x1: Math.max(ax, bx), z0: Math.min(az, bz), z1: Math.max(az, bz) }; };
+    p.block.reserved.push(box(-p.W / 2 - 2, -p.D / 2 - 6, p.W / 2 + 5, -p.D / 2), box(p.W / 2, -p.D / 2 - 6, p.W / 2 + 5, p.D / 2));
+  }
 
   // ------------------------------------------------ lots + buildings
   const rngF = new Rng(4242); // Fuera Streets has its own dice so the rest of the city never changes

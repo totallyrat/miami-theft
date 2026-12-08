@@ -7,6 +7,8 @@ import { MAT } from './render.js';
 import { poiToWorld } from './map.js';
 import { VEH } from './vehicles.js';
 import { WEAPONS } from './weapons.js';
+import { Jewelers } from './jewelers.js';
+import { canBuy, openStore } from './storebuy.js';
 
 const SHOP_LOOT = { sunny: [300, 700], liquor: [400, 900], gas: [350, 800], pharm: [500, 1100], ammo: [700, 1400], jewel: [2500, 5000],
   donut: [250, 600], cell: [600, 1300], bodega: [300, 700], cigar: [500, 1000], pawn: [1200, 2600], tees: [300, 650], surf: [400, 900], vape: [350, 800], pizza: [250, 550], cafe2: [200, 500] };
@@ -97,6 +99,7 @@ export class Places {
     this.pkgMesh = new THREE.InstancedMesh(pb.build(), MAT.inst, 16);
     for (const m of [this.cashMesh, this.pkgMesh]) { m.frustumCulled = false; m.count = 0; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(m); }
     this.vaultGeo = (() => { const b = new GeoBuilder(); b.cyl(0, 0, 0, 1.9, 0.5, 14, 0x9aa0a6, 255, 'z'); b.cyl(0, 0, 0.5, 0.5, 0.25, 8, 0x5a5f66, 255, 'z'); for (let i = 0; i < 4; i++) { b.rotZ(i * Math.PI / 2); b.box(0.9, -0.08, 0.6, 1.0, 0.16, 0.16, 0x5a5f66); b.pop(); } return b.build(); })();
+    this.jewelers = new Jewelers(this);
     bus.on('npcKilled', (c) => { if (c.cashier && c.place) { c.place.robbing = false; c.place.cooldown = COOLDOWN; c.place.alarm = true; } });
   }
 
@@ -116,12 +119,14 @@ export class Places {
     this.prompt = null;
     this.tick -= dt;
     if (this.tick <= 0) { this.tick = 0.5; this.manageActors(); }
+    this.jewelers.update(dt);
     if (P.state !== 'alive') { this.renderPickups(); return; }
     // which shop / bank are we standing in (Ultra lights it from the ceiling)
     this.inside = null;
     for (const s of this.shops) { const r = s.poi.rect; if (pc.x > r.x0 && pc.x < r.x1 && pc.z > r.z0 && pc.z < r.z1) { this.inside = s.poi; break; } }
     // robberies
     for (const s of this.shops) this.updateShop(s, dt);
+    if (this.inside && !pc.vehicle && !P.activity && !P.aiming) this.counter(this.shops.find((s) => s.poi === this.inside));
     // pickups
     for (let i = this.pickups.length - 1; i >= 0; i--) {
       const k = this.pickups[i];
@@ -192,6 +197,14 @@ export class Places {
         s.cashier = null; s.cashiers = null; s.guard = null; s.alarm = false;
       }
     }
+  }
+
+  // walk up to the till of an open store to buy things
+  counter(s) {
+    if (!s || s.bank || !canBuy(s.sub) || s.robbing || s.alarm || s.cooldown > 0 || !s.cashiers || s.cashiers[0].dead) return;
+    const fr = frame(s.poi), pc = G.player.char, c = Math.cos(fr.yaw), sn = Math.sin(fr.yaw), dx = pc.x - fr.cx, dz = pc.z - fr.cz;
+    const lx = c * dx - sn * dz, lz = sn * dx + c * dz;
+    if (lx > -6.3 && lx < 0.8 && lz > -1.9 && lz < 0.4) this.setPrompt(`Shop at ${s.name}`, () => openStore(s));
   }
 
   // ---------------------------------------------------------------- robbing a store / teller
