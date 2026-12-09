@@ -33,6 +33,9 @@ const GANG_COLORS = ['#ff2fa0', '#29f0ff', '#3dff8b', '#ffe14d', '#ff7b3a', '#b0
 const TITLES = { phone: 'Phone', pcard: 'Contact', missions: 'Jobs', messages: 'Messages', gangs: 'Gangs', zcar: 'Zamazama Car', stats: 'QuickBuck', dark: 'Dark Estates', mp: 'Online', settings: 'Settings', homes: 'Zamazama Estates', vinfo: 'Vehicle Info', race: 'Race', raceg: 'Race group', racep: 'Plane Races', newgroup: 'New group', ginfo: 'Group info' };
 // where the back arrow goes
 const BACK = { pcard: 'phone', thread: 'messages', newgroup: 'messages', ginfo: 'thread', racek: 'race', raceg: 'race', racep: 'race', track: 'zama' };
+// the home-screen app a page belongs to (where it zooms out of / back into)
+const rootApp = (a) => { for (let i = 0; i < 6 && BACK[a]; i++) a = BACK[a]; return a; };
+const REDUCED = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 const RKIND = { car: { name: 'Miami Race', icon: '🏁', thread: 'race' }, bike: { name: 'Miami Bike Race', icon: '🏍️', thread: 'bikerace' } };
 const clockStr = (s) => { s = Math.max(0, Math.ceil(s)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 const hhmm = (h) => { h = ((h % 24) + 24) % 24; const m = Math.floor((h % 1) * 60); return `${String(Math.floor(h)).padStart(2, '0')}:${String(m).padStart(2, '0')}`; };
@@ -68,6 +71,13 @@ export class Phone {
     };
     if (window.PointerEvent) this.screen.addEventListener('pointerdown', knock);
     else { this.screen.addEventListener('touchstart', knock, { passive: true }); this.screen.addEventListener('mousedown', knock); }
+    // swipe up from the bottom edge to go home, like the real thing
+    this.screen.addEventListener('pointerdown', (e) => {
+      const r = this.screen.getBoundingClientRect();
+      if (e.clientY < r.bottom - 36) return;
+      const y0 = e.clientY;
+      addEventListener('pointerup', (ev) => { if (y0 - ev.clientY > 42) { this._swiped = performance.now(); this.pressHome(); } }, { once: true });
+    });
     this.screen.addEventListener('input', (e) => this.onInput(e));
     this.screen.addEventListener('change', (e) => this.onInput(e));
     this.screen.addEventListener('touchstart', (e) => e.stopPropagation(), { passive: true });
@@ -76,6 +86,7 @@ export class Phone {
     bus.on('money', () => this.open && (this.app === 'stats' || this.app === 'home') && this.render());
   }
 
+  pressHome() { if (this.app === 'welcome') return; if (this.app === 'home') this.toggle(false); else if (this.app !== 'facetime') this.go('home'); }
   ensureThread(id, name, avatar, color) {
     if (!this.threads[id]) this.threads[id] = { id, name, avatar, color, msgs: [], unread: 0, last: 0 };
     return this.threads[id];
@@ -89,16 +100,135 @@ export class Phone {
     this.open = want;
     this.root.classList.toggle('open', this.open);
     G.uiOpen = this.open || (G.minimap && G.minimap.isOpen);
-    if (this.open) { G.input.unlock(); if (this.app === 'zama') this.zIntro = 1; this.render(); bus.emit('sound', 'ui'); }
+    if (this.open) { G.input.unlock(); if (this.app === 'zama') this.zIntro = 1; this.endNav(); this.render(); this.wake(); bus.emit('sound', 'ui'); }
     else G.input.blockKeys = false;
     if (G.player) G.player.char.phoneOut = this.open;
     G.ui.buildInv();
   }
-  go(app, extra) {
+  go(app, extra, how) {
     if (app === 'map') { this.app = 'home'; this.toggle(false); G.minimap.openFull(); return; }
-    if (app === 'zama' && this.app !== 'zama') this.zIntro = 1;
+    const from = this.app;
+    if (app === 'zama' && from !== 'zama') this.zIntro = 1;
+    const kind = how || this.navKind(from, app, extra);
+    const snap = kind && this.open && !REDUCED ? this.snapshot(kind, from, app) : null;
     this.app = app; if (extra !== undefined) this.thread = extra;
     this.render(); bus.emit('sound', 'ui');
+    if (snap) this.animateNav(snap);
+    this._from = null;
+    this.tick = Math.max(this.tick, 0.8); // no live re-render in the middle of the animation
+  }
+
+  // ------------------------------------------------------------ motion: like a real phone
+  navKind(from, to, extra) {
+    if (from === to) return extra !== undefined && extra !== this.thread ? 'fade' : null;
+    if (from === 'home') return 'open';
+    if (to === 'home') return 'close';
+    if (from === 'facetime' || to === 'facetime' || from === 'welcome') return 'fade';
+    if (BACK[to] === from || to === 'thread') return 'push';
+    if (BACK[from] === to) return 'pop';
+    return 'fade';
+  }
+  // freeze what's on screen now: it becomes a "ghost" that animates away while the new page animates in
+  snapshot(kind, from, to) {
+    this.endNav();
+    const old = this.screen, ghost = old.cloneNode(true);
+    ghost.classList.add('pghost');
+    const ob = old.querySelector('.body');
+    let origin = null;
+    if (kind === 'open') {
+      const f = this._from && old.contains(this._from) ? this._from : null;
+      const el = (f && (f.querySelector('.ai') || f)) || old.querySelector(`.app[data-v="${rootApp(to)}"] .ai`);
+      if (el) origin = el.getBoundingClientRect();
+    }
+    return { kind, from, to, ghost, scroll: ob ? ob.scrollTop : 0, origin, sr: old.getBoundingClientRect() };
+  }
+  animateNav(s) {
+    const scr = this.screen, g = s.ghost, under = s.kind === 'open' || s.kind === 'push';
+    if (under) scr.before(g); else scr.after(g);
+    const gb = g.querySelector('.body'); if (gb) gb.scrollTop = s.scroll;
+    this._ghost = g; this._anims = [];
+    const A = (el, kf, o) => { if (!el.animate) return null; const a = el.animate(kf, Object.assign({ duration: 380, easing: 'cubic-bezier(0.2, 0.85, 0.25, 1)', fill: 'both' }, o)); this._anims.push(a); return a; };
+    const toIcon = (r) => { const sr = s.sr; return `translate(${r.left + r.width / 2 - (sr.left + sr.width / 2)}px, ${r.top + r.height / 2 - (sr.top + sr.height / 2)}px) scale(${r.width / sr.width}, ${r.height / sr.height})`; };
+    let last;
+    if (s.kind === 'open') {
+      // the app grows out of its icon; the home screen zooms past you and fades
+      A(scr, [{ transform: s.origin ? toIcon(s.origin) : 'scale(0.3)', opacity: 0 }, { opacity: 1, offset: 0.3 }, { transform: 'none', opacity: 1 }], { duration: 430 });
+      last = A(g, [{ transform: 'none', opacity: 1 }, { transform: 'scale(1.14)', opacity: 0 }], { duration: 400, easing: 'ease-out' });
+    } else if (s.kind === 'close') {
+      // the app shrinks back into its icon; home settles in behind it
+      const ic = scr.querySelector(`.app[data-v="${rootApp(s.from)}"] .ai`);
+      last = A(g, [{ transform: 'none', opacity: 1 }, { opacity: 1, offset: 0.55 }, { transform: ic ? toIcon(ic.getBoundingClientRect()) : 'scale(0.3)', opacity: 0 }], { duration: 400 });
+      A(scr, [{ transform: 'scale(1.12)', opacity: 0.25 }, { transform: 'none', opacity: 1 }], { duration: 420 });
+      if (ic) A(ic, [{ transform: 'scale(1)' }, { transform: 'scale(1)', offset: 0.7 }, { transform: 'scale(1.12)', offset: 0.85 }, { transform: 'scale(1)' }], { duration: 520, fill: 'none' });
+    } else if (s.kind === 'push') {
+      scr.classList.add('slidein');
+      A(scr, [{ transform: 'translateX(100%)' }, { transform: 'none' }], { duration: 380 });
+      last = A(g, [{ transform: 'none', opacity: 1 }, { transform: 'translateX(-28%)', opacity: 0.55 }], { duration: 380 });
+    } else if (s.kind === 'pop') {
+      g.classList.add('slidein');
+      last = A(g, [{ transform: 'none' }, { transform: 'translateX(100%)' }], { duration: 340 });
+      A(scr, [{ transform: 'translateX(-28%)', opacity: 0.55 }, { transform: 'none', opacity: 1 }], { duration: 340 });
+    } else {
+      last = A(g, [{ opacity: 1 }, { opacity: 0 }], { duration: 220, easing: 'ease-out' });
+      A(scr, [{ transform: 'scale(0.97)' }, { transform: 'none' }], { duration: 260 });
+    }
+    if (!last) { this.endNav(); return; }
+    last.onfinish = () => this.endNav();
+    clearTimeout(this._navT); this._navT = setTimeout(() => this.endNav(), 700); // belt and braces
+  }
+  endNav() {
+    if (this._anims) for (const a of this._anims) { try { a.cancel(); } catch (e) { /* gone */ } }
+    this._anims = null;
+    if (this._ghost) { this._ghost.remove(); this._ghost = null; }
+    this.screen.classList.remove('slidein');
+  }
+  // the screen wakes: home icons spring in from the edges, one after another
+  wake() {
+    if (REDUCED || !this.screen.animate) return;
+    if (this.app !== 'home') { this.screen.animate([{ transform: 'scale(1.06)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 420, easing: 'cubic-bezier(0.2, 0.9, 0.3, 1)' }); return; }
+    const icons = [...this.screen.querySelectorAll('.app')];
+    icons.forEach((el, i) => el.animate([{ transform: 'scale(1.45)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 460, delay: 60 + i * 14, easing: 'cubic-bezier(0.2, 0.9, 0.3, 1.12)', fill: 'backwards' }));
+    for (const el of this.screen.querySelectorAll('.homeclock, .widget')) el.animate([{ transform: 'translateY(-14px)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 420, delay: 40, easing: 'cubic-bezier(0.2, 0.9, 0.3, 1)', fill: 'backwards' });
+    this.tick = Math.max(this.tick, 1);
+  }
+  // new messages pop up from the bottom of the thread
+  popBubbles(th) {
+    const box = this.screen.querySelector('.msgs');
+    const seen = this._seen || (this._seen = {}), n = th.msgs.length, was = seen[th.id];
+    seen[th.id] = n;
+    if (!box || REDUCED || was === undefined || n <= was || n - was > 3 || !box.animate) return;
+    const kids = [...box.children].slice(-(n - was));
+    kids.forEach((el, i) => { const me = el.classList.contains('me'); el.style.transformOrigin = me ? '100% 100%' : '0 100%'; el.animate([{ transform: 'translateY(14px) scale(0.85)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 320, delay: i * 70, easing: 'cubic-bezier(0.2, 1.2, 0.35, 1)', fill: 'backwards' }); });
+  }
+  // unread badges bounce when their number goes up
+  popBadges() {
+    const last = this._badges || (this._badges = {}), now = {};
+    for (const b of this.screen.querySelectorAll('.app .badge')) {
+      const ap = b.closest('.app'); if (!ap) continue;
+      const id = ap.dataset.v, n = +b.textContent || 0;
+      now[id] = n;
+      if (n > (last[id] || 0) && b.animate && !REDUCED) b.animate([{ transform: 'scale(0)' }, { transform: 'scale(1.35)', offset: 0.6 }, { transform: 'scale(1)' }], { duration: 380, easing: 'ease-out' });
+    }
+    this._badges = now;
+  }
+  // a notification drops in from the top while you're in another app; tap it to open the chat
+  banner(th, preview) {
+    const frame = this.root.querySelector('.frame');
+    const old = frame.querySelector('.pban'); if (old) old.remove();
+    const b = document.createElement('button');
+    b.className = 'pban';
+    b.innerHTML = `<span class="av" style="background:${th.color}">${th.avatar}</span><span class="pb-t"><b>${escapeHtml(th.name)}</b><small>${escapeHtml(preview.length > 110 ? preview.slice(0, 110) + '…' : preview)}</small></span><em>now</em>`;
+    b.addEventListener('click', () => { b.remove(); this.ret = null; this.go('thread', th.id); });
+    b.addEventListener('touchstart', (e) => e.stopPropagation(), { passive: true });
+    frame.appendChild(b);
+    if (b.animate && !REDUCED) b.animate([{ transform: 'translateY(-140%) scale(0.92)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 460, easing: 'cubic-bezier(0.2, 1.25, 0.35, 1)' });
+    clearTimeout(this._banT);
+    this._banT = setTimeout(() => {
+      if (!b.isConnected) return;
+      if (!b.animate || REDUCED) { b.remove(); return; }
+      const a = b.animate([{ transform: 'none', opacity: 1 }, { transform: 'translateY(-140%)', opacity: 0 }], { duration: 280, easing: 'ease-in', fill: 'forwards' });
+      a.onfinish = () => b.remove();
+    }, 3800);
   }
 
   // incoming text from a contact or player. link = {x, z, label}
@@ -190,7 +320,8 @@ export class Phone {
     const viewing = this.open && this.app === 'thread' && this.thread === th.id;
     if (!viewing) {
       th.unread += n;
-      G.ui.toast(`📱 ${th.avatar} ${th.name}: ${preview.length > 70 ? preview.slice(0, 70) + '…' : preview}`, 4200);
+      if (this.open && this.app !== 'facetime') this.banner(th, preview);
+      else G.ui.toast(`📱 ${th.avatar} ${th.name}: ${preview.length > 70 ? preview.slice(0, 70) + '…' : preview}`, 4200);
       bus.emit('sound', 'ping');
       this.root.classList.add('ring'); setTimeout(() => this.root.classList.remove('ring'), 900);
     }
@@ -208,6 +339,7 @@ export class Phone {
     if (!box) return false;
     box.innerHTML = this.bubbles(th);
     box.scrollTop = box.scrollHeight;
+    this.popBubbles(th);
     return true;
   }
   myMessage(threadId, text, link) {
@@ -258,6 +390,8 @@ export class Phone {
     }
     const body = this.screen.querySelector('.msgs');
     if (body) body.scrollTop = body.scrollHeight;
+    if (this.app === 'thread' && this.threads[this.thread]) this.popBubbles(this.threads[this.thread]);
+    if (this.app === 'home') this.popBadges();
     const nb = this.screen.querySelector('.body');
     if (nb && this._scroll) nb.scrollTop = this._scroll;
   }
@@ -789,7 +923,7 @@ export class Phone {
     if (!b) return;
     const a = b.dataset.a, v = b.dataset.v;
     switch (a) {
-      case 'home': if (this.app === 'welcome') break; if (this.app === 'home') this.toggle(false); else if (this.app !== 'facetime') this.go('home'); break;
+      case 'home': if (!(this._swiped && performance.now() - this._swiped < 450)) this.pressHome(); break;
       case 'welcome': {
         const nm = (this.screen.querySelector('#wname').value || '').replace(/[<>]/g, '').trim().slice(0, 16);
         if (!nm) { G.ui.toast('Type a name first 🙂'); break; }
@@ -808,9 +942,9 @@ export class Phone {
         if (!this.resetArm) { this.resetArm = true; this.render(); setTimeout(() => { this.resetArm = false; }, 4000); break; }
         G.started = false; G.save.reset(); location.reload();
         break;
-      case 'back': { const to = this.app === 'thread' && this.ret ? this.ret : BACK[this.app] || 'home'; if (this.app === 'thread') this.ret = null; this.gconfirm = null; this.go(to); break; }
-      case 'app': this.zshop = null; this.go(v); break;
-      case 'track': this.trackOrder = null; this.go('track'); break;
+      case 'back': { const to = this.app === 'thread' && this.ret ? this.ret : BACK[this.app] || 'home'; if (this.app === 'thread') this.ret = null; this.gconfirm = null; this.go(to, undefined, to === 'home' ? 'close' : 'pop'); break; }
+      case 'app': this.zshop = null; this._from = b; this.go(v); break;
+      case 'track': this.trackOrder = null; this._from = b; this.go('track'); break;
       case 'trackthis': this.trackOrder = G.drones.orders[+v]; this.render(); break;
       case 'start': { const m = MISSIONS.find((x) => x.id === v); G.missions.start(m); break; }
       case 'startzz': { const m = this.zzOffer; this.zzOffer = null; G.missions.start(m); break; }
