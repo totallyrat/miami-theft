@@ -389,7 +389,9 @@ export class NPCs {
       const fx = Math.sin(v.yaw), fz = Math.cos(v.yaw);
       const near = this.charsNear(v.x, v.z, v.def.len / 2 + 1.5);
       for (const c of near) {
-        if (c.vehicle || c === v.driver || c.pose.state === 'ragdoll' && sp < 8) continue;
+        // anyone sitting in a car (yours or theirs: a buddy riding along, a passenger placed in a seat) isn't in the road.
+        // (riders used to count as pedestrians inside your own car: it "hit" them every frame and pinned you at ~20 km/h)
+        if (c.vehicle || c.rideIn || c === v.driver || (c.pose.carSeat && G.frame - c.pose.carSeat <= 2) || c.pose.state === 'ragdoll' && sp < 8) continue;
         if (Math.abs(c.y - v.y) > 1.8) continue;
         const dx = c.x - v.x, dz = c.z - v.z;
         const lf = dx * fx + dz * fz, ll = dx * -fz + dz * fx;

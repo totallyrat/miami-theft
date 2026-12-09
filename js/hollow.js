@@ -10,7 +10,7 @@
 import * as THREE from './three.js';
 import { G, bus, dist, rand, clamp, angDiff, fmtMoney } from './game.js';
 import { GeoBuilder, F } from './models.js';
-import { MAT } from './render.js';
+import { MAT, U } from './render.js';
 import { HOLLOW, poiToWorld } from './map.js';
 import { Character } from './characters.js';
 import { box, wall, solid, sign } from './casinobh.js';
@@ -112,10 +112,14 @@ function buildSurface(scene) {
   const b = new GeoBuilder(), cols = [];
   const W = (lx, lz) => [HX + lx, HZ + lz];
   // the clearing: packed dirt, gravel round the pads
-  const N = 30, R = HOLLOW.r;
-  for (let k = 0; k < N; k++) {
-    const a0 = k / N * Math.PI * 2, a1 = (k + 1) / N * Math.PI * 2, r0 = R * (0.94 + 0.06 * Math.sin(a0 * 3)), r1 = R * (0.94 + 0.06 * Math.sin(a1 * 3));
-    b.tri([HX, 0.018, HZ], [HX + Math.cos(a1) * r1, 0.018, HZ + Math.sin(a1) * r1], [HX + Math.cos(a0) * r0, 0.018, HZ + Math.sin(a0) * r0], 0x6c6250);
+  // (in 1 m strips with the two shafts cut out of them: open holes in the ground, you can look straight down them)
+  const R = HOLLOW.r, shafts = [sq(PADC, PADH), sq(LIFTC, LIFTH)], Y0 = 0.018;
+  for (let z = -R; z < R; z += 1) {
+    const zm = Math.min(Math.abs(z), Math.abs(z + 1)), w = Math.sqrt(Math.max(0, R * R - zm * zm)) * (0.95 + 0.05 * Math.sin(z * 0.7));
+    if (w < 0.5) continue;
+    let pcs = [{ x0: HX - w, x1: HX + w, z0: HZ + z, z1: HZ + z + 1 }];
+    for (const h of shafts) pcs = pcs.flatMap((q) => minus(q, h));
+    for (const q of pcs) { b.tri([q.x0, Y0, q.z0], [q.x0, Y0, q.z1], [q.x1, Y0, q.z1], 0x6c6250); b.tri([q.x0, Y0, q.z0], [q.x1, Y0, q.z1], [q.x1, Y0, q.z0], 0x6c6250); }
   }
   // concrete aprons round both shafts (wide enough to hide the doors when they're open)
   for (const [c, h] of [[PADC, PADH], [LIFTC, LIFTH]]) {
@@ -167,6 +171,9 @@ function buildSurface(scene) {
   scene.add(mesh);
   for (const [x0, z0, x1, z1, h] of cols) G.city.collider(x0, z0, x1, z1, h, 'wall');
   if (G.city.lampPos) G.city.lampPos.push(...lamps);
+  // the shafts go below sea level: keep the sea plane (under the whole map) out of them, like the bases do
+  // (the last two slots: bases.js fills them from the front)
+  [[PADC, PADH], [LIFTC, LIFTH]].forEach(([c, h], i) => U.uHoles.value[U.uHoles.value.length - 1 - i].set(c[0], c[1], h * 1.45, 0));
   // the moving bits
   const mk = (geo, x, y, z, mat = MAT.city) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); scene.add(m); return m; };
   const S = {};
