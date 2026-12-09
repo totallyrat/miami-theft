@@ -136,6 +136,7 @@ class Storyline {
   callLine() {
     if (this.key === 'tony' && this.current && this.current.meet === 'eotr') return "Not on the phone, kid. Tony Towah, top floor. Take the elevator.";
     if (this.done) return this.key === 'tony' ? "You did it, kid. Miami is ours. Come by the backroom sometime." : this.key === 'gang' ? 'Familia. Come by El Patio, there\'s always food.' : this.key === 'eqx' ? "The Hollow is quiet, the coffee is terrible, and the FBI still can't find me. Get some sleep! I'll call you the second I have our next move." : "Lying low. You should too. I'll call.";
+    if (this.key === 'eqx' && G.p2) { const l = G.p2.callLine(this.current); if (l) return l; }
     if (G.missions.active && G.missions.active.def.line === this.key) return 'What are you calling me for? Finish the job!';
     if (this.key === 'eqx' && this.current && this.current.id === 'eqx11') return "Please, just come to the tower! I'm looking out the window right now, and I really don't like what I'm seeing.";
     const p = this.pin;

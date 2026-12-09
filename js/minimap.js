@@ -2,7 +2,7 @@
 // the left (every place has a category and a type), place cards with Go, and turn-by-turn directions.
 import { G, clamp, dist, bus, escapeHtml } from './game.js';
 import { WORLD, AIRPORT } from './map.js';
-import { railPath } from './metro.js';
+import { railPath, stationName } from './metro.js';
 import { plan, project, snap, fmtDist, fmtEta } from './route.js';
 
 const S = 0.5; // pixels per metre on the pre-rendered map
@@ -161,7 +161,7 @@ export class Minimap {
     if (m.newPort) add({ key: 'cutler', sub: 'ports', name: m.newPort.name, x: m.newPort.gate[0] + 50, z: m.newPort.gate[1], gx: m.newPort.gate[0], gz: m.newPort.gate[1] });
     add({ key: 'pom', sub: 'ports', name: 'Port of Miami', x: 420, z: 405, gx: 420, gz: 365 });
     const rp = railPath();
-    for (const st of rp.stations) { const p = rp.at(st.s); add({ key: 'rail:' + st.name, sub: 'metro', name: titleCase(st.name) + ' station', x: p.x, z: p.z }); }
+    for (const st of rp.stations) { const p = rp.at(st.s), k = st.kiosk; add({ key: 'rail:' + st.name, sub: 'metro', name: stationName(st.name) + ' station', x: p.x, z: p.z, gx: k ? k.door.x : p.x, gz: k ? k.door.z : p.z }); } // directions go to the street lift
     return (this._places = out);
   }
   // story pins + race pins (they move and change, so they're collected fresh)

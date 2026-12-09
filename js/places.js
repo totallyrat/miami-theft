@@ -157,6 +157,7 @@ export class Places {
     if (G.heists) G.heists.prompt();
     if (G.bases) G.bases.prompt();
     if (G.ride) G.ride.prompt();
+    if (G.metro) G.metro.prompt();
     // the bank vault drill
     for (const s of this.shops) if (s.bank) this.updateVault(s, dt);
   }

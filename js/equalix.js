@@ -20,6 +20,7 @@ import { initPlane } from './flight.js';
 import { IronBrain } from './aitakedown.js';
 import { box, wall, solid, shell } from './casinobh.js';
 import { MARGIN_CALL } from './hollow.js';
+import { COLD_STORAGE, INSIDER_TRADING } from './hollow2.js';
 
 const GOLD = 0xd4af37, GOLDS = '#d4af37';
 export const EQX_PAY = 1500000;
@@ -189,6 +190,7 @@ export const EQX = [
     outro: '' },
 ];
 EQX.push(MARGIN_CALL);   // Part Two (hollow.js): the FBI raid, the escape, the Hollow
+EQX.push(COLD_STORAGE, INSIDER_TRADING); // (hollow2.js): the evidence warehouse, then Priya on the Metrorail
 export const EQX_ICON = '🏛️';
 
 // ---------------------------------------------------------------- Whright in the cabin: a brawler

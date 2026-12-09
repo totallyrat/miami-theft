@@ -119,6 +119,7 @@ export class Player {
     if (G.endRoad && G.endRoad.mode) { G.endRoad.playerStep(dt); return; } // at Tony's screen (planning / the crew line-up)
     if (G.bases && G.bases.riding) { c.animate(dt); return; } // riding a base lift
     if (G.elevator && G.elevator.active) return; // in an elevator cabin (elevator.js stands us at the panel)
+    if (G.metro && G.metro.riding) return; // aboard a Metrorail train (metro.js carries us)
     if (G.ride && G.ride.active) { G.ride.update(dt, input); return; } // a passenger in a friend's car
     if (this.trans) { this.updateTransition(dt); this.char.weapon = null; return; }
     if (this.activity && !c.vehicle) { this.updateActivity(dt, input); return; }
@@ -657,6 +658,7 @@ export class Player {
   // waking up in hospital / walking out of custody: out of every interior, and out of a friend's car
   leaveInteriors() {
     if (G.ride && G.ride.active) G.ride.cur = null;
+    if (G.metro) G.metro.leave();
     if (G.heists) G.heists.dropLevel();
     if (G.garage && G.garage.interior) G.garage.close();
     if (G.bases && G.bases.at) G.bases.exitQuiet();
@@ -668,6 +670,7 @@ export class Player {
   // ------------------------------------------------------------ camera
   updateCamera(dt, look, input) {
     if (this.cinematic) return; // a cutscene / auto-park owns the camera
+    if (G.metro && G.metro.riding) { G.metro.camera(dt, look); return; } // riding the Metrorail: orbit the train
     const c = this.char, v = c.vehicle || (G.ride && G.ride.vehicle());
     const cam = G.camera;
     const sensY = G.save.data.settings.invertY ? -1 : 1;

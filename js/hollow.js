@@ -372,11 +372,13 @@ function portrait(c, x, y, s, suit, skin, hair) {
   c.fillStyle = skin; c.beginPath(); c.ellipse(x, y + s * 0.25, s * 0.36, s * 0.46, 0, 0, Math.PI * 2); c.fill();
   c.fillStyle = hair; c.beginPath(); c.ellipse(x, y - s * 0.1, s * 0.38, s * 0.2, 0, Math.PI, 0); c.fill();
 }
+export const SLIDES = {};
 function drawScreen(c, kind, t, k = 0) {
   c.save();
   c.fillStyle = '#000'; c.fillRect(0, 0, SW, SH);
   c.textAlign = 'center'; c.textBaseline = 'middle';
   if (kind === 'off') { c.restore(); return; }
+  if (SLIDES[kind]) { SLIDES[kind](c, t, k); c.restore(); return; } // later chapters' slides (hollow2.js)
   if (kind === 'boot') {
     const g = c.createRadialGradient(SW / 2, SH / 2, 10, SW / 2, SH / 2, SW / 2); g.addColorStop(0, '#16120a'); g.addColorStop(1, '#000'); c.fillStyle = g; c.fillRect(0, 0, SW, SH);
     c.shadowColor = '#ffcf5a'; c.shadowBlur = 30 * k; c.fillStyle = `rgba(255,215,122,${Math.min(1, k * 1.6)})`; c.font = '900 92px Georgia, serif'; c.fillText('EQUALIX', SW / 2, SH / 2 - 26);
@@ -413,8 +415,8 @@ function drawScreen(c, kind, t, k = 0) {
     c.strokeStyle = 'rgba(212,175,55,0.12)'; c.lineWidth = 1; for (let x = 0; x < SW; x += 32) { c.beginPath(); c.moveTo(x, 0); c.lineTo(x, SH); c.stroke(); } for (let y = 0; y < SH; y += 32) { c.beginPath(); c.moveTo(0, y); c.lineTo(SW, y); c.stroke(); }
     c.textAlign = 'left'; c.fillStyle = '#9a8f78'; c.font = 'bold 18px Helvetica'; c.fillText('NEXT OPERATION', 40, 44);
     c.fillStyle = '#ffd77a'; c.font = '900 58px Georgia, serif'; c.fillText('COLD STORAGE', 40, 100);
-    c.fillStyle = '#e8e4d6'; c.font = '22px Helvetica, Arial, sans-serif'; c.fillText('FBI Evidence Warehouse · Port of Miami', 40, 146);
-    c.fillStyle = '#b8b2a0'; c.font = '19px Helvetica, Arial, sans-serif'; c.fillText('Target: 6 Equalix hard drives, seized in the raid', 40, 184); c.fillText('Shelf 14-C, cage 3. Two guards, cameras, a dog (probably).', 40, 212);
+    c.fillStyle = '#e8e4d6'; c.font = '22px Helvetica, Arial, sans-serif'; c.fillText('FBI Evidence Warehouse · Allapattah Docks', 40, 146);
+    c.fillStyle = '#b8b2a0'; c.font = '19px Helvetica, Arial, sans-serif'; c.fillText('Target: 6 Equalix hard drives, seized in the raid', 40, 184); c.fillText('Cage 3, shelf 14-C. Agents, cameras, a dog (probably).', 40, 212);
     // the warehouse, drawn like a blueprint
     c.strokeStyle = '#ffd77a'; c.lineWidth = 2; c.strokeRect(640, 40, 330, 200); c.strokeRect(660, 60, 120, 80); c.strokeRect(800, 60, 150, 160); c.strokeRect(660, 160, 120, 60);
     c.fillStyle = '#ff2a2a'; c.beginPath(); c.arc(875, 140, 9 + Math.sin(t * 5) * 2, 0, Math.PI * 2); c.fill();
@@ -606,9 +608,10 @@ export class Hollow {
     const scr = new THREE.Mesh(new THREE.PlaneGeometry(SCR.w, SCR.h), new THREE.MeshBasicMaterial({ map: this.stex, toneMapped: false }));
     scr.position.set(B2.ox, SCR.y, B2.oz + SCR.z); b2.group.add(scr);
     this.lv = { b1, b2, b3 };
-    this.show(this.home ? 'next' : this.open ? 'idle' : 'off');
+    this.show(this.home ? this.homeSlide() : this.open ? 'idle' : 'off');
     return this.lv;
   }
+  homeSlide() { return (G.p2 && G.p2.slide()) || 'next'; }
   lightsOn(b2, n) { b2.banks.forEach((m, i) => { m.visible = i < n; }); b2.lights.length = 0; for (let i = 0; i < n; i++) b2.lights.push(...b2.bankLights[i]); }
   show(kind, k = 0) { this.ensure(); this.slide = kind; this.slideK = k; drawScreen(this.sctx, kind, G.t || 0, k); this.stex.needsUpdate = true; }
   floorOf() { const I = G.player.interior; if (!I || !I.hollow || !this.lv) return null; return I === this.lv.b1 ? 'b1' : I === this.lv.b2 ? 'b2' : I === this.lv.b3 ? 'b3' : null; }
@@ -803,12 +806,16 @@ export class Hollow {
     const want = dd < 4.5 ? Math.atan2(pc.x - j.x, pc.z - j.z) : Math.PI;
     j.yaw += angDiff(want, j.yaw) * Math.min(1, dt * 3);
     j.pose.activity = dd < 4.5 ? 'listen' : 'think';
+    const nx = G.p2 && G.p2.nextChapter();
+    if (nx && dd < 2.6) { G.places.setPrompt(`Talk to Jeffery · ${nx.title}`, () => G.p2.start(nx)); return; }
     if (dd < 2.4) G.places.setPrompt('Talk to Jeffery', () => {
       const lines = this.jeffLines(), i = (this.jeffI = ((this.jeffI || 0) + 1) % lines.length);
       G.ui.speech(j, lines[i]); j.pose.activity = 'talk'; j.pose.style = i % 4;
     });
   }
   jeffLines() {
+    const more = G.p2 && G.p2.jeffLines();
+    if (more) return more;
     return [
       "I keep refreshing the news, and it keeps calling me 'missing'. I don't love it, but honestly? I don't hate it either.",
       "Meridian Private Trust. I've called everybody I know, and nobody has ever heard of them. Nobody! That's not normal, that's terrifying.",
@@ -1429,3 +1436,6 @@ export const MARGIN_CALL = {
   get steps() { return G.hollow ? G.hollow.marginSteps : []; },
   outro: '',
 };
+
+// what the later chapters (hollow2.js) borrow: the camera moves, the floors, the cast
+export const P2 = { dolly, track, cut, glide, talk, until, tw8, go, fly, local, ticker, portrait, rr, B1, B2, B3, ELEV, JEFF, FEDS, fed, GOLD, GOLDS, J, JP, you, lw, HX, HZ, PADC, LIFTC, LIFTH, SW, SH, ease, easeIn, easeOut };

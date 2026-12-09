@@ -57,6 +57,21 @@ function slots(c, step, clear, margin = 1.2) {
 const at = (c, lx, lz) => { const [x, z] = poiToWorld(c.S, lx, lz); return { x, z }; };
 
 const LOOKS = {
+  // the FBI's evidence warehouse (Equalix chapter 12): pale concrete, one steel door, a roller door and cameras everywhere
+  evidence(c) {
+    const { hw, hd, H, dx } = c;
+    body(c, 0xb9b6ad, 0x8f8c84, 0.5);
+    for (let x = -hw + 2; x < hw - 1; x += 4) D(c, x - 0.12, Y0, hd, x + 0.12, H, hd + 0.1, 0xa5a29a);
+    const r0 = -hw + 2.2, r1 = Math.min(r0 + 6, dx - 3);
+    roller(c, r0, r1, 4.6, 0x7d838a);
+    door(c, dx, 1.3, 2.4, 0x2f3338, 0x8f8c84);
+    D(c, dx - 0.4, 2.75, hd, dx + 0.4, 2.95, hd + 0.45, 0xfff2cc, F.EMIT);
+    B(c, -hw + 0.8, H - 2.3, hd, hw - 0.8, H - 0.8, hd + 0.25, 0x1b2a44);
+    letters(c, 'FEDERAL EVIDENCE STORAGE', H - 2.15, c.hw * 2 - 3, 1.1, 0xf2f2f2, F.EMIT, 0.28);
+    for (const x of [-hw + 0.6, hw - 0.6, dx + 1.1]) { D(c, x - 0.15, H - 3.1, hd + 0.05, x + 0.15, H - 2.9, hd + 0.5, 0xe8e8e8); D(c, x - 0.05, H - 3.06, hd + 0.5, x + 0.05, H - 2.96, hd + 0.52, 0xff3030, F.EMIT); }
+    D(c, dx + 1.0, 1.2, hd, dx + 1.35, 1.6, hd + 0.08, 0x1a1a1a); D(c, dx + 1.1, 1.3, hd + 0.08, dx + 1.25, 1.45, hd + 0.09, 0x30ff60, F.EMIT); // card reader
+    D(c, -hw + 2, c.top - 0.6, -hd + 2, -hw + 4.2, c.top + 0.7, -hd + 3.4, 0x9aa0a6);
+  },
   // Salazar's warehouse: navy corrugated steel, a roller door, the walk-in door on the right, BARRACUDA IMPORTS in cyan
   warehouse(c) {
     const { hw, hd, H, dx } = c;

@@ -1007,3 +1007,7 @@ body.scope::before { content: ''; position: fixed; left: 50%; top: 50%; width: 5
 .pban em { font-style: normal; font-size: 11px; opacity: 0.5; align-self: flex-start; }
 .pban:active { transform: scale(0.97); }
 @media (prefers-reduced-motion: reduce) { #phone, #phone.open { transition-duration: 0.01s; } }
+
+/* ---------------------------------------------------------------- Metrorail line (next train / riding) */
+#metroHud { display: none; position: absolute; left: 50%; bottom: calc(132px + var(--sab)); transform: translateX(-50%); background: rgba(0, 0, 0, 0.82); border-left: 4px solid #ff7b1a; color: #fff; padding: 6px 12px; font-size: 13px; white-space: nowrap; max-width: 86vw; overflow: hidden; text-overflow: ellipsis; animation: nvin 0.25s ease-out; }
+#metroHud b { color: #ffb36b; }

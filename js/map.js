@@ -283,6 +283,7 @@ export const SPOTS = [
   { id: 'safe1', look: 'loft', name: 'Wynwood loft', x: -300, z: -600, arch: ['loft', 'warehouse'], min: 10, max: 32, H: 12 },
   { id: 'safe2', look: 'boathouse', name: 'Coconut Grove boathouse', x: -50, z: 800, arch: ['house'], min: 9, max: 26, H: 4.8 },
   { id: 'safe3', look: 'garage', name: 'Allapattah garage', x: -900, z: -500, arch: ['warehouse', 'garage', 'shops'], min: 12, max: 32, H: 6.2 },
+  { id: 'fbiev', look: 'evidence', name: 'Federal Evidence Storage', x: -1178, z: -799, arch: ['warehouse'], min: 18, max: 40, H: 9 }, // Equalix Part Two, chapter 12
 ];
 // Auto Shops: placed with "soft" reservations so the city around them keeps its layout
 const AUTOSHOPS = [
