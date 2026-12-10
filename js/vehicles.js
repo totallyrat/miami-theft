@@ -48,7 +48,7 @@ export const VEH = {
   bmx: { name: 'BMX Bandit', model: 'bmx', kind: 'bike', cls: 'Bikes', price: 400, max: 13, acc: 4, grip: 9, steer: 0.75, len: 1.6, wid: 0.6, hp: 200, traffic: 0, cols: NEON, trick: 1, bal: 1.15, margin: 0.55, lift: 8, gk: 5, damp: 3.4 },
   scooter: { name: 'Zoomer 50', model: 'scooter', kind: 'bike', cls: 'Bikes', price: 1200, max: 20, acc: 6, grip: 9, steer: 0.7, len: 1.8, wid: 0.7, hp: 300, traffic: 2, cols: [0xff8fb8, 0x9ad9f5, 0xfff3b0, 0xffffff], trick: 2, bal: 1.05, margin: 0.4, lift: 7, gk: 6, damp: 3 },
   dirt: { name: 'Dirt Viper 250', model: 'dirt', kind: 'bike', cls: 'Bikes', price: 5500, max: 36, acc: 12, grip: 9, steer: 0.68, len: 2.1, wid: 0.8, hp: 400, traffic: 1, cols: [0xff7b3a, 0x3dff8b, 0x3a86ff, 0xffe14d], trick: 6, bal: 1.2, margin: 0.5, lift: 10, gk: 6, damp: 3.2 },
-  chopper: { name: 'Highway Hog', model: 'chopper', kind: 'bike', cls: 'Bikes', price: 14000, max: 43, acc: 11, grip: 8, steer: 0.55, len: 2.5, wid: 0.9, hp: 600, traffic: 1, cols: [0x111111, 0xd62828, 0x6d6875], trick: 5, bal: 1.0, margin: 0.28, lift: 9, gk: 7.5, damp: 2.4 },
+  chopper: { name: 'Highway Hog', model: 'chopper', kind: 'bike', cls: 'Bikes', price: 14000, max: 43, acc: 11, grip: 8, steer: 0.55, len: 2.5, wid: 0.9, hp: 600, traffic: 1, cols: [0x111111, 0xd62828, 0x6d6875, 0xd99a2b], trick: 5, bal: 1.0, margin: 0.28, lift: 9, gk: 7.5, damp: 2.4 },
   naked: { name: 'Street Fighter 600', model: 'naked', kind: 'bike', cls: 'Bikes', price: 9000, max: 48, acc: 15, grip: 10, steer: 0.65, len: 2.1, wid: 0.8, hp: 450, traffic: 1, cols: CAR_COLS, trick: 8, bal: 1.18, margin: 0.4, lift: 11, gk: 6.5, damp: 2.8 },
   sport: { name: 'Ninjette R', model: 'sport', kind: 'bike', cls: 'Bikes', price: 16000, max: 58, acc: 18, grip: 10.5, steer: 0.62, len: 2.1, wid: 0.8, hp: 450, traffic: 1, cols: [0x3dff8b, 0xff2fa0, 0x3a86ff, 0xd62828, 0x111111], trick: 12, bal: 1.15, margin: 0.33, lift: 12, gk: 7, damp: 2.4 },
   superbike: { name: 'Hyperion R1', model: 'superbike', kind: 'bike', cls: 'Bikes', price: 42000, max: 70, acc: 24, grip: 11, steer: 0.6, len: 2.1, wid: 0.8, hp: 500, traffic: 0, cols: [0x111111, 0xffffff, 0x29f0ff, 0xff2fa0], trick: 20, bal: 1.15, margin: 0.28, lift: 14, gk: 7.5, damp: 2.2 },
@@ -58,6 +58,12 @@ export const VEH = {
   // ---------------------------------------------------- boats (the Moray's tender lives in her moon pool: moray.js / port.js)
   speedboat: { name: 'Riptide 32', model: 'speedboat', kind: 'boat', cls: 'Boats', price: 0, max: 31, acc: 8.5, grip: 1, steer: 1, len: 7.4, wid: 2.6, hp: 1400, traffic: 0, cols: [0x1d3f8a, 0x14161c, 0xd62828, 0x0f7a6a], open: true, seat: [0.5, 0.86, -1.3] },
   halcyon: { name: 'Halcyon AH-4', model: 'exheli', kind: 'heli', fly: true, cls: 'Aircraft', price: 0, max: 46, acc: 9, grip: 1, steer: 1, len: 9.6, wid: 2.4, hp: 1800, traffic: 0, cols: [0x14161c, 0xf4f6f5, 0x1d3f8a, 0x7a1f2b], seat: [0.45, 1.22, 0.72], climb: 9, sink: 8 },
+  // imported low-poly cars (assets/models_sf.bin, credits in the README); alt = the stand-in if that pack didn't load.
+  // Kept at the end: the network sends vehicle types by their index in VEH
+  boxer: { name: 'Biscayne Boxer', model: 'sf_sedan', alt: 'sedan', kind: 'car', cls: 'Economy', price: 5200, max: 34, acc: 8.5, grip: 7, steer: 0.62, len: 4.1, wid: 1.65, hp: 750, traffic: 7, cols: CAR_COLS, seat: [0.38, 0.55, 0.1] },
+  fastback: { name: 'Overtown Fastback', model: 'sf_car1', alt: 'coupe', kind: 'car', cls: 'Sport', price: 11000, max: 44, acc: 12, grip: 7.8, steer: 0.62, len: 4.45, wid: 1.8, hp: 800, traffic: 5, cols: CAR_COLS, seat: [0.4, 0.42, -0.05] },
+  hauler: { name: 'Homestead Hauler', model: 'sf_car2', alt: 'pickup', kind: 'car', cls: 'Utility', price: 12500, max: 37, acc: 9.5, grip: 6.5, steer: 0.55, len: 5.1, wid: 1.95, hp: 1000, traffic: 5, cols: CAR_COLS, seat: [0.45, 0.85, 0.3] },
+  liftback: { name: 'Kendall Liftback', model: 'sf_car4', alt: 'sedan', kind: 'car', cls: 'Economy', price: 6800, max: 37, acc: 9, grip: 7, steer: 0.6, len: 4.75, wid: 1.8, hp: 800, traffic: 6, cols: CAR_COLS, seat: [0.4, 0.52, 0.0] },
 };
 for (const k in VEH) { VEH[k].id = k; if (RACE_CARS[k]) { VEH[k].max = RACE_CARS[k].top; VEH[k].race = true; } }
 // who you can see sitting inside: cars (see-through windows), open cars, bikes, the flyable helicopters

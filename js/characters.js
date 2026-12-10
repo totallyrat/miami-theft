@@ -8,10 +8,11 @@ import { MAT } from './render.js';
 
 // ---------------------------------------------------------------- who exists
 // Real textured people (assets/people.bin + assets/people/*.jpg, built from Models/NPCs by tools/convert_models.py)
-export const CITIZENS = ['cit01', 'cit02', 'cit03', 'cit04', 'cit05', 'cit06', 'cit07', 'cit08', 'cit09', 'cit10', 'cit11', 'cit12', 'cit13', 'cit14'];
+export const CITIZENS = ['cit01', 'cit02', 'cit03', 'cit04', 'cit05', 'cit06', 'cit07', 'cit08', 'cit09', 'cit10', 'cit11', 'cit12', 'cit13', 'cit14', 'cit15']; // cit15: models_sf.bin
 export const HOMIES = ['homie1', 'homie2', 'homie3'];          // San Fuerarara, the Fuera Streets gang
 export const STORY_PEOPLE = ['tony', 'reba', 'boss', 'gangster', 'crew'];
-export const ALL_PEOPLE = ['male', 'female', 'cop', 'swat', ...CITIZENS, ...HOMIES, ...STORY_PEOPLE];
+// net.js sends models as an index into this list: newer people go at the end, so older builds still agree
+export const ALL_PEOPLE = ['male', 'female', 'cop', 'swat', ...CITIZENS.slice(0, 14), ...HOMIES, ...STORY_PEOPLE, ...CITIZENS.slice(14)];
 const CAP = { male: 12, female: 12, cop: 40, swat: 24, pedA: 24, pedB: 24, pedC: 24, pedD: 24, tony: 6, reba: 6, boss: 8, gangster: 24, crew: 10, homie1: 20, homie2: 20, homie3: 20 };
 for (const c of CITIZENS) CAP[c] = 12;
 // a model that failed to load falls back to the old procedural people

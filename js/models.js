@@ -823,7 +823,13 @@ export function vehicleGeo(name) {
   GEO[name] = b.build();
   return GEO[name];
 }
-export function bikeInfo(name) { vehicleGeo(name); return BIKE_INFO[name]; }
+// an imported bike (models_sf.bin) keeps the procedural one's info but brings its own seat, bars and wheels
+export function bikeInfo(name) {
+  vehicleGeo(name);
+  const o = MODELS[name] && MODELS[name].bike;
+  if (!o) return BIKE_INFO[name];
+  return BIKE_INFO['_m:' + name] || (BIKE_INFO['_m:' + name] = Object.assign({}, BIKE_INFO[name], o));
+}
 
 // police light bar for the imported police car (flashing done via a second instanced mesh)
 export function lightbarGeo() {

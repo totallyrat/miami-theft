@@ -1,0 +1,386 @@
+{
+ "sf_sedan": {
+  "tris": 6346,
+  "dims": [
+   1.907667478753917,
+   1.8294913313587002,
+   4.1
+  ],
+  "wheels": [
+   "wheelFL",
+   "wheelFR",
+   "wheelRL",
+   "wheelRR"
+  ],
+  "paint": null,
+  "counts": null,
+  "pivots": {
+   "body": [
+    0,
+    0,
+    0
+   ],
+   "lod": [
+    0,
+    0,
+    0
+   ],
+   "wheelFL": [
+    0.6665,
+    0.3009,
+    1.2525
+   ],
+   "wheelFR": [
+    -0.6666,
+    0.3009,
+    1.2525
+   ],
+   "wheelRL": [
+    0.6665,
+    0.3009,
+    -1.055
+   ],
+   "wheelRR": [
+    -0.6666,
+    0.3009,
+    -1.055
+   ]
+  },
+  "hipY": null,
+  "wrist": null,
+  "credit": {
+   "title": "Low-Poly Sedan car",
+   "author": "scailman",
+   "url": "https://sketchfab.com/3d-models/aeb2699532b4402e8b75ec8888b800b9",
+   "license": "CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)",
+   "changes": "scaled, re-centred, texture colours baked into vertex colours, wheels/limbs split into parts, quantised"
+  }
+ },
+ "sf_car1": {
+  "tris": 1247,
+  "dims": [
+   1.8266150774757293,
+   1.3164219942732238,
+   4.450000000000001
+  ],
+  "wheels": [
+   "wheelFL",
+   "wheelFR",
+   "wheelRL",
+   "wheelRR"
+  ],
+  "paint": "grey 0.41",
+  "counts": null,
+  "pivots": {
+   "body": [
+    0,
+    0,
+    0
+   ],
+   "lod": [
+    0,
+    0,
+    0
+   ],
+   "wheelFL": [
+    0.7354,
+    0.3452,
+    1.3614
+   ],
+   "wheelFR": [
+    -0.7357,
+    0.3452,
+    1.3614
+   ],
+   "wheelRL": [
+    0.7354,
+    0.3452,
+    -1.1621
+   ],
+   "wheelRR": [
+    -0.7357,
+    0.3452,
+    -1.1621
+   ]
+  },
+  "hipY": null,
+  "wrist": null,
+  "credit": {
+   "title": "low-poly Cars",
+   "author": "MaX3Dd",
+   "url": "https://sketchfab.com/3d-models/a6052152abde4da1bb103f09eb1b8b7c",
+   "license": "CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)",
+   "changes": "scaled, re-centred, texture colours baked into vertex colours, wheels/limbs split into parts, quantised"
+  }
+ },
+ "sf_car2": {
+  "tris": 1810,
+  "dims": [
+   2.2540810553933937,
+   1.8316916730571307,
+   5.1
+  ],
+  "wheels": [
+   "wheelFL",
+   "wheelFR",
+   "wheelRL",
+   "wheelRR"
+  ],
+  "paint": "grey 0.33",
+  "counts": null,
+  "pivots": {
+   "body": [
+    0,
+    0,
+    0
+   ],
+   "lod": [
+    0,
+    0,
+    0
+   ],
+   "wheelFL": [
+    0.8044,
+    0.4149,
+    1.6388
+   ],
+   "wheelFR": [
+    -0.8044,
+    0.4149,
+    1.6388
+   ],
+   "wheelRL": [
+    0.8044,
+    0.4164,
+    -1.4522
+   ],
+   "wheelRR": [
+    -0.8044,
+    0.4164,
+    -1.4522
+   ]
+  },
+  "hipY": null,
+  "wrist": null,
+  "credit": {
+   "title": "low-poly Cars",
+   "author": "MaX3Dd",
+   "url": "https://sketchfab.com/3d-models/a6052152abde4da1bb103f09eb1b8b7c",
+   "license": "CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)",
+   "changes": "scaled, re-centred, texture colours baked into vertex colours, wheels/limbs split into parts, quantised"
+  }
+ },
+ "sf_car4": {
+  "tris": 578,
+  "dims": [
+   1.7899291395509085,
+   1.4372424277805553,
+   4.75
+  ],
+  "wheels": [
+   "wheelFL",
+   "wheelFR",
+   "wheelRL",
+   "wheelRR"
+  ],
+  "paint": "grey 0.24",
+  "counts": null,
+  "pivots": {
+   "body": [
+    0,
+    0,
+    0
+   ],
+   "lod": [
+    0,
+    0,
+    0
+   ],
+   "wheelFL": [
+    0.7163,
+    0.3361,
+    1.4076
+   ],
+   "wheelFR": [
+    -0.7163,
+    0.3361,
+    1.4076
+   ],
+   "wheelRL": [
+    0.7163,
+    0.3361,
+    -1.4306
+   ],
+   "wheelRR": [
+    -0.7163,
+    0.3361,
+    -1.4306
+   ]
+  },
+  "hipY": null,
+  "wrist": null,
+  "credit": {
+   "title": "low-poly Cars",
+   "author": "MaX3Dd",
+   "url": "https://sketchfab.com/3d-models/a6052152abde4da1bb103f09eb1b8b7c",
+   "license": "CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)",
+   "changes": "scaled, re-centred, texture colours baked into vertex colours, wheels/limbs split into parts, quantised"
+  }
+ },
+ "chopper": {
+  "tris": 5560,
+  "dims": [
+   0.5808520044582992,
+   1.3560135803920965,
+   2.4499999999999993
+  ],
+  "wheels": [
+   "wheelF",
+   "wheelR"
+  ],
+  "paint": "tank 119 tris",
+  "counts": null,
+  "pivots": {
+   "body": [
+    0,
+    0,
+    0
+   ],
+   "lod": [
+    0,
+    0,
+    0
+   ],
+   "wheelF": [
+    0.011,
+    0.3419,
+    0.8831
+   ],
+   "wheelR": [
+    0.011,
+    0.3279,
+    -0.8437
+   ]
+  },
+  "hipY": null,
+  "wrist": null,
+  "credit": {
+   "title": "Low Poly Motorcycle 001",
+   "author": "ROH3D (roh3d)",
+   "url": "https://sketchfab.com/3d-models/38a3b1f8cdb24a049d2430520eb9882a",
+   "license": "CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)",
+   "changes": "scaled, re-centred, texture colours baked into vertex colours, wheels/limbs split into parts, quantised"
+  }
+ },
+ "speedboat": {
+  "tris": 3700,
+  "dims": [
+   2.9533574640750886,
+   2.472005504369736,
+   7.4
+  ],
+  "wheels": [],
+  "paint": "hull 1555 tris",
+  "counts": null,
+  "pivots": {
+   "body": [
+    0,
+    0,
+    0
+   ]
+  },
+  "hipY": null,
+  "wrist": null,
+  "credit": {
+   "title": "Speedboat / Racing Motor Boat - Low Poly",
+   "author": "wallstreetgoat",
+   "url": "https://sketchfab.com/3d-models/b14f55c6133447b483a96730f3f61a24",
+   "license": "CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)",
+   "changes": "scaled, re-centred, texture colours baked into vertex colours, wheels/limbs split into parts, quantised"
+  }
+ },
+ "cit15": {
+  "tris": 3620,
+  "dims": null,
+  "wheels": null,
+  "paint": null,
+  "counts": {
+   "torso": 2070,
+   "uarmL": 39,
+   "farmL": 450,
+   "uarmR": 39,
+   "farmR": 450,
+   "thighL": 74,
+   "shinL": 212,
+   "thighR": 74,
+   "shinR": 212
+  },
+  "pivots": {
+   "torso": [
+    0.0,
+    0.882,
+    0.0
+   ],
+   "uarmL": [
+    0.20785374491142178,
+    1.4094,
+    -0.06488323379275017
+   ],
+   "farmL": [
+    0.24030104572721167,
+    1.1340000000000001,
+    -0.0663308719653716
+   ],
+   "uarmR": [
+    -0.20785374491142172,
+    1.4094,
+    -0.0648833559808441
+   ],
+   "farmR": [
+    -0.24030104572721164,
+    1.1340000000000001,
+    -0.06633096924923791
+   ],
+   "thighL": [
+    0.08937820539143827,
+    0.882,
+    0.0
+   ],
+   "shinL": [
+    0.11052546711757362,
+    0.49500000000000005,
+    0.003739184280991674
+   ],
+   "thighR": [
+    -0.08937820539143829,
+    0.882,
+    0.0
+   ],
+   "shinR": [
+    -0.11052546711757359,
+    0.49500000000000005,
+    0.003739141233575639
+   ]
+  },
+  "hipY": 0.882,
+  "wrist": [
+   [
+    0.2519165368580377,
+    0.9546267380054438,
+    -0.05013649956800394
+   ],
+   [
+    -0.25191653685803783,
+    0.9546267380054437,
+    -0.05013658288116066
+   ]
+  ],
+  "credit": {
+   "title": "Man In Suit",
+   "author": "jetsu",
+   "url": "https://sketchfab.com/3d-models/7668c90721144544b3a929edf9eeac9c",
+   "license": "CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)",
+   "changes": "scaled, re-centred, texture colours baked into vertex colours, wheels/limbs split into parts, quantised"
+  }
+ }
+}

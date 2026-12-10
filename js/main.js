@@ -94,7 +94,15 @@ async function boot() {
   if (R.ultra && !R.q.perf) { setLoad(0.7, 'Polishing Ultra models...'); await loadModelPack('assets/models_ultra.bin', null, true); }
   buildPedModels(); // old blocky people: only a fallback now
   setLoad(0.75, 'Casting real people...');
+  // the imported cars, the Highway Hog, the Riptide and the suited man (tools/sketchfab_convert.py): downloads alongside people.bin
+  const sfPack = loadModelPack('assets/models_sf.bin').catch((e) => console.warn('models_sf.bin failed, using stand-ins', e));
   try { await loadModelPack('assets/people.bin'); } catch (e) { console.warn('people.bin failed, using fallback people', e); }
+  await sfPack;
+  for (const k in VEH) {
+    const d = VEH[k], M = MODELS[d.model];
+    if (!M && d.alt) { d.model = d.alt; delete d.seat; } // no pack: the procedural stand-in (and its seat)
+    else if (M && M.seat) d.seat = M.seat;     // the pack's boat sits you at its own helm
+  }
   setLoad(0.8, 'Hiring pedestrians...');
   await nextFrame();
   G.input = new Input($('game'));
