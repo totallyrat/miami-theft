@@ -795,15 +795,22 @@ export class Bases {
       root.querySelector('#bsell').addEventListener('click', () => { G.ui.closeDialog(); this.sellPlane(B, pv); });
     });
   }
-  sellPlane(B, pv) {
-    const list = this.myPlanes(B), rec = pv.planeRec, i = list.indexOf(rec);
-    if (i < 0 || pv.removed || pv.driver) return;
-    const n = this.sellValue(rec);
+  sellPlane(B, pv) { if (!pv.removed && !pv.driver) this.sellRec(B, pv.planeRec); }
+  // sell one of yours by its record: from the hangar floor, or from the phone (even if it isn't standing in its bay)
+  sellRec(B, rec) {
+    const list = this.myPlanes(B), i = list.indexOf(rec);
+    if (i < 0) return false;
+    const o = this.outPlanes.get(rec);
+    if (o && !o.removed && !o.destroyed) { G.ui.toast('🛩️ That one is out flying right now', 2500); return false; }
+    const pv = this.planes.find((p) => p.planeRec === rec);
+    if (pv && pv.driver) return false;
+    const n = this.sellValue(rec), name = (VEH[rec.type] && VEH[rec.type].name) || 'plane';
     list.splice(i, 1); this.outPlanes.delete(rec);
-    this.planes = this.planes.filter((p) => p !== pv); G.vehicles.remove(pv);
-    G.save.addMoney(n); if (G.qb) G.qb.log(n, 'Aircraft broker', pv.def.name, 'in');
+    if (pv) { this.planes = this.planes.filter((p) => p !== pv); G.vehicles.remove(pv); }
+    G.save.addMoney(n); if (G.qb) G.qb.log(n, 'Aircraft broker', name, 'in');
     G.save.dirty(); bus.emit('sound', 'cash');
-    G.ui.toast(`💰 Sold the ${pv.def.name} for ${fmtMoney(n)}. The bay's free`, 3000);
+    G.ui.toast(`💰 Sold the ${name} for ${fmtMoney(n)}. The bay's free`, 3000);
+    return true;
   }
   buyHeli(B, paint) {
     const d = G.save.data, list = this.myPlanes(B), i = list.length, bay = B.inside.hangar.mine.find((b) => !this.bayTaken(b));

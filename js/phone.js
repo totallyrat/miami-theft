@@ -603,12 +603,14 @@ export class Phone {
       if (!Bs.owned(B)) continue;
       Bs.myPlanes(B).forEach((r, i) => {
         const d = VEH[r.type];
-        if (!d || d.kind !== 'heli') return;
+        if (!d) return;
         const o = Bs.outPlanes.get(r), out = o && !o.removed && !o.destroyed;
-        rows.push(`<div class="zcard">${sw(r.paint)}<div><b>${escapeHtml(d.name)}</b><small>${escapeHtml(B.name)} hangar · bay ${i + 1}</small></div>${out ? '<span class="tick">Out</span>' : `<button class="zbuy" data-a="zheli" data-v="${escapeHtml(B.id)}:${i}">Deliver</button>`}</div>`);
+        const k = `${B.id}:${i}`, sell = `<button class="zbuy" data-a="zsell" data-v="${escapeHtml(k)}">${this.sellArm === k ? 'Tap again to sell' : 'Sell ' + fmtMoney(Bs.sellValue(r))}</button>`;
+        const fly = d.kind === 'heli' && !out ? `<button class="zbuy" data-a="zheli" data-v="${escapeHtml(k)}">Deliver</button>` : '';
+        rows.push(`<div class="zcard">${sw(r.paint)}<div><b>${escapeHtml(d.name)}</b><small>${escapeHtml(B.name)} hangar · bay ${i + 1}</small></div>${out ? '<span class="tick">Out</span>' : fly + sell}</div>`);
       });
     }
-    return rows.length ? `<div class="zcg">🚁 <b>Aircraft</b> <small class="muted">a pilot flies it to the nearest clear spot</small></div>${rows.join('')}` : '';
+    return rows.length ? `<div class="zcg">🚁 <b>Aircraft</b> <small class="muted">helicopters: a pilot flies it to the nearest clear spot · sell to free a hangar bay</small></div>${rows.join('')}` : '';
   }
 
   r_ryder() { return G.ryder ? G.ryder.html() : ''; }
@@ -1087,6 +1089,13 @@ export class Phone {
       case 'zheli': {
         if (v === 'moray') { const l = G.moray.callHeli(); if (l && l[0]) G.ui.toast('⚓ Ruiz: "' + l[0] + '"', 4200); }
         else { const k = v.lastIndexOf(':'); G.bases.deliverHeli(v.slice(0, k), +v.slice(k + 1)); }
+        this.render(); break;
+      }
+      case 'zsell': { // two taps: arm, then sell
+        if (this.sellArm !== v) { this.sellArm = v; this.render(); break; }
+        this.sellArm = null;
+        const k = v.lastIndexOf(':'), B = G.bases.byId(v.slice(0, k)), rec = B && G.bases.myPlanes(B)[+v.slice(k + 1)];
+        if (rec) G.bases.sellRec(B, rec);
         this.render(); break;
       }
       case 'ryreq': { const err = G.ryder.request(G.ryder.list[+v]); if (err) G.ui.toast('🚗 ' + err, 3200); this.render(); break; }
