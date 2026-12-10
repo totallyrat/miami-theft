@@ -76,6 +76,9 @@ export function randomTrafficType() {
   return 'sedan';
 }
 
+// interiors (base hangars, garages, offices) are built far outside the map: the map-edge rules don't apply in there,
+// or a plane parked in a hangar gets dragged out over the sea
+const offMap = (x, z) => x > WORLD.maxX + 500 || x < WORLD.minX - 500 || z > WORLD.maxZ + 500 || z < WORLD.minZ - 500;
 const _col = { x: 0, z: 0, nx: 0, nz: 0, hit: 0 };
 const _fw = new THREE.Vector3(), _upv = new THREE.Vector3(), _lf = new THREE.Vector3(), _up = new THREE.Vector3(0, 1, 0);
 const _hip = new THREE.Vector3();
@@ -541,7 +544,7 @@ export class Vehicle {
     if (this.destroyed) return;
     // the edge of the map turns you around
     const m = 40;
-    if (this.x < WORLD.minX + m || this.x > WORLD.maxX - m || this.z < WORLD.minZ + m || this.z > WORLD.maxZ - m) {
+    if (!offMap(this.x, this.z) && (this.x < WORLD.minX + m || this.x > WORLD.maxX - m || this.z < WORLD.minZ + m || this.z > WORLD.maxZ - m)) {
       this.x = clamp(this.x, WORLD.minX + m, WORLD.maxX - m); this.z = clamp(this.z, WORLD.minZ + m, WORLD.maxZ - m);
       const cx = -this.x, cz = -this.z, l = Math.hypot(cx, cz) || 1, sp = Math.hypot(this.vel.x, this.vel.z);
       this.vel.x = cx / l * sp; this.vel.z = cz / l * sp;
@@ -712,7 +715,7 @@ export class Vehicle {
     this.x += this.vx * dt; this.z += this.vz * dt; this.y = Math.min(this.y + this.vy * dt, 330);
     // the edge of the map
     const m = 60;
-    this.x = clamp(this.x, WORLD.minX + m, WORLD.maxX - m); this.z = clamp(this.z, WORLD.minZ + m, WORLD.maxZ - m);
+    if (!offMap(this.x, this.z)) { this.x = clamp(this.x, WORLD.minX + m, WORLD.maxX - m); this.z = clamp(this.z, WORLD.minZ + m, WORLD.maxZ - m); }
     // buildings: the rotor disc and the fuselage
     let hitV = 0, rotorHit = false;
     const pts = [[-0.35, 4.2, 2.35]];
@@ -830,7 +833,7 @@ export class Vehicle {
       nx = this.x; nz = this.z; vF = -vF * 0.25; this.vx = fx * vF; this.vz = fz * vF;
       if (hit > 4) { this.jolt(Math.min(1, hit / 16), -fx, 0, -fz); bus.emit('crash', this, hit, null); if (hit > 9) this.damage((hit - 9) * 40, null); }
     }
-    nx = clamp(nx, WORLD.minX + 20, WORLD.maxX - 8); nz = clamp(nz, WORLD.minZ + 20, WORLD.maxZ - 20);
+    if (!offMap(nx, nz)) { nx = clamp(nx, WORLD.minX + 20, WORLD.maxX - 8); nz = clamp(nz, WORLD.minZ + 20, WORLD.maxZ - 20); }
     // piers, pillars, the sub's hull
     let impact = 0;
     for (const off of this.circles) {
