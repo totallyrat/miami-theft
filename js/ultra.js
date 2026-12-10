@@ -3,7 +3,7 @@
 // Everything here is only created when the Ultra preset is picked, so slow devices never pay for it.
 import * as THREE from './three.js';
 import { G, clamp, lerp, smooth } from './game.js';
-import { U, MAT, WATER_HOLES } from './render.js';
+import { U, MAT, WATER_HOLES, WATER_SHORE } from './render.js';
 
 const toLin = (c) => c.clone().convertSRGBToLinear();
 const _warm = new THREE.Color(1.0, 0.86, 0.68), _warmG = new THREE.Color(0.42, 0.33, 0.25);
@@ -278,9 +278,11 @@ export function ultraWaterMaterial(skyMat) {
       varying vec3 vW; varying float vFog;
       vec2 wave(vec2 p, vec2 dir, float fr, float sp, float amp) { float ph = dot(p, dir) * fr + uTime * sp; return dir * cos(ph) * amp * fr; }
       ${WATER_HOLES}
+      ${WATER_SHORE}
       void main() {
         holes(vW);
         vec2 p = vW.xz;
+        vec2 sh = shore(p);
         vec2 g = wave(p, normalize(vec2(1.0, 0.3)), 0.12, 1.1, 0.35) + wave(p, normalize(vec2(-0.4, 1.0)), 0.21, 1.6, 0.18)
                + wave(p, normalize(vec2(0.7, -0.7)), 0.47, 2.3, 0.07) + wave(p, normalize(vec2(-0.9, -0.2)), 1.3, 3.1, 0.02);
         vec3 N = normalize(vec3(-g.x, 1.0, -g.y));
@@ -291,11 +293,13 @@ export function ultraWaterMaterial(skyMat) {
         float fres = 0.02 + 0.98 * pow(1.0 - max(dot(N, V), 0.0), 5.0);
         vec3 deep = vec3(0.004, 0.06, 0.09), shallow = vec3(0.02, 0.22, 0.24);
         vec3 body = mix(deep, shallow, 0.4 + 0.3 * N.y) * (hor * 0.8 + 0.2);
-        vec3 c = mix(body, sky, fres);
+        body = mix(body, vec3(0.05, 0.42, 0.38) * (hor * 0.8 + 0.2), sh.x * 0.65);   // the shallows over the sand
+        vec3 c = mix(body, sky, fres * (1.0 - sh.y));
         float sp = pow(max(dot(R, normalize(uSunV)), 0.0), 400.0);
         c += sunc * sp * 30.0;
         // moonlight / city glow at night
         c += vec3(0.25, 0.18, 0.35) * uNight * fres * 0.4;
+        c = mix(c, vec3(0.85, 0.9, 0.92) * (hor * 0.9 + 0.1 + sunc * 0.25), sh.y * 0.85); // surf + wakes
         vec3 fogC = pow(uFogColor, vec3(2.2));
         gl_FragColor = vec4(mix(c, fogC, vFog), 1.0);
       }`,

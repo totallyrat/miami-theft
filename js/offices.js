@@ -563,31 +563,43 @@ export class Offices {
   // ------------------------------------------------------------ Helicopter Dropoff
   // it flies in from out of town, comes straight down on a clear spot near you (your roof pad if you're up there),
   // the pilot jumps out and runs, and it's yours. Friends can hop in the back.
-  requestHeli(lines, force) {
+  requestHeli(lines, force, opts = {}) {
     const say = (t) => (lines ? [t] : (G.ui.toast('🛎️ ' + t, 4200), null));
     if (!this.mine() && !force) return say('Lease an office first and I\'ll keep a helicopter on call for you.');
-    if (this.dropCd > 0) return say(`The pilot's still on his way back. Give him ${Math.ceil(this.dropCd)} seconds.`);
-    if (this.drop && this.drop.v && !this.drop.v.removed && this.drop.v.auto) return say('It\'s already on its way. Look up!');
-    const spot = this.landingSpot();
+    if (this.dropCd > 0 && !opts.moray && !opts.rec && !opts.free) return say(`The pilot's still on his way back. Give him ${Math.ceil(this.dropCd)} seconds.`);
+    if (this.drop && this.drop.v && !this.drop.v.removed && (this.drop.v.auto || this.drop.v.autoPlan)) return say('It\'s already on its way. Look up!');
+    const spot = opts.spot || this.landingSpot();
     if (!spot) return say(G.homes.at || G.player.interior ? 'Head outside, or up to the roof, and I\'ll send it.' : 'I can\'t land anything there. Find a bit of open ground, or the roof of the office.');
-    // tidy away the last one if nobody's in it
-    if (this.drop && this.drop.v && !this.drop.v.removed && !this.drop.v.driver) G.vehicles.remove(this.drop.v);
+    // tidy away the last one if nobody's in it (a passenger ride that was waiting goes too)
+    if (this.drop && this.drop.v && !this.drop.v.removed && (!this.drop.v.driver || this.drop.stay && this.drop.v.driver === this.drop.pilot)) G.vehicles.remove(this.drop.v);
     if (this.drop && this.drop.pilot && !this.drop.pilot.removed) G.npc.remove(this.drop.pilot);
-    const a = rand(0, Math.PI * 2), far = 230;
-    let sx = spot.x + Math.cos(a) * far, sz = spot.z + Math.sin(a) * far;
+    if (G.skyride && this.drop && this.drop.stay) G.skyride.ride = null;
+    // it comes up out of the Moray's hangar (opts.launch), or flies in from out of town (from a base, if it's one of yours)
+    let v = opts.launch ? opts.launch() : null, sx, sz;
+    if (v) { sx = v.x; sz = v.z; }
+    else {
+      const a = opts.from ? Math.atan2(opts.from[1] - spot.z, opts.from[0] - spot.x) : rand(0, Math.PI * 2), far = 230;
+      sx = spot.x + Math.cos(a) * far; sz = spot.z + Math.sin(a) * far;
+    }
     // fly over whatever's on the way in (sampled along the line), then straight down onto the spot
     let roofs = spot.y;
     for (let k = 0; k <= 1; k += 0.05) roofs = Math.max(roofs, G.city.topAt(sx + (spot.x - sx) * k, sz + (spot.z - sz) * k, 22));
     const cruise = clamp(Math.max(spot.y + 40, roofs + 25), 55, 300);
-    const v = G.vehicles.spawn('halcyon', sx, sz, Math.atan2(spot.x - sx, spot.z - sz), pick([0x14161c, 0xf4f6f5, 0x1d3f8a]));
-    v.y = cruise; v.grounded = false; v.spool = 1; v.keep = true; v.owned = true; v.dropoff = true;
-    v.auto = { x: spot.x, z: spot.z, cruise, yaw: spot.yaw };
+    const plan = { x: spot.x, z: spot.z, cruise, yaw: spot.yaw };
+    if (v) v.autoPlan = plan;
+    else {
+      v = G.vehicles.spawn(opts.type || 'halcyon', sx, sz, Math.atan2(spot.x - sx, spot.z - sz), opts.paint !== undefined ? opts.paint : pick([0x14161c, 0xf4f6f5, 0x1d3f8a]));
+      v.y = cruise; v.grounded = false; v.spool = 1; v.auto = plan;
+    }
+    v.keep = true; v.owned = true; v.dropoff = true;
+    if (opts.moray) v.morayHeli = true;
+    if (opts.rec) { v.planeRec = opts.rec; v.planeBase = opts.base; }
     const pilot = new Character('cit08', v.x, v.z, v.yaw);
     Object.assign(pilot, { keep: true, noCash: true, invulnerable: true, friendly: true, mission: true });
     pilot.vehicle = v; v.driver = pilot;
     G.npc.add(pilot);
-    this.drop = { v, pilot, spot, t: 0 };
-    this.dropCd = DROP_CD;
+    this.drop = { v, pilot, spot, t: 0, stay: !!opts.stay, onLand: opts.onLand || null };
+    if (!opts.moray && !opts.rec && !opts.free) this.dropCd = DROP_CD;
     this.lastLink = { x: Math.round(spot.x), z: Math.round(spot.z), label: '🚁 Helicopter landing' };
     if (!lines) G.minimap.setRoute(spot.x, spot.z, '🚁 Helicopter');
     bus.emit('sound', 'ui');
@@ -599,13 +611,17 @@ export class Offices {
     if (at && at.H.office && at.dest.k === 'roof' && at.H.pad) return { x: at.H.pad[0], z: at.H.pad[1], y: at.H.h, yaw: at.H.padYaw, pad: true };
     if (at || P.interior || (G.cutscene && G.cutscene.active)) return null;
     if (pc.y > G.map.groundY(pc.x, pc.z) + 3) return null;
-    for (let r = 14; r <= 130; r += 8) {
+    return this.clearSpot(pc.x, pc.z);
+  }
+  // the nearest clear patch of ground to (cx, cz), facing it side-on
+  clearSpot(cx, cz, r0 = 14, r1 = 130) {
+    for (let r = r0; r <= r1; r += 8) {
       for (let i = 0, n = Math.max(8, Math.round(r / 4)); i < n; i++) {
-        const a = i / n * Math.PI * 2 + r, x = pc.x + Math.cos(a) * r, z = pc.z + Math.sin(a) * r;
+        const a = i / n * Math.PI * 2 + r, x = cx + Math.cos(a) * r, z = cz + Math.sin(a) * r;
         const gy = G.map.groundY(x, z);
         if (gy < 0 || G.city.topAt(x, z, 9) > gy + 0.3) continue;
         if (G.vehicles.near && G.vehicles.near(x, z, 9, []).length) continue;
-        return { x, z, y: gy, yaw: Math.atan2(pc.x - x, pc.z - z) + Math.PI / 2 };
+        return { x, z, y: gy, yaw: Math.atan2(cx - x, cz - z) + Math.PI / 2 };
       }
     }
     return null;
@@ -615,6 +631,7 @@ export class Offices {
     if (!D || D.v !== v) return;
     const c = D.pilot;
     if (!c || c.removed) return;
+    if (D.stay) { if (D.onLand) D.onLand(v, D); return; } // a passenger ride: the pilot stays at the controls
     // the pilot jumps out and legs it
     v.driver = null; c.vehicle = null; c.hidden = false;
     const P = c.pose; P.state = 'stand'; P.sitBlend = 1; P.rootPitch = 0; P.rootRoll = 0; P.rootY = 0;

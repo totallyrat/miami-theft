@@ -40,6 +40,7 @@ export const UPGRADES = [
 ];
 const PLANES = [{ type: 'stunt', x: -88, z: 18 }, { type: 'cessna', x: -73, z: 18 }, { type: 'jet', x: -52, z: 18 }];
 // two more bays for planes of your own (anything you fly down the plane lift that isn't one of the three above)
+const HELI_BUY = 950000;
 const MYPARK = [{ x: -89, z: -14 }, { x: -48, z: -14 }];
 // where the tunnels come out (snapped to the nearest sidewalk; named after the district they're in)
 const STOPS = [[-160, 500], [110, 150], [1000, 60], [-325, -665], [-110, 720], [470, 410], [-640, -300], [-1000, -430], [790, 110]];
@@ -481,14 +482,14 @@ export class Bases {
     if (this.ride || this.riding || P.state !== 'alive') return;
     const px = v ? v.x : pc.x, pz = v ? v.z : pc.z, slow = !v || Math.abs(v.speed) < 1.5;
     if (!this.at) {
-      if (v && v.kind === 'plane' && G.autoland && G.autoland.prompt(v)) return;
+      if (v && (v.kind === 'plane' || v.kind === 'heli') && G.autoland && G.autoland.prompt(v)) return;
       for (const B of this.list) {
         // the plane lift at the airstrip
-        if (B.strip && v && v.kind === 'plane' && dist(px, pz, B.strip.pad[0], B.strip.pad[1]) < HG.half - 1) {
+        if (B.strip && v && (v.kind === 'plane' || v.kind === 'heli') && dist(px, pz, B.strip.pad[0], B.strip.pad[1]) < HG.half - 1) {
           if (!this.owned(B) || !this.ups(B.id).includes('hangar')) { G.places.setPrompt(`🛩️ ${B.name}'s plane lift (Underground Hangar owners)`, null); return; }
           if (v.def.len > 20) { G.places.setPrompt(`🛩️ The ${v.def.name} is too big for the plane lift`, null); return; }
           if (!slow || !v.grounded && v.y > 1) { G.places.setPrompt('🛩️ Stop on the plane lift', null); return; }
-          if (this.needsBay(B, v) && this.myPlanes(B).length >= MYPARK.length) { G.places.setPrompt(`🛩️ Plane lift ↓ (hangar full: make room for the ${v.def.name})`, () => this.swapMenu(B, v)); return; }
+          if (this.bayFull(B, v)) { G.places.setPrompt(`🛩️ Plane lift ↓ (hangar full: make room for the ${v.def.name})`, () => this.swapMenu(B, v)); return; }
           G.places.setPrompt('🛩️ Plane lift ↓ Underground Hangar', () => this.planeRide(B, -1, v)); return;
         }
         if (dist(px, pz, B.x, B.z) > LIFT_R - 0.5 || Math.abs(v ? v.y : pc.y) > 1.5) continue;
@@ -525,6 +526,14 @@ export class Bases {
     if (this.has('hangar')) for (const pv of this.planes) {
       if (pv.removed || pv.driver || dist(pc.x, pc.z, pv.x, pv.z) > pv.def.len / 2 + 2.5) continue;
       G.places.setPrompt(`🛩️ Fly the ${pv.def.name}: plane lift ↑ the airstrip`, () => this.planeRide(B, 1, pv)); return;
+    }
+    // an empty bay of your own: a helicopter dealer's brochure is taped to the floor marking
+    if (this.has('hangar') && mine) {
+      const list = this.myPlanes(B);
+      for (let i = list.length; i < I.hangar.mine.length; i++) {
+        const bay = I.hangar.mine[i];
+        if (dist(pc.x, pc.z, bay.x, bay.z) < 5) { G.places.setPrompt(`🚁 Empty bay: buy a Halcyon helicopter (${fmtMoney(HELI_BUY)})`, () => this.heliShop(B)); return; }
+      }
     }
     if (this.has('tunnel') && dist(pc.x, pc.z, I.cartHome[0], I.cartHome[1]) < 2.8) G.places.setPrompt('🚇 Tunnel cart: pick a stop', () => this.tunnelMenu(B));
   }
@@ -758,6 +767,45 @@ export class Bases {
     G.ui.toast(`🛩️ The ${v.def.name} lives in the ${B.name} hangar now (${list.length}/${MYPARK.length} of your own)`, 3200);
     return true;
   }
+  bayFull(B, v) { return this.needsBay(B, v) && this.myPlanes(B).length >= MYPARK.length; }
+  // ---------------------------------------------- helicopters in the hangar
+  heliShop(B) {
+    const d = G.save.data, cols = VEH.halcyon.cols;
+    G.ui.dialog(`<h2>🚁 Halcyon AH-4</h2><p class="muted">A light utility helicopter for your own bay in the ${escapeHtml(B.name)} hangar. Take it up the plane lift and lift straight off the strip, land it back on the lift, or have it flown out to you from the Zamazama Car app.</p>
+      <div class="dealer"><div class="vcard"><div class="vhead"><b>Halcyon AH-4</b><span class="etier">${fmtMoney(HELI_BUY)}</span></div><div class="stats">🚁 Lives in your hangar bay<br>📱 Delivered by a pilot anywhere you can land</div></div></div>
+      <p class="muted">Paint:</p><div class="row" id="hcols">${cols.map((c, i) => `<button class="sw${i ? '' : ' on'}" data-c="${c}" style="background:#${c.toString(16).padStart(6, '0')};width:34px;height:28px"></button>`).join('')}</div>
+      <p class="muted">You have ${fmtMoney(d.money)}.</p><div class="row"><button class="primary" id="hbuy" ${d.money < HELI_BUY ? 'disabled' : ''}>Buy for ${fmtMoney(HELI_BUY)}</button><button data-close>Not now</button></div>`, (root) => {
+      let paint = cols[0];
+      root.querySelectorAll('[data-c]').forEach((b) => b.addEventListener('click', () => { paint = +b.dataset.c; root.querySelectorAll('[data-c]').forEach((x) => x.classList.toggle('on', x === b)); }));
+      root.querySelector('#hbuy').addEventListener('click', () => { G.ui.closeDialog(); this.buyHeli(B, paint); });
+    });
+  }
+  buyHeli(B, paint) {
+    const d = G.save.data, list = this.myPlanes(B), i = list.length, bay = B.inside.hangar.mine[i];
+    if (!bay || d.money < HELI_BUY) { G.ui.toast(bay ? `You need ${fmtMoney(HELI_BUY)}` : 'No bay free'); return; }
+    G.save.spend(HELI_BUY);
+    if (G.qb) G.qb.log(HELI_BUY, 'Halcyon Aviation', 'Halcyon AH-4', 'out');
+    const rec = { type: 'halcyon', paint };
+    list.push(rec); G.save.dirty();
+    const v = G.vehicles.spawn('halcyon', bay.x, bay.z, bay.yaw, paint);
+    v.owned = true; v.keep = true; v.basePlane = true; v.planeRec = rec; v.planeBase = B.id;
+    this.planes.push(v);
+    bus.emit('sound', 'cash');
+    G.ui.bigText('HALCYON AH-4', '#ffc21f', `Bay ${i + 1} · ${B.name} hangar`);
+    G.ui.toast('🚁 Take it up the plane lift, or have it delivered from the Zamazama Car app', 4000);
+  }
+  // a pilot flies one of your hangar helicopters out to you (Zamazama Car app)
+  deliverHeli(id, i) {
+    const B = this.list.find((b) => b.id === id), rec = B && this.myPlanes(B)[i];
+    if (!rec || !G.offices) return;
+    const o = this.outPlanes.get(rec);
+    if (o && !o.removed && !o.destroyed) { G.ui.toast('🚁 That one\'s already out.', 2500); return; }
+    if (this.at === B) { G.ui.toast('🚁 You\'re in the hangar with it. Take it up the plane lift.', 3000); return; }
+    const before = G.offices.drop && G.offices.drop.v;
+    G.offices.requestHeli(false, true, { type: rec.type, paint: rec.paint, rec, base: B.id, from: B.strip ? B.strip.pad : [B.x, B.z] });
+    const D = G.offices.drop;
+    if (D && D.v && D.v !== before) this.outPlanes.set(rec, D.v);
+  }
   // full: pick one of yours to let go of
   swapMenu(B, v) {
     const list = this.myPlanes(B);
@@ -816,7 +864,7 @@ export class Bases {
     if (u >= 1) {
       this.prid = null; P.cinematic = false; v.frozen = false; v.y = 0;
       P.camYaw = v.yaw;
-      if (R.dir > 0) G.ui.toast(`🛩️ ${v.def.name} on the ${B.name} airstrip. Full throttle down the runway`, 3500);
+      if (R.dir > 0) G.ui.toast(v.kind === 'heli' ? `🚁 ${v.def.name} on the ${B.name} airstrip. Hold ▲ UP to lift off` : `🛩️ ${v.def.name} on the ${B.name} airstrip. Full throttle down the runway`, 3500);
       else { P.exitVehicle(false); G.ui.toast('🛩️ Parked in the Underground Hangar', 2200); }
     }
   }

@@ -326,7 +326,7 @@ export class Player {
       const lx = dx * cs - dz * sn, lz = dx * sn + dz * cs;
       const ex = Math.max(0, Math.abs(lx) - v.def.wid / 2), ez = Math.max(0, Math.abs(lz) - v.def.len / 2);
       const d = Math.hypot(ex, ez);
-      if (d < bd && Math.abs(c.y - v.y) < 2.5) { bd = d; best = v; }
+      if (d < bd && Math.abs(c.y - v.y) < (v.kind === 'boat' ? 3.8 : 2.5)) { bd = d; best = v; } // (a boat: from a deck above it too)
     }
     return best;
   }

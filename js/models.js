@@ -553,6 +553,39 @@ const BUILDERS = {
     b.box(0, 0, 0, 9.0, 0.05, 0.35, 0x111111);
     b.box(0, 0, 0, 0.35, 0.05, 9.0, 0x111111);
   },
+  // the Riptide 32: a deep-V speedboat, the Moray's tender (bow +z, waterline at y 0). Paint = the hull band.
+  // Driver at the console on the right (VEH.speedboat.seat), a bench aft, twin outboards on the transom.
+  speedboat(b) {
+    const P = 0xffffff, WH = 0xf4f4f2, TEAK = 0xb08a5a, DK = 0x1a1c20;
+    // the hull: painted below the rub rail, white topsides, a sharp bow that lifts
+    b.box(0, -0.45, -1.15, 2.6, 0.75, 5.2, P, F.PAINT);
+    b.box(0, 0.3, -1.15, 2.6, 0.42, 5.2, WH);
+    b.hexa([[-1.3, -0.45, 1.45], [1.3, -0.45, 1.45], [0.06, 0.0, 3.9], [-0.06, 0.0, 3.9], [-1.3, 0.3, 1.45], [1.3, 0.3, 1.45], [0.06, 0.45, 4.05], [-0.06, 0.45, 4.05]], P, F.PAINT);
+    b.hexa([[-1.3, 0.3, 1.45], [1.3, 0.3, 1.45], [0.06, 0.45, 4.05], [-0.06, 0.45, 4.05], [-1.3, 0.72, 1.45], [1.3, 0.72, 1.45], [0.06, 0.8, 4.15], [-0.06, 0.8, 4.15]], WH);
+    b.box(0, 0.7, -1.15, 2.66, 0.08, 5.26, DK, F.RUBBER);                                 // rub rail
+    // the cockpit floor (teak), the foredeck, the transom
+    b.box(0, 0.36, -1.4, 2.2, 0.04, 4.0, TEAK);
+    b.hexa([[-1.25, 0.72, 0.6], [1.25, 0.72, 0.6], [0.05, 0.8, 4.1], [-0.05, 0.8, 4.1], [-1.25, 0.76, 0.6], [1.25, 0.76, 0.6], [0.05, 0.84, 4.1], [-0.05, 0.84, 4.1]], WH);
+    b.box(0, 0.76, 2.0, 0.05, 0.06, 1.8, 0xc8ccd2, F.METAL);                               // bow rail
+    // the console + wheel (driver's side), the windscreen, the passenger's console
+    b.box(0.5, 0.38, -0.3, 0.8, 0.75, 0.7, WH);
+    b.box(0.5, 1.13, -0.08, 0.8, 0.05, 0.3, DK);
+    b.box(0.5, 0.95, -0.66, 0.08, 0.36, 0.06, DK);
+    b.cyl(0.5, 1.15, -0.72, 0.19, 0.04, 12, DK, F.RUBBER, 'z');
+    b.box(-0.55, 0.38, -0.3, 0.7, 0.62, 0.7, WH);
+    b.hexa([[-1.05, 1.0, 0.05], [1.05, 1.0, 0.05], [1.05, 1.0, 0.1], [-1.05, 1.0, 0.1], [-0.95, 1.5, -0.25], [0.95, 1.5, -0.25], [0.95, 1.5, -0.2], [-0.95, 1.5, -0.2]], 0x9fc4d6, F.GLASS);
+    // seats: two buckets behind the consoles, a bench across the back
+    for (const x of [0.5, -0.55]) { b.box(x, 0.38, -1.35, 0.6, 0.38, 0.6, 0xe8e2d6); b.box(x, 0.76, -1.62, 0.6, 0.5, 0.12, 0xe8e2d6); }
+    b.box(0, 0.38, -3.2, 2.1, 0.42, 0.6, 0xe8e2d6); b.box(0, 0.8, -3.45, 2.1, 0.45, 0.12, 0xe8e2d6);
+    // twin outboards on the transom
+    for (const x of [0.5, -0.5]) {
+      b.box(x, 0.35, -3.98, 0.42, 0.75, 0.5, DK, F.METAL);
+      b.box(x, -0.55, -4.0, 0.14, 0.95, 0.22, 0x2a2e33, F.METAL);
+      b.box(x, 0.55, -3.95, 0.3, 0.06, 0.06, 0xd62828);
+    }
+    b.box(0, 0.95, -3.85, 1.8, 0.04, 0.04, 0xc8ccd2, F.METAL);                             // grab rail
+    b.box(0, 1.7, -0.2, 0.06, 0.06, 0.06, 0xffffff, F.EMIT); b.box(0, 1.5, -0.2, 0.03, 0.2, 0.03, 0xc8ccd2, F.METAL); // the masthead light
+  },
   // the Halcyon AH-4: an executive helicopter you can fly (paint = the lower body + tail). +z is the nose.
   // See-through cabin with four seats (pilot front right, like VEH.halcyon.seat).
   exheli(b) {

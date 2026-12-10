@@ -195,6 +195,7 @@ export class FaceTime {
   callFrom2(id, outgoing) {
     // calling a contact back: they tell you what they've got
     if (id === 'marisol' && G.offices) { G.offices.facetime(); return; }
+    if (id === 'ruiz' && G.moray && G.moray.owned()) { G.moray.facetime(); return; }
     if (id === 'lumen') { G.phone.message('lumen', 'LUMEN does not take calls. LUMEN makes them.', null); return; }
     const m = G.missions.contactMissions(id).find((x) => !x.done && !x.locked);
     const C = CONTACTS[id];

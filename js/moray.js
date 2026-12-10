@@ -7,17 +7,19 @@
 //            Ruiz from anywhere and it launches through the roof doors and comes down next to you.
 // Also shared with bunkerraid.js: the sea + water shaders, the ladder climb, the eased camera dolly, the deck hatch.
 import * as THREE from './three.js';
-import { G, bus, dist, angDiff, fmtMoney, pick } from './game.js';
+import { G, bus, dist, angDiff, fmtMoney, pick, clamp, escapeHtml } from './game.js';
 import { GeoBuilder, F } from './models.js';
+import { VEH } from './vehicles.js';
 import { MAT } from './render.js';
 import { Character } from './characters.js';
 import { PORT } from './map.js';
+import { ANCHORS, HELI_Z, PLAT_HI, BAY_Z, BAY_OUT } from './port.js';
 import { box, wall, solid, sign, lamp } from './casinobh.js';
 import { glowMat } from './vossbunker.js';
 
 export const DECK1 = { id: 'MORAY1', label: 'The Moray · Deck 1', ox: 16000, oz: 0, W: 9, D: 34, H: 3.0, floor: 0x2b3036, wall: 0x9aa1a8, camMax: 2.4 };
 export const DECK2 = { id: 'MORAY2', label: 'The Moray · Moon Bay', ox: 16000, oz: 80, W: 16, D: 30, H: 7.5, floor: 0x33383e, wall: 0x7d858d, camMax: 4.2 };
-export const HELI_PRICE = 1250000;
+export const HELI_PRICE = 1250000, BOAT_PRICE = 220000;
 export const HATCH_Z = 12;   // the deck hatch, sub-local (the bow is +z)
 export const DECK_Y = 2.06;  // the top of her hull, sub-local
 const STEEL = 0x4a5058, DARK = 0x15181c, YEL = 0xffc21f, CYAN = 0x29f0ff;
@@ -265,7 +267,8 @@ function buildDeck2(lv) {
   box(lv, -hw, MP[1], MP[0], MP[3], 0, 0.02, L.floor); box(lv, MP[2], MP[1], hw, MP[3], 0, 0.02, L.floor);
   box(lv, -hw, MP[3], hw, LP[1], 0, 0.02, L.floor);
   box(lv, -hw, LP[1], LP[0], hd, 0, 0.02, L.floor); box(lv, LP[2], LP[1], hw, hd, 0, 0.02, L.floor); box(lv, LP[0], LP[3], LP[2], hd, 0, 0.02, L.floor);
-  box(lv, -hw, -hd, hw, hd, L.H, L.H + 0.3, 0x50555c, 255, { top: false, bottom: true });
+  // the ceiling, with the roof doors' opening over the lift (the doors are their own meshes: they slide apart)
+  for (const [x0, z0, x1, z1] of [[-hw, -hd, hw, LP[1]], [-hw, LP[3], hw, hd], [-hw, LP[1], LP[0], LP[3]], [LP[2], LP[1], hw, LP[3]]]) box(lv, x0, z0, x1, z1, L.H, L.H + 0.3, 0x50555c, 255, { top: false, bottom: true });
   wall(lv, -hw - 0.4, -hd - 0.4, hw + 0.4, -hd); wall(lv, -hw - 0.4, hd, hw + 0.4, hd + 0.4);
   wall(lv, -hw - 0.4, -hd, -hw, hd); wall(lv, hw, -hd, hw + 0.4, hd);
   // the moon pool: steel sides going down, lights under the water, a railing all round
@@ -292,9 +295,7 @@ function buildDeck2(lv) {
   for (let k = 0; k < 8; k++) { const z0 = LP[1] + 0.5 + k * 1.2; box(lv, LP[0] + 0.1, z0, LP[0] + 0.13, z0 + 0.6, -0.5, -0.2, k % 2 ? DARK : YEL); box(lv, LP[2] - 0.13, z0, LP[2] - 0.1, z0 + 0.6, -0.5, -0.2, k % 2 ? DARK : YEL); }
   for (let k = 0; k < 16; k++) { const x0 = LP[0] - 0.35 + k * 1.0; box(lv, x0, LP[1] - 0.35, x0 + 0.5, LP[1] - 0.05, 0.02, 0.03, k % 2 ? DARK : YEL); }
   P.lift = { x: L.ox, z: L.oz + (LP[1] + LP[3]) / 2, w: LP[2] - LP[0], d: LP[3] - LP[1] };
-  // the roof doors over the lift (closed), rotating beacons on the walls (separate meshes)
-  box(lv, LP[0], LP[1], 0, LP[3], L.H - 0.05, L.H, 0x3a3f46, F.METAL); box(lv, 0, LP[1], LP[2], LP[3], L.H - 0.05, L.H, 0x353a40, F.METAL);
-  box(lv, -0.05, LP[1], 0.05, LP[3], L.H - 0.08, L.H - 0.04, YEL, F.EMIT);
+  // rotating beacons on the walls (separate meshes)
   P.beacons = [[-hw + 0.25, 3.0, 4.8], [hw - 0.25, 3.0, 4.8], [-hw + 0.25, 3.0, 14.6], [hw - 0.25, 3.0, 14.6]].map(([x, y, z]) => ({ x: L.ox + x, y, z: L.oz + z }));
   // the lift terminal (starboard), the dive lockers + suits (port), crates
   solid(lv, hw - 0.8, -3.0, hw, -1.0, 1.1, 0x23272d);
@@ -325,14 +326,22 @@ function buildLevel(L, builder) {
 }
 
 // ================================================================ the Moray
+const CHAT = ["She's fine. She's always fine.", 'Pixel keeps unplugging the sonar to charge his phone.', 'Quiet. I like quiet.', 'Forty metres of water under her and not a scratch.', 'The crew wants to know if we can anchor somewhere with a view. I told them the view is water.'];
 export class Moray {
   constructor(scene) {
     this.scene = scene;
-    this.d1 = null; this.d2 = null; this.npcs = []; this.heliV = null; this.t = 0; this.parts = [];
+    this.d1 = null; this.d2 = null; this.npcs = []; this.heliV = null; this.boatV = null; this.t = 0; this.parts = [];
+    this.roof = 0; this.roofWant = 0; this.depth = 0; this.pendingTrip = null; this.lastLink = null;
     this.lid = G.port ? addHatch(G.port.sub) : null;
   }
   owned() { return !!G.save.data.port; }
   heliOwned() { return !!(G.save.data.moray && G.save.data.moray.heli); }
+  boatOwned() { return !!(G.save.data.moray && G.save.data.moray.boat); }
+  // the Halcyon is out flying (or parked) somewhere in the world
+  heliOut() { return G.vehicles.list.find((v) => v.morayHeli && !v.removed && !v.destroyed) || null; }
+  liftBusy() { return this.heliOwned() && !this.heliOut(); }
+  boatInBay() { return this.boatOwned() && !(G.port && G.port.boatLive()); }
+  hatch() { return G.port.toWorld(0, DECK_Y, HATCH_Z); }
   ensure() {
     if (this.d1) return;
     const sc = this.scene, add = (m) => { m.visible = false; sc.add(m); this.parts.push(m); return m; };
@@ -366,6 +375,14 @@ export class Moray {
     for (let k = 0; k < 14; k++) pb.box(-Lf.w / 2 + 0.6 + k * 1.05, 0.03, Lf.d / 2 - 0.3, 0.5, 0.01, 0.3, k % 2 ? DARK : YEL);
     this.lift = add(new THREE.Mesh(pb.build(), MAT.lite)); this.lift.userData.deck = 2;
     this.lift.position.set(Lf.x, 0, Lf.z);
+    // the roof doors over the lift: two leaves that slide apart into the ceiling
+    this.roofLeaves = [-1, 1].map((s) => {
+      const rb = new GeoBuilder();
+      rb.boxMM(s < 0 ? -Lf.w / 2 : 0, -0.12, -Lf.d / 2, s < 0 ? 0 : Lf.w / 2, 0, Lf.d / 2, s < 0 ? 0x3a3f46 : 0x353a40, F.METAL);
+      rb.boxMM(s < 0 ? -0.08 : 0, -0.15, -Lf.d / 2, s < 0 ? 0 : 0.08, -0.12, Lf.d / 2, YEL, F.EMIT);
+      const m = add(new THREE.Mesh(rb.build(), MAT.lite)); m.position.set(Lf.x, DECK2.H, Lf.z); m.userData.deck = 2; m.userData.s = s;
+      return m;
+    });
     const bg = new THREE.BoxGeometry(0.2, 0.14, 0.2);
     this.beacons = P2.beacons.map((p) => { const m = add(new THREE.Mesh(bg, glowMat(0xffa01f))); m.position.set(p.x, p.y, p.z); m.userData.deck = 2; m.userData.beacon = true; return m; });
     this.beaconOn = 0;
@@ -388,11 +405,13 @@ export class Moray {
     this.syncNpcs(0);
   }
   inside() { const P = G.player; return !!(this.d1 && (P.interior === this.d1 || P.interior === this.d2)); }
-  // who's aboard: Ruiz at the helm, Pixel at his desk (unless he's out on the raid), a deckhand by the lift
+  // who's aboard: Ruiz at the helm, Pixel at his desk (unless he's out on the raid), a deckhand by the lift; the
+  // Halcyon on its lift and the Riptide in the moon pool (when they're home)
   syncNpcs(n) {
     for (const c of this.npcs) G.npc.remove(c);
     this.npcs = []; this.ruiz = this.pixel = null;
     if (this.heliV) { G.vehicles.remove(this.heliV); this.heliV = null; }
+    if (this.boatV) { G.vehicles.remove(this.boatV); this.boatV = null; }
     if (!n) return;
     const mk = (model, x, z, yaw, act, look) => {
       const c = new Character(model, x, z, yaw);
@@ -409,7 +428,8 @@ export class Moray {
     } else {
       const P2 = this.d2.pts;
       mk(HAND, P2.term.x - 0.2, P2.term.z + 1.4, -Math.PI / 2 + 0.4, 'lean', { paint: [0.95, 0.55, 0.1] });
-      if (this.heliOwned()) this.spawnHeli(0);
+      if (this.heliOwned() && !this.heliOut()) this.spawnHeli(0);
+      if (this.boatOwned() && !(G.port && G.port.boatLive())) this.spawnBoat();
     }
   }
   spawnHeli(y) {
@@ -420,36 +440,65 @@ export class Moray {
     this.heliV = v;
     return v;
   }
+  spawnBoat() {
+    const Pp = this.d2.pts.pool, m = G.save.data.moray || {};
+    const v = G.vehicles.spawn('speedboat', Pp.x, Pp.z + 0.3, 0, m.boatPaint || 0x1d3f8a);
+    Object.assign(v, { keep: true, static: true, noEnter: true, noSync: true });
+    v.y = -0.75;
+    this.boatV = v;
+    return v;
+  }
+  // a world helicopter / boat in her hangar / boat bay (port.js moves it with the platform / the slide)
+  worldHeli(port) {
+    const p = port.toWorld(0, PLAT_HI + 0.2, HELI_Z);
+    const v = G.vehicles.spawn('halcyon', p.x, p.z, port.sub.rotation.y, 0x1b2a3a);
+    Object.assign(v, { keep: true, static: true, morayHeli: true, owned: true, spool: 0.35 });
+    v.y = p.y; port.platHeli = v;
+    return v;
+  }
+  worldBoat(port) {
+    const m = G.save.data.moray || {}, p = port.toWorld(BAY_OUT, 0, BAY_Z);
+    const v = G.vehicles.spawn('speedboat', p.x, p.z, port.sub.rotation.y, m.boatPaint || 0x1d3f8a);
+    Object.assign(v, { keep: true, static: true, owned: true, morayBoat: true });
+    v.y = -1.1; port.bayBoat = v; port.bayK = 0;
+    return v;
+  }
 
   // ------------------------------------------------------------ in + out
-  board() {
-    const CS = G.cutscene, P = G.player, pc = P.char, S = G.port.sub, self = this, Q = PORT;
-    if (CS.active || !this.owned() || G.port.away) return;
+  // from the pier at Cutler Point (fromDeck: you're already standing on her deck, anywhere she is)
+  board(fromDeck) {
+    const CS = G.cutscene, P = G.player, pc = P.char, port = G.port, S = port.sub, self = this, Q = PORT;
+    if (CS.active || !this.owned() || port.away || !port.surfaced()) return;
+    if (!fromDeck && !port.atHome()) return;
     this.ensure();
     if (P.vehicle) P.exitVehicle(false);
-    const hx = S.position.x + HATCH_Z, hz = S.position.z;
-    G.port.anim = true; this.atHatch = false;
+    const W = (lx, ly, lz) => { const p = port.toWorld(lx, ly, lz); return [p.x, p.y, p.z]; };
+    const H = this.hatch(), hx = H.x, hz = H.z, dy = H.y, yawIn = S.rotation.y;
+    port.anim = true; this.atHatch = false;
     CS.play('morayIn', function* () {
-      S.position.y = 0; S.rotation.z = 0;
-      // the gangway, then along the deck to the hatch (the camera tracking alongside)
-      CS.cut(Q.board[0] - 7, 3.2, Q.board[1] - 4, Q.board[0] + 2, 1.6, Q.board[1] + 6);
-      yield* stroll(CS, pc, Q.board[0], Q.sub.z - 2.6, DECK_Y, 2.4);
-      follow(CS, pc, [-2.5, 2.6, -7.5], [3, 1.0, 1.2], () => self.atHatch, 4);
-      yield* stroll(CS, pc, Q.sub.x - 2.5, Q.sub.z - 1.5, 1.75, 3.6);
-      yield* stroll(CS, pc, hx - 2.6, Q.sub.z - 1.5, 1.75, 3.6);
-      yield* stroll(CS, pc, hx - 1.0, hz, DECK_Y, 2.2);
+      S.position.y = port.subY; S.rotation.z = 0;
+      if (!fromDeck) {
+        // the gangway, then along the deck to the hatch (the camera tracking alongside)
+        CS.cut(Q.board[0] - 7, 3.2, Q.board[1] - 4, Q.board[0] + 2, 1.6, Q.board[1] + 6);
+        yield* stroll(CS, pc, Q.board[0], Q.sub.z - 2.6, DECK_Y, 2.4);
+        follow(CS, pc, [-2.5, 2.6, -7.5], [3, 1.0, 1.2], () => self.atHatch, 4);
+        yield* stroll(CS, pc, Q.sub.x - 2.5, Q.sub.z - 1.5, 1.75, 3.6);
+        yield* stroll(CS, pc, hx - 2.6, Q.sub.z - 1.5, 1.75, 3.6);
+      } else CS.cut(...W(2.2, DECK_Y + 2.2, HATCH_Z - 6), ...W(0, DECK_Y + 0.6, HATCH_Z));
+      const a = W(0, DECK_Y, HATCH_Z - 1.0);
+      yield* stroll(CS, pc, a[0], a[2], dy, 2.2);
       self.atHatch = true;
-      pc.yaw = Math.PI / 2;
+      pc.yaw = yawIn;
       // crouch, spin the wheel, the lid swings up
-      CS.cut(hx - 3.4, DECK_Y + 1.4, hz - 2.6, hx, DECK_Y + 0.3, hz);
+      CS.cut(...W(2.6, DECK_Y + 1.4, HATCH_Z - 3.4), ...W(0, DECK_Y + 0.3, HATCH_Z));
       pc.pose.reach = 0.01;
       CS.tasks.push((dt) => { pc.pose.reach = Math.min(1, pc.pose.reach + dt * 1.4); if (pc.pose.reach >= 1 || dt > 50) { pc.pose.reach = 0; return true; } return false; });
       yield 0.5;
       yield swingLid(CS, self.lid, true);
-      CS.glide(hx - 2.2, DECK_Y + 2.6, hz - 1.6, hx, DECK_Y - 0.4, hz, 1.6);
+      CS.glide(...W(1.6, DECK_Y + 2.6, HATCH_Z - 2.2), ...W(0, DECK_Y - 0.4, HATCH_Z), 1.6);
       // in and down
-      yield* stroll(CS, pc, hx, hz, DECK_Y, 1.4);
-      yield* climb(CS, pc, hx, hz, Math.PI / 2, DECK_Y, DECK_Y - 2.0, 1.4);
+      yield* stroll(CS, pc, hx, hz, dy, 1.4);
+      yield* climb(CS, pc, hx, hz, yawIn, dy, dy - 2.0, 1.4);
       pc.hidden = true;
       // inside: from the bottom of the shaft, looking up as you come down the ladder
       self.show(1);
@@ -466,7 +515,7 @@ export class Moray {
       G.ui.bigText('THE MORAY', '#29f0ff', 'Bridge forward · Planning · Moon bay below');
       yield 0.6;
     }, () => {
-      G.port.anim = false; self.atHatch = false; self.lid.rotation.x = 0;
+      port.anim = false; self.atHatch = false; self.lid.rotation.x = 0;
       pc.hidden = false; pc.pose.activity = null; pc.pose.reach = 0;
       self.show(1);
       P.interior = self.d1;
@@ -474,11 +523,14 @@ export class Moray {
       P.spawnAt(U.x, U.z + 1.4, 0);
     });
   }
+  boardFromDeck() { this.board(true); }
   leave() {
-    const CS = G.cutscene, P = G.player, pc = P.char, S = G.port.sub, self = this, Q = PORT;
+    const CS = G.cutscene, P = G.player, pc = P.char, port = G.port, S = port.sub, self = this, Q = PORT;
     if (CS.active) return;
-    const U = this.d1.pts.upLadder, hx = S.position.x + HATCH_Z, hz = S.position.z;
-    G.port.anim = true;
+    if (!port.surfaced()) { G.ui.toast('⚓ "We\'re under way, boss. Wait till we surface."', 3000); return; }
+    const W = (lx, ly, lz) => { const p = port.toWorld(lx, ly, lz); return [p.x, p.y, p.z]; };
+    const U = this.d1.pts.upLadder, H = this.hatch(), hx = H.x, hz = H.z, dy = H.y, home = port.atHome(), yawOut = S.rotation.y + Math.PI;
+    port.anim = true;
     CS.play('morayOut', function* () {
       CS.cut(U.x + 1.7, 1.0, U.z + 3.2, U.x, 1.9, U.z);
       yield* stroll(CS, pc, U.x, U.z + 0.1, 0, 1.4);
@@ -488,26 +540,53 @@ export class Moray {
       // out on the deck: the lid swings up, you come up through it
       self.hide();
       P.interior = null;
-      S.position.y = 0;
-      CS.cut(hx + 3.2, DECK_Y + 1.3, hz + 2.4, hx, DECK_Y + 0.6, hz);
+      S.position.y = port.subY;
+      CS.cut(...W(-2.4, DECK_Y + 1.3, HATCH_Z + 3.2), ...W(0, DECK_Y + 0.6, HATCH_Z));
       G.ui.black(false);
-      pc.hidden = true; pc.x = hx; pc.z = hz; pc.y = DECK_Y - 2;
+      pc.hidden = true; pc.x = hx; pc.z = hz; pc.y = dy - 2;
       yield swingLid(CS, self.lid, true);
       pc.hidden = false;
-      yield* climb(CS, pc, hx, hz, -Math.PI / 2, DECK_Y - 1.9, DECK_Y, 1.3);
-      CS.glide(hx + 4.5, DECK_Y + 1.8, hz + 3.6, hx - 3, DECK_Y + 0.8, hz, 1.1);
-      yield* stroll(CS, pc, hx - 1.4, hz, DECK_Y, 1.6);
+      yield* climb(CS, pc, hx, hz, yawOut, dy - 1.9, dy, 1.3);
+      CS.glide(...W(-3.6, DECK_Y + 1.8, HATCH_Z + 4.5), ...W(0, DECK_Y + 0.8, HATCH_Z - 3), 1.1);
+      const a = W(0, DECK_Y, HATCH_Z - 1.4);
+      yield* stroll(CS, pc, a[0], a[2], dy, 1.6);
       swingLid(CS, self.lid, false, 0.7);
-      CS.cut(Q.board[0] + 4, 2.8, Q.board[1] - 3, Q.board[0] - 1, 1.6, Q.sub.z - 1);
-      pc.x = Q.board[0] + 0.2; pc.z = Q.sub.z - 2.4; pc.y = DECK_Y;
-      yield* stroll(CS, pc, Q.board[0], Q.board[1], 0.05, 2.4);
+      if (home) {
+        CS.cut(Q.board[0] + 4, 2.8, Q.board[1] - 3, Q.board[0] - 1, 1.6, Q.sub.z - 1);
+        pc.x = Q.board[0] + 0.2; pc.z = Q.sub.z - 2.4; pc.y = DECK_Y;
+        yield* stroll(CS, pc, Q.board[0], Q.board[1], 0.05, 2.4);
+      } else yield 0.7;
     }, () => {
-      G.port.anim = false; self.lid.rotation.x = 0;
+      port.anim = false; self.lid.rotation.x = 0;
       self.hide();
       if (P.interior === self.d1 || P.interior === self.d2) P.interior = null;
       pc.hidden = false; pc.pose.activity = null;
-      P.spawnAt(Q.board[0], Q.board[1], Math.PI);
+      if (home) P.spawnAt(Q.board[0], Q.board[1], Math.PI);
+      else {
+        port.setCols(true);
+        const a = W(0, DECK_Y, HATCH_Z - 1.6);
+        P.spawnAt(a[0], a[2], yawOut); pc.y = port.deckY();
+        G.ui.toast(`⚓ On deck at ${port.anchor.name}. Dive in, call the boat or the helicopter, or go back down the hatch.`, 4500);
+      }
     });
+  }
+  // up her side from the water (or step across from a boat alongside), onto the deck
+  climbAboard(v) {
+    const CS = G.cutscene, P = G.player, pc = P.char, port = G.port;
+    if (CS.active || !port.surfaced()) return;
+    if (v) P.exitVehicle(false);
+    const L = port.toLocal(pc.x, pc.z), side = L.x >= 0 ? 1 : -1;
+    let lz = clamp(L.z, -22, 19);
+    if (lz > -18.2 && lz < -4.3) lz = lz < -11 ? -19.5 : -3.6; // not over the hangar
+    if (lz > 0.9 && lz < 9.1) lz = lz < 5 ? 0.3 : 9.8;        // not into the sail
+    const e = port.toWorld(side * 2.85, 0, lz), on = port.toWorld(side * 0.8, 0, lz), dy = port.deckY();
+    const yaw = Math.atan2(on.x - e.x, on.z - e.z), y0 = v ? -0.4 : -1.3;
+    CS.play('morayClimb', function* () {
+      const c = port.toWorld(side * 9, 3.2, lz - 7);
+      CS.cut(c.x, c.y, c.z, e.x, dy - 0.6, e.z);
+      yield* climb(CS, pc, e.x, e.z, yaw, y0, dy, 1.7);
+      yield* stroll(CS, pc, on.x, on.z, dy, 1.4);
+    }, () => { pc.pose.activity = null; pc.hidden = false; port.setCols(true); P.spawnAt(on.x, on.z, yaw); pc.y = dy; });
   }
   // between the decks: down the shaft into the moon bay, or back up
   downTo2() {
@@ -565,27 +644,67 @@ export class Moray {
   periscope() {
     const CS = G.cutscene, S = G.port.sub;
     if (CS.active) return;
-    const x = S.position.x + 5.2, z = S.position.z, y = 8.4;
+    const top = G.port.toWorld(0, 8.4, 5.2), x = top.x, z = top.z, y = top.y;
     document.body.classList.add('scope');
     CS.play('morayScope', function* () {
       let a = Math.PI * 0.5;
       CS.cut(x, y, z, x + Math.sin(a) * 50, y - 1, z + Math.cos(a) * 50);
       CS.say('Captain Ruiz', 'Up periscope. Have a look.');
       yield tween(CS, a, a + Math.PI * 2, 9, (v) => { a = v; CS.cam.tPos.set(x, y, z); CS.cam.tLook.set(x + Math.sin(a) * 50, y - 1.2, z + Math.cos(a) * 50); CS.cam.lerp = 99; });
-    }, () => { document.body.classList.remove('scope'); CS.say(null); });
+    }, () => { document.body.classList.remove('scope'); CS.say(null); void S; });
+  }
+  // she sails with you aboard: the bridge as she dives, a look from outside as she comes up at the anchorage
+  travelScene(id) {
+    const CS = G.cutscene, self = this, port = G.port, A = ANCHORS.find((a) => a.id === id), P = G.player;
+    if (CS.active || !A || !this.d1) return;
+    const wasDeck = this.deck, P1 = this.d1.pts, V = P1.view;
+    const bridge = () => CS.cut(P1.ruiz.x - 2.2, 1.75, P1.ruiz.z - 3.4, V.x, 1.5, V.z);
+    CS.play('morayTrip', function* () {
+      if (self.deck !== 1) { self.show(1); P.interior = self.d1; }
+      bridge();
+      CS.say('Captain Ruiz', pick(['Clear the deck. Dive, dive.', 'Flood the tanks. Take her down to thirty metres.', 'Hatch is shut. Taking her down.']));
+      bus.emit('sound', 'elevator');
+      yield tween(CS, 0, 1, 3.2, (k) => { self.depth = k; });
+      CS.shake(0.025, 1.6);
+      CS.glide(P1.ruiz.x + 1.4, 1.6, P1.ruiz.z - 2.0, V.x, 1.4, V.z, 0.5);
+      CS.say('Captain Ruiz', `Course set for ${A.name}. Steady as she goes.`);
+      yield 2.8;
+      G.ui.black(true); yield 0.3;
+      port.arrive(id);
+      port.anim = true;
+      const S = port.sub, c = port.toWorld(-34, 0, 20);
+      S.position.y = -8;
+      CS.cut(c.x, 5, c.z, S.position.x, 0, S.position.z);
+      G.ui.black(false); CS.say(null);
+      G.ui.bigText(A.name.toUpperCase(), '#29f0ff', A.where);
+      yield tween(CS, -8, port.subY, 4.5, (y) => { S.position.y = y; }, (k) => 1 - Math.pow(1 - k, 3));
+      bus.emit('sound', 'splash', S.position.x, S.position.z);
+      yield 1.0;
+      port.anim = false;
+      G.ui.black(true); yield 0.3;
+      bridge();
+      G.ui.black(false);
+      yield tween(CS, 1, 0, 1.6, (k) => { self.depth = k; });
+      CS.say('Captain Ruiz', id === 'home' ? 'Home. Back in the pen.' : 'Surfaced. The deck\'s all yours: up the ladder whenever you\'re ready.');
+      yield 2.4;
+    }, () => {
+      CS.say(null); self.depth = 0; port.anim = false; port.arrive(id);
+      if (wasDeck && self.deck !== wasDeck) { self.show(wasDeck); P.interior = wasDeck === 1 ? self.d1 : self.d2; }
+    });
   }
 
   // ------------------------------------------------------------ the moon bay helicopter
   openLift() {
     const d = G.save.data;
     if (this.heliOwned()) {
-      G.ui.dialog(`<h2>🚁 Heli Lift</h2><p class="muted">The Halcyon AH-4 is aboard and fuelled. Text <b>Captain Ruiz</b> (Messages) from anywhere in Miami: she launches through the roof doors and comes down right next to you.</p><div class="row"><button class="primary" id="lcall">Text Ruiz now</button><button data-close>OK</button></div>`, (root) => {
-        root.querySelector('#lcall').addEventListener('click', () => { G.ui.closeDialog(); G.ui.toast('⚓ "Not from inside the boat, boss. Go up top first."', 3200); });
+      const out = this.heliOut();
+      G.ui.dialog(`<h2>🚁 Heli Lift</h2><p class="muted">${out ? 'The Halcyon is out. Fly her back over the Moray and she lands in the hangar, or leave her: the crew fetches her if you leave her far away.' : 'The Halcyon AH-4 is aboard and fuelled. Fly her out through the roof, or call <b>Captain Ruiz</b> from anywhere: near the Moray you\'ll see her come up out of the hangar.'}</p><div class="row">${out ? '' : '<button class="primary" id="lfly">🚁 Fly her out</button>'}<button data-close>Close</button></div>`, (root) => {
+        const b = root.querySelector('#lfly'); if (b) b.addEventListener('click', () => { G.ui.closeDialog(); this.flyOut(); });
       });
       return;
     }
-    G.ui.dialog(`<h2>🚁 Moon Bay Helicopter</h2><p class="muted">A Halcyon AH-4, kept on the lift in the Moray's moon bay. Once she's aboard, text <b>Captain Ruiz</b> from anywhere and she launches and comes down right next to you.</p>
-      <div class="dealer"><div class="vcard"><div class="vhead"><b>Halcyon AH-4</b><span class="etier">${fmtMoney(HELI_PRICE)}</span></div><div class="stats">🚁 Call it in anywhere (Messages → Captain Ruiz)<br>⚓ Lives in the moon bay</div></div></div>
+    G.ui.dialog(`<h2>🚁 Moon Bay Helicopter</h2><p class="muted">A Halcyon AH-4, kept on the lift in the Moray's moon bay. Fly her out through the roof doors, land her back in the hangar, or call <b>Captain Ruiz</b> from anywhere and she comes to you (or sends a pilot to fly you around).</p>
+      <div class="dealer"><div class="vcard"><div class="vhead"><b>Halcyon AH-4</b><span class="etier">${fmtMoney(HELI_PRICE)}</span></div><div class="stats">🚁 Call it in anywhere (Captain Ruiz)<br>🛩️ Or ride as a passenger: he sends a pilot<br>⚓ Lives in the moon bay, launches through the roof</div></div></div>
       <p class="muted">You have ${fmtMoney(d.money)}.</p><div class="row"><button class="primary" id="hbuy" ${d.money < HELI_PRICE ? 'disabled' : ''}>Buy for ${fmtMoney(HELI_PRICE)}</button><button data-close>Not now</button></div>`, (root) => {
       root.querySelector('#hbuy').addEventListener('click', () => { G.ui.closeDialog(); this.buyHeli(); });
     });
@@ -599,11 +718,11 @@ export class Moray {
     d.moray = Object.assign({}, d.moray, { heli: true }); G.save.dirty();
     bus.emit('sound', 'cash');
     this.liftScene();
-    setTimeout(() => G.phone.message('ruiz', "Helicopter's aboard. Text me when you want her and she'll come to you. Anywhere.", null, 'Captain Ruiz'), 9000);
+    setTimeout(() => G.phone.message('ruiz', "Helicopter's aboard. Call me when you want her and she'll come to you. Anywhere. Or I send a pilot and you sit in the back.", null, 'Captain Ruiz'), 9000);
   }
   // the lift sinks into its pit, comes back up with a helicopter on it, the rotors turn over once
   liftScene() {
-    const CS = G.cutscene, self = this, Lf = this.d2.pts.lift, pc = G.player.char;
+    const CS = G.cutscene, self = this, Lf = this.d2.pts.lift;
     if (CS.active) { this.syncNpcs(2); return; }
     let v = null;
     CS.play('morayLift', function* () {
@@ -625,46 +744,372 @@ export class Moray {
       CS.cut(Lf.x + 6.5, 2.2, Lf.z - 6.0, Lf.x, 1.8, Lf.z);
       CS.glide(Lf.x + 7.5, 3.2, Lf.z - 3.5, Lf.x, 1.8, Lf.z, 0.3);
       yield tween(CS, 0, 0.35, 1.6, (s) => { v.spool = s; });
-      CS.say('Deckhand', "Halcyon's aboard and fuelled, boss. Text the captain when you want her: she goes up through the roof doors.");
+      CS.say('Deckhand', "Halcyon's aboard and fuelled, boss. Take her up through the roof from the terminal, or call the captain and she comes to you.");
       yield tween(CS, 0.35, 0, 2.2, (s) => { v.spool = s; });
       yield 1.4;
     }, () => {
       self.beaconOn = 0; self.lift.position.y = 0; CS.say(null);
       if (self.deck === 2) { if (!self.heliV) self.spawnHeli(0); else { self.heliV.y = 0; self.heliV.spool = 0; } }
-      void pc;
+    });
+  }
+  // up through the roof: you climb in, the roof doors slide open, the lift takes you up; outside the hangar doors
+  // fold open, the platform brings her up, the rotors wind up and she lifts off with you at the controls
+  flyOut() {
+    const CS = G.cutscene, P = G.player, pc = P.char, self = this, port = G.port, Lf = this.d2.pts.lift, hv = this.heliV;
+    if (CS.active || !hv) return;
+    if (!port.surfaced()) { G.ui.toast('⚓ "Not while we\'re under way, boss."', 3000); return; }
+    const home = port.atHome();
+    const spin = { on: true };
+    let v = null;
+    port.hold = 45; port.cancelClose();
+    CS.play('morayFlyOut', function* () {
+      CS.cut(Lf.x - 8.5, 2.6, Lf.z - 8, Lf.x, 1.4, Lf.z);
+      yield* stroll(CS, pc, Lf.x + 0.2, Lf.z - 2.4, 0, 2.2);
+      bus.emit('sound', 'door'); pc.hidden = true;
+      self.beaconOn = 1; bus.emit('sound', 'wanted');
+      G.ui.bigText('ROOF DOORS', '#ffc21f', 'Stand clear of the lift');
+      CS.glide(Lf.x - 10, 3.2, Lf.z - 9.5, Lf.x, 6.5, Lf.z, 0.45);
+      self.roofWant = 1;
+      yield () => self.roof > 0.97;
+      bus.emit('sound', 'elevator');
+      yield tween(CS, 0, 0.35, 1.2, (s) => { hv.spool = s; });
+      yield tween(CS, 0, DECK2.H, 3.4, (y) => { self.lift.position.y = y; hv.y = y; });
+      G.ui.black(true); yield 0.3;
+      // outside
+      self.beaconOn = 0; self.hide(); P.interior = null; pc.hidden = false;
+      v = self.worldHeli(port);
+      P.enterVehicle(v);
+      port.doors = 1; port.want.doors = 1; port.plat = 0.3; port.want.plat = 1;
+      const c1 = port.toWorld(-17, 6.5, HELI_Z + 13), c2 = port.toWorld(0, PLAT_HI + 1.8, HELI_Z);
+      CS.cut(c1.x, c1.y, c1.z, c2.x, c2.y, c2.z);
+      G.ui.black(false);
+      yield () => port.plat > 0.995;
+      bus.emit('sound', 'door', v.x, v.z);
+      yield tween(CS, 0.35, 1, 2.2, (s) => { v.spool = s; });
+      port.platHeli = null;
+      CS.tasks.push((dt) => { v.rotor += dt * 30; return !spin.on; });
+      CS.tasks.push(() => { CS.cam.tLook.set(v.x, v.y + 1.2, v.z); CS.cam.lerp = 5; return !spin.on; });
+      const y0 = v.y;
+      yield tween(CS, 0, 1, 3.0, (k) => { v.y = y0 + (home ? 5 : 15) * k; });
+      if (home) { // out from under the pen roof, nose first
+        const a = { x: v.x, z: v.z }, o = port.toWorld(0, 0, 80), y1 = v.y;
+        CS.glide(o.x + 25, 14, o.z + 25, o.x, 12, o.z, 0.4);
+        yield tween(CS, 0, 1, 4.0, (k) => { v.x = a.x + (o.x - a.x) * k; v.z = a.z + (o.z - a.z) * k; v.y = y1 + 9 * k * k; v.pitch = 0.12 * Math.sin(k * Math.PI); });
+      }
+      yield 0.3;
+    }, () => {
+      spin.on = false; self.beaconOn = 0; self.roof = 0; self.roofWant = 0; if (self.lift) self.lift.position.y = 0;
+      if (self.inside()) { self.hide(); P.interior = null; }
+      if (!v) { v = self.worldHeli(port); P.enterVehicle(v); }
+      port.platHeli = null;
+      v.static = false; v.grounded = false; v.spool = 1; v.vx = v.vz = v.vy = 0; v.pitch = 0;
+      if (pc.vehicle !== v) P.enterVehicle(v);
+      pc.hidden = false;
+      port.closeUp(2.5); port.hold = 15;
+      G.ui.toast('🚁 You have the controls. Hold ▲ UP to climb. Fly back over the Moray to land her in the hangar.', 4500);
+    });
+  }
+  // down through the roof: hover over the hangar, the doors open, set her on the platform, down into the hull; then
+  // the moon bay lift comes down from the roof with her on it
+  landHeli(v) {
+    const CS = G.cutscene, P = G.player, pc = P.char, self = this, port = G.port;
+    if (CS.active || !port.surfaced() || this.liftBusy()) return;
+    this.ensure();
+    const old = this.heliOut();
+    if (old && old !== v) { if (old.driver) { G.ui.toast('🚁 Somebody\'s flying the Moray\'s own helicopter.', 3000); return; } G.vehicles.remove(old); }
+    const d = G.save.data;
+    if (!this.heliOwned()) { d.moray = Object.assign({}, d.moray, { heli: true }); G.save.dirty(); }
+    const home = port.atHome(), spin = { on: true };
+    port.hold = 60; port.cancelClose();
+    CS.play('morayFlyIn', function* () {
+      v.static = true; v.vx = v.vz = v.vy = 0; v.speed = 0; v.auto = null; v.morayHeli = true;
+      CS.tasks.push((dt) => { v.rotor += dt * (v.spool || 0) * 30; return !spin.on; });
+      port.want.doors = 1; port.want.plat = 1;
+      const pad = port.toWorld(0, PLAT_HI + 0.2, HELI_Z), yawT = port.sub.rotation.y;
+      const hov = { x: pad.x, y: pad.y + (home ? 5 : 12), z: pad.z };
+      const cam = port.toWorld(-24, 10, HELI_Z + 18);
+      CS.cut(cam.x, cam.y, cam.z, v.x, v.y, v.z);
+      CS.tasks.push(() => { CS.cam.tLook.set(v.x, v.y + 1, v.z); CS.cam.lerp = 4; return !spin.on; });
+      const legs = [];
+      if (home && dist(v.x, v.z, port.sub.position.x, port.sub.position.z) > 40) { const o = port.toWorld(0, 0, 80); legs.push({ x: o.x, y: 9, z: o.z, yaw: null }); }
+      legs.push(Object.assign({ yaw: yawT }, hov));
+      for (const Lg of legs) {
+        const a = { x: v.x, y: v.y, z: v.z, yaw: v.yaw }, secs = clamp(Math.hypot(Lg.x - a.x, Lg.z - a.z) / 14, 2.5, 7);
+        const yawL = Lg.yaw !== null ? Lg.yaw : Math.atan2(Lg.x - a.x, Lg.z - a.z);
+        yield tween(CS, 0, 1, secs, (k) => { v.x = a.x + (Lg.x - a.x) * k; v.y = a.y + (Lg.y - a.y) * k; v.z = a.z + (Lg.z - a.z) * k; v.yaw = a.yaw + angDiff(yawL, a.yaw) * Math.min(1, k * 1.5); v.pitch = 0.1 * Math.sin(k * Math.PI); v.roll = 0; });
+      }
+      yield () => port.plat > 0.99 && port.doors > 0.98;
+      yield tween(CS, hov.y, pad.y, 3.2, (y) => { v.y = y; });
+      bus.emit('sound', 'door', v.x, v.z); CS.shake(0.04, 0.3);
+      yield tween(CS, v.spool || 1, 0, 2.0, (s) => { v.spool = s; });
+      // down into the hull
+      port.platHeli = v; port.want.plat = 0;
+      yield () => port.plat < 0.01;
+      port.want.doors = 0;
+      yield 0.6;
+      G.ui.black(true); yield 0.35;
+      // inside: down the lift from the roof
+      spin.on = false; port.platHeli = null;
+      P.exitVehicle(false);
+      G.vehicles.remove(v);
+      self.show(2); P.interior = self.d2;
+      const hv = self.heliV, Lf = self.d2.pts.lift;
+      self.roof = 1; self.roofWant = 1; self.lift.position.y = DECK2.H; if (hv) hv.y = DECK2.H;
+      pc.hidden = true;
+      CS.cut(Lf.x - 9.5, 1.6, Lf.z - 9, Lf.x, 5.5, Lf.z);
+      G.ui.black(false);
+      self.beaconOn = 1;
+      CS.glide(Lf.x - 10, 2.2, Lf.z - 9.5, Lf.x, 1.5, Lf.z, 0.4);
+      yield tween(CS, DECK2.H, 0, 4.2, (y) => { self.lift.position.y = y; if (hv) hv.y = y; }, (k) => 1 - Math.pow(1 - k, 3));
+      self.roofWant = 0; self.beaconOn = 0; CS.shake(0.04, 0.3); bus.emit('sound', 'door');
+      pc.hidden = false; pc.x = Lf.x + 0.2; pc.z = Lf.z - 2.4; pc.y = 0; pc.yaw = Math.PI;
+      yield* stroll(CS, pc, Lf.x - 0.6, Lf.z - 6.2, 0, 1.6);
+      G.ui.bigText('PARKED', '#ffc21f', 'The Halcyon is back in the moon bay');
+      yield 0.8;
+    }, () => {
+      spin.on = false; self.beaconOn = 0;
+      if (!v.removed) { if (pc.vehicle === v) P.exitVehicle(false); G.vehicles.remove(v); }
+      port.platHeli = null; port.want.plat = 0; port.want.doors = 0;
+      if (self.deck !== 2) self.show(2);
+      P.interior = self.d2; self.roof = 0; self.roofWant = 0; if (self.lift) self.lift.position.y = 0; if (self.heliV) self.heliV.y = 0;
+      const Lf = self.d2.pts.lift;
+      pc.hidden = false; pc.pose.activity = null;
+      P.spawnAt(Lf.x - 0.6, Lf.z - 6.4, Math.PI);
+    });
+  }
+  callLine() { return this.heliOwned() ? 'Moray. Ruiz.' : "Moray. Ruiz. The moon bay's empty if you ever want a helicopter aboard."; }
+  // Send my helicopter: near the Moray you watch it come up out of the hangar; anywhere else it flies in
+  callHeli(passenger) {
+    if (!this.heliOwned()) return ['Buy one first. The moon bay lift is empty.'];
+    if (this.inside()) return ['You\'re standing next to it. Use the lift terminal in the moon bay and take her up yourself.'];
+    if (!G.offices) return ['Radio\'s down.'];
+    const pc = G.player.char, old = this.heliOut();
+    if (old && old.driver === pc) return ['You\'re flying it!'];
+    if (old && old.auto) return ['She\'s already on her way. Look up.'];
+    if (old && !old.driver) G.vehicles.remove(old);
+    else if (old) return ['Somebody else has her up. Not my problem who.'];
+    const port = G.port, near = port.near(pc.x, pc.z, 650);
+    const opts = { paint: 0x1b2a3a, moray: true, launch: near ? () => port.launchHeli(0x1b2a3a) : null };
+    if (passenger) Object.assign(opts, passenger);
+    const before = G.offices.drop && G.offices.drop.v;
+    const lines = G.offices.requestHeli(true, true, opts) || [];
+    const D = G.offices.drop;
+    if (D && D.v && D.v !== before) {
+      if (passenger) return [near ? 'Roof doors are opening. Watch the Moray: the pilot\'s bringing her straight over to you.' : 'Pilot\'s on his way. Climb in the back when he lands and tell him where to.'];
+      return [near ? 'Roof doors are opening. Look out at the Moray: she\'ll come up out of the hangar and straight to you.' : 'She\'s on her way. She\'ll come down right next to you.'];
+    }
+    return lines;
+  }
+
+  // ------------------------------------------------------------ the moon pool boat
+  openPool() {
+    const d = G.save.data;
+    if (this.boatOwned()) {
+      const out = G.port.boatLive();
+      G.ui.dialog(`<h2>🚤 The Riptide 32</h2><p class="muted">${out ? 'She\'s out on the water somewhere. Call Captain Ruiz and the crew brings her round to the shore nearest you, or drive her back alongside the boat bay door to put her away.' : 'Fuelled, in the moon pool. Take her out through the boat bay door, or call Captain Ruiz from anywhere and a deckhand brings her to the nearest shore.'}</p><div class="row">${out ? '' : '<button class="primary" id="bout">🚤 Take her out</button>'}<button data-close>Close</button></div>`, (root) => {
+        const b = root.querySelector('#bout'); if (b) b.addEventListener('click', () => { G.ui.closeDialog(); this.boatOut(); });
+      });
+      return;
+    }
+    const cols = VEH.speedboat.cols;
+    G.ui.dialog(`<h2>🚤 A boat for the moon pool</h2><p class="muted">The Riptide 32: a deep-V speedboat with twin outboards, kept in the Moray's moon pool. She goes out through the boat bay door in the hull. Call Captain Ruiz and a deckhand brings her to the nearest shore, so you can always get out to the Moray wherever she's anchored.</p>
+      <div class="dealer"><div class="vcard"><div class="vhead"><b>Riptide 32</b><span class="etier">${fmtMoney(BOAT_PRICE)}</span></div><div class="stats">🚤 Top speed ~110 km/h, planes at speed<br>⚓ Docks in the Moray's boat bay</div></div></div>
+      <p class="muted">Hull colour:</p><div class="row" id="bcols">${cols.map((c, i) => `<button class="sw${i ? '' : ' on'}" data-c="${c}" style="background:#${c.toString(16).padStart(6, '0')};width:34px;height:28px"></button>`).join('')}</div>
+      <p class="muted">You have ${fmtMoney(d.money)}.</p><div class="row"><button class="primary" id="bbuy" ${d.money < BOAT_PRICE ? 'disabled' : ''}>Buy for ${fmtMoney(BOAT_PRICE)}</button><button data-close>Not now</button></div>`, (root) => {
+      let paint = cols[0];
+      root.querySelectorAll('[data-c]').forEach((b) => b.addEventListener('click', () => { paint = +b.dataset.c; root.querySelectorAll('[data-c]').forEach((x) => x.classList.toggle('on', x === b)); }));
+      root.querySelector('#bbuy').addEventListener('click', () => { G.ui.closeDialog(); this.buyBoat(paint); });
+    });
+  }
+  buyBoat(paint) {
+    const d = G.save.data;
+    if (this.boatOwned()) return;
+    if (d.money < BOAT_PRICE) { G.ui.toast(`You need ${fmtMoney(BOAT_PRICE)}`); return; }
+    G.save.spend(BOAT_PRICE);
+    if (G.qb) G.qb.log(BOAT_PRICE, 'Moray moon pool', 'Riptide 32', 'out');
+    d.moray = Object.assign({}, d.moray, { boat: true, boatPaint: paint }); G.save.dirty();
+    bus.emit('sound', 'cash');
+    if (this.deck === 2) this.syncNpcs(2);
+    const bv = this.boatV, CS = G.cutscene, Pp = this.d2.pts.pool;
+    if (bv && !CS.active) CS.play('morayBoatBuy', function* () {
+      CS.cut(Pp.x + 6, 2.8, Pp.z - 7, Pp.x, -0.4, Pp.z);
+      G.ui.bigText('RIPTIDE 32', '#29f0ff', 'In the moon pool');
+      yield tween(CS, -2.6, -0.75, 2.6, (y) => { bv.y = y; }, (k) => 1 - Math.pow(1 - k, 3));
+      CS.say('Deckhand', 'There she is. Take her out through the bay door, or call the captain and I\'ll bring her round to wherever you are.');
+      yield 3.4;
+    }, () => { if (bv && !bv.removed) bv.y = -0.75; CS.say(null); });
+  }
+  // into the boat in the moon pool; outside, the bay door drops and she slides out onto the water with you at the wheel
+  boatOut() {
+    const CS = G.cutscene, P = G.player, pc = P.char, self = this, port = G.port, bv = this.boatV, Pp = this.d2.pts.pool;
+    if (CS.active || !bv) return;
+    if (!port.surfaced()) { G.ui.toast('⚓ "Not while we\'re under way, boss."', 3000); return; }
+    let v = null;
+    port.hold = 40;
+    CS.play('morayBoatOut', function* () {
+      CS.cut(Pp.x + 6, 3.0, Pp.z - 7, Pp.x, 0, Pp.z);
+      yield* stroll(CS, pc, Pp.x + 4.1, Pp.z - 1.5, 0, 2.0);
+      bus.emit('sound', 'door'); pc.hidden = true;
+      CS.say('Deckhand', 'Flooding the bay. Hold on to something.');
+      CS.glide(Pp.x + 5, 2.0, Pp.z - 6, Pp.x, -0.4, Pp.z, 0.5);
+      yield tween(CS, 0, 1, 1.8, (k) => { bv.y = -0.75 - 0.3 * k; bv.roll = Math.sin(k * 6) * 0.03; });
+      G.ui.black(true); yield 0.35;
+      self.hide(); P.interior = null; pc.hidden = false; CS.say(null);
+      v = self.worldBoat(port); port.bayK = 0;
+      P.enterVehicle(v);
+      port.want.bay = 1;
+      const c = port.toWorld(15, 3.5, BAY_Z - 10), l = port.toWorld(3, -0.6, BAY_Z);
+      CS.cut(c.x, c.y, c.z, l.x, l.y, l.z);
+      G.ui.black(false);
+      yield () => port.bayDoor > 0.98;
+      bus.emit('sound', 'splash', v.x, v.z);
+      yield tween(CS, 0, 1, 3.0, (k) => { port.bayK = k; });
+      port.want.bay = 0;
+      yield 0.4;
+    }, () => {
+      CS.say(null);
+      if (self.inside()) { self.hide(); P.interior = null; }
+      if (!v) v = self.worldBoat(port);
+      port.bayBoat = null; port.want.bay = 0;
+      const p = port.toWorld(BAY_OUT, 0, BAY_Z); v.x = p.x; v.z = p.z; v.y = -1.1; v.yaw = port.sub.rotation.y; v.roll = 0;
+      v.static = false; v.noEnter = false;
+      if (pc.vehicle !== v) P.enterVehicle(v);
+      pc.hidden = false;
+      G.ui.toast('🚤 The Riptide is yours on the water. Bring her back alongside the boat bay door to put her away.', 4500);
+    });
+  }
+  // alongside the boat bay: the door drops, she slides in sideways; inside she's bobbing in the moon pool
+  dockBoat(v) {
+    const CS = G.cutscene, P = G.player, pc = P.char, self = this, port = G.port;
+    if (CS.active || !port.surfaced()) return;
+    this.ensure();
+    const old = port.boatLive();
+    if (old && old !== v && !old.driver) G.vehicles.remove(old);
+    const d = G.save.data;
+    if (!this.boatOwned()) { d.moray = Object.assign({}, d.moray, { boat: true, boatPaint: v.paint.getHex() }); G.save.dirty(); }
+    port.hold = 40;
+    CS.play('morayDock', function* () {
+      v.static = true; v.vx = v.vz = 0; v.speed = 0; v.auto = null; v.morayBoat = true;
+      port.want.bay = 1;
+      const out = port.toWorld(BAY_OUT, 0, BAY_Z), yawT = port.sub.rotation.y, c = port.toWorld(17, 4, BAY_Z - 13);
+      CS.cut(c.x, c.y, c.z, v.x, -0.4, v.z);
+      const look = { on: true };
+      CS.tasks.push(() => { CS.cam.tLook.set(v.x, -0.4, v.z); CS.cam.lerp = 4; return !look.on; });
+      const a = { x: v.x, z: v.z, yaw: v.yaw };
+      yield tween(CS, 0, 1, clamp(dist(a.x, a.z, out.x, out.z) / 5, 2, 5), (k) => { v.x = a.x + (out.x - a.x) * k; v.z = a.z + (out.z - a.z) * k; v.yaw = a.yaw + angDiff(yawT, a.yaw) * k; v.y = -1.1; v.pitch = 0; v.roll = 0; });
+      yield () => port.bayDoor > 0.98;
+      port.bayBoat = v; port.bayK = 1;
+      yield tween(CS, 1, 0, 3.0, (k) => { port.bayK = k; });
+      look.on = false;
+      port.want.bay = 0;
+      yield 0.6;
+      G.ui.black(true); yield 0.35;
+      port.bayBoat = null; P.exitVehicle(false); G.vehicles.remove(v);
+      self.show(2); P.interior = self.d2;
+      const Pp = self.d2.pts.pool, bv = self.boatV;
+      pc.hidden = true;
+      CS.cut(Pp.x + 6, 2.6, Pp.z + 6.5, Pp.x, -0.4, Pp.z);
+      G.ui.black(false);
+      if (bv) yield tween(CS, 0, 1, 1.6, (k) => { bv.y = -1.05 + 0.3 * k; bv.roll = Math.sin(k * 5) * 0.03 * (1 - k); });
+      pc.hidden = false; pc.x = Pp.x + 4.1; pc.z = Pp.z - 1.5; pc.y = 0; pc.yaw = Math.PI / 2;
+      yield* stroll(CS, pc, Pp.x + 5.2, Pp.z - 1.5, 0, 1.4);
+      G.ui.bigText('THE MOON POOL', '#29f0ff', 'The Riptide is home');
+      yield 0.6;
+    }, () => {
+      port.bayBoat = null; port.want.bay = 0;
+      if (!v.removed) { if (pc.vehicle === v) P.exitVehicle(false); G.vehicles.remove(v); }
+      if (self.deck !== 2) self.show(2);
+      P.interior = self.d2; pc.hidden = false;
+      if (self.boatV) { self.boatV.y = -0.75; self.boatV.roll = 0; }
+      const Pp = self.d2.pts.pool;
+      P.spawnAt(Pp.x + 5.2, Pp.z - 1.5, Math.PI / 2);
+    });
+  }
+
+  // ------------------------------------------------------------ Captain Ruiz: on the bridge, on the phone, by text
+  options() {
+    const o = [{ id: 'move', label: '⚓ Move the Moray', text: 'I need the boat somewhere else.' }];
+    if (this.heliOwned()) o.push({ id: 'heli', label: '🚁 Send my helicopter', text: 'Send me the helicopter.' }, { id: 'ride', label: '🛩️ Helicopter passenger', text: 'Send a pilot, I need a lift.' });
+    if (this.boatOwned()) o.push({ id: 'boat', label: '🚤 Bring the boat', text: 'Bring the boat round to me.' });
+    o.push({ id: 'chat', label: '💬 How\'s the boat?', text: "How's the boat?" });
+    return o;
+  }
+  answer(id) {
+    switch (id) {
+      case 'heli': return this.callHeli();
+      case 'ride': return G.skyride ? G.skyride.request() : ['No pilot today.'];
+      case 'boat': return G.port.bringBoat();
+      case 'move': return [this.whereLine(), 'Where do you want her?'];
+      default: return [pick(CHAT)];
+    }
+  }
+  whereLine() { const p = G.port, A = p.anchor; return p.trip ? `We're under way to ${A.name}, about ${p.eta()} seconds out.` : A.id === 'home' ? 'She\'s in her pen at Cutler Point.' : `She's sitting at ${A.name}, ${A.where}.`; }
+  moveChoices() {
+    const p = G.port, cur = p.trip ? null : p.anchor.id;
+    return ANCHORS.filter((a) => a.id !== cur).map((a) => ({ label: `${a.id === 'home' ? '🏠' : '📍'} ${a.name}`, fn: () => ({ lines: this.moveTo(a.id), choices: null }) }));
+  }
+  moveTo(id) {
+    const A = ANCHORS.find((a) => a.id === id), p = G.port;
+    if (!A) return ['Where?'];
+    if (p.away || (G.islandRaid && G.islandRaid.wantsSub && G.islandRaid.wantsSub())) return ['Not now. The crew has her ready for the job, she stays in the pen till it\'s done.'];
+    if (!p.trip && p.anchor.id === id) return [`We're already at ${A.name}.`];
+    if (this.inside()) { this.pendingTrip = id; return [`${A.name}. Hold on to something, we're diving.`]; }
+    const eta = p.move(id);
+    this.lastLink = { x: Math.round(A.x), z: Math.round(A.z), label: `⚓ The Moray, ${A.name}` };
+    return [`Setting a course for ${A.name}. Give us about ${eta} seconds.`, id === 'home' ? 'She\'ll be back in her pen at Cutler Point.' : 'She\'ll wait under the water out there and come up when you get close.'];
+  }
+  facetime() {
+    const choices = () => this.options().map((o) => ({ label: o.label, fn: () => (o.id === 'move' ? { lines: this.answer('move'), choices: this.moveChoices() } : { lines: this.answer(o.id) || ['Aye.'], choices: o.id === 'chat' ? choices() : null }) }));
+    G.facetime.call('ruiz', ['Moray. Ruiz.', 'What do you need?'], null, choices());
+  }
+  // on the bridge
+  talk() {
+    const ops = this.options();
+    G.ui.dialog(`<h2>⚓ Captain Ruiz</h2><p class="muted">"${escapeHtml(this.whereLine())}"</p><div class="floors">${ops.map((o, i) => `<button class="floor" data-i="${i}">${escapeHtml(o.label)}</button>`).join('')}</div>`, (root) => {
+      root.querySelectorAll('[data-i]').forEach((b) => b.addEventListener('click', () => {
+        G.ui.closeDialog();
+        const id = ops[+b.dataset.i].id;
+        if (id === 'move') { this.moveDialog(); return; }
+        const lines = this.answer(id) || [];
+        if (this.ruiz && G.ui.speech) G.ui.speech(this.ruiz, lines[0]);
+        G.ui.toast(`⚓ ${lines.join(' ')}`, 5200);
+      }));
+    });
+  }
+  moveDialog() {
+    const p = G.port, cur = p.trip ? null : p.anchor.id, aboard = this.inside();
+    G.ui.dialog(`<h2>⚓ Move the Moray</h2><p class="muted">${escapeHtml(this.whereLine())} ${aboard ? 'You\'re aboard: you go with her.' : 'She sails out, dives, and waits under the water at the anchorage. She comes up when you get close.'}</p><div class="floors">${ANCHORS.map((a, i) => `<button class="floor" data-i="${i}" ${a.id === cur ? 'disabled' : ''}>${a.id === 'home' ? '🏠' : '📍'} ${escapeHtml(a.name)}<small>${escapeHtml(a.where)}${a.id === cur ? ' · she\'s here' : ''}</small></button>`).join('')}</div>`, (root) => {
+      root.querySelectorAll('[data-i]').forEach((b) => b.addEventListener('click', () => {
+        G.ui.closeDialog();
+        const lines = this.moveTo(ANCHORS[+b.dataset.i].id);
+        if (aboard && this.ruiz && G.ui.speech) G.ui.speech(this.ruiz, lines[0]);
+        G.ui.toast(`⚓ ${lines.join(' ')}`, 5000);
+        if (this.lastLink && G.minimap) { G.minimap.setRoute(this.lastLink.x, this.lastLink.z, this.lastLink.label); this.lastLink = null; }
+      }));
     });
   }
   // Messages → Captain Ruiz
-  replies() {
-    if (!this.heliOwned()) return '<div class="qreplies"><small>Buy the helicopter in the Moray\'s moon bay and Ruiz will send it to you.</small></div>';
-    return '<div class="qreplies"><small>Text Captain Ruiz:</small><button class="qr" data-a="ruizq" data-v="heli">🚁 Send the helicopter</button><button class="qr" data-a="ruizq" data-v="chat">⚓ How\'s the boat?</button></div>';
-  }
+  replies() { return `<div class="qreplies"><small>Text Captain Ruiz:</small>${this.options().map((o) => `<button class="qr" data-a="ruizq" data-v="${o.id}">${escapeHtml(o.label)}</button>`).join('')}</div>`; }
   reply(id) {
-    G.phone.message('ruiz', id === 'heli' ? 'Send me the helicopter.' : "How's the boat?", null, 'me');
+    const o = this.options().find((x) => x.id === id);
+    if (!o) return;
+    if (id === 'move') { this.moveDialog(); return; }
+    G.phone.message('ruiz', o.text, null, 'me');
     setTimeout(() => {
-      const lines = id === 'heli' ? this.callHeli() : [pick(["She's fine. She's always fine.", 'Pixel keeps unplugging the sonar to charge his phone.', "Quiet. I like quiet.", 'Forty metres of water under her and not a scratch.'])];
-      G.phone.message('ruiz', lines.join(' '), G.offices && G.offices.lastLink || null, 'Captain Ruiz');
-      if (G.offices) G.offices.lastLink = null;
+      const lines = this.answer(id) || [];
+      G.phone.message('ruiz', lines.join(' '), this.lastLink || (G.offices && G.offices.lastLink) || null, 'Captain Ruiz');
+      this.lastLink = null; if (G.offices) G.offices.lastLink = null;
     }, 1100);
-  }
-  callLine() { return this.heliOwned() ? "Moray. If you want the helicopter, text me. I don't do phone calls." : "Moray. We're at Cutler Point. The moon bay's empty if you ever want a helicopter aboard."; }
-  callHeli() {
-    if (!this.heliOwned()) return ['Buy one first. The moon bay lift is empty.'];
-    if (this.inside()) return ['Not from inside the boat, boss. Go up top first.'];
-    if (!G.offices) return ['Radio\'s down.'];
-    const before = G.offices.drop && G.offices.drop.v;
-    const lines = G.offices.requestHeli(true, true) || [];
-    const D = G.offices.drop;
-    if (D && D.v && D.v !== before && D.v.auto) { D.v.paint.set(0x1b2a3a); return ['Roof doors open. She\'s on her way: she\'ll come down right next to you.']; }
-    return lines;
   }
 
   // ------------------------------------------------------------ per frame
   update(dt) {
     this.t += dt;
     if (this.heliV && !this.heliV.removed) this.heliV.rotor = (this.heliV.rotor || 0) + dt * (this.heliV.spool || 0) * 30; // (static: we spin it)
+    const CS = G.cutscene;
+    if (this.pendingTrip && !CS.active && !(G.facetime && G.facetime.active) && !G.phone.open) { const id = this.pendingTrip; this.pendingTrip = null; if (this.inside()) this.travelScene(id); else G.port.move(id); }
     if (!this.d1 || !this.deck) return;
-    if (this.view && this.view.visible) this.view.material.uniforms.uT.value = this.t;
+    if (this.view && this.view.visible) { this.view.material.uniforms.uT.value = this.t; this.view.material.uniforms.uDepth.value = this.depth; }
     if (this.pool && this.pool.visible) this.pool.material.uniforms.uT.value = this.t;
     if (this.holo && this.holo.visible) {
       this.holo.rotation.y += dt * 0.35;
@@ -672,22 +1117,26 @@ export class Moray {
       this.holoSub.position.x = -0.85 + ((this.t * 0.12) % 1) * 0.9;
     }
     for (const m of this.beacons || []) { m.rotation.y += dt * 9; m.material.uniforms.uAmt.value = this.beaconOn ? 0.6 + 0.6 * Math.max(0, Math.sin(this.t * 12)) : 0.15; }
-    const P = G.player, pc = P.char, CS = G.cutscene;
+    this.roof = clamp(this.roof + clamp(this.roofWant - this.roof, -dt / 2.4, dt / 2.4), 0, 1);
+    if (this.roofLeaves) { const Lf = this.d2.pts.lift; for (const m of this.roofLeaves) m.position.x = Lf.x + m.userData.s * ease(this.roof) * (Lf.w / 2 + 0.3); }
+    if (this.boatV && !this.boatV.removed && !CS.active) { this.boatV.y = -0.75 + Math.sin(this.t * 1.1) * 0.03; this.boatV.roll = Math.sin(this.t * 0.8) * 0.015; }
+    const P = G.player, pc = P.char;
     if (CS.active || P.state !== 'alive' || !this.inside()) return;
     // the crew turn to look at you as you walk past
     for (const c of this.npcs) { if (c.pose.activity === 'type') continue; const d = dist(c.x, c.z, pc.x, pc.z); if (d < 4) c.yaw += angDiff(Math.atan2(pc.x - c.x, pc.z - c.z), c.yaw) * Math.min(1, dt * 3); }
     if (P.interior === this.d1) {
       const p = this.d1.pts;
-      if (dist(pc.x, pc.z, p.up.x, p.up.z) < 1.3) G.places.setPrompt('🪜 Up the ladder, out onto the deck', () => this.leave());
+      if (dist(pc.x, pc.z, p.up.x, p.up.z) < 1.3) G.places.setPrompt(G.port.surfaced() ? '🪜 Up the ladder, out onto the deck' : '🪜 The hatch (we\'re under way)', G.port.surfaced() ? () => this.leave() : null);
       else if (dist(pc.x, pc.z, p.down.x, p.down.z) < 1.1) G.places.setPrompt('🪜 Down to the moon bay', () => this.downTo2());
       else if (Math.abs(pc.x - p.table.x) < 2.6 && Math.abs(pc.z - p.table.z) < 2.3) G.places.setPrompt('🗺️ The Billionaire Bunker Raid', () => G.bunker && G.bunker.openPlan());
       else if (dist(pc.x, pc.z, p.scope.x, p.scope.z) < 1.1) G.places.setPrompt('🔭 Periscope', () => this.periscope());
-      else if (this.ruiz && dist(pc.x, pc.z, this.ruiz.x, this.ruiz.z) < 2.0) G.places.setPrompt('⚓ Captain Ruiz', () => G.ui.speech(this.ruiz, pick(['Welcome aboard.', 'Mind the hatch. Everybody hits their head once.', 'Forty-four metres outside. Don\'t ask me about the inside.', G.bunker && G.bunker.coolLeft() > 0 ? `Tores is still on alert. Give it ${Math.ceil(G.bunker.coolLeft() / 60)} minutes.` : 'The planning table is Pixel\'s. I just drive.'])));
+      else if (this.ruiz && dist(pc.x, pc.z, this.ruiz.x, this.ruiz.z) < 2.0) G.places.setPrompt('⚓ Captain Ruiz: move the boat, the helicopter, the speedboat', () => this.talk());
       else if (this.pixel && dist(pc.x, pc.z, this.pixel.x, this.pixel.z) < 1.9) G.places.setPrompt('💻 Pixel', () => G.ui.speech(this.pixel, pick(['I live here now. Ruiz says I can\'t rename her.', 'Rian Tores built a bunker under his tower with its own submarine door. A SUBMARINE DOOR. We have a submarine. Do the math.', 'The hologram\'s mine. I\'m very proud of it.', G.bunker && G.bunker.coolLeft() > 0 ? 'Ironveil is all over Tores Tower right now. Stay away from it for a bit.' : 'The table, when you\'re ready. Three million, give or take.'])));
     } else if (P.interior === this.d2) {
       const p = this.d2.pts;
       if (dist(pc.x, pc.z, p.up.x, p.up.z) < 1.2) G.places.setPrompt('🪜 Up to Deck 1', () => this.upTo1());
-      else if (dist(pc.x, pc.z, p.term.x, p.term.z) < 1.4) G.places.setPrompt(this.heliOwned() ? '🚁 Heli lift: your Halcyon' : `🚁 Heli lift: buy a helicopter (${fmtMoney(HELI_PRICE)})`, () => this.openLift());
+      else if (dist(pc.x, pc.z, p.term.x, p.term.z) < 1.4) G.places.setPrompt(this.heliOwned() ? (this.heliOut() ? '🚁 Heli lift: the Halcyon is out' : '🚁 Heli lift: fly the Halcyon out') : `🚁 Heli lift: buy a helicopter (${fmtMoney(HELI_PRICE)})`, () => this.openLift());
+      else if (Math.abs(pc.x - p.pool.x) < p.pool.w / 2 + 1.6 && Math.abs(pc.z - p.pool.z) < p.pool.d / 2 + 1.6) G.places.setPrompt(this.boatOwned() ? (G.port.boatLive() ? '🚤 The moon pool: the Riptide is out' : '🚤 The moon pool: take the Riptide out') : `🚤 The moon pool: buy a speedboat (${fmtMoney(BOAT_PRICE)})`, () => this.openPool());
     }
   }
 }

@@ -55,11 +55,40 @@ export const U = {
   // holes in the sea: the base lift shafts go below sea level, and the sea plane under the map showed through them
   // (from above, the shaft looked flooded). x, z, radius (0 = unused)
   uHoles: { value: [0, 1, 2, 3, 4, 5].map(() => new THREE.Vector4(0, 0, 0, 0)) },
+  // the shallows + surf + boat wakes (water.js): a blurred land mask over the world, and the wake points
+  uLand: { value: (() => { const t = new THREE.DataTexture(new Uint8Array([0]), 1, 1, THREE.RedFormat, THREE.UnsignedByteType); t.unpackAlignment = 1; t.needsUpdate = true; return t; })() },
+  uLandBox: { value: new THREE.Vector4(0, 0, 0, 0) },
+  uWake: { value: Array.from({ length: 12 }, () => new THREE.Vector4(0, 0, 0, 0)) },
 };
 const WATER_HOLES = `uniform vec4 uHoles[6];
 void holes(vec3 w) { for (int i = 0; i < 6; i++) { vec4 h = uHoles[i]; if (h.z > 0.0 && distance(w.xz, h.xy) < h.z) discard; } }
 `;
 export { WATER_HOLES };
+// shore(p): x = how shallow (near land), y = foam (the surf line + boat wakes)
+export const WATER_SHORE = `uniform sampler2D uLand; uniform vec4 uLandBox; uniform vec4 uWake[12];
+float foamN(vec2 p) { return 0.5 + 0.5 * sin(p.x * 0.9 + sin(p.y * 0.7 + uTime * 0.6) * 2.0) * sin(p.y * 1.1 - uTime * 0.8 + sin(p.x * 0.5) * 1.5); }
+vec2 shore(vec2 p) {
+  float m = uLandBox.z > 0.0 ? texture2D(uLand, (p - uLandBox.xy) * uLandBox.zw).r : 0.0;
+  float shallow = smoothstep(0.02, 0.5, m);
+  float band = smoothstep(0.2, 0.4, m) * (1.0 - smoothstep(0.5, 0.7, m));
+  float foam = band * (0.5 + 0.5 * sin(m * 40.0 - uTime * 1.7)) * smoothstep(0.3, 0.8, foamN(p * 0.6));
+  float wk = 0.0;
+  for (int i = 0; i < 11; i++) {
+    vec4 a = uWake[i], b = uWake[i + 1];
+    if (a.w > 0.0 && b.w > 0.0) {
+      vec2 ab = b.xy - a.xy; float L2 = dot(ab, ab);
+      if (L2 < 400.0) {
+        float t = clamp(dot(p - a.xy, ab) / max(L2, 0.01), 0.0, 1.0);
+        float age = mix(a.z, b.z, t), k = mix(a.w, b.w, t), d = length(p - a.xy - ab * t), r = 0.9 + age * 0.85;
+        float edge = 1.0 - smoothstep(0.0, 0.5 + age * 0.3, abs(d - r));
+        float mid = (1.0 - smoothstep(0.0, r * 0.7, d)) * (1.0 - smoothstep(0.0, 2.5, age));
+        wk = max(wk, k * max(edge * 0.75, mid) * (0.65 + 0.35 * foamN(p * 2.3 + a.xy)));
+      }
+    }
+  }
+  return vec2(shallow, clamp(foam + wk, 0.0, 1.0));
+}
+`;
 
 // flags stored in the colour alpha channel, decoded as floor(alpha*8+0.5) (see tools/convert_models.py):
 //   0 paint (tinted) · 2 tinted emissive (sirens) / pants on people · 3 rubber · 4 emissive · 5 metal
@@ -245,13 +274,17 @@ function makeWater() {
       uniform vec3 uFogColor; uniform float uNight; uniform float uTime; uniform vec3 uSunCol; uniform vec3 uAmb;
       varying vec3 vW; varying float vFog;
       ${WATER_HOLES}
+      ${WATER_SHORE}
       void main() {
         holes(vW);
         float w = sin(vW.x * 0.11 + uTime * 0.9) + sin(vW.z * 0.13 - uTime * 0.7) + sin((vW.x + vW.z) * 0.05 + uTime * 0.4);
         vec3 deep = vec3(0.02, 0.32, 0.45); vec3 shallow = vec3(0.1, 0.62, 0.68);
         vec3 c = mix(deep, shallow, 0.5 + 0.12 * w);
+        vec2 sh = shore(vW.xz);
+        c = mix(c, vec3(0.2, 0.78, 0.74), sh.x * 0.6);
         c *= (uAmb + uSunCol * 0.6);
         c += vec3(0.9, 0.85, 0.7) * smoothstep(2.4, 2.9, w) * 0.25 * (1.0 - uNight);
+        c = mix(c, vec3(0.95, 0.97, 1.0) * (uAmb + uSunCol * 0.7), sh.y * 0.8);
         gl_FragColor = vec4(mix(c, uFogColor, vFog), 1.0);
       }`,
   });

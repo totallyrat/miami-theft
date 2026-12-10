@@ -55,6 +55,8 @@ export const VEH = {
   policebike: { name: 'Police Bike', model: 'policebike', kind: 'bike', cls: 'Emergency', price: 0, max: 50, acc: 15, grip: 10, steer: 0.62, len: 2.1, wid: 0.8, hp: 500, traffic: 0, cols: [0xffffff], police: true, trick: 8, bal: 1.15, margin: 0.4, lift: 11, gk: 6.5, damp: 2.8 },
   // ---------------------------------------------------- helicopters you can fly (your receptionist sends one: offices.js)
   secvan: { name: 'Sentinel Armored Truck', model: 'armored', kind: 'car', cls: 'Utility', price: 0, max: 30, acc: 7, grip: 6.6, steer: 0.5, len: 6.2, wid: 2.3, hp: 3400, traffic: 0, cols: [0x9aa0a6, 0xe9e7e1], seat: [0.5, 1.0, 1.95], armored: true },
+  // ---------------------------------------------------- boats (the Moray's tender lives in her moon pool: moray.js / port.js)
+  speedboat: { name: 'Riptide 32', model: 'speedboat', kind: 'boat', cls: 'Boats', price: 0, max: 31, acc: 8.5, grip: 1, steer: 1, len: 7.4, wid: 2.6, hp: 1400, traffic: 0, cols: [0x1d3f8a, 0x14161c, 0xd62828, 0x0f7a6a], open: true, seat: [0.5, 0.86, -1.3] },
   halcyon: { name: 'Halcyon AH-4', model: 'exheli', kind: 'heli', fly: true, cls: 'Aircraft', price: 0, max: 46, acc: 9, grip: 1, steer: 1, len: 9.6, wid: 2.4, hp: 1800, traffic: 0, cols: [0x14161c, 0xf4f6f5, 0x1d3f8a, 0x7a1f2b], seat: [0.45, 1.22, 0.72], climb: 9, sink: 8 },
 };
 for (const k in VEH) { VEH[k].id = k; if (RACE_CARS[k]) { VEH[k].max = RACE_CARS[k].top; VEH[k].race = true; } }
@@ -126,6 +128,7 @@ export class Vehicle {
     const d = this.def;
     if (this.bumpT > 0) this.bumpT -= dt;
     if (this.static) return;
+    if (this.kind === 'boat') return this.updateBoat(dt);
     if (this.kind === 'heli') return d.fly ? this.updateFly(dt) : this.updateHeli(dt);
     if (this.kind === 'plane') return this.updatePlane(dt);
     if (this.frozen) { // held on a race grid: you can rev it, it doesn't move
@@ -656,6 +659,7 @@ export class Vehicle {
   // so landings are soft unless it's falling (shot down, or nobody's flying it).
   updateFly(dt) {
     const d = this.def, c = this.ctrl;
+    if (this.frozen) { this.vx = this.vz = this.vy = 0; this.speed = 0; this.rotor += dt * this.spool * 30; this.spool = Math.max(0, this.spool - dt / 5); return; } // on a lift
     const pilot = !!this.driver && !this.broken && !this.destroyed;
     if (pilot || this.auto) this.spool = Math.min(1, this.spool + dt / 2.4);
     else if (this.grounded || this.destroyed) this.spool = Math.max(0, this.spool - dt / 7);
@@ -754,7 +758,14 @@ export class Vehicle {
   // somebody else at the controls (the drop-off pilot): cruise in over the roofs, stop over the spot, straight down,
   // set it on its skids. this.auto = { x, z, cruise, yaw }
   autoPilot(vF) {
-    const a = this.auto, dx = a.x - this.x, dz = a.z - this.z, l = Math.hypot(dx, dz);
+    const a = this.auto;
+    if (a.via && a.via.length) { // waypoints first (out of the sub's pen, low under its roof): fly through them at their height
+      const w = a.via[0], wx = w[0] - this.x, wz = w[2] - this.z, wl = Math.hypot(wx, wz);
+      if (wl < 8) a.via.shift();
+      const err = angWrap(Math.atan2(wx, wz) - this.yaw);
+      return [clamp(wl / 40, 0.15, 0.6) * Math.max(0, Math.cos(err)), clamp(-err * 1.8, -1, 1), this.y < w[1] - 1 ? 1 : this.y > w[1] + 1.5 ? -1 : 0];
+    }
+    const dx = a.x - this.x, dz = a.z - this.z, l = Math.hypot(dx, dz);
     const want = l > 4 ? Math.atan2(dx, dz) : a.yaw !== undefined ? a.yaw : this.yaw;
     const err = angWrap(want - this.yaw);
     const steer = clamp(-err * 1.8, -1, 1);
@@ -765,6 +776,92 @@ export class Vehicle {
     if (l < 7 && Math.abs(vF) < 3.5) up = -1;
     if (this.grounded && l < 12) { this.auto = null; bus.emit('heliLanded', this); }
     return [thr, steer, up];
+  }
+
+  // ------------------------------------------------------------ boats: they float on the bay, plane at speed, lean into
+  // turns and slide; the shore and the causeways stop them (they don't drive up the beach). this.auto = { x, z } is
+  // somebody else at the wheel (the deckhand bringing the boat round): steer for the spot, ease off, stop
+  updateBoat(dt) {
+    const d = this.def, c = this.ctrl;
+    this.bt = (this.bt || 0) + dt;
+    if (this.destroyed) { // she goes down by the stern
+      this.vx *= Math.exp(-1.5 * dt); this.vz *= Math.exp(-1.5 * dt); this.x += this.vx * dt; this.z += this.vz * dt;
+      this.y = Math.max(-4.2, this.y - dt * 0.35); this.pitch = smooth(this.pitch, -0.3, 0.4, dt);
+      this.fireT += dt;
+      if (this.fireT < 12 && Math.random() < dt * 6 && G.weapons) G.weapons.smoke(this.x, this.y + 1.2, this.z, 1.2, true);
+      return;
+    }
+    let fx = Math.sin(this.yaw), fz = Math.cos(this.yaw);
+    const rx = -Math.cos(this.yaw), rz = Math.sin(this.yaw);
+    let vF = this.vx * fx + this.vz * fz, vR = this.vx * rx + this.vz * rz;
+    let thr = 0, steer = 0;
+    if (this.auto) [thr, steer] = this.boatPilot(vF);
+    else if (this.driver && !this.broken) { thr = clamp(c.throttle, -1, 1); steer = clamp(c.steer, -1, 1); }
+    this.steerS = smooth(this.steerS || 0, steer, 5, dt);
+    const afloat = G.map.groundY(this.x, this.z) < -1;
+    const av = Math.abs(vF);
+    if (afloat) {
+      const top = d.max * (this.health < d.hp * 0.25 ? 0.6 : 1);
+      if (thr > 0) vF += d.acc * thr * dt * Math.max(0, 1 - (vF / top) * (vF / top));
+      else if (thr < 0) vF += (vF > 1 ? 11 : d.acc * 0.55) * thr * dt * (vF < -top * 0.3 ? 0 : 1);
+      vF -= vF * (thr ? 0.12 : 0.42) * dt;                                              // the water holds her back
+      vR *= Math.exp(-(1.1 + av * 0.04) * dt);                                           // she slides in a turn
+      const bite = clamp(av / 9, 0.18, 1) * Math.sign(vF || 1);                          // a rudder needs speed
+      this.yawRate = smooth(this.yawRate, -this.steerS * d.steer * 0.95 * bite / (1 + av * 0.018), 3.2, dt);
+    } else { vF *= Math.exp(-5 * dt); vR *= Math.exp(-5 * dt); this.yawRate *= Math.exp(-5 * dt); }
+    // the velocity stays where it was pointing while the hull swings round (it decays sideways next frame): the slide
+    this.vx = fx * vF + rx * vR; this.vz = fz * vF + rz * vR;
+    this.yaw = angWrap(this.yaw + this.yawRate * dt);
+    fx = Math.sin(this.yaw); fz = Math.cos(this.yaw);
+    const nrx = -Math.cos(this.yaw), nrz = Math.sin(this.yaw);
+    vF = this.vx * fx + this.vz * fz;
+    this.speed = vF;
+    let nx = this.x + this.vx * dt, nz = this.z + this.vz * dt;
+    // the shore / a causeway: bump off it
+    const L = d.len * 0.48, ahead = vF >= 0 ? L : -L;
+    if (afloat && (G.map.groundY(nx + fx * ahead, nz + fz * ahead) > -1 || G.map.groundY(nx, nz) > -1)) {
+      const hit = Math.abs(vF);
+      nx = this.x; nz = this.z; vF = -vF * 0.25; this.vx = fx * vF; this.vz = fz * vF;
+      if (hit > 4) { this.jolt(Math.min(1, hit / 16), -fx, 0, -fz); bus.emit('crash', this, hit, null); if (hit > 9) this.damage((hit - 9) * 40, null); }
+    }
+    nx = clamp(nx, WORLD.minX + 20, WORLD.maxX - 8); nz = clamp(nz, WORLD.minZ + 20, WORLD.maxZ - 20);
+    // piers, pillars, the sub's hull
+    let impact = 0;
+    for (const off of this.circles) {
+      const cx = nx + fx * off, cz = nz + fz * off;
+      if (!G.city.collideCircle(cx, cz, this.circR, this.y + 0.3, _col)) continue;
+      nx += _col.x - cx; nz += _col.z - cz;
+      const vn = this.vx * _col.nx + this.vz * _col.nz;
+      if (vn < 0) { this.vx -= vn * 1.4 * _col.nx; this.vz -= vn * 1.4 * _col.nz; impact = Math.max(impact, -vn); this.yawRate += (_col.nx * nrx + _col.nz * nrz) * Math.sign(off) * -vn * 0.05; }
+    }
+    if (impact > 5) this.crash(impact, null);
+    this.x = nx; this.z = nz;
+    // riding the swell: she climbs onto the plane between 8 and 18 m/s (bow up), then flattens out and skips
+    const plane = clamp((av - 6) / 12, 0, 1), hump = Math.sin(plane * Math.PI);
+    const swell = Math.sin(this.bt * 1.3 + this.x * 0.07) * 0.05 + Math.sin(this.bt * 2.1 + this.z * 0.09) * 0.035;
+    const gy = G.map.groundY(this.x, this.z);
+    const wantY = gy > -1 ? gy - 0.35 : -1.1 + swell + plane * 0.12;
+    this.y = smooth(this.y, wantY, 5, dt); this.vy = 0;
+    const slap = av > 12 ? Math.sin(this.bt * 9.3) * 0.012 * plane : 0;
+    this.pitch = smooth(this.pitch, -0.085 * hump - 0.025 * plane + Math.cos(this.bt * 1.3 + this.x * 0.07) * 0.02 + slap, 3, dt);
+    this.roll = smooth(this.roll, clamp(-this.yawRate * vF * 0.016, -0.2, 0.2) + Math.sin(this.bt * 1.7) * 0.015, 3, dt);
+    this.grounded = !afloat;
+    // spray off the bow + the wake at the stern
+    if (afloat && av > 4 && G.weapons && G.quality.name !== 'Low' && Math.random() < dt * (av * 1.4)) {
+      const sx = this.x - fx * d.len * 0.5, sz = this.z - fz * d.len * 0.5;
+      G.weapons.emit(sx + (Math.random() - 0.5) * 1.6, -1.0, sz + (Math.random() - 0.5) * 1.6, -fx * 1.5 + (Math.random() - 0.5) * 2, 1.4 + Math.random() * 1.2, -fz * 1.5 + (Math.random() - 0.5) * 2, 0.7, 0.9, 0.93, 0.97, 1.0, 0.55, 7, 1.2);
+      if (av > 14) for (const sd of [1, -1]) G.weapons.emit(this.x + fx * 1.6 + nrx * sd * 1.3, -0.9, this.z + fz * 1.6 + nrz * sd * 1.3, nrx * sd * 3, 1.8, nrz * sd * 3, 0.55, 0.8, 0.95, 0.97, 1.0, 0.5, 8, 0.9);
+    }
+    if (G.wake && afloat && av > 2) G.wake.trail(this, this.x - fx * d.len * 0.5, this.z - fz * d.len * 0.5, clamp(av / d.max, 0, 1));
+    if (this.health <= 0) { this.destroyed = true; this.health = 0; bus.emit('vehicleDestroyed', this); if (G.weapons) G.weapons.explode(this.x, this.y + 1, this.z, 6, 120, null); if (this.driver && this.driver.isPlayer) G.player.exitVehicle(false); }
+  }
+  // the deckhand at the wheel: head for the spot (round the outside), throttle back as it gets close
+  boatPilot(vF) {
+    const a = this.auto, dx = a.x - this.x, dz = a.z - this.z, l = Math.hypot(dx, dz);
+    const err = angWrap(Math.atan2(dx, dz) - this.yaw);
+    if (l < 3.5 && Math.abs(vF) < 1.2) { this.auto = null; bus.emit('boatArrived', this); return [0, 0]; }
+    const want = l < 4 ? 0 : clamp(l / 6, 2, this.def.max * 0.7);
+    return [clamp((want - vF) * 0.35, -1, 1) * (Math.abs(err) > 1.4 && l > 12 ? 0.4 : 1), clamp(-err * 2, -1, 1)];
   }
 
   // ------------------------------------------------------------ helicopter (AI only)

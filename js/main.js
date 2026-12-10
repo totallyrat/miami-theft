@@ -62,6 +62,9 @@ import { Moray } from './moray.js';
 import { BunkerRaid } from './bunkerraid.js';
 import { TonyTower } from './tonytower.js';
 import { EndRoad } from './endroad.js';
+import { buildLandMask, Wake } from './water.js';
+import { SkyRide } from './skyride.js';
+import { Ryder } from './ryder.js';
 
 const $ = (id) => document.getElementById(id);
 // yield so the loading bar can paint; falls back to a timer if the tab is in the background
@@ -81,6 +84,7 @@ async function boot() {
   setLoad(0.15, 'Paving the streets of Miami...');
   await nextFrame();
   G.map = buildMap();
+  buildLandMask(G.map);                  // the water shader's shallows + foam along every shore
   setLoad(0.3, 'Building the skyline...');
   await nextFrame();
   G.city = new City(G.map, R.scene, R.q);
@@ -98,6 +102,7 @@ async function boot() {
   G.renderers = { chars: new CharRenderer(R.scene) };
   for (const m of ALL_PEOPLE) if (MODELS[m]) G.renderers.chars.batch(m);
   G.vehicles = new Vehicles(R.scene);
+  G.wake = new Wake();                   // boat wakes on the water
   G.weapons = new Weapons(R.scene);
   if (R.q.name !== 'Low') G.skids = new SkidMarks(R.scene);
   G.player = new Player(G.save.data.look);
@@ -150,6 +155,8 @@ async function boot() {
   G.bunker = new BunkerRaid(R.scene);    // the Billionaire Bunker Raid (Tores Tower + Ironveil)
   G.tonyTower = new TonyTower(R.scene);  // Tony Towah: the tower, the Flamingo Suite, Tony's call after your first heist
   G.endRoad = new EndRoad(R.scene);      // End of the Road: Tony's hideout, the screen, his last heist
+  G.skyride = new SkyRide();             // Captain Ruiz's helicopter: ride in the back
+  G.ryder = new Ryder();                 // the Ryder app: a car to wherever you're going
   G.admin = new Admin();
   G.timeScale = 1;
   G.indoors = buildIndoors();
@@ -377,6 +384,9 @@ function frame(now) {
     G.secVan.update(dt);
     G.equalix.update(dt);
     G.moray.update(dt);
+    G.skyride.update(dt);
+    G.ryder.update(dt);
+    G.wake.update(dt);
     G.bunker.update(dt);
     G.tonyTower.update(dt);
     G.tonyStory.update(dt);

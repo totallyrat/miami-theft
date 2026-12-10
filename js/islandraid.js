@@ -478,7 +478,7 @@ export class IslandRaid {
   travelStart() {
     const r = this.run;
     if (r.entry === 'boat') { this.supply.position.set(I.boatQuay[0] + 7.5, 0, I.boatQuay[1] + 2); this.supply.rotation.set(0, Math.atan2(30, 90), 0); }
-    if (r.entry === 'sub') { G.port.sub.visible = true; if (!G.save.data.port) G.port.home(); G.port.sub.visible = true; }
+    if (r.entry === 'sub') { G.port.sub.visible = true; if (!G.save.data.port || !G.port.atHome()) G.port.home(); G.port.sub.visible = true; } // (she comes back to her pen for the job)
     G.phone.message('marisol', { sub: 'The Moray is waiting at Cutler Point. Board her from the south pier.', boat: "The supply boat loads at the Port of Miami's east quay, by the cranes. The overalls are in the wheelhouse.", heli: "Helicopter's on its way the moment you step outside. Land on the south beach, nowhere near the house." }[r.entry], null, 'Marisol');
   }
   travelUpdate(dt) {

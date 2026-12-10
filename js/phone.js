@@ -20,6 +20,7 @@ const APPS = [
   { id: 'zama', name: 'Zamazama', icon: '<b class="zlogo">z<i>.</i></b>', bg: '#ffffff' },
   { id: 'zcar', name: 'ZZ Car', icon: '🚁', bg: '#131a22' },
   { id: 'vinfo', name: 'Vehicle Info', icon: '🏎️', bg: '#1a1a1a' },
+  { id: 'ryder', name: 'Ryder', icon: '<b style="color:#fff;font:800 26px/1 system-ui">R<i style="color:#2ee6a6;font-style:normal">.</i></b>', bg: '#0d0d10' },
   { id: 'race', name: 'Race', icon: '🏁', bg: '#d81e2a' },
   { id: 'homes', name: 'Estates', icon: '<b class="zlogo est">z<i>.</i><u>🏠</u></b>', bg: '#232f3e' },
   { id: 'map', name: 'Maps', icon: '🗺️', bg: '#1d8fd6' },
@@ -30,7 +31,7 @@ const APPS = [
 ];
 const DOCK = ['phone', 'messages', 'missions', 'zama'];
 const GANG_COLORS = ['#ff2fa0', '#29f0ff', '#3dff8b', '#ffe14d', '#ff7b3a', '#b05cff', '#ff3b3b', '#ffffff'];
-const TITLES = { phone: 'Phone', pcard: 'Contact', missions: 'Jobs', messages: 'Messages', gangs: 'Gangs', zcar: 'Zamazama Car', stats: 'QuickBuck', dark: 'Dark Estates', mp: 'Online', settings: 'Settings', homes: 'Zamazama Estates', vinfo: 'Vehicle Info', race: 'Race', raceg: 'Race group', racep: 'Plane Races', newgroup: 'New group', ginfo: 'Group info' };
+const TITLES = { phone: 'Phone', pcard: 'Contact', missions: 'Jobs', messages: 'Messages', gangs: 'Gangs', zcar: 'Zamazama Car', ryder: 'Ryder', stats: 'QuickBuck', dark: 'Dark Estates', mp: 'Online', settings: 'Settings', homes: 'Zamazama Estates', vinfo: 'Vehicle Info', race: 'Race', raceg: 'Race group', racep: 'Plane Races', newgroup: 'New group', ginfo: 'Group info' };
 // where the back arrow goes
 const BACK = { pcard: 'phone', thread: 'messages', newgroup: 'messages', ginfo: 'thread', racek: 'race', raceg: 'race', racep: 'race', track: 'zama' };
 // the home-screen app a page belongs to (where it zooms out of / back into)
@@ -575,7 +576,8 @@ export class Phone {
     const g = G.places.myGarage();
     let h = `<div class="zcbanner"><div class="zl">zamazama<span class="zdot">.</span><em>car</em></div><small>${hasExpress() ? `Your cars, anywhere. $100 · ⚡ ExpressAir: ${EXPRESS_CAR} seconds from any garage` : "Your cars, anywhere. $100 · flown out of whichever garage it's parked in"}</small></div>
       <div class="zcg">🅿️ <b>${escapeHtml(g.name)}</b> <button class="link" data-a="route" data-x="${g.doorX}" data-z="${g.doorZ}" data-l="${escapeHtml(g.name)}">route ›</button></div>`;
-    if (!recs.length) return h + '<p class="muted">No cars yet. Buy one at Sunset Motors or Wheelie World, or drive any car into your garage.</p>';
+    const air = this.zair();
+    if (!recs.length) return h + '<p class="muted">No cars yet. Buy one at Sunset Motors or Wheelie World, or drive any car into your garage.</p>' + air;
     // grouped by the garage each car is parked in: that's where the drone picks it up
     const groups = new Map();
     for (const r of recs) { const H = G.garage.homeOf(r); if (!groups.has(H.key)) groups.set(H.key, { H, recs: [] }); groups.get(H.key).recs.push(r); }
@@ -589,8 +591,27 @@ export class Phone {
         return `<div class="zcard"><i class="sw" style="background:#${(r.paint >>> 0).toString(16).padStart(6, '0')}"></i><div><b>${escapeHtml(d.name)}</b><small>${many ? `Floor ${r.floor + 1} · ` : ''}Bay ${r.spot + 1}${d.kind === 'bike' ? ` · wheelies $${d.trick}/s` : ''}</small></div>${r.out ? '<span class="tick">Out</span>' : `<button class="zbuy" data-a="deliver" data-v="${r.id}">Deliver</button>`}</div>`;
       }).join('');
     }
-    return h;
+    return h + air;
   }
+  // helicopters: the Moray's (Captain Ruiz sends it) and the ones in your base hangars (a pilot flies them out)
+  zair() {
+    const rows = [], sw = (c) => `<i class="sw" style="background:#${(c >>> 0).toString(16).padStart(6, '0')}"></i>`;
+    const M = G.moray;
+    if (M && M.heliOwned()) rows.push(`<div class="zcard">${sw(0x1b2a3a)}<div><b>Halcyon AH-4</b><small>The Moray's moon bay · Captain Ruiz</small></div>${M.heliOut() ? '<span class="tick">Out</span>' : '<button class="zbuy" data-a="zheli" data-v="moray">Send</button>'}</div>`);
+    const Bs = G.bases;
+    if (Bs) for (const B of Bs.list) {
+      if (!Bs.owned(B)) continue;
+      Bs.myPlanes(B).forEach((r, i) => {
+        const d = VEH[r.type];
+        if (!d || d.kind !== 'heli') return;
+        const o = Bs.outPlanes.get(r), out = o && !o.removed && !o.destroyed;
+        rows.push(`<div class="zcard">${sw(r.paint)}<div><b>${escapeHtml(d.name)}</b><small>${escapeHtml(B.name)} hangar · bay ${i + 1}</small></div>${out ? '<span class="tick">Out</span>' : `<button class="zbuy" data-a="zheli" data-v="${escapeHtml(B.id)}:${i}">Deliver</button>`}</div>`);
+      });
+    }
+    return rows.length ? `<div class="zcg">🚁 <b>Aircraft</b> <small class="muted">a pilot flies it to the nearest clear spot</small></div>${rows.join('')}` : '';
+  }
+
+  r_ryder() { return G.ryder ? G.ryder.html() : ''; }
 
   r_stats() { return G.qb ? G.qb.html(this.qbTo) : ''; }
 
@@ -1063,6 +1084,13 @@ export class Phone {
       case 'zexpress': if (!this.zxArm) { this.zxArm = true; this.render(); setTimeout(() => { if (this.zxArm) { this.zxArm = false; if (this.app === 'zama') this.render(); } }, 3500); } else { this.zxArm = false; G.drones.buyExpress(); this.render(); } break;
       case 'buy': { const s = ZSHOPS.find((x) => x.id === b.dataset.s); const it = s.items.find((x) => x.id === v); const o = G.drones.order(s, it); if (o) { this.trackOrder = o; this.go('track'); } break; }
       case 'deliver': { const rec = G.save.data.garage.find((r) => r.id === +v); const o = rec && G.drones.orderCar(rec); if (o) { this.trackOrder = o; this.go('track'); } break; }
+      case 'zheli': {
+        if (v === 'moray') { const l = G.moray.callHeli(); if (l && l[0]) G.ui.toast('⚓ Ruiz: "' + l[0] + '"', 4200); }
+        else { const k = v.lastIndexOf(':'); G.bases.deliverHeli(v.slice(0, k), +v.slice(k + 1)); }
+        this.render(); break;
+      }
+      case 'ryreq': { const err = G.ryder.request(G.ryder.list[+v]); if (err) G.ui.toast('🚗 ' + err, 3200); this.render(); break; }
+      case 'rycancel': G.ryder.cancel(); this.render(); break;
       case 'gcol': this.gcol = v; this.render(); break;
       case 'gcreate': { const nm = this.screen.querySelector('#gname').value.trim(); if (!nm) { G.ui.toast('Name your gang'); break; } G.net.gangCreate(nm, this.gcol || GANG_COLORS[0]); break; }
       case 'ginvite': G.net.gangInvite(v); G.ui.toast('Invite sent'); break;
