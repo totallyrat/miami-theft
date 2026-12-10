@@ -42,6 +42,8 @@ const PLANES = [{ type: 'stunt', x: -88, z: 18 }, { type: 'cessna', x: -73, z: 1
 // two more bays for planes of your own (anything you fly down the plane lift that isn't one of the three above)
 const HELI_BUY = 950000;
 const MYPARK = [{ x: -89, z: -14 }, { x: -48, z: -14 }];
+// what a broker pays for one of yours (the Halcyon: half what it cost)
+const PLANE_SELL = { cessna: 60000, stunt: 90000, jet: 400000 };
 // where the tunnels come out (snapped to the nearest sidewalk; named after the district they're in)
 const STOPS = [[-160, 500], [110, 150], [1000, 60], [-325, -665], [-110, 720], [470, 410], [-640, -300], [-1000, -430], [790, 110]];
 
@@ -525,13 +527,15 @@ export class Bases {
     }
     if (this.has('hangar')) for (const pv of this.planes) {
       if (pv.removed || pv.driver || dist(pc.x, pc.z, pv.x, pv.z) > pv.def.len / 2 + 2.5) continue;
+      // one of yours (in your own bays): fly it or sell it
+      if (pv.planeRec && mine) { G.places.setPrompt(`🛩️ Your ${pv.def.name}: fly it or sell it`, () => this.bayMenu(B, pv)); return; }
       G.places.setPrompt(`🛩️ Fly the ${pv.def.name}: plane lift ↑ the airstrip`, () => this.planeRide(B, 1, pv)); return;
     }
     // an empty bay of your own: a helicopter dealer's brochure is taped to the floor marking
-    if (this.has('hangar') && mine) {
-      const list = this.myPlanes(B);
-      for (let i = list.length; i < I.hangar.mine.length; i++) {
+    if (this.has('hangar') && mine && this.myPlanes(B).length < MYPARK.length) {
+      for (let i = 0; i < I.hangar.mine.length; i++) {
         const bay = I.hangar.mine[i];
+        if (this.bayTaken(bay)) continue;
         if (dist(pc.x, pc.z, bay.x, bay.z) < 5) { G.places.setPrompt(`🚁 Empty bay: buy a Halcyon helicopter (${fmtMoney(HELI_BUY)})`, () => this.heliShop(B)); return; }
       }
     }
@@ -780,8 +784,29 @@ export class Bases {
       root.querySelector('#hbuy').addEventListener('click', () => { G.ui.closeDialog(); this.buyHeli(B, paint); });
     });
   }
+  // a bay with a plane standing in it right now (after a sale the rest keep their spots until you next come down)
+  bayTaken(bay) { return this.planes.some((p) => !p.removed && dist(p.x, p.z, bay.x, bay.z) < 8); }
+  sellValue(rec) { return rec.type === 'halcyon' ? HELI_BUY / 2 : PLANE_SELL[rec.type] || 30000; }
+  bayMenu(B, pv) {
+    const rec = pv.planeRec, n = this.sellValue(rec);
+    G.ui.dialog(`<h2>🛩️ ${escapeHtml(pv.def.name)}</h2><p class="muted">Parked in your bay in the ${escapeHtml(B.name)} hangar.</p>
+      <div class="row"><button class="primary" id="bfly">🛫 Fly it (plane lift ↑)</button><button id="bsell">💰 Sell for ${fmtMoney(n)}</button><button data-close>Not now</button></div>`, (root) => {
+      root.querySelector('#bfly').addEventListener('click', () => { G.ui.closeDialog(); if (!pv.removed) this.planeRide(B, 1, pv); });
+      root.querySelector('#bsell').addEventListener('click', () => { G.ui.closeDialog(); this.sellPlane(B, pv); });
+    });
+  }
+  sellPlane(B, pv) {
+    const list = this.myPlanes(B), rec = pv.planeRec, i = list.indexOf(rec);
+    if (i < 0 || pv.removed || pv.driver) return;
+    const n = this.sellValue(rec);
+    list.splice(i, 1); this.outPlanes.delete(rec);
+    this.planes = this.planes.filter((p) => p !== pv); G.vehicles.remove(pv);
+    G.save.addMoney(n); if (G.qb) G.qb.log(n, 'Aircraft broker', pv.def.name, 'in');
+    G.save.dirty(); bus.emit('sound', 'cash');
+    G.ui.toast(`💰 Sold the ${pv.def.name} for ${fmtMoney(n)}. The bay's free`, 3000);
+  }
   buyHeli(B, paint) {
-    const d = G.save.data, list = this.myPlanes(B), i = list.length, bay = B.inside.hangar.mine[i];
+    const d = G.save.data, list = this.myPlanes(B), i = list.length, bay = B.inside.hangar.mine.find((b) => !this.bayTaken(b));
     if (!bay || d.money < HELI_BUY) { G.ui.toast(bay ? `You need ${fmtMoney(HELI_BUY)}` : 'No bay free'); return; }
     G.save.spend(HELI_BUY);
     if (G.qb) G.qb.log(HELI_BUY, 'Halcyon Aviation', 'Halcyon AH-4', 'out');
@@ -791,7 +816,7 @@ export class Bases {
     v.owned = true; v.keep = true; v.basePlane = true; v.planeRec = rec; v.planeBase = B.id;
     this.planes.push(v);
     bus.emit('sound', 'cash');
-    G.ui.bigText('HALCYON AH-4', '#ffc21f', `Bay ${i + 1} · ${B.name} hangar`);
+    G.ui.bigText('HALCYON AH-4', '#ffc21f', `Bay ${B.inside.hangar.mine.indexOf(bay) + 1} · ${B.name} hangar`);
     G.ui.toast('🚁 Take it up the plane lift, or have it delivered from the Zamazama Car app', 4000);
   }
   // a pilot flies one of your hangar helicopters out to you (Zamazama Car app)
