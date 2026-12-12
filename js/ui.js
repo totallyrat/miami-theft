@@ -38,16 +38,16 @@ export class UI {
   // ------------------------------------------------------------ inventory bar
   buildInv() {
     const inv = G.save.data.inv, P = G.player;
-    const slots = [{ id: 'phone', icon: '📱', label: 'Phone' }, { id: 'fist', icon: '👊', label: 'Fists' }];
+    const slots = [{ id: 'none', icon: '✋', label: 'Unarmed' }, { id: 'fist', icon: '👊', label: 'Fists' }]; // the phone lives in the bottom-left corner now (tap it or press P)
     for (const w of ['pistol', 'smg', 'shotgun', 'rifle', 'rpg']) if (inv.weapons[w]) slots.push({ id: w, icon: WEAPONS[w].icon, label: WEAPONS[w].name, ammo: inv.weapons[w] });
     if (inv.drill) slots.push({ id: 'drill', icon: '🪛', label: 'Drill' });
     slots.push({ id: 'medkit', icon: '🩹', label: 'Medkit', count: inv.medkits });
     if (inv.armor) slots.push({ id: 'armor', icon: '🦺', label: 'Armor', count: inv.armor });
     if (inv.snacks) slots.push({ id: 'snack', icon: '🥪', label: 'Snack', count: inv.snacks });
     this.slots = slots;
-    const eq = P ? P.equipped : 'fist';
+    const eq = P ? P.equipped : 'none';
     this.el.inv.innerHTML = slots.map((s, i) => {
-      const sel = s.id === eq || (s.id === 'phone' && G.phone && G.phone.open);
+      const sel = s.id === eq;
       const sub = s.ammo ? `<em>${s.ammo.mag}/${s.ammo.reserve}</em>` : s.count !== undefined ? `<em>×${s.count}</em>` : '';
       return `<div class="slot${sel ? ' sel' : ''}${s.count === 0 ? ' empty' : ''}" data-i="${i}" title="${s.label}"><span class="k">${i + 1 <= 9 ? i + 1 : ''}</span><span class="ic">${s.icon}</span>${sub}</div>`;
     }).join('');

@@ -16,6 +16,7 @@ export const CATS = [
   { id: 'cars', name: 'Cars & Garages', ic: '🚗', col: '#2a6fe0' },
   { id: 'property', name: 'Property', ic: '🏙', col: '#a8803a' },
   { id: 'city', name: 'City & Travel', ic: '🏛', col: '#6a4fd8' },
+  { id: 'keys', name: 'Keys & Sea', ic: '🌴', col: '#0f9fb0' },
 ];
 const CAT = Object.fromEntries(CATS.map((c) => [c.id, c]));
 // type -> [category, name, icon, colour]
@@ -33,6 +34,8 @@ const SUBS = {
   hospital: ['city', 'Hospital', '✚', '#e03131'], police: ['city', 'Police', '👮', '#1c3fa8'], metro: ['city', 'Metrorail', '🚇', '#ff8a2a'], airport: ['city', 'Airport', '✈'],
   ports: ['city', 'Ports', '⚓'], govtower: ['city', 'Government Tower', '🏛'], other: ['city', 'Other', '•'],
   races: ['story', 'Races', '🏁', '#111'],
+  fences: ['money', 'Fences', '🤝', '#6b3fd0'],
+  keyshops: ['keys', 'Keys shops', '🎣', '#0f9fb0'], airfields: ['keys', 'Airfields', '🛫', '#2a6fe0'], fishspots: ['keys', 'Your fishing spots', '🐟', '#1c8fd6'], wrecks: ['keys', 'Wrecks (tips)', '⚓', '#8a6a2a'],
 };
 const DISTRICTS = [['WYNWOOD', -350, -620], ['DOWNTOWN', -80, -60], ['BRICKELL', -100, 480], ['LITTLE HAVANA', -750, 400], ['ALLAPATTAH', -950, -450], ['MIDTOWN', -490, -170], ['COCONUT GROVE', -100, 780], ['MIAMI BEACH', 850, -500], ['SOUTH BEACH', 850, 450], ['PORT', 400, 480], ['BISCAYNE BAY', 400, -480], ['FUERA STREETS', -1470, -560], ['THE EVERGLADES', -2320, -400], ['SOUTH DADE', -800, 1500]];
 const titleCase = (s) => s.toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase());
@@ -102,6 +105,19 @@ export class Minimap {
       x.fillText('CAYO NEGRO', X(I.x), Z(1806));
       x.textAlign = 'left';
     }
+    // the Keys: sand-rimmed islands, docks, the airfields (the highway + bridges come with the road rects below)
+    for (const K of m.keys || []) { rect(K, '#c9b27a'); rect({ x0: K.x0 + 7, z0: K.z0 + 7, x1: K.x1 - 7, z1: K.z1 - 7 }, '#3f6b3a'); }
+    for (const r of m.keysDocks || []) rect(r, '#8a6a48');
+    for (const A of m.airfields || []) {
+      rect(A.apron, '#5d6068'); rect({ x0: A.x0, z0: A.z - A.w / 2, x1: A.x1, z1: A.z + A.w / 2 }, '#9aa0aa');
+      rect({ x0: A.hangar.x - A.hangar.w / 2, z0: A.hangar.z - A.hangar.d / 2, x1: A.hangar.x + A.hangar.w / 2, z1: A.hangar.z + A.hangar.d / 2 }, '#6f7884');
+    }
+    if (m.keys) {
+      x.fillStyle = '#ffffff'; x.font = `bold ${Math.max(9, 20 * S)}px sans-serif`; x.textAlign = 'center';
+      for (const K of m.keys) { const lx = (K.x0 + K.x1) / 2, side = K.id === 'largo' ? [K.x1 + 120, (K.z0 + K.z1) / 2] : [lx, K.z1 + 40]; x.fillText(K.name.toUpperCase(), X(side[0]), Z(side[1])); }
+      x.font = `bold ${Math.max(10, 34 * S)}px sans-serif`; x.globalAlpha = 0.55; x.fillText('FLORIDA BAY', X(-1900), Z(2700)); x.fillText('ATLANTIC OCEAN', X(-300), Z(3900)); x.globalAlpha = 1;
+      x.textAlign = 'left';
+    }
     rect(m.sand, '#c9b27a');
     rect({ x0: 1007, z0: -900, x1: 1030, z1: 900 }, '#2f6b3f');
     for (const b of m.blocks) rect({ x0: b.x0 - 3, z0: b.z0 - 3, x1: b.x1 + 3, z1: b.z1 + 3 }, b.park ? '#2f6b3f' : '#3a3e47');
@@ -160,14 +176,19 @@ export class Minimap {
     { const t = AIRPORT.terminal; add({ key: 'mia', sub: 'airport', name: 'Miami International (MIA)', x: (t.x0 + t.x1) / 2, z: (t.z0 + t.z1) / 2, gx: (t.x0 + t.x1) / 2, gz: t.z1 + 14 }); }
     if (m.newPort) add({ key: 'cutler', sub: 'ports', name: m.newPort.name, x: m.newPort.gate[0] + 50, z: m.newPort.gate[1], gx: m.newPort.gate[0], gz: m.newPort.gate[1] });
     add({ key: 'pom', sub: 'ports', name: 'Port of Miami', x: 420, z: 405, gx: 420, gz: 365 });
+    for (const A of m.airfields || []) add({ key: 'af:' + A.id, sub: 'airfields', name: A.name, x: (A.x0 + A.x1) / 2, z: A.z, gx: A.hangar.x, gz: A.apron.z1 < A.z ? A.apron.z0 - 4 : A.apron.z1 + 4 });
+    if (G.sea) for (const sp of G.sea.shopsList()) add({ key: 'ks:' + sp.id, sub: 'keyshops', name: sp.name, x: sp.x, z: sp.z, gx: sp.door[0], gz: sp.door[1], ic: sp.ic });
+    if (G.fences) for (const f of G.fences.list) add({ key: 'fence:' + f.id, sub: 'fences', name: f.name, label: f.rates, x: f.x, z: f.z, gx: f.x, gz: f.z });
     const rp = railPath();
     for (const st of rp.stations) { const p = rp.at(st.s), k = st.kiosk; add({ key: 'rail:' + st.name, sub: 'metro', name: stationName(st.name) + ' station', x: p.x, z: p.z, gx: k ? k.door.x : p.x, gz: k ? k.door.z : p.z }); } // directions go to the street lift
-    return (this._places = out);
+    if (G.sea && G.fences) this._places = out; // (not cached until the Keys shops + fences exist)
+    return out;
   }
   // story pins + race pins (they move and change, so they're collected fresh)
   dynPlaces() {
     const out = [];
     if (G.story) for (const tp of G.story.pins) out.push({ key: 'st:' + tp.name, sub: 'st:' + tp.name, cat: 'story', name: tp.name, label: tp.label, x: tp.x, z: tp.z, gx: tp.x, gz: tp.z, letter: tp.letter, ic: tp.letter, col: tp.color, story: true });
+    if (G.sea) for (const p of G.sea.pins()) out.push(Object.assign({ cat: 'keys', gx: p.x, gz: p.z }, p, { ic: p.ic || this.subInfo(p.sub).ic, col: p.col || this.subInfo(p.sub).col }));
     if (G.races) for (const pn of G.races.pins()) out.push({ key: 'race:' + pn.name, sub: 'races', cat: 'story', name: pn.name, x: pn.x, z: pn.z, gx: pn.x, gz: pn.z, ic: pn.icon || '🏁', col: '#111', race: pn });
     return out;
   }

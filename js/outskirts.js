@@ -5,7 +5,8 @@
 import * as THREE from './three.js';
 import { Rng } from './game.js';
 import { F } from './models.js';
-import { WILD, HIGHWAYS, BASES, VOSS, PORT, HOLLOW } from './map.js';
+import { WILD, HIGHWAYS, BASES, VOSS, PORT, HOLLOW, AIRFIELDS } from './map.js';
+import { buildKeys, airfield } from './keys.js';
 import { buildVossExterior } from './vossbunker.js';
 import { buildPort, buildIsland } from './island.js';
 import { text, textPx } from './archi.js';
@@ -36,7 +37,7 @@ export function buildOutskirts(city) {
   const HH = [HOLLOW.pad, HOLLOW.lift].map(([ox, oz, h]) => ({ x0: HOLLOW.x + ox - h, x1: HOLLOW.x + ox + h, z0: HOLLOW.z + oz - h, z1: HOLLOW.z + oz + h }));
   const inHollow = (x, z, m = 0) => Math.hypot(x - HOLLOW.x, z - HOLLOW.z) < HOLLOW.r + m;
   const HOLES = HH.concat(BASES.flatMap((B) => [{ x0: B.x - 34, x1: B.x + 34, z0: B.z - 34, z1: B.z + 34 }, ...(B.strip ? [{ x0: B.strip.pad[0] - PADH, x1: B.strip.pad[0] + PADH, z0: B.strip.pad[1] - PADH, z1: B.strip.pad[1] + PADH }] : [])]));
-  const onStrip = (x, z, pad) => BASES.some((B) => B.strip && inR({ x0: B.strip.x0 - 14, x1: B.strip.pad[0] + PADH + 2, z0: B.strip.z0, z1: B.strip.z1 }, x, z, pad));
+  const onStrip = (x, z, pad) => BASES.some((B) => B.strip && inR({ x0: B.strip.x0 - 14, x1: B.strip.pad[0] + PADH + 2, z0: B.strip.z0, z1: B.strip.z1 }, x, z, pad)) || AIRFIELDS.some((A) => inR({ x0: A.x0 - 30, x1: A.x1 + 30, z0: Math.min(A.z - A.w / 2, A.apron.z0) - 6, z1: Math.max(A.z + A.w / 2, A.apron.z1) + 6 }, x, z, pad));
 
   // ---- ground: a patchwork of greens and dirt, sand along the water
   for (const W of WILD) {
@@ -51,7 +52,7 @@ export function buildOutskirts(city) {
   }
   // beaches where the land meets open water: the far west, the south coast, the bay side of South Dade
   const beach = (x0, z0, x1, z1) => city.groundRect(x0, z0, x1, z1, 0.02, SAND);
-  beach(-2900, -1720, -2880, 900); beach(-1740, 2180, 140, 2200); beach(120, 900, 140, 2180);
+  beach(-2900, -1720, -2880, 900); beach(-1740, 2180, -503, 2200); beach(-477, 2180, 140, 2200); // (the highway crosses it to the Keys) beach(120, 900, 140, 2180);
   // dirt patches
   for (let i = 0; i < 120; i++) {
     const W = WILD[i % 2], x = rng.range(W.x0 + 30, W.x1 - 60), z = rng.range(W.z0 + 30, W.z1 - 60), w = rng.range(12, 40), d = rng.range(12, 40);
@@ -98,6 +99,8 @@ export function buildOutskirts(city) {
   buildVossExterior(city);
   buildPort(city);
   buildIsland(city);
+  for (const A of AIRFIELDS) if (A.z < 2200) airfield(city, A);
+  buildKeys(city);
 }
 
 // ---- the Underground Hangar's private airstrip: asphalt, markings, edge lights, a windsock, the plane-lift shaft
@@ -154,7 +157,7 @@ function tree(city, kind, x, z, rng) {
 function highway(city, h, rng) {
   const ns = h.dir === 'NS', w = h.w, a = h.at;
   // the stretch outside the city only (the first metres overlap the city's own street)
-  const s0 = ns ? 905 : -1745, s1 = ns ? h.to + 6 : h.from - 6;
+  const s0 = ns ? 905 : -1745, s1 = ns ? h.to + (h.end ? 6 : 0) : h.from - 6;
   const seg = (t0, t1, off0, off1, y, col, flag = 255) => {
     const lo = Math.min(t0, t1), hi = Math.max(t0, t1);
     if (ns) city.groundRect(a + off0, lo, a + off1, hi, y, col, flag); else city.groundRect(lo, a + off0, hi, a + off1, y, col, flag);
@@ -203,7 +206,7 @@ function highway(city, h, rng) {
     for (const s of [-1, 1]) { const sx = ns ? a + s * (w / 2 + 1.5) : px, sz = ns ? pz : a + s * (w / 2 + 1.5); city.collider(sx - 0.3, sz - 0.3, sx + 0.3, sz + 0.3, 8.4, 'pole'); }
   }
   // ROAD CLOSED: jersey barriers across both carriageways, striped boards, a sign; the asphalt just stops
-  {
+  if (h.end) {
     const [ex, ez] = h.end, yaw = ns ? Math.PI : Math.PI / 2; // local +z points back towards the city
     const b = city.B(ex, ez);
     b.push(new THREE.Matrix4().makeTranslation(ex, 0, ez).multiply(new THREE.Matrix4().makeRotationY(yaw)));

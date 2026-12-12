@@ -586,6 +586,49 @@ const BUILDERS = {
     b.box(0, 0.95, -3.85, 1.8, 0.04, 0.04, 0xc8ccd2, F.METAL);                             // grab rail
     b.box(0, 1.7, -0.2, 0.06, 0.06, 0.06, 0xffffff, F.EMIT); b.box(0, 1.5, -0.2, 0.03, 0.2, 0.03, 0xc8ccd2, F.METAL); // the masthead light
   },
+  // the Flats Skiff 18 (Reel Deal): a low flats boat, centre console, a poling platform over the outboard. Bow +z.
+  skiff(b) {
+    const P = 0xffffff, WH = 0xf4f4f2, DK = 0x1a1c20, MT = 0xc8ccd2;
+    b.box(0, -0.42, -0.7, 2.1, 0.62, 4.0, P, F.PAINT);
+    b.box(0, 0.2, -0.7, 2.1, 0.22, 4.0, WH);
+    b.hexa([[-1.05, -0.42, 1.3], [1.05, -0.42, 1.3], [0.05, 0.05, 2.8], [-0.05, 0.05, 2.8], [-1.05, 0.2, 1.3], [1.05, 0.2, 1.3], [0.05, 0.3, 2.85], [-0.05, 0.3, 2.85]], P, F.PAINT);
+    b.hexa([[-1.05, 0.2, 1.3], [1.05, 0.2, 1.3], [0.05, 0.3, 2.85], [-0.05, 0.3, 2.85], [-1.05, 0.42, 1.3], [1.05, 0.42, 1.3], [0.05, 0.5, 2.9], [-0.05, 0.5, 2.9]], WH);
+    b.box(0, 0.26, -0.7, 1.9, 0.04, 3.8, 0xe8e6e0);
+    b.box(0, 0.4, -0.7, 2.14, 0.06, 4.04, DK, F.RUBBER);
+    b.box(0, 0.3, 0.1, 0.7, 0.8, 0.6, WH);                                                    // the console
+    b.box(0, 1.1, 0.36, 0.66, 0.3, 0.04, 0x9fc4d6, F.GLASS);
+    b.cyl(0, 1.0, -0.22, 0.16, 0.04, 12, DK, F.RUBBER, 'z');
+    b.box(0, 0.3, -0.75, 0.8, 0.45, 0.5, 0xffffff); b.box(0, 0.74, -0.75, 0.82, 0.04, 0.52, 0x2f6f5e); // cooler seat
+    for (const x of [-0.42, 0.42]) for (const z of [-2.15, -2.75]) b.box(x, 0.42, z, 0.05, 1.0, 0.05, MT, F.METAL);
+    b.box(0, 1.4, -2.45, 1.0, 0.05, 0.75, MT, F.METAL);                                        // poling platform
+    b.box(0, 0.3, -2.9, 0.4, 0.7, 0.45, DK, F.METAL); b.box(0, -0.55, -2.93, 0.12, 0.9, 0.2, 0x2a2e33, F.METAL);
+    for (const x of [-0.3, 0.3]) b.box(x, 0.9, 0.42, 0.03, 1.6, 0.03, 0x222222, F.METAL);          // rods in the holders
+  },
+  // the Conch Republic 38 (Reel Deal): a sportfisher with a cabin, a flybridge (the helm is up top), a tuna tower,
+  // outriggers and a fighting chair in the cockpit. Bow +z.
+  sportfish(b) {
+    const P = 0xffffff, WH = 0xf4f4f2, DK = 0x1a1c20, MT = 0xc8ccd2, TEAK = 0xb08a5a;
+    b.box(0, -0.6, -1.4, 3.8, 1.1, 8.8, P, F.PAINT);
+    b.box(0, 0.5, -1.4, 3.8, 0.7, 8.8, WH);
+    b.hexa([[-1.9, -0.6, 3.0], [1.9, -0.6, 3.0], [0.08, 0.2, 5.8], [-0.08, 0.2, 5.8], [-1.9, 0.5, 3.0], [1.9, 0.5, 3.0], [0.08, 0.7, 5.9], [-0.08, 0.7, 5.9]], P, F.PAINT);
+    b.hexa([[-1.9, 0.5, 3.0], [1.9, 0.5, 3.0], [0.08, 0.7, 5.9], [-0.08, 0.7, 5.9], [-1.9, 1.2, 3.0], [1.9, 1.2, 3.0], [0.08, 1.35, 6.0], [-0.08, 1.35, 6.0]], WH);
+    b.box(0, 1.15, -1.4, 3.86, 0.08, 8.86, DK, F.RUBBER);
+    b.box(0, 0.55, -4.0, 3.4, 0.05, 3.4, TEAK);                                               // the cockpit
+    b.box(0, 1.2, -0.3, 3.4, 1.6, 4.4, WH);                                                   // the cabin
+    b.box(0, 2.0, -0.3, 3.44, 0.5, 3.6, 0x1c2a36, F.GLASS);
+    b.box(0, 2.0, 1.93, 2.6, 0.55, 0.04, 0x1c2a36, F.GLASS);
+    b.box(0, 2.8, -0.6, 3.0, 0.15, 3.2, WH);                                                  // the flybridge
+    b.box(0, 2.95, 0.5, 1.6, 0.6, 0.5, WH); b.cyl(0, 3.6, 0.2, 0.18, 0.04, 12, DK, F.RUBBER, 'z');
+    b.box(0, 2.95, -0.3, 1.0, 0.4, 0.5, 0xe8e2d6); b.box(0, 3.35, -0.58, 1.0, 0.5, 0.1, 0xe8e2d6);
+    for (const x of [-1.45, 1.45]) for (const z of [-2.1, 0.9]) b.box(x, 2.95, z, 0.06, 0.8, 0.06, MT, F.METAL); // bridge rails
+    b.box(0, 3.72, -0.6, 2.96, 0.05, 3.06, MT, F.METAL);
+    for (const x of [-0.9, 0.9]) for (const z of [-1.4, 0.2]) b.box(x, 3.75, z, 0.07, 2.6, 0.07, MT, F.METAL); // the tuna tower
+    b.box(0, 6.35, -0.6, 2.0, 0.06, 1.8, MT, F.METAL);
+    for (const s of [-1, 1]) { b.push(new THREE.Matrix4().makeTranslation(s * 1.5, 2.9, -0.8).multiply(new THREE.Matrix4().makeRotationZ(-s * 0.55))); b.cyl(0, 0, 0, 0.04, 7.5, 4, MT, F.METAL); b.pop(); }
+    b.cyl(0, 0.6, -4.3, 0.12, 0.7, 8, MT, F.METAL); b.box(0, 1.3, -4.3, 0.8, 0.15, 0.7, 0xe8e2d6); b.box(0, 1.45, -4.66, 0.8, 0.6, 0.1, 0xe8e2d6); // fighting chair
+    b.box(0, 0.0, -5.95, 3.4, 0.1, 0.5, TEAK);                                                // swim platform
+    b.box(0, 3.2, 1.2, 0.06, 0.06, 0.06, 0xffffff, F.EMIT);
+  },
   // the Halcyon AH-4: an executive helicopter you can fly (paint = the lower body + tail). +z is the nose.
   // See-through cabin with four seats (pilot front right, like VEH.halcyon.seat).
   exheli(b) {

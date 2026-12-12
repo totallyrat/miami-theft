@@ -17,7 +17,7 @@ export class Player {
     this.lookIdle = 0;
     this.camPos = new THREE.Vector3();
     this.camLook = new THREE.Vector3();
-    this.equipped = 'fist';
+    this.equipped = 'none'; // empty hands: attacking does nothing until you pick fists or a gun
     this.fireCd = 0; this.reloadT = 0;
     this.aiming = false;
     this.aimDir = new THREE.Vector3(0, 0, 1);
@@ -63,7 +63,7 @@ export class Player {
 
   // ------------------------------------------------------------ inventory helpers
   inv() { return G.save.data.inv; }
-  hasWeapon(id) { return id === 'fist' || !!this.inv().weapons[id]; }
+  hasWeapon(id) { return id === 'fist' || id === 'none' || !!this.inv().weapons[id]; }
   equip(id) {
     if (id === 'drill' ? !this.inv().drill : !this.hasWeapon(id)) return;
     this.equipped = id; this.reloadT = 0;
@@ -73,7 +73,7 @@ export class Player {
     const inCar = !!(this.vehicle || (G.ride && G.ride.active));
     // in a car, on a bike or riding along: only the guns you can shoot from there (with ammo)
     const order = inCar ? ['pistol', 'smg', 'shotgun', 'rifle'].filter((w) => this.driveByOk(w))
-      : ['fist', 'pistol', 'smg', 'shotgun', 'rifle', 'rpg', 'drill'].filter((w) => (w === 'drill' ? this.inv().drill : this.hasWeapon(w)));
+      : ['none', 'fist', 'pistol', 'smg', 'shotgun', 'rifle', 'rpg', 'drill'].filter((w) => (w === 'drill' ? this.inv().drill : this.hasWeapon(w)));
     if (!order.length) { if (inCar) G.ui.toast('🔫 No gun with ammo for a drive-by'); return; }
     let i = order.indexOf(this.equipped);
     i = i < 0 ? (dir > 0 ? 0 : order.length - 1) : (i + dir + order.length) % order.length;
@@ -82,7 +82,7 @@ export class Player {
   }
   // pick a weapon from the bar / number keys while in a vehicle: guns you can fire from it, or put it away
   equipInCar(id) {
-    if (id !== 'fist' && !this.driveByOk(id)) { G.ui.toast(WEAPONS[id] && WEAPONS[id].rocket ? '🚀 Not from inside a vehicle' : id === 'drill' ? 'Not while driving' : '🔫 No ammo for that one'); return; }
+    if (id !== 'fist' && id !== 'none' && !this.driveByOk(id)) { G.ui.toast(WEAPONS[id] && WEAPONS[id].rocket ? '🚀 Not from inside a vehicle' : id === 'drill' ? 'Not while driving' : '🔫 No ammo for that one'); return; }
     this.equip(id); this.dbRestore = null;
   }
   isGun() { const w = WEAPONS[this.equipped]; return !!w && !w.melee; }
@@ -184,7 +184,7 @@ export class Player {
     this.lastVy = c.vy;
     // weapons
     P.aim = this.aiming; P.twoHand = !!(WEAPONS[this.equipped] && WEAPONS[this.equipped].twoHand);
-    c.weapon = this.equipped === 'fist' || c.swimming || lim ? null : this.equipped;
+    c.weapon = this.equipped === 'fist' || this.equipped === 'none' || c.swimming || lim ? null : this.equipped;
     P.drill = this.equipped === 'drill' && input.held.use;
     this.updateAimDir();
     P.aimPitch = clamp(-this.camPitch * 0.9, -1.0, 1.0);

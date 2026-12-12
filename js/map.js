@@ -2,9 +2,10 @@
 // The layout is generated from a fixed seed: every player in a multiplayer session gets the same city.
 import { Rng } from './game.js';
 
-export const WORLD = { minX: -2900, maxX: 1180, minZ: -1760, maxZ: 2200 };
+export const WORLD = { minX: -2900, maxX: 1180, minZ: -1760, maxZ: 4800 }; // (south of z 2200: the Keys)
 // Outside the city: the Everglades to the west and South Dade to the south. Grass, cypress, swamp ponds and two
-// highways that end at ROAD CLOSED barriers (ready for future expansions), plus the two Underground Bases.
+// highways (the Tamiami Trail ends at a ROAD CLOSED barrier; the Dixie Highway runs on into the Keys), plus the two
+// Underground Bases.
 export const WILD = [
   { name: 'glades', x0: -2900, z0: -1720, x1: -1740, z1: 900 },
   { name: 'southdade', x0: -1740, z0: 900, x1: 140, z1: 2200 },
@@ -13,7 +14,7 @@ export const WILD = [
 ];
 export const HIGHWAYS = [
   { id: 'tamiami', name: 'Tamiami Trail', dir: 'EW', at: 0, from: -2760, to: -1700, w: 22, end: [-2760, 0] },
-  { id: 'dixie', name: 'Dixie Highway', dir: 'NS', at: -490, from: 880, to: 2060, w: 22, end: [-490, 2060] },
+  { id: 'dixie', name: 'Dixie Highway', dir: 'NS', at: -490, from: 880, to: 2200, w: 22 }, // (on into the Keys: KEYS_ROADS)
 ];
 export const BASES = [
   // strip: the private airstrip of the Underground Hangar upgrade (its plane lift sits at the strip's base end)
@@ -49,6 +50,66 @@ export const ISLAND = {
   pad: [846, 1652], lz: [744, 1764], grotto: { x: 628, z: 1618, ledge: [648, 1618] },
   boatQuay: [557, 318], // the Port of Miami's east quay, where Andresk's supply boat loads
 };
+// ---- The Keys: a chain of islands trailing off south-west of South Dade, Florida Bay on the north-west side, the
+// reef and the open Atlantic to the south-east. Plain land rects (flat, y = 0). The Overseas Highway hops from key to
+// key in axis-aligned legs; every stretch of it over water is a bridge (the Seven Mile Bridge is the long one).
+// Towns, marinas, the tackle store and the dive shop are built by keys.js; fishing + diving live in sea.js.
+export const KEYS = [
+  { id: 'largo', name: 'Key Largo', x0: -580, x1: -400, z0: 2290, z1: 3010 },
+  { id: 'islamorada', name: 'Islamorada', x0: -1090, x1: -700, z0: 2900, z1: 3030 },
+  { id: 'longkey', name: 'Long Key', x0: -1080, x1: -940, z0: 3330, z1: 3480 },
+  { id: 'marathon', name: 'Marathon', x0: -1770, x1: -1230, z0: 3300, z1: 3500 },
+  { id: 'bahia', name: 'Bahia Honda', x0: -1800, x1: -1640, z0: 3880, z1: 4000 },
+  { id: 'bigpine', name: 'Big Pine Key', x0: -2380, x1: -1900, z0: 3860, z1: 4080 },
+  { id: 'sugarloaf', name: 'Sugarloaf Key', x0: -2380, x1: -2260, z0: 4180, z1: 4380 },
+  { id: 'keywest', name: 'Key West', x0: -2860, x1: -2480, z0: 4200, z1: 4600 },
+];
+// the Overseas Highway (continuing the Dixie Highway from the south coast) + Key West's two streets
+export const KEYS_ROADS = [
+  { name: 'Overseas Highway', w: 14, pts: [[-490, 2200], [-490, 2960], [-1010, 2960], [-1010, 3420], [-1720, 3420], [-1720, 3960], [-2320, 3960], [-2320, 4330], [-2840, 4330]] },
+  { name: 'Duval Street', w: 10, pts: [[-2660, 4215], [-2660, 4330], [-2660, 4500]] },
+  { name: 'Truman Avenue', w: 10, pts: [[-2845, 4450], [-2660, 4450], [-2495, 4450]] },
+];
+// airfields you can land on and have your planes brought to (Concierge): runway from x0 to x1 along z, w wide
+export const AIRFIELDS = [
+  { id: 'marathon', name: 'Marathon Airfield', x0: -1700, x1: -1300, z: 3340, w: 26, apron: { x0: -1560, x1: -1440, z0: 3356, z1: 3400 }, hangar: { x: -1500, z: 3386, w: 34, d: 22 } },
+  { id: 'keywest', name: 'Key West International', x0: -2845, x1: -2495, z: 4572, w: 26, apron: { x0: -2640, x1: -2540, z0: 4510, z1: 4556 }, hangar: { x: -2590, z: 4524, w: 36, d: 22 } },
+  { id: 'redland', name: 'Redland Field', x0: -1660, x1: -1300, z: 2100, w: 24, apron: { x0: -1420, x1: -1330, z0: 2060, z1: 2086 }, hangar: { x: -1375, z: 2066, w: 30, d: 18 } },
+  { id: 'glades', name: 'Glades Airpark', x0: -2760, x1: -2380, z: -1450, w: 24, apron: { x0: -2500, x1: -2410, z0: -1490, z1: -1464 }, hangar: { x: -2455, z: -1484, w: 30, d: 18 } },
+];
+// the shops down there (doors face the highway)
+export const KEYS_SHOPS = {
+  tackle: { id: 'tackle', name: 'Reel Deal Tackle & Marine', x: -860, z: 2994, door: [-860, 2983], dock: [-860, 3060], key: 'islamorada' },
+  dive: { id: 'dive', name: 'Doubloon Dive & Salvage', x: -2560, z: 4305, door: [-2560, 4316], dock: [-2560, 4180], key: 'keywest' },
+};
+// fishing spots you can buy at the tackle store (tier 1 flats .. 4 offshore); anywhere else only bites small stuff
+export const FISH_SPOTS = [
+  { id: 'bayflats', name: 'Biscayne Grass Flats', x: 300, z: 2050, r: 90, tier: 1, price: 5000 },
+  { id: 'sound', name: 'Largo Sound Flats', x: -300, z: 2520, r: 80, tier: 1, price: 7500 },
+  { id: 'mangrove', name: 'Florida Bay Mangroves', x: -900, z: 2640, r: 90, tier: 1, price: 9000 },
+  { id: 'hump', name: 'Islamorada Hump', x: -840, z: 3260, r: 70, tier: 2, price: 22000 },
+  { id: 'channel', name: 'Seven Mile Channel', x: -1560, z: 3700, r: 80, tier: 2, price: 30000 },
+  { id: 'sombrero', name: 'Sombrero Reef', x: -1180, z: 3820, r: 80, tier: 3, price: 55000 },
+  { id: 'sandkey', name: 'Sand Key Shoals', x: -2150, z: 4640, r: 80, tier: 3, price: 65000 },
+  { id: 'stream', name: 'Gulf Stream Edge', x: -560, z: 4300, r: 110, tier: 4, price: 120000 },
+];
+// shipwrecks: the dive shop sells the tips that put them on your map (value = roughly what's down there, fresh)
+export const WRECKS = [
+  { id: 'pelican', name: 'The Lucky Pelican', what: '1962 shrimp trawler', x: -250, z: 2800, tip: 3000, value: 14000 },
+  { id: 'liberty', name: 'SS Coral Liberty', what: 'WWII Liberty ship', x: 120, z: 3050, tip: 10000, value: 48000 },
+  { id: 'garza', name: 'La Garza Real', what: '1715 Spanish galleon', x: -700, z: 3460, tip: 18000, value: 85000 },
+  { id: 'thornbury', name: 'HMS Thornbury', what: '1744 Royal Navy frigate', x: -1350, z: 3960, tip: 30000, value: 140000 },
+  { id: 'benito', name: 'San Benito', what: '1622 treasure galleon', x: -2050, z: 4470, tip: 50000, value: 240000 },
+  { id: 'marquesa', name: 'Marquesa Azul', what: '1733 fleet flagship', x: -380, z: 4420, tip: 85000, value: 420000 },
+];
+const KEYS_BRIDGES = [];
+// wooden piers out over the water (walkable): the shops' docks + a marina in Key Largo and Marathon
+export const KEYS_DOCKS = [
+  { x0: -864, x1: -856, z0: 3030, z1: 3090 }, { x0: -900, x1: -820, z0: 3082, z1: 3090 },     // Reel Deal's dock (T)
+  { x0: -2564, x1: -2556, z0: 4140, z1: 4200 }, { x0: -2600, x1: -2520, z0: 4140, z1: 4148 }, // Doubloon's pier (T)
+  { x0: -400, x1: -340, z0: 2556, z1: 2564 }, { x0: -348, x1: -340, z0: 2520, z1: 2600 },     // Key Largo marina
+  { x0: -1504, x1: -1496, z0: 3500, z1: 3560 }, { x0: -1540, x1: -1460, z0: 3552, z1: 3560 }, // Marathon marina
+];
 const ISLES = [...PORT.piers, ...ISLAND.rects, ISLAND.dock];
 
 // Miami International Airport: landside (terminal drive, parking) south of the fence, airside (aprons, taxiway,
@@ -176,6 +237,7 @@ function buildRoads() {
 }
 
 export function district(x, z) {
+  if (z > 2210) { const k = KEYS.find((r) => x > r.x0 - 160 && x < r.x1 + 160 && z > r.z0 - 160 && z < r.z1 + 160); return k ? 'k_' + k.id : 'keys'; }
   if (z > 1440 && x > 560) return 'cayo';
   if (z > 1240 && z < 1400 && x > 20 && x < 245) return 'cutler';
   if (x < -1745 || (x < -1200 && (z > 600 || (z < -600 && z > -900)))) return x < -1745 ? 'glades' : z > 0 ? 'southdade' : 'glades';
@@ -199,8 +261,9 @@ export const DISTRICT_NAMES = {
   beach: 'Miami Beach', port: 'Port of Miami', star: 'Star Island', island: 'Venetian Islands', downtown: 'Downtown',
   brickell: 'Brickell', grove: 'Coconut Grove', wynwood: 'Wynwood', industrial: 'Allapattah Docks', midtown: 'Midtown', havana: 'Little Havana',
   fuera: 'Fuera Streets', airport: 'Miami International Airport', glades: 'The Everglades', southdade: 'South Dade',
-  cayo: 'Cayo Negro', cutler: 'Cutler Point',
+  cayo: 'Cayo Negro', cutler: 'Cutler Point', keys: 'The Keys',
 };
+for (const k of KEYS) DISTRICT_NAMES['k_' + k.id] = k.name;
 
 // points of interest: type, target position (snapped to a block edge facing a road), size W x D
 const POI_DEFS = [
@@ -629,13 +692,44 @@ export function buildMap() {
     link(r, r.dir === 'NS' ? [[r.at, r.from], [r.at, r.to]] : [[r.from, r.at], [r.to, r.at]]);
   }
   { const r = addRoad(Object.assign({ highway: true, service: true }, PORT.road)); link(r, [[r.from, r.at], [r.to, r.at]]); }
+  // the Keys: the Overseas Highway + Key West's streets, nodes every ~220 m and wherever another Keys road meets the
+  // leg; a bridge over every stretch that leaves the land
+  {
+    const onKey = (x, z) => KEYS.some((r) => inRect(r, x, z)) || WILD.some((r) => inRect(r, x, z));
+    const all = KEYS_ROADS.flatMap((R) => R.pts);
+    for (const R of KEYS_ROADS) for (let i = 0; i < R.pts.length - 1; i++) {
+      const [ax, az] = R.pts[i], [bx, bz] = R.pts[i + 1], ns = ax === bx;
+      const road = addRoad({ name: R.name, dir: ns ? 'NS' : 'EW', at: ns ? ax : az, from: ns ? Math.min(az, bz) : Math.min(ax, bx), to: ns ? Math.max(az, bz) : Math.max(ax, bx), w: R.w, highway: true, keys: true });
+      const L = Math.hypot(bx - ax, bz - az), n = Math.max(1, Math.round(L / 220)), ts = [];
+      for (let k = 0; k <= n; k++) ts.push(k / n);
+      for (const [px, pz] of all) {
+        const t = ns ? (pz - az) / (bz - az) : (px - ax) / (bx - ax);
+        if ((ns ? px === ax : pz === az) && t > 0.001 && t < 0.999) ts.push(t);
+      }
+      ts.sort((a, b) => a - b);
+      link(road, ts.filter((t, k) => !k || t - ts[k - 1] > 0.004).map((t) => [ax + (bx - ax) * t, az + (bz - az) * t]));
+      let start = null;
+      for (let t = road.from; t <= road.to + 2; t += 2) {
+        const tt = Math.min(t, road.to), wet = !onKey(ns ? road.at : tt, ns ? tt : road.at);
+        if (wet && start === null) start = t - 2;
+        if ((!wet || t >= road.to) && start !== null) {
+          const a = Math.max(start, road.from - road.w / 2), b = Math.min(t, road.to + road.w / 2), h = road.w / 2;
+          if (b - a > 3) { const br = ns ? { x0: road.at - h, x1: road.at + h, z0: a, z1: b, road } : { x0: a, x1: b, z0: road.at - h, z1: road.at + h, road }; bridges.push(br); KEYS_BRIDGES.push(br); }
+          start = null;
+        }
+      }
+    }
+  }
   const map = {
     roads, nodes, edges, blocks, buildings, pois, parks, bridges, ramps, land: LAND, sand: SAND, roadRects, homes, spans, spots,
     onLandRect, inRect,
   };
   // ------------------------------------------------ queries
   // x > 4500 is the "interior dimension" (garage interiors live out there)
-  map.onLand = (x, z) => x > 4500 || onLandRect(x, z) || bridges.some((r) => inRect(r, x, z)) || WILD.some((r) => inRect(r, x, z)) || ISLES.some((r) => inRect(r, x, z));
+  map.onLand = (x, z) => x > 4500 || onLandRect(x, z) || bridges.some((r) => inRect(r, x, z)) || WILD.some((r) => inRect(r, x, z)) || ISLES.some((r) => inRect(r, x, z)) || (z > 2200 && (KEYS.some((r) => inRect(r, x, z)) || KEYS_DOCKS.some((r) => inRect(r, x, z))));
+  map.keys = KEYS; map.keysBridges = KEYS_BRIDGES; map.airfields = AIRFIELDS; map.keysDocks = KEYS_DOCKS;
+  map.onKey = (x, z, m = 0) => KEYS.some((r) => inRect(r, x, z, m));
+  map.keyAt = (x, z, m = 0) => KEYS.find((r) => inRect(r, x, z, m)) || null;
   map.wild = WILD; map.highways = HIGHWAYS; map.bases = BASES; map.isles = ISLES; map.port = PORT; map.island = ISLAND;
   map.newPort = { name: PORT.name, gate: [PORT.x0 - 6, PORT.road.at] }; // Car Service drops you at the gate
   map.onIsland = (x, z, m = 0) => ISLAND.rects.some((r) => inRect(r, x, z, m)) || inRect(ISLAND.dock, x, z, m);

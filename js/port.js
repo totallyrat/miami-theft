@@ -269,7 +269,7 @@ export class Port {
   }
 
   // ------------------------------------------------------------ the boat: the deckhand brings it round to you
-  boatLive() { return G.vehicles.list.find((v) => v.morayBoat && !v.removed && !v.destroyed) || null; }
+  boatLive(flag = 'morayBoat') { return G.vehicles.list.find((v) => v[flag] && !v.removed && !v.destroyed) || null; }
   // open water at the shore nearest (x, z): room for the boat, land within reach to step off onto
   shoreSpot(x, z, needShore = true) {
     const gy = (a, b) => G.map.groundY(a, b), col = { x: 0, z: 0, nx: 0, nz: 0 };
@@ -291,11 +291,12 @@ export class Port {
     }
     return null;
   }
-  bringBoat() {
-    const d = G.save.data, pc = G.player.char, P = G.player;
-    if (!(d.moray && d.moray.boat)) return ['You don\'t have a boat yet. There\'s a moon pool in the bay down below with nothing in it. Buy one down there.'];
-    if (G.moray && G.moray.inside()) return ['She\'s right here in the moon pool, boss. Take her out yourself.'];
-    const live = this.boatLive();
+  // own: another boat of yours (the Keys boat, sea.js): { type, paint, flag } instead of the Moray's Riptide
+  bringBoat(own) {
+    const d = G.save.data, pc = G.player.char, P = G.player, flag = own ? own.flag : 'morayBoat';
+    if (!own && !(d.moray && d.moray.boat)) return ['You don\'t have a boat yet. There\'s a moon pool in the bay down below with nothing in it. Buy one down there.'];
+    if (!own && G.moray && G.moray.inside()) return ['She\'s right here in the moon pool, boss. Take her out yourself.'];
+    const live = this.boatLive(flag);
     if (live && live.driver === pc) return ['You\'re sitting in it!'];
     if (this.delivery) return ['She\'s already on her way to you. Watch the water.'];
     if (P.interior || G.homes.at) return ['Get yourself down to the water first, then call me.'];
@@ -305,15 +306,15 @@ export class Port {
     else if (live) return ['Somebody\'s driving it. Not my problem who.'];
     // from the boat bay if she's close; otherwise round from open water
     let sx, sz, fromBay = false;
-    if (this.surfaced() && dist(this.sub.position.x, this.sub.position.z, spot.x, spot.z) < 450) { const p = this.toWorld(BAY_OUT + 4, 0, BAY_Z); sx = p.x; sz = p.z; fromBay = true; }
+    if (!own && this.surfaced() && dist(this.sub.position.x, this.sub.position.z, spot.x, spot.z) < 450) { const p = this.toWorld(BAY_OUT + 4, 0, BAY_Z); sx = p.x; sz = p.z; fromBay = true; }
     else {
       const ox = spot.out ? spot.out[0] - spot.x : 1, oz = spot.out ? spot.out[1] - spot.z : 0, ol = Math.hypot(ox, oz) || 1;
       let best = 0;
       for (let s = 10; s <= 150; s += 10) { const qx = spot.x + ox / ol * s, qz = spot.z + oz / ol * s; if (G.map.groundY(qx, qz) > -1 || G.city.collideCircle(qx, qz, 3, -0.8, { x: 0, z: 0, nx: 0, nz: 0 })) break; best = s; }
       sx = spot.x + ox / ol * best; sz = spot.z + oz / ol * best;
     }
-    const v = G.vehicles.spawn('speedboat', sx, sz, Math.atan2(spot.x - sx, spot.z - sz), d.moray.boatPaint || 0x1d3f8a);
-    Object.assign(v, { keep: true, owned: true, morayBoat: true, noEnter: true });
+    const v = G.vehicles.spawn(own ? own.type : 'speedboat', sx, sz, Math.atan2(spot.x - sx, spot.z - sz), own ? own.paint : d.moray.boatPaint || 0x1d3f8a);
+    Object.assign(v, { keep: true, owned: true, noEnter: true, [flag]: true });
     v.y = -1.1;
     const hand = new Character('cit05', v.x, v.z, v.yaw);
     Object.assign(hand, { keep: true, noCash: true, invulnerable: true, friendly: true, mission: true, paint: [0.95, 0.55, 0.1] });
@@ -322,7 +323,7 @@ export class Port {
     if (fromBay) { this.want.bay = 1; this.bayCloseT = 7; this.hold = Math.max(this.hold, 20); }
     this.delivery = { v, hand, spot, t: 0, stage: 'coming' };
     G.minimap.setRoute(spot.x, spot.z, '🚤 Your boat');
-    return [fromBay ? 'Bay door\'s open. She\'s coming straight over, look for her at the water\'s edge.' : 'Riptide\'s on her way round. Look for her at the water\'s edge, a minute or so.'];
+    return [fromBay ? 'Bay door\'s open. She\'s coming straight over, look for her at the water\'s edge.' : `${own ? 'Your ' + v.def.name + '\'s' : 'Riptide\'s'} on her way round. Look for her at the water's edge, a minute or so.`];
   }
   boatHere(v) {
     const D = this.delivery;
@@ -340,7 +341,7 @@ export class Port {
       c.brain = { update: (dt) => { t += dt; c.yaw += angDiff(away, c.yaw) * Math.min(1, dt * 4); c.physics(dt, Math.sin(c.yaw) * (t < 0.5 ? 0 : 1.6), Math.cos(c.yaw) * (t < 0.5 ? 0 : 1.6), 10); if (t > 14) { G.npc.remove(c); D.hand = null; } } };
       if (G.ui.speech) G.ui.speech(c, 'She\'s all yours. Fuelled up.');
     }
-    G.ui.toast('🚤 Your boat is here: hop in (it drives on the water; park it next to the Moray to climb aboard)', 4800);
+    G.ui.toast(v.morayBoat ? '🚤 Your boat is here: hop in (it drives on the water; park it next to the Moray to climb aboard)' : `🚤 Your ${v.def.name} is here: hop in`, 4800);
     if (G.minimap.route && G.minimap.route.label === '🚤 Your boat') G.minimap.clearRoute();
   }
   updateDelivery(dt) {
@@ -354,7 +355,7 @@ export class Port {
     // left behind somewhere far away: the crew brings her home to the moon pool
     if (Math.floor(this.t) !== Math.floor(this.t - dt)) {
       const pc = G.player.char;
-      for (const v of G.vehicles.list) if ((v.morayBoat || v.morayHeli) && !v.removed && !v.driver && !v.auto && !v.static && (v.destroyed || dist(v.x, v.z, pc.x, pc.z) > 950) && !(this.delivery && this.delivery.v === v)) G.vehicles.remove(v);
+      for (const v of G.vehicles.list) if ((v.morayBoat || v.morayHeli || v.keysBoat) && !v.removed && !v.driver && !v.auto && !v.static && (v.destroyed || dist(v.x, v.z, pc.x, pc.z) > 950) && !(this.delivery && this.delivery.v === v)) G.vehicles.remove(v);
     }
   }
 

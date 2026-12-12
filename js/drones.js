@@ -53,10 +53,10 @@ export class Drones {
     return o;
   }
 
-  orderCar(rec) {
+  orderCar(rec, opt = {}) { // opt.free: the Concierge's valet (office cars, on the house)
     if (rec.out) { G.ui.toast('That car is already out'); return false; }
     if (G.player.interior || (G.homes && G.homes.at)) { G.ui.toast(G.garage.interior ? "You're already in a garage!" : 'Head outside first, the drone needs a street'); return false; }
-    if (!G.save.spend(100)) { G.ui.toast('Car delivery costs $100'); return false; }
+    if (!opt.free && !G.save.spend(100)) { G.ui.toast('Car delivery costs $100'); return false; }
     rec.out = true; G.save.dirty();
     // the drone lifts it out of the garage it's parked in and flies it over: across town takes a while
     const home = G.garage && G.garage.homeOf ? G.garage.homeOf(rec) : null, pc = G.player.char;
@@ -66,7 +66,7 @@ export class Drones {
     this.orders.push(o);
     // (ExpressAir drones are already circling nearby: they come in from close by instead of across town)
     this.launch('car', eta, o, home && far > 60 && !ex ? home : null);
-    G.ui.toast(ex ? `⚡ ExpressAir: your ${VEH[rec.type].name} lands in ${eta}s` : `🚁 Zamazama Car: your ${VEH[rec.type].name} is leaving ${home ? home.name : 'the garage'}, lands in ${eta}s`);
+    G.ui.toast(ex ? `⚡ ExpressAir: your ${VEH[rec.type].name} lands in ${eta}s` : `${opt.free ? '🛎️ Concierge' : '🚁 Zamazama Car'}: your ${VEH[rec.type].name} is leaving ${home ? home.name : 'the garage'}, lands in ${eta}s`);
     bus.emit('garageChanged');
     return o;
   }

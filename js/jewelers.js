@@ -246,7 +246,8 @@ export class Jewelers {
     if (c.taken) return;
     c.taken = true;
     const amt = Math.floor(rand(1600, 3400) / 10) * 10;
-    G.save.addMoney(amt); G.ui.moneyPop(amt); bus.emit('sound', 'cash');
+    if (G.fences) G.fences.add('jewels', amt); else { G.save.addMoney(amt); G.ui.moneyPop(amt); }
+    bus.emit('sound', 'cash');
     const [x, z] = poiToWorld(j.fr, (c.r[0] + c.r[2]) / 2, (c.r[1] + c.r[3]) / 2);
     G.weapons.cash(x, 1.3, z);
     const n = j.cases.filter((k) => k.taken).length;
@@ -254,7 +255,7 @@ export class Jewelers {
       G.ui.toast(`💎 Cleaned out ${j.s.name}!`);
       G.save.data.stats.robberies = (G.save.data.stats.robberies || 0) + 1;
       bus.emit('robbed', j.s);
-    } else G.ui.toast(`💎 ${fmtMoney(amt)} in jewelry · ${n}/${j.cases.length} cases`, 1600);
+    } else G.ui.toast(`💎 ${fmtMoney(amt)} in jewelry (fence it) · ${n}/${j.cases.length} cases`, 1600);
     G.save.dirty();
   }
 }

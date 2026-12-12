@@ -75,7 +75,7 @@ body.ingame #hud { display: block; }
 .slot.sel { border-color: var(--yellow); background: rgba(255, 210, 63, 0.18); }
 .slot.empty { opacity: 0.45; }
 .slot:first-child { background: rgba(255, 47, 160, 0.35); }
-body.phone-unread .slot:first-child::after { content: ''; position: absolute; right: 4px; top: 4px; width: 10px; height: 10px; border-radius: 50%; background: #ff3b3b; box-shadow: 0 0 0 2px #120a24; }
+body.phone-unread #phone:not(.open)::after { content: ''; position: absolute; right: 4px; top: 4px; width: 10px; height: 10px; border-radius: 50%; background: #ff3b3b; box-shadow: 0 0 0 2px #120a24; }
 
 /* wheelie gauge */
 #trick { display: none; position: absolute; left: 50%; bottom: calc(130px + var(--sab)); transform: translateX(-50%); width: 210px; text-align: center; text-shadow: 0 2px 0 #000; }
@@ -1011,3 +1011,142 @@ body.scope::before { content: ''; position: fixed; left: 50%; top: 50%; width: 5
 /* ---------------------------------------------------------------- Metrorail line (next train / riding) */
 #metroHud { display: none; position: absolute; left: 50%; bottom: calc(132px + var(--sab)); transform: translateX(-50%); background: rgba(0, 0, 0, 0.82); border-left: 4px solid #ff7b1a; color: #fff; padding: 6px 12px; font-size: 13px; white-space: nowrap; max-width: 86vw; overflow: hidden; text-overflow: ellipsis; animation: nvin 0.25s ease-out; }
 #metroHud b { color: #ffb36b; }
+
+/* ======================================================================== phone: bottom-left corner + iconic restyle */
+/* put away, only the top of the phone peeks up from the bottom-left corner: tap it (or press P) to pull it out */
+#phone { left: calc(14px + var(--sal)); right: auto; bottom: calc(12px + var(--sab)); height: min(640px, calc(100vh - 120px)); transform: translateY(calc(100% - 30px)) rotate(3deg); transform-origin: 50% 100%; cursor: pointer; }
+#phone.open { transform: none; cursor: auto; }
+#phone.ring:not(.open) { transform: translateY(calc(100% - 74px)) rotate(-2deg); }
+@media (hover: hover) { #phone:not(.open):hover { transform: translateY(calc(100% - 44px)) rotate(2deg); } }
+#phone:not(.open) .frame { box-shadow: 0 0 0 1.5px #4a4a56, 0 0 0 3px #0a0a0c, 0 -4px 18px rgba(255, 255, 255, 0.18); }
+body.phone-unread #phone:not(.open)::after { right: 10px; top: -6px; width: 16px; height: 16px; box-shadow: 0 0 0 2px #000, 0 0 10px #ff3b3b; z-index: 9; }
+
+/* home screen: a dusk-over-the-bay wallpaper, glassy squircle icons */
+#phone .screen.app-home { background: radial-gradient(120% 70% at 80% 0%, #ff9a5a 0%, rgba(255, 120, 90, 0) 55%), radial-gradient(90% 60% at 0% 30%, #b03cff 0%, rgba(176, 60, 255, 0) 60%), linear-gradient(180deg, #2a1650 0%, #5b1f6e 38%, #c2416b 70%, #2a4f7a 78%, #0a1f38 100%); color: #fff; }
+.app-home .wall { display: none; }
+.homeclock { font-weight: 300; font-size: 58px; letter-spacing: -2px; text-shadow: 0 2px 18px rgba(0, 0, 0, 0.35); }
+.homeclock small { font-size: 11px; letter-spacing: 0.4px; opacity: 0.85; }
+.widget { background: rgba(255, 255, 255, 0.16); border: 1px solid rgba(255, 255, 255, 0.18); border-radius: 22px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.2); }
+.apps { gap: 14px 2px; }
+.app .ai { width: 56px; height: 56px; border-radius: 15px; overflow: hidden; box-shadow: 0 6px 14px rgba(0, 0, 0, 0.35), inset 0 0 0 0.5px rgba(255, 255, 255, 0.25); transition: transform 0.12s; }
+.app .ai::before { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(255, 255, 255, 0.28), rgba(255, 255, 255, 0) 48%); pointer-events: none; }
+.app:active .ai { transform: scale(0.9); filter: brightness(0.85); }
+.app .ai .gi { width: 32px; height: 32px; filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.25)); position: relative; }
+.app .ai .badge { z-index: 2; }
+.app .ai .lockb { position: absolute; right: -2px; bottom: -2px; font-style: normal; font-size: 12px; background: rgba(0, 0, 0, 0.65); border-radius: 8px; padding: 1px 3px; z-index: 2; }
+.app .al { font-weight: 500; letter-spacing: 0.1px; }
+.dock { background: rgba(255, 255, 255, 0.16); border: 1px solid rgba(255, 255, 255, 0.14); border-radius: 30px; padding: 11px 8px; }
+.zlogo.est { position: relative; } .zlogo.est u { position: absolute; right: -16px; bottom: -6px; font-size: 13px; text-decoration: none; }
+.qbicon { font: 900 26px/1 system-ui; color: #fff; } .qbicon i { font-style: normal; font-size: 15px; vertical-align: super; color: #d6ffe6; }
+.dkicon { font: 900 22px/1 Georgia, serif; color: #e8e8e8; letter-spacing: -2px; } .dkicon i { font-style: normal; color: #c4a55a; }
+
+/* status bar: real signal / 5G / battery glyphs */
+#phone .status { padding: 13px 26px 6px; font-size: 13px; font-weight: 600; }
+#phone .sicons { display: flex; align-items: center; gap: 5px; }
+#phone .sicons b { font-size: 11px; font-weight: 700; }
+#phone .sig { width: 17px; height: 11px; fill: currentColor; }
+#phone .bat { width: 25px; height: 12px; fill: currentColor; }
+#phone .son { width: 7px; height: 7px; border-radius: 50%; background: #34c759; box-shadow: 0 0 6px #34c759; }
+
+/* app bar: chevron back, centred title, hairline */
+#phone .appbar { display: grid; grid-template-columns: 44px 1fr 44px; padding: 2px 8px 8px; border-bottom: 0.5px solid rgba(127, 127, 127, 0.22); margin-bottom: 4px; }
+#phone .appbar button { padding: 4px 8px; color: var(--acc, #0a84ff); display: flex; align-items: center; }
+#phone .appbar button svg { width: 12px; height: 20px; }
+#phone .appbar b { text-align: center; font-size: 16px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#phone .screen.dark { --acc: #0a84ff; }
+#phone .screen.app-missions, #phone .screen.app-race, #phone .screen.app-racek, #phone .screen.app-raceg { --acc: #ff453a; }
+#phone .screen.app-stats { --acc: #0b9447; } #phone .screen.app-gangs { --acc: #b48cff; } #phone .screen.app-homes { --acc: #d8b46a; }
+#phone .screen.app-zcar, #phone .screen.app-zama, #phone .screen.app-track { --acc: #ff9900; } #phone .screen.app-ryder { --acc: #2ee6a6; }
+#phone .screen.app-concierge { --acc: #d9b56a; }
+
+/* shared pieces every app uses: rounder cards and pill buttons */
+#phone .jb, #phone .rbtn, #phone .gb, #phone .ob, #phone .eb, #phone .zbuy, #phone .sbtn, #phone .ibtn { border-radius: 999px; font-weight: 700; letter-spacing: 0.2px; transition: transform 0.1s, filter 0.1s; }
+#phone .jb:active, #phone .rbtn:active, #phone .gb:active, #phone .ob:active, #phone .eb:active, #phone .zbuy:active, #phone .sbtn:active, #phone .ibtn:active { transform: scale(0.95); filter: brightness(0.9); }
+#phone .gcard, #phone .ocard, #phone .zcard, #phone .ecard, #phone .jcard, #phone .contact { border-radius: 18px; box-shadow: 0 1px 0 rgba(255, 255, 255, 0.05) inset, 0 6px 18px rgba(0, 0, 0, 0.18); }
+#phone .sgroup, #phone .ilist { border-radius: 14px; overflow: hidden; }
+#phone .screen.dark:not(.app-home):not(.app-homes):not(.app-dark):not(.app-concierge):not(.app-welcome):not(.app-facetime) { background: linear-gradient(180deg, #16161a, #0b0b0d 40%); }
+
+/* ---------- Concierge: black and gold */
+#phone .screen.app-concierge { background: radial-gradient(120% 50% at 50% 0%, #2b2417 0%, #0b0a08 60%), #0b0a08; color: #f3ead6; font-family: -apple-system, "Helvetica Neue", Helvetica, Arial, sans-serif; }
+#phone .screen.app-concierge .appbar b { font-family: Georgia, "Times New Roman", serif; font-weight: 400; letter-spacing: 3px; text-transform: uppercase; font-size: 14px; color: #e6c983; }
+.cg-lock { text-align: center; padding: 34px 10px; }
+.cg-lock h3 { font-family: Georgia, serif; font-weight: 400; letter-spacing: 4px; text-transform: uppercase; color: #e6c983; margin: 12px 0 10px; }
+.cg-lock p { font-size: 13px; line-height: 1.5; opacity: 0.75; }
+.cg-bell { width: 84px; height: 84px; margin: 0 auto; border-radius: 50%; display: grid; place-items: center; background: radial-gradient(circle at 50% 35%, #2e2618, #0b0a08); box-shadow: 0 0 0 1px #6b5630, 0 0 30px rgba(217, 181, 106, 0.25); }
+.cg-bell .gi { width: 46px; height: 46px; }
+.cg-hero { padding: 14px 16px 16px; margin: 0 0 10px; border-radius: 18px; background: linear-gradient(135deg, #2b2316, #120f0a 70%); border: 1px solid rgba(217, 181, 106, 0.35); box-shadow: 0 10px 26px rgba(0, 0, 0, 0.4); }
+.cg-hero small { display: block; font-size: 10px; letter-spacing: 3px; text-transform: uppercase; color: #d9b56a; }
+.cg-hero b { display: block; font-family: Georgia, serif; font-weight: 400; font-size: 21px; margin: 6px 0 2px; }
+.cg-hero span { font-size: 12px; opacity: 0.65; }
+.cg-msg { margin: 0 0 10px; padding: 10px 12px; border-radius: 14px; background: rgba(217, 181, 106, 0.12); border: 1px solid rgba(217, 181, 106, 0.35); font-size: 12.5px; line-height: 1.4; color: #f0dcae; }
+.cg-sec { margin: 14px 4px 6px; font-size: 10px; letter-spacing: 2.4px; text-transform: uppercase; color: #b89a5c; }
+.cg-group { border-radius: 16px; overflow: hidden; background: rgba(255, 255, 255, 0.04); border: 1px solid rgba(217, 181, 106, 0.16); }
+.cg-row { display: flex; align-items: center; gap: 10px; padding: 10px 10px 10px 12px; }
+.cg-row + .cg-row { border-top: 1px solid rgba(217, 181, 106, 0.1); }
+.cg-row > div { flex: 1; min-width: 0; }
+.cg-row b { display: block; font-size: 13.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cg-row small { display: block; font-size: 11px; opacity: 0.6; line-height: 1.3; }
+.cg-ic { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; font-size: 18px; background: linear-gradient(180deg, #2a2418, #15120c); box-shadow: inset 0 0 0 1px rgba(217, 181, 106, 0.3); flex: none; }
+.cg-btn { border: 0; border-radius: 999px; padding: 7px 14px; font: inherit; font-size: 12px; font-weight: 700; letter-spacing: 0.4px; color: #1a1408; background: linear-gradient(180deg, #f1d79a, #c49a4a); box-shadow: 0 2px 8px rgba(196, 154, 74, 0.35); flex: none; }
+.cg-btn:active { transform: scale(0.95); }
+.cg-btn:disabled { background: rgba(255, 255, 255, 0.1); color: rgba(255, 255, 255, 0.4); box-shadow: none; }
+.cg-empty { padding: 12px; font-size: 12px; opacity: 0.55; font-style: italic; }
+.cg-foot { text-align: center; font-size: 11px; opacity: 0.45; margin: 16px 0 4px; font-family: Georgia, serif; font-style: italic; }
+
+/* ---------- hot goods (marked cash / jewels waiting for a fence) */
+#hot { display: block; font-size: clamp(12px, 1.8vw, 15px); font-weight: 700; color: #ffb347; text-shadow: -1px -1px 0 #000, 1px -1px 0 #000, -1px 1px 0 #000, 1px 1px 0 #000; letter-spacing: 0.5px; margin-top: 2px; }
+#hot:empty { display: none; }
+#hot span + span { margin-left: 10px; }
+
+/* ---------- Keys shops: Reel Deal Tackle & Doubloon Dive */
+.kshop { margin: -18px -20px; }
+.khead { display: flex; align-items: center; gap: 12px; padding: 16px 20px 12px; background: linear-gradient(135deg, #0f6b8c, #0a3d5c); color: #fff; }
+.kshop.dive .khead { background: linear-gradient(135deg, #5c3a12, #2a1a08); }
+.klogo { width: 46px; height: 46px; border-radius: 12px; display: grid; place-items: center; font-size: 26px; background: rgba(255, 255, 255, 0.14); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.25); flex: none; }
+.khead b { display: block; font-size: 18px; } .khead small { display: block; opacity: 0.8; font-size: 12px; }
+.ktabs { display: flex; gap: 6px; padding: 10px 20px 0; flex-wrap: wrap; }
+.ktabs button { border: 0; padding: 7px 13px; border-radius: 999px; background: rgba(255, 255, 255, 0.08); color: #fff; font: inherit; font-size: 13px; font-weight: 700; }
+.ktabs button.on { background: #fff; color: #111; }
+.kbody { padding: 12px 20px 18px; }
+.klist { display: grid; gap: 8px; }
+.kitem { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 12px; background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(255, 255, 255, 0.08); }
+.kitem > div { flex: 1; min-width: 0; }
+.kitem b { display: block; } .kitem small { display: block; opacity: 0.7; font-size: 12px; line-height: 1.35; }
+.kitem em { font-style: normal; font-weight: 800; color: #85ff9e; white-space: nowrap; }
+.kitem.own { border-color: rgba(133, 255, 158, 0.45); background: rgba(133, 255, 158, 0.07); }
+.kitem button { flex: none; }
+.stars { color: #ffd23f; letter-spacing: 1px; font-size: 12px; }
+.fquote { margin: 10px 0 0; padding: 10px 12px; border-left: 3px solid #ffd23f; background: rgba(255, 210, 63, 0.08); font-style: italic; font-size: 13px; }
+
+/* ---------- fishing overlay */
+#fishui { position: fixed; left: 50%; bottom: calc(86px + var(--sab)); transform: translateX(-50%); width: min(420px, 92vw); z-index: 18; background: rgba(6, 22, 34, 0.82); border: 1px solid rgba(120, 200, 255, 0.3); border-radius: 18px; padding: 12px 14px; color: #fff; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45); user-select: none; -webkit-user-select: none; touch-action: none; }
+#fishui .fhead { display: flex; justify-content: space-between; align-items: center; font-weight: 800; font-size: 14px; margin-bottom: 8px; }
+#fishui .fhead small { font-weight: 600; opacity: 0.7; font-size: 11px; }
+#fishui .fgame { display: none; gap: 10px; align-items: stretch; height: 150px; margin-bottom: 8px; }
+#fishui.st-fight .fgame { display: flex; }
+#fishui .fbar { position: relative; width: 44px; border-radius: 10px; background: linear-gradient(180deg, #0c3a55, #06202f); overflow: hidden; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.15); }
+#fishui .fzone { position: absolute; left: 3px; right: 3px; border-radius: 7px; background: rgba(120, 220, 255, 0.35); border: 2px solid rgba(160, 235, 255, 0.7); }
+#fishui .fzone.in { background: rgba(120, 255, 160, 0.45); border-color: #9dffb6; }
+#fishui .ffish { position: absolute; left: 50%; transform: translateX(-50%); font-size: 22px; line-height: 1; font-style: normal; }
+#fishui .fprog { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; border-radius: 10px; background: rgba(255, 255, 255, 0.08); overflow: hidden; max-width: 14px; }
+#fishui .fprog i { display: block; width: 100%; background: linear-gradient(0deg, #ffb347, #85ff9e); transition: height 0.1s; }
+#fishui .fbtns { display: flex; gap: 8px; }
+#fishui .freel { flex: 1; border: 0; border-radius: 14px; padding: 14px; font: inherit; font-size: 16px; font-weight: 800; color: #04202e; background: linear-gradient(180deg, #9be8ff, #3fb6e6); box-shadow: 0 4px 12px rgba(63, 182, 230, 0.35); touch-action: none; }
+#fishui .freel:active, #fishui .freel.held { transform: scale(0.97); filter: brightness(1.1); }
+#fishui.st-bite .freel { background: linear-gradient(180deg, #ffe680, #ffb347); animation: fbite 0.25s infinite alternate; }
+@keyframes fbite { to { transform: scale(1.05); } }
+#fishui.st-wait .freel { background: rgba(255, 255, 255, 0.12); color: rgba(255, 255, 255, 0.6); box-shadow: none; }
+#fishui .fquit { border: 0; border-radius: 14px; padding: 14px 16px; font: inherit; font-weight: 700; color: #fff; background: rgba(255, 255, 255, 0.12); }
+
+/* ---------- treasure dive (full-screen side view) */
+#diveui { position: fixed; inset: 0; z-index: 60; background: #02121c; touch-action: none; user-select: none; -webkit-user-select: none; }
+#diveui canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+#diveui .dhud { position: absolute; left: calc(14px + var(--sal)); right: calc(14px + var(--sar)); top: calc(12px + var(--sat)); display: flex; align-items: center; gap: 12px; color: #fff; font-weight: 700; pointer-events: none; text-shadow: 0 1px 3px #000; }
+#diveui .dair { position: relative; width: min(220px, 36vw); height: 18px; border-radius: 9px; background: rgba(255, 255, 255, 0.15); overflow: hidden; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.25); }
+#diveui .dair i { display: block; height: 100%; background: linear-gradient(90deg, #3fb6e6, #9be8ff); transition: width 0.2s; }
+#diveui .dair i.low { background: linear-gradient(90deg, #ff3b3b, #ff8a65); animation: fbite 0.4s infinite alternate; }
+#diveui .dair span { position: absolute; inset: 0; display: grid; place-items: center; font-size: 11px; letter-spacing: 1px; }
+#diveui .dinfo { margin-left: auto; font-size: 13px; opacity: 0.9; }
+#diveui .dup { pointer-events: auto; position: fixed; right: calc(16px + var(--sar)); bottom: calc(16px + var(--sab)); border: 0; border-radius: 999px; padding: 14px 20px; font: inherit; font-weight: 800; color: #04202e; background: linear-gradient(180deg, #9be8ff, #3fb6e6); box-shadow: 0 6px 16px rgba(0, 0, 0, 0.4); }
+#diveui .dmsg { position: absolute; left: 50%; top: 22%; transform: translateX(-50%); color: #fff; font-weight: 800; font-size: 18px; text-shadow: 0 2px 6px #000; pointer-events: none; text-align: center; transition: opacity 0.3s; }
+#diveui .dmsg.bad { color: #ff7a7a; }

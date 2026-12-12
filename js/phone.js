@@ -12,26 +12,42 @@ import { ALL_ROUTES, routeLen, fmtTime } from './races.js';
 import { COURSES } from './airrace.js';
 import { RACE_GROUP_PRICE } from './groups.js';
 
+// app icons: white glyphs drawn here (original, simple shapes) on gradient squircles; brand apps keep their wordmarks
+const svg = (body, vb = 24) => `<svg class="gi" viewBox="0 0 ${vb} ${vb}" aria-hidden="true">${body}</svg>`;
+export const ICONS = {
+  phone: svg('<path fill="#fff" d="M7.2 2.8h2.9l1.6 4.3-2.2 1.6a11.6 11.6 0 0 0 5.8 5.8l1.6-2.2 4.3 1.6v2.9a2.4 2.4 0 0 1-2.4 2.4A16.2 16.2 0 0 1 4.8 5.2a2.4 2.4 0 0 1 2.4-2.4z"/>'),
+  missions: svg('<g fill="none" stroke="#fff" stroke-width="2.1"><circle cx="12" cy="12" r="8.2"/><circle cx="12" cy="12" r="4.4"/><path d="M12 1.5v4M12 18.5v4M1.5 12h4M18.5 12h4" stroke-linecap="round"/></g><circle cx="12" cy="12" r="1.7" fill="#fff"/>'),
+  messages: svg('<path fill="#fff" d="M12 3.2c-5.4 0-9.8 3.5-9.8 7.9 0 2.4 1.3 4.5 3.4 6l-.9 3.7 4.2-2.1c1 .3 2 .4 3.1.4 5.4 0 9.8-3.5 9.8-8S17.4 3.2 12 3.2z"/>'),
+  gangs: svg('<path fill="#fff" d="M3.5 17.5c4.2-.8 7.2-5 8.3-13.2 3.3 3 6.2 7.4 7 13.2z"/><path d="M2 20.3c2 0 2-1.1 4-1.1s2 1.1 4 1.1 2-1.1 4-1.1 2 1.1 4 1.1 2-1.1 4-1.1" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round"/>'),
+  zcar: svg('<path fill="#fff" d="M3.5 15.6l2-5h13l2 5v3.2h-2.1a2.3 2.3 0 0 1-4.5 0h-3.8a2.3 2.3 0 0 1-4.5 0H3.5z"/><rect x="4" y="3.6" width="16" height="1.7" rx=".85" fill="#fff"/><rect x="11.15" y="3.6" width="1.7" height="6" fill="#fff"/><path d="M7.4 11.2h9.2l.9 2.4H6.5z" fill="#2b3644"/>'),
+  vinfo: svg('<path d="M4.2 17.8a8.6 8.6 0 1 1 15.6 0" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/><path d="M12 14.2l4.8-4.6" stroke="#ff3b30" stroke-width="2.2" stroke-linecap="round"/><circle cx="12" cy="14.2" r="1.9" fill="#fff"/><path d="M6.2 12.3h1.6M16.2 12.3h1.6M12 6.4V8" stroke="#fff" stroke-width="1.6" stroke-linecap="round"/>'),
+  race: svg('<rect x="4.2" y="2.8" width="1.8" height="18.6" rx=".9" fill="#fff"/><path d="M6 3.8h13.4l-2.2 4.4 2.2 4.4H6z" fill="#fff"/><path d="M8.4 3.8h2.6v2.9H8.4zM13.6 3.8h2.6v2.9h-2.6zM11 6.7h2.6v2.9H11zM8.4 9.6h2.6v3H8.4zM13.6 9.6h2.6v3h-2.6z" fill="#c4121c"/>'),
+  map: svg('<path d="M2.8 6.4l6-2.1 6.4 2.1 6-2.1v13.5l-6 2.1-6.4-2.1-6 2.1z" fill="#fff"/><path d="M8.8 4.3v13.5M15.2 6.4v13.5" stroke="#9cc9ef" stroke-width="1.3"/><path d="M16.2 2.6a3.6 3.6 0 0 0-3.6 3.6c0 2.7 3.6 6.2 3.6 6.2s3.6-3.5 3.6-6.2a3.6 3.6 0 0 0-3.6-3.6z" fill="#ff3b30"/><circle cx="16.2" cy="6.2" r="1.3" fill="#fff"/>'),
+  mp: svg('<g fill="none" stroke="#fff" stroke-width="1.8"><circle cx="12" cy="12" r="8.8"/><ellipse cx="12" cy="12" rx="3.9" ry="8.8"/><path d="M3.2 12h17.6M4.8 7.3h14.4M4.8 16.7h14.4"/></g>'),
+  settings: svg(`<g fill="#fff">${[0, 1, 2, 3, 4, 5, 6, 7].map((i) => `<rect x="10.5" y="1.6" width="3" height="5" rx="1.1" transform="rotate(${i * 45} 12 12)"/>`).join('')}<circle cx="12" cy="12" r="7.2"/></g><circle cx="12" cy="12" r="3.1" fill="#6e6e76"/>`),
+  concierge: svg('<path d="M3.8 16.6a8.2 8.2 0 0 1 16.4 0z" fill="url(#cgg)"/><rect x="2.4" y="17.3" width="19.2" height="2.3" rx="1.15" fill="url(#cgg)"/><rect x="10.6" y="6.2" width="2.8" height="2.4" rx="1" fill="url(#cgg)"/><circle cx="12" cy="5.4" r="1.4" fill="url(#cgg)"/><path d="M7.4 13.6a5 5 0 0 1 3.2-3.4" stroke="#fff6dc" stroke-width="1.1" fill="none" opacity=".7" stroke-linecap="round"/><defs><linearGradient id="cgg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffe6a6"/><stop offset="1" stop-color="#c8963e"/></linearGradient></defs>'),
+};
 const APPS = [
-  { id: 'phone', name: 'Phone', icon: '📞', bg: '#34c759' },
-  { id: 'missions', name: 'Jobs', icon: '🎯', bg: '#c4161c' },
-  { id: 'messages', name: 'Messages', icon: '💬', bg: '#1fb83f' },
-  { id: 'gangs', name: 'Gangs', icon: '🦈', bg: '#5a1fd6' },
-  { id: 'zama', name: 'Zamazama', icon: '<b class="zlogo">z<i>.</i></b>', bg: '#ffffff' },
-  { id: 'zcar', name: 'ZZ Car', icon: '🚁', bg: '#131a22' },
-  { id: 'vinfo', name: 'Vehicle Info', icon: '🏎️', bg: '#1a1a1a' },
-  { id: 'ryder', name: 'Ryder', icon: '<b style="color:#fff;font:800 26px/1 system-ui">R<i style="color:#2ee6a6;font-style:normal">.</i></b>', bg: '#0d0d10' },
-  { id: 'race', name: 'Race', icon: '🏁', bg: '#d81e2a' },
-  { id: 'homes', name: 'Estates', icon: '<b class="zlogo est">z<i>.</i><u>🏠</u></b>', bg: '#232f3e' },
-  { id: 'map', name: 'Maps', icon: '🗺️', bg: '#1d8fd6' },
-  { id: 'stats', name: 'QuickBuck', icon: '<b class="qbicon">Q<i>$</i></b>', bg: '#10b65a' },
-  { id: 'dark', name: 'Dark Estates', icon: '<b class="dkicon">D<i>E</i></b>', bg: '#0b0b0d' },
-  { id: 'mp', name: 'Online', icon: '🌐', bg: '#123fd1' },
-  { id: 'settings', name: 'Settings', icon: '⚙️', bg: '#5c5c66' },
+  { id: 'phone', name: 'Phone', icon: ICONS.phone, bg: 'linear-gradient(180deg,#65e584,#21b347)' },
+  { id: 'missions', name: 'Jobs', icon: ICONS.missions, bg: 'linear-gradient(180deg,#ff6a6f,#c4161c)' },
+  { id: 'messages', name: 'Messages', icon: ICONS.messages, bg: 'linear-gradient(180deg,#6ee57f,#13a836)' },
+  { id: 'gangs', name: 'Gangs', icon: ICONS.gangs, bg: 'linear-gradient(180deg,#9a63ff,#4a14b8)' },
+  { id: 'zama', name: 'Zamazama', icon: '<b class="zlogo">z<i>.</i></b>', bg: 'linear-gradient(180deg,#ffffff,#e9edf1)' },
+  { id: 'zcar', name: 'ZZ Car', icon: ICONS.zcar, bg: 'linear-gradient(180deg,#3a4a5e,#0d1218)' },
+  { id: 'vinfo', name: 'Vehicle Info', icon: ICONS.vinfo, bg: 'linear-gradient(180deg,#45454b,#0f0f11)' },
+  { id: 'ryder', name: 'Ryder', icon: '<b style="color:#fff;font:800 26px/1 system-ui">R<i style="color:#2ee6a6;font-style:normal">.</i></b>', bg: 'linear-gradient(180deg,#26262c,#050507)' },
+  { id: 'race', name: 'Race', icon: ICONS.race, bg: 'linear-gradient(180deg,#ff535c,#b0101a)' },
+  { id: 'homes', name: 'Estates', icon: '<b class="zlogo est">z<i>.</i><u>🏠</u></b>', bg: 'linear-gradient(180deg,#3b5068,#17212d)' },
+  { id: 'map', name: 'Maps', icon: ICONS.map, bg: 'linear-gradient(180deg,#5cbcff,#1468bf)' },
+  { id: 'concierge', name: 'Concierge', icon: ICONS.concierge, bg: 'linear-gradient(180deg,#2c261c,#060504)' },
+  { id: 'stats', name: 'QuickBuck', icon: '<b class="qbicon">Q<i>$</i></b>', bg: 'linear-gradient(180deg,#34da80,#0b9447)' },
+  { id: 'dark', name: 'Dark Estates', icon: '<b class="dkicon">D<i>E</i></b>', bg: 'linear-gradient(180deg,#1f1f24,#000)' },
+  { id: 'mp', name: 'Online', icon: ICONS.mp, bg: 'linear-gradient(180deg,#5a86ff,#0f30b0)' },
+  { id: 'settings', name: 'Settings', icon: ICONS.settings, bg: 'linear-gradient(180deg,#a3a3ab,#5c5c66)' },
 ];
 const DOCK = ['phone', 'messages', 'missions', 'zama'];
 const GANG_COLORS = ['#ff2fa0', '#29f0ff', '#3dff8b', '#ffe14d', '#ff7b3a', '#b05cff', '#ff3b3b', '#ffffff'];
-const TITLES = { phone: 'Phone', pcard: 'Contact', missions: 'Jobs', messages: 'Messages', gangs: 'Gangs', zcar: 'Zamazama Car', ryder: 'Ryder', stats: 'QuickBuck', dark: 'Dark Estates', mp: 'Online', settings: 'Settings', homes: 'Zamazama Estates', vinfo: 'Vehicle Info', race: 'Race', raceg: 'Race group', racep: 'Plane Races', newgroup: 'New group', ginfo: 'Group info' };
+const TITLES = { concierge: 'Concierge', phone: 'Phone', pcard: 'Contact', missions: 'Jobs', messages: 'Messages', gangs: 'Gangs', zcar: 'Zamazama Car', ryder: 'Ryder', stats: 'QuickBuck', dark: 'Dark Estates', mp: 'Online', settings: 'Settings', homes: 'Zamazama Estates', vinfo: 'Vehicle Info', race: 'Race', raceg: 'Race group', racep: 'Plane Races', newgroup: 'New group', ginfo: 'Group info' };
 // where the back arrow goes
 const BACK = { pcard: 'phone', thread: 'messages', newgroup: 'messages', ginfo: 'thread', racek: 'race', raceg: 'race', racep: 'race', track: 'zama' };
 // the home-screen app a page belongs to (where it zooms out of / back into)
@@ -82,6 +98,18 @@ export class Phone {
     this.screen.addEventListener('input', (e) => this.onInput(e));
     this.screen.addEventListener('change', (e) => this.onInput(e));
     this.screen.addEventListener('touchstart', (e) => e.stopPropagation(), { passive: true });
+    // put away, the phone's top peeks up from the bottom-left corner: tap it to pull it out (or press P)
+    const peek = (e) => {
+      if (this.open) return;
+      e.preventDefault(); e.stopPropagation();
+      if ((G.ui && G.ui.dialogOpen) || (G.player && G.player.limited)) return;
+      this._peekAt = performance.now();
+      this.toggle(true);
+    };
+    if (window.PointerEvent) this.root.addEventListener('pointerdown', peek, true);
+    else { this.root.addEventListener('touchstart', peek, { capture: true, passive: false }); this.root.addEventListener('mousedown', peek, true); }
+    this.root.addEventListener('touchstart', (e) => { if (!this.open) e.preventDefault(); }, { capture: true, passive: false }); // no ghost click or joystick
+    this.root.addEventListener('click', (e) => { if (performance.now() - (this._peekAt || 0) < 500) { e.stopPropagation(); e.preventDefault(); } }, true);
     this.tick = 0;
     bus.on('garageChanged', () => this.open && this.app === 'zcar' && this.render());
     bus.on('money', () => this.open && (this.app === 'stats' || this.app === 'home') && this.render());
@@ -379,8 +407,8 @@ export class Phone {
     this.screen.className = 'screen app-' + this.app + (dark ? ' dark' : ' light');
     const title = this.app === 'racek' ? RKIND[this.rkind || 'car'].name : TITLES[this.app];
     const back = !['home', 'facetime', 'welcome'].includes(this.app);
-    this.screen.innerHTML = `<div class="island"></div><div class="status"><span>${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}</span><span>${G.net && G.net.connected ? '🌐 ' : ''}●●● 5G ▮</span></div>
-      ${back && title ? `<div class="appbar"><button data-a="back" aria-label="Back">‹</button><b>${title}</b></div>` : ''}
+    this.screen.innerHTML = `<div class="island"></div><div class="status"><span>${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}</span><span class="sicons">${G.net && G.net.connected ? '<i class="son"></i>' : ''}<svg viewBox="0 0 18 12" class="sig"><rect x="0" y="8" width="3" height="4" rx="1"/><rect x="5" y="5.5" width="3" height="6.5" rx="1"/><rect x="10" y="3" width="3" height="9" rx="1"/><rect x="15" y="0" width="3" height="12" rx="1"/></svg><b>5G</b><svg viewBox="0 0 27 13" class="bat"><rect x=".5" y=".5" width="23" height="12" rx="3.5" fill="none" stroke="currentColor" opacity=".45"/><rect x="2.2" y="2.2" width="${Math.round(8 + 11.6 * (1 - (G.R.hour % 24) / 48))}" height="8.6" rx="2"/><rect x="24.6" y="4.2" width="1.8" height="4.6" rx=".9" opacity=".45"/></svg></span></div>
+      ${back && title ? `<div class="appbar"><button data-a="back" aria-label="Back"><svg viewBox="0 0 12 20"><path d="M10 2L2 10l8 8" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button><b>${title}</b><i></i></div>` : ''}
       <div class="body">${fn.call(this)}</div><button class="homebar" data-a="home" aria-label="Home"></button>`;
     for (const id in keep) { const el = this.screen.querySelector('#' + id); if (el && !el.value) el.value = keep[id]; }
     const inp = this.screen.querySelector('input[type=text],input:not([type]),textarea');
@@ -400,13 +428,32 @@ export class Phone {
   r_home() {
     const unread = (id) => (id === 'messages' ? Object.values(this.threads).reduce((a, t) => a + t.unread, 0) : id === 'missions' && G.heists ? G.heists.invites.size : 0);
     const m = G.missions.active;
-    const icon = (a) => `<button class="app" data-a="app" data-v="${a.id}"><span class="ai" style="background:${a.bg}">${a.icon}${unread(a.id) ? `<i class="badge">${unread(a.id)}</i>` : ''}</span><span class="al">${a.name}</span></button>`;
+    const icon = (a) => `<button class="app" data-a="app" data-v="${a.id}"><span class="ai" style="background:${a.bg}">${a.icon}${unread(a.id) ? `<i class="badge">${unread(a.id)}</i>` : ''}${a.id === 'concierge' && !(G.concierge && G.concierge.unlocked()) ? '<i class="lockb">🔒</i>' : ''}</span><span class="al">${a.name}</span></button>`;
     const h = G.R.hour, hh = Math.floor(h), mm = Math.floor((h - hh) * 60);
     return `<div class="wall"></div><div class="homeclock">${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}<small>${G.map.districtAt(G.player.char.x, G.player.char.z)} · ${fmtMoney(G.save.data.money)}</small></div>
       ${m ? `<div class="widget" data-a="app" data-v="missions"><span class="wt">CURRENT JOB</span><b>${escapeHtml(m.def.title)}</b><small>${escapeHtml(m.def.steps[m.step] ? m.def.steps[m.step].text : '')}</small></div>` : ''}
       ${G.drones.orders.length ? `<div class="widget zw" data-a="track"><span class="wt">ZAMAZAMA</span>${G.drones.orders.map((o) => `${o.icon} ${escapeHtml(o.label)} — ${o.t >= o.eta ? 'delivered' : Math.max(0, Math.ceil(o.eta - o.t)) + 's'}`).join('<br>')}</div>` : ''}
       <div class="apps">${APPS.filter((a) => !DOCK.includes(a.id)).map(icon).join('')}</div>
       <div class="dock">${DOCK.map((id) => icon(APPS.find((a) => a.id === id))).join('')}</div>`;
+  }
+
+  // ------------------------------------------------------------ Concierge (office owners): concierge.js does the work
+  r_concierge() {
+    const C = G.concierge, H = G.offices && G.offices.mine(), d = G.save.data;
+    if (!C || !H) return `<div class="cg-lock"><div class="cg-bell">${ICONS.concierge}</div><h3>Concierge</h3><p>Lease an office in the Estates app and the Concierge is yours: the cars in your office garage brought round, the helicopter, a car and driver, your boats and aircraft, and a discreet courier for anything hot.</p></div>`;
+    const hr = G.R.hour, greet = hr < 5 || hr >= 18 ? 'Good evening' : hr < 12 ? 'Good morning' : 'Good afternoon';
+    const row = (ic, title, sub, v, btn, dis) => `<div class="cg-row"><span class="cg-ic">${ic}</span><div><b>${escapeHtml(title)}</b><small>${escapeHtml(sub)}</small></div><button class="cg-btn" data-a="cg" data-v="${v}" ${dis ? 'disabled' : ''}>${btn}</button></div>`;
+    const empty = (t) => `<div class="cg-empty">${escapeHtml(t)}</div>`;
+    const cars = d.garage.filter((r) => r.loc === 'off:' + H.id && VEH[r.type]);
+    const F = C.nearestField(), boats = C.boats(), planes = C.planes(), g = C.goods();
+    let h = `<div class="cg-hero"><small>${escapeHtml(H.name)}</small><b>${greet}, ${escapeHtml(d.name || 'boss')}.</b><span>How may we help?</span></div>`;
+    if (this.cgMsg) h += `<div class="cg-msg">${escapeHtml(this.cgMsg)}</div>`;
+    h += `<div class="cg-sec">Your cars · office garage</div><div class="cg-group">${cars.length ? cars.map((r) => row('🚗', VEH[r.type].name, r.out ? 'Out with you' : 'Brought round to you, on the house', 'car:' + r.id, 'Bring', r.out)).join('') : empty('No cars parked in the office garage yet.')}</div>`;
+    h += `<div class="cg-sec">Travel</div><div class="cg-group">${row('🚘', 'Car Service', 'A driver in a black limo, wherever you want to go', 'service', 'Call')}${row('🚁', 'Office helicopter', 'Lands next to you, or on your roof pad', 'heli', 'Send')}${C.helis().map((x) => row('🚁', x.name, `${x.where} hangar · a pilot flies it out to you`, 'bheli:' + x.key, 'Send')).join('')}</div>`;
+    h += `<div class="cg-sec">Boats · to the nearest shore</div><div class="cg-group">${boats.length ? boats.map((b) => row('🚤', b.name, b.where, 'boat:' + b.key, 'Bring')).join('') : empty('No boats yet. Reel Deal in Islamorada sells them.')}</div>`;
+    h += `<div class="cg-sec">Aircraft · to ${F ? escapeHtml(F.name) + ` (${(F.d / 1000).toFixed(1)} km)` : 'the nearest airfield'}</div><div class="cg-group">${planes.length ? planes.map((p) => row('🛩️', p.name, p.where + (p.out ? ' · in the air' : ''), 'plane:' + p.key, 'Fly in', p.out)).join('') : empty('No aircraft yet: buy a hangar at MIA, or a base with the Underground Hangar.')}</div>`;
+    h += `<div class="cg-sec">Discreet pickup · 20% cut</div><div class="cg-group">${g ? `<div class="cg-row"><span class="cg-ic">📦</span><div><b>${[g.h.cash ? '💵 ' + fmtMoney(g.h.cash) : '', g.h.jewels ? '💍 ' + fmtMoney(g.h.jewels) : ''].filter(Boolean).join(' · ')}</b><small>To ${escapeHtml(g.h.cash ? g.bc.name : g.bj.name)}${g.h.cash && g.h.jewels && g.bc.id !== g.bj.id ? ' and ' + escapeHtml(g.bj.name) : ''} · about ${fmtMoney(g.quote)} to you</small></div><button class="cg-btn" data-a="cg" data-v="pickup">Send</button></div>` : empty('Nothing hot on you. Marked bills and jewelry from robberies can be collected here.')}</div>`;
+    return h + '<p class="cg-foot">Marisol at the front desk still takes your calls.</p>';
   }
 
   r_missions() {
@@ -967,6 +1014,19 @@ export class Phone {
         break;
       case 'back': { const to = this.app === 'thread' && this.ret ? this.ret : BACK[this.app] || 'home'; if (this.app === 'thread') this.ret = null; this.gconfirm = null; this.go(to, undefined, to === 'home' ? 'close' : 'pop'); break; }
       case 'app': this.zshop = null; this._from = b; this.go(v); break;
+      case 'cg': {
+        const C = G.concierge, k = v.split(':')[0], arg = v.slice(k.length + 1);
+        if (!C || !C.unlocked()) break;
+        let msg = null;
+        if (k === 'car') { const rec = G.save.data.garage.find((r) => r.id === +arg); if (rec && G.drones.orderCar(rec, { free: true })) msg = `Your ${VEH[rec.type].name} is on its way to you.`; }
+        else if (k === 'service') msg = (G.offices.requestCar(true) || []).join(' ');
+        else if (k === 'heli') msg = (G.offices.requestHeli(true) || []).join(' ');
+        else if (k === 'bheli') { const i = arg.lastIndexOf(':'); G.bases.deliverHeli(arg.slice(0, i), +arg.slice(i + 1)); msg = 'The pilot is spooling it up. Look up in a minute or two.'; }
+        else if (k === 'boat') msg = C.deliverBoat(arg);
+        else if (k === 'plane') msg = C.deliverPlane(arg);
+        else if (k === 'pickup') msg = (G.fences.requestPickup(true) || []).join(' ');
+        this.cgMsg = msg; bus.emit('sound', 'ui'); this.render(); break;
+      }
       case 'track': this.trackOrder = null; this._from = b; this.go('track'); break;
       case 'trackthis': this.trackOrder = G.drones.orders[+v]; this.render(); break;
       case 'start': { const m = MISSIONS.find((x) => x.id === v); G.missions.start(m); break; }

@@ -64,6 +64,9 @@ export const VEH = {
   fastback: { name: 'Overtown Fastback', model: 'sf_car1', alt: 'coupe', kind: 'car', cls: 'Sport', price: 11000, max: 44, acc: 12, grip: 7.8, steer: 0.62, len: 4.45, wid: 1.8, hp: 800, traffic: 5, cols: CAR_COLS, seat: [0.4, 0.42, -0.05] },
   hauler: { name: 'Homestead Hauler', model: 'sf_car2', alt: 'pickup', kind: 'car', cls: 'Utility', price: 12500, max: 37, acc: 9.5, grip: 6.5, steer: 0.55, len: 5.1, wid: 1.95, hp: 1000, traffic: 5, cols: CAR_COLS, seat: [0.45, 0.85, 0.3] },
   liftback: { name: 'Kendall Liftback', model: 'sf_car4', alt: 'sedan', kind: 'car', cls: 'Economy', price: 6800, max: 37, acc: 9, grip: 7, steer: 0.6, len: 4.75, wid: 1.8, hp: 800, traffic: 6, cols: CAR_COLS, seat: [0.4, 0.52, 0.0] },
+  // the Keys: boats from Reel Deal Tackle & Marine (sea.js)
+  skiff: { name: 'Flats Skiff 18', model: 'skiff', kind: 'boat', cls: 'Boats', price: 0, max: 24, acc: 7.5, grip: 1, steer: 1.25, len: 5.6, wid: 2.1, hp: 900, traffic: 0, cols: [0x9fd8e6, 0x1d3f8a, 0xf2efe6, 0x2f6f5e], open: true, seat: [0, 0.85, -0.75] },
+  sportfish: { name: 'Conch Republic 38', model: 'sportfish', kind: 'boat', cls: 'Boats', price: 0, max: 26, acc: 5.5, grip: 1, steer: 0.8, len: 11.6, wid: 3.8, hp: 2600, traffic: 0, cols: [0x14233a, 0xf2efe6, 0x0f7a6a, 0x8a1c1c], open: true, seat: [0, 3.45, -0.3] },
 };
 for (const k in VEH) { VEH[k].id = k; if (RACE_CARS[k]) { VEH[k].max = RACE_CARS[k].top; VEH[k].race = true; } }
 // who you can see sitting inside: cars (see-through windows), open cars, bikes, the flyable helicopters

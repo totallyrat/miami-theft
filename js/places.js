@@ -132,7 +132,10 @@ export class Places {
       const k = this.pickups[i];
       k.t += dt;
       if (!pc.vehicle && dist2(k.x, k.z, pc.x, pc.z) < 1.6 && Math.abs(k.y - pc.y) < 2) {
-        if (k.kind === 'cash') { G.save.addMoney(k.amount); G.weapons.cash(k.x, k.y + 0.3, k.z); bus.emit('sound', 'cash'); G.ui.moneyPop(k.amount); }
+        if (k.kind === 'cash') {
+          if (k.vault && G.fences) G.fences.add('cash', k.amount); else { G.save.addMoney(k.amount); G.ui.moneyPop(k.amount); } // vault cash is marked: fence it
+          G.weapons.cash(k.x, k.y + 0.3, k.z); bus.emit('sound', 'cash');
+        }
         if (k.onPick) k.onPick(k);
         bus.emit('pickup', k);
         this.pickups.splice(i, 1);
@@ -251,11 +254,13 @@ export class Places {
     const amount = Math.floor(rand(a, b) * (s.bank ? 1 : 1));
     const loot = s.bank ? Math.floor(rand(3000, 5500)) : amount;
     s.lastLoot = loot;
-    G.save.addMoney(loot);
-    G.ui.moneyPop(loot);
+    // a bank teller's drawer is marked bills, a jeweler's is jewelry: both need a fence (fences.js)
+    const hot = s.bank ? 'cash' : s.sub === 'jewel' ? 'jewels' : null;
+    if (hot && G.fences) G.fences.add(hot, loot);
+    else { G.save.addMoney(loot); G.ui.moneyPop(loot); }
     G.weapons.cash(c.x, c.y + 1.2, c.z);
     bus.emit('sound', 'cash');
-    G.ui.toast(`💰 Robbed ${s.name} for ${fmtMoney(loot)}`);
+    G.ui.toast(hot ? `${hot === 'cash' ? '💵' : '💍'} Robbed ${s.name}: ${fmtMoney(loot)} in ${hot === 'cash' ? 'marked bills' : 'jewelry'}. Take it to a fence` : `💰 Robbed ${s.name} for ${fmtMoney(loot)}`);
     G.police.crime(s.bank ? 'robTeller' : s.sub === 'jewel' ? 'robJewel' : 'robShop');
     G.save.data.stats.robberies = (G.save.data.stats.robberies || 0) + 1;
     bus.emit('robbed', s);

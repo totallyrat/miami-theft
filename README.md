@@ -37,7 +37,7 @@ Shared between players: positions, vehicles, wheelies, shooting/damage, chat, lo
 | Look | mouse (click to lock) | drag the right side | right stick |
 | Shoot / aim | left / right click | 🔥 / 🎯 (aim assist on) | RT / LT |
 | Drive-by (in a car / on a bike / riding along) | same as shooting | 🔥 / 🎯 appear in the car | RT / LT |
-| Switch weapon (also mid-drive) | Q / X · mouse wheel · 1–9 | tap a slot in the bar | LB / RB · D-pad ← → (on a bike: D-pad) |
+| Switch weapon (also mid-drive) · slot 1 = empty hands (no punching) | Q / X · mouse wheel · 1–9 | tap a slot in the bar | LB / RB · D-pad ← → (on a bike: D-pad) |
 | Enter / exit vehicle | F | 🚗 | Y |
 | Use, interact, drill (hold) | E | 👆 or tap the prompt | X |
 | Jump / handbrake | Space | ⤒ / 🅿 | A |
@@ -47,7 +47,7 @@ Shared between players: positions, vehicles, wheelies, shooting/damage, chat, lo
 | Fly a helicopter | W/S forward / back · A/D turn · Shift up · Space down | joystick + ▲ UP / ▼ DOWN | stick + LB / RB |
 | Plane Races | walk up to the planning board in your hangar, E | 👆 | X |
 | Heists | the heist board in your Warehouse, E; hold E at checkpoints pads, vault consoles and loot | 👆 (hold) | X (hold) |
-| Phone · map · pause | Tab · M · Esc | 📱 in the bar · tap minimap | Start · Back |
+| Phone · map · pause | P or Tab · M · Esc | tap the phone peeking up in the bottom-left corner · tap minimap | Start · Back |
 
 ## First launch
 
@@ -188,6 +188,13 @@ device? **Ultra (Extra)** adds on top: sharper and wider sun shadows (4K shadow 
 - **Police:** patrol cars cruise the city. 1–6 stars: cruisers, bikes, SWAT vans, and at **6 stars tanks and helicopters**. Lose them by staying out of sight, or at a Spray-N-Pray. On Ultra they're smarter: a patrol that sees your wheelie follows you (stop for a $150 ticket, or run and they call backup), patrols only join a chase when they see you, units search where they last saw you, and there are roadblocks at 3+ stars. Traffic stops at traffic lights, pulls over for sirens and overtakes.
 - **Vehicles:** your models (Brazuca Hatch, Bayside Stallion, Rotary RX, Police Cruiser, the Vigilante 392 muscle car, the Kyoto 130 classic, and your helicopter as the police chopper) plus 17 more cars (taxi, vans, pickups, a Neon Diablo supercar, limo, bus, dune buggy, golf cart, monster truck, ice cream truck that plays a jingle…), 8 bikes, a tank, a helicopter and four planes.
 - **Jobs:** 11 side jobs from Rosa, Big Mike, DJ Neon and Captain Reyes, plus endless Zamazama Flex courier gigs.
+- **The Keys:** the map now runs south past Homestead down the Overseas Highway (with the Seven Mile Bridge) through Key Largo, Islamorada, Long Key, Marathon, Bahia Honda, Big Pine and Sugarloaf to Key West and the Mile 0 sign. Expect conch-house towns, mangroves, marinas and plank docks.
+- **Fishing:** at **Reel Deal Tackle & Marine** in Islamorada, buy a rod, a boat (Flats Skiff 18 or the Conch Republic 38 sportfisher, delivered to the store's dock) and secret fishing spots. Stop your boat, cast, tap when the bobber dips, then hold to keep the fish in the green zone. Sell your cooler back at the shop.
+- **Treasure diving:** at **Doubloon Dive & Salvage** in Key West, buy dive gear and wreck tips (they mark the wreck on your map). Take a boat out, stop over the wreck and dive. It's a side-view swim with limited air: pry loose coins, bars and cannons, but mind the barracudas. Surface before your air runs out or you lose the bag. Wrecks refill over time.
+- **Airfields:** new strips at Marathon, Key West, Redland and out in the Glades, each with a hangar.
+- **Fences:** bank cash and jewelry are now *hot*. Shown under your money, they can't be spent until a fence washes them. Five fences: Nico (Havana Walk apartment), Mama Esperanza (bodega back room), Ruben (pawn shop back room), Delphine (Deco Suites) and Captain Lou (Lou's Bait & Ice on Marathon). Each pays different rates for cash and for jewels; the map shows them. Getting busted means the cops seize it all.
+- **Concierge app (office owners):** replaces ringing the receptionist, though she still answers. Bring any car from your office garage round for free, call the car service or the office helicopter, have your boat brought to the nearest shore, and have any of your planes or helicopters (airport hangars, base, bunker) flown in to the nearest airfield. A **discreet pickup** sends a black SUV for your hot goods and takes them to the best fence, minus a 20% cut.
+- **Phone:** a new look, with drawn app icons, a sunset wallpaper and a real status bar. When put away, its top peeks up from the bottom-left corner; tap it or press P.
 - Synthesised sound and a procedural synthwave car radio. No audio files at all.
 
 ## Admin cheats

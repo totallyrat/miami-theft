@@ -65,6 +65,9 @@ import { EndRoad } from './endroad.js';
 import { buildLandMask, Wake } from './water.js';
 import { SkyRide } from './skyride.js';
 import { Ryder } from './ryder.js';
+import { Sea } from './sea.js';
+import { Fences } from './fences.js';
+import { Concierge } from './concierge.js';
 
 const $ = (id) => document.getElementById(id);
 // yield so the loading bar can paint; falls back to a timer if the tab is in the background
@@ -165,6 +168,9 @@ async function boot() {
   G.endRoad = new EndRoad(R.scene);      // End of the Road: Tony's hideout, the screen, his last heist
   G.skyride = new SkyRide();             // Captain Ruiz's helicopter: ride in the back
   G.ryder = new Ryder();                 // the Ryder app: a car to wherever you're going
+  G.sea = new Sea(R.scene);              // the Keys: Reel Deal (fishing), Doubloon Dive (wrecks)
+  G.fences = new Fences();               // hot goods from banks + jewelers need a fence
+  G.concierge = new Concierge();         // the office's Concierge app
   G.admin = new Admin();
   G.timeScale = 1;
   G.indoors = buildIndoors();
@@ -388,6 +394,8 @@ function frame(now) {
     G.billboards.update(dt);
     G.aitakedown.update(dt);
     G.port.update(dt);
+    G.sea.update(dt);
+    G.fences.update(dt);
     G.islandRaid.update(dt);
     G.secVan.update(dt);
     G.equalix.update(dt);
