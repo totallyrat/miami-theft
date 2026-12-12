@@ -345,7 +345,7 @@ body.touch #invbar .slot { width: 48px; height: 48px; }
 .pmiss { color: #ff3b30; }
 .pletter { background: #f2f2f7; color: #8e8e93; font-size: 12px; font-weight: 800; padding: 3px 8px; }
 .pempty { padding: 30px 12px; line-height: 1.5; }
-.pcard { display: flex; flex-direction: column; align-items: center; text-align: center; padding: 10px 6px 4px; }
+.ctcard { display: flex; flex-direction: column; align-items: center; text-align: center; padding: 14px 6px 6px; } /* not .pcard: the casino's playing cards use that */
 .pbig { width: 92px; height: 92px; border-radius: 50%; display: grid; place-items: center; font-size: 44px; }
 .pname { font-size: 22px; font-weight: 800; margin-top: 10px; color: #111; }
 .pbio { font-size: 13px; color: #6e6e73; margin-top: 4px; line-height: 1.35; }
@@ -1149,3 +1149,15 @@ body.phone-unread #phone:not(.open)::after { right: 10px; top: -6px; width: 16px
 #diveui .dup { pointer-events: auto; position: fixed; right: calc(16px + var(--sar)); bottom: calc(16px + var(--sab)); border: 0; border-radius: 999px; padding: 14px 20px; font: inherit; font-weight: 800; color: #04202e; background: linear-gradient(180deg, #9be8ff, #3fb6e6); box-shadow: 0 6px 16px rgba(0, 0, 0, 0.4); }
 #diveui .dmsg { position: absolute; left: 50%; top: 22%; transform: translateX(-50%); color: #fff; font-weight: 800; font-size: 18px; text-shadow: 0 2px 6px #000; pointer-events: none; text-align: center; transition: opacity 0.3s; }
 #diveui .dmsg.bad { color: #ff7a7a; }
+
+/* contact page (Phone → a person) */
+.ctcard .pbig { width: 104px; height: 104px; font-size: 50px; box-shadow: 0 8px 22px rgba(0, 0, 0, 0.18); overflow: hidden; }
+.ctcard .pbig img { width: 100%; height: 100%; object-fit: cover; }
+.ctcard .pname { font-size: 24px; font-weight: 700; letter-spacing: -0.3px; }
+.ctcard .pbio { max-width: 250px; }
+.ctcard .pacts { margin-top: 16px; }
+.ctcard .pacts button { padding: 10px 0 8px; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06); }
+.ctcard .pacts button:active { background: #e5e5ea; }
+.app-pcard .ios-sub { margin-top: 20px; text-transform: uppercase; letter-spacing: 0.4px; font-size: 11px; }
+.app-pcard .plog { background: #fff; }
+.app-pcard .plog .thread:last-child { border-bottom: 0; }

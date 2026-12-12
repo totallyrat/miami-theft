@@ -331,7 +331,7 @@ export class Phone {
     if (!C) return '';
     const calls = (G.save.data.calls || []).filter((c) => c.id === id).slice(0, 6);
     const DIR = { out: 'Outgoing', noanswer: 'No answer', in: 'Incoming', missed: 'Missed' };
-    return `<div class="pcard"><div class="pbig" style="background:${C.color}">${C.avatar}</div><div class="pname">${escapeHtml(C.name)}</div><div class="pbio">${escapeHtml(C.bio)}</div>
+    return `<div class="ctcard"><div class="pbig" style="background:${C.color}">${C.avatar}</div><div class="pname">${escapeHtml(C.name)}</div><div class="pbio">${escapeHtml(C.bio)}</div>
       <div class="pacts"><button data-a="pmsg" data-v="${id}"><i>💬</i>message</button><button data-a="pcall" data-v="${id}"><i>📹</i>FaceTime</button></div></div>
       ${calls.length ? `<div class="ios-sub">Recent calls</div><div class="ilist plog">${calls.map((c) => `<div class="thread"><div><b class="${c.dir === 'missed' || c.dir === 'noanswer' ? 'pmiss' : ''}">${DIR[c.dir] || 'Call'}</b><small>FaceTime Video</small></div><span class="ptime">${ago(c.t)}</span></div>`).join('')}</div>` : ''}`;
   }
