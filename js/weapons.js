@@ -120,6 +120,7 @@ export class Weapons {
     }
     if (!w.melee) { this.muzzle(ox, oy, oz); bus.emit('sound', wid, ox, oz); }
     if (G.net && G.net.isAuthority && shooter && !shooter.isPlayer && !shooter.remote && !w.melee) G.net.send({ t: 'nshot', w: wid, o: [ox, oy, oz].map((n) => Math.round(n * 100) / 100), d: [dx, dy, dz].map((n) => Math.round(n * 1000) / 1000) });
+    if (G.coop && G.coop.crew.size && shooter && shooter.mission && !w.melee && !w.rocket && !G.net.isAuthority) for (const to of G.coop.crew.keys()) G.net.send({ t: 'nshot', to, w: wid, o: [ox, oy, oz].map((n) => Math.round(n * 100) / 100), d: [dx, dy, dz].map((n) => Math.round(n * 1000) / 1000) });
     bus.emit('gunshot', shooter, ox, oz, wid);
     return last;
   }

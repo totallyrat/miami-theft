@@ -5,6 +5,7 @@ import { ZSHOPS, itemOwned, hasExpress, carEta, EXPRESS_PRICE, EXPRESS_ITEM, EXP
 import { VEH } from './vehicles.js';
 import { WEAPONS } from './weapons.js';
 import { gfxHtml, bindGfx } from './gfx.js';
+import { checkName, isRude } from './names.js';
 import { AIRPORT, PORT } from './map.js';
 import { GYM_PRICE } from './buildings.js';
 import { isRaceEligible, upgradesFor, RACE_CARS, piClass, tuneValue } from './tuning.js';
@@ -135,7 +136,7 @@ export class Phone {
     G.ui.buildInv();
   }
   go(app, extra, how) {
-    if (app === 'map') { this.app = 'home'; this.toggle(false); G.minimap.openFull(); return; }
+    if (app === 'map' || app === 'mp') { this.app = 'home'; this.toggle(false); G.minimap.openFull(app === 'mp' ? 'online' : 'map'); return; } // both live in the map menu
     const from = this.app;
     if (app === 'zama' && from !== 'zama') this.zIntro = 1;
     const kind = how || this.navKind(from, app, extra);
@@ -665,20 +666,6 @@ export class Phone {
 
   r_stats() { return G.qb ? G.qb.html(this.qbTo) : ''; }
 
-  r_mp() {
-    const n = G.net;
-    if (n && n.connected) {
-      const players = [{ name: G.save.data.name + ' (you)', id: n.myId }, ...n.remoteList()];
-      return `<div class="ocard"><div class="ot">🌐 Online ${n.isHost ? '— you are the host' : ''}</div>
-        ${n.code ? `<p>Room code<br><b class="code">${escapeHtml(n.code)}</b><br><small>Friends join with this code from the main menu or this app.</small></p>` : `<p><small>${escapeHtml(n.serverUrl || '')}</small></p>`}
-        <p>Your garage: <b>#${n.garageIndex + 1}</b>${n.ultraSync ? '<br>⚡ Ultra world sync is on (traffic + police shared)' : ''}</p>
-        <div class="osub">Players (${players.length}/10)</div><ul class="members">${players.map((p) => `<li>${escapeHtml(p.name)}</li>`).join('')}</ul>
-        <button class="ob danger" data-a="leave">Leave session</button></div>`;
-    }
-    return `<div class="ocard"><div class="ot">Host a game</div><p><small>Your device becomes the server (works on an iPad!). Up to 10 players. Share the code.</small></p><button class="ob" data-a="host">Host</button></div>
-      <div class="ocard"><div class="ot">Join with code</div><input id="joincode" type="text" maxlength="8" placeholder="e.g. 4KX9" style="text-transform:uppercase"><button class="ob" data-a="join">Join</button></div>
-      <div class="ocard"><div class="ot">Dedicated server</div><input id="serverurl" type="text" placeholder="ws://192.168.1.20:8080" value="${escapeHtml(G.save.data.settings.server || '')}"><button class="ob" data-a="joinserver">Connect</button></div>`;
-  }
 
   // settings live inside the phone now (no more popping back into the pause menu)
   r_settings() {
@@ -976,6 +963,13 @@ export class Phone {
 
   r_facetime() { return G.facetime ? G.facetime.html() : ''; }
 
+  // a name that isn't allowed: shake the box and say why, right under it
+  nameNo(why) {
+    const i = this.screen.querySelector('#wname'); let n = this.screen.querySelector('.wno');
+    if (!n && i) { n = document.createElement('p'); n.className = 'wno'; n.setAttribute('role', 'alert'); i.after(n); }
+    if (n) n.textContent = why; else G.ui.toast(why);
+    if (i) { i.classList.remove('no'); void i.offsetWidth; i.classList.add('no'); i.focus(); }
+  }
   // ------------------------------------------------------------ input
   onInput(e) {
     const inp = e.target.closest('[data-k]');
@@ -994,15 +988,15 @@ export class Phone {
     switch (a) {
       case 'home': if (!(this._swiped && performance.now() - this._swiped < 450)) this.pressHome(); break;
       case 'welcome': {
-        const nm = (this.screen.querySelector('#wname').value || '').replace(/[<>]/g, '').trim().slice(0, 16);
-        if (!nm) { G.ui.toast('Type a name first 🙂'); break; }
+        const ck = checkName(this.screen.querySelector('#wname').value), nm = ck.name;
+        if (!ck.ok) { this.nameNo(ck.why); break; }
         G.save.data.name = nm; this.app = 'home'; G.finishWelcome();
         if (G.net && G.net.connected && G.net.rename) G.net.rename(nm);
         break;
       }
       case 'rename': {
-        const nm = (this.screen.querySelector('#pname').value || '').replace(/[<>]/g, '').trim().slice(0, 16);
-        if (!nm) break;
+        const ck = checkName(this.screen.querySelector('#pname').value), nm = ck.name;
+        if (!ck.ok) { G.ui.toast(ck.why); break; }
         G.save.data.name = nm; G.save.dirty(); G.ui.toast(`👤 You're ${nm} now`);
         if (G.net && G.net.connected && G.net.rename) G.net.rename(nm);
         break;
@@ -1160,15 +1154,11 @@ export class Phone {
       case 'ryreq': { const err = G.ryder.request(G.ryder.list[+v]); if (err) G.ui.toast('🚗 ' + err, 3200); this.render(); break; }
       case 'rycancel': G.ryder.cancel(); this.render(); break;
       case 'gcol': this.gcol = v; this.render(); break;
-      case 'gcreate': { const nm = this.screen.querySelector('#gname').value.trim(); if (!nm) { G.ui.toast('Name your gang'); break; } G.net.gangCreate(nm, this.gcol || GANG_COLORS[0]); break; }
+      case 'gcreate': { const nm = this.screen.querySelector('#gname').value.trim(); if (!nm) { G.ui.toast('Name your gang'); break; } if (isRude(nm)) { G.ui.toast("That name isn't allowed. Try another one"); break; } G.net.gangCreate(nm, this.gcol || GANG_COLORS[0]); break; }
       case 'ginvite': G.net.gangInvite(v); G.ui.toast('Invite sent'); break;
       case 'gaccept': G.net.gangAccept(v); break;
       case 'gdecline': G.net.gangDecline(v); this.render(); break;
       case 'gleave': G.net.gangLeave(); break;
-      case 'host': G.netStart({ mode: 'host' }); break;
-      case 'join': { const code = this.screen.querySelector('#joincode').value.trim().toUpperCase(); if (code) G.netStart({ mode: 'join', code }); break; }
-      case 'joinserver': { const url = this.screen.querySelector('#serverurl').value.trim(); if (url) { G.save.data.settings.server = url; G.save.dirty(); G.netStart({ mode: 'server', url }); } break; }
-      case 'leave': G.net.leave(); this.render(); break;
       case 'help': this.toggle(false); G.ui.openHelp(); break;
       case 'pause': this.toggle(false); G.ui.openPause(); break;
       case 'ftaccept': G.facetime.accept(); break;

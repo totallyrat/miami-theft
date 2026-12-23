@@ -146,6 +146,7 @@ export class HeistLobby {
       ${S.host ? `<div class="lp-sec">Invite people on this server</div>
         <div class="lp-inv">${others.length ? others.map((p) => `<div><b>${escapeHtml(p.name)}</b>${invited.has(p.id) ? '<span>Invited</span>' : `<button data-l="invite" data-v="${p.id}">Invite</button>`}</div>`).join('') : '<p>Nobody else is in your session right now.</p>'}</div>
         ${others.some((p) => !invited.has(p.id)) ? '<button class="lp-wide" data-l="inviteall">Invite everyone</button>' : ''}
+        <label class="lp-open" data-l="open"><span>Open to everyone here<small>People on this server can join from the Online tab</small></span><b class="sw3${G.coop && G.coop.open ? ' on' : ''}"></b></label>
         <button class="lp-go" data-l="start">Start the heist</button><button class="lp-wide" data-l="cancel">Cancel</button>`
       : `<p class="lp-wait">Waiting for ${escapeHtml(S.leaderName)} to start the heist…</p><button class="lp-wide" data-l="leave">Leave the lobby</button>`}`;
   }

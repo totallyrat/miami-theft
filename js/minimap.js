@@ -3,6 +3,8 @@
 import { G, clamp, dist, bus, escapeHtml } from './game.js';
 import { WORLD, AIRPORT } from './map.js';
 import { railPath, stationName } from './metro.js';
+import { Hub } from './hub.js';
+import { ico } from './icons.js';
 import { plan, project, snap, fmtDist, fmtEta } from './route.js';
 
 const S = 0.5; // pixels per metre on the pre-rendered map
@@ -320,12 +322,13 @@ export class Minimap {
     const r = this.cv.clientWidth;
     if (r && Math.abs(Math.round(r * this.dpr) - this.cv.width) > 1) this.resize();
     this.updateRoute(dt);
+    if (this.isOpen) this.hub.update(dt);
     if (this.isOpen && this.anim) this.stepAnim(dt);
     this.t -= dt;
     if (this.t > 0) return;
     this.t = 1 / 24; // the minimap doesn't need 60 fps
     this.draw();
-    if (this.isOpen) { if (!this.anim) this.drawFull(); if ((this._cardT = (this._cardT || 0) - 1 / 24) <= 0) { this._cardT = 0.5; this.renderCard(true); } }
+    if (this.isOpen && this.hub.tab === 'map') { if (!this.anim) this.drawFull(); if ((this._cardT = (this._cardT || 0) - 1 / 24) <= 0) { this._cardT = 0.5; this.renderCard(true); } }
   }
 
   worldToMini(wx, wz, px, pz, rot, sc, cx, cy) {
@@ -493,14 +496,17 @@ export class Minimap {
   // ------------------------------------------------------------ fullscreen map: panel, card, gestures
   bindFull() {
     const f = this.full;
-    f.innerHTML = `<canvas></canvas>
-      <aside class="mp-side"><div class="mp-head"><b>Maps</b><button data-m="fold" aria-label="Hide filters">‹</button></div>
+    f.innerHTML = `<div class="hub-pane on" data-pane="map"><canvas></canvas>
+      <aside class="mp-side"><div class="mp-head"><b>Places</b><button data-m="fold" aria-label="Hide filters">‹</button></div>
         <input class="mp-search" type="search" placeholder="Search places or streets" autocomplete="off" spellcheck="false"><div class="mp-list"></div></aside>
-      <button class="mp-unfold" data-m="unfold">☰ Filters</button>
+      <button class="mp-unfold" data-m="unfold">Places</button>
       <div class="mp-card"></div>
-      <div class="mapbtns"><button class="zin" aria-label="Zoom in">＋</button><button class="zout" aria-label="Zoom out">－</button><button class="me" aria-label="Find me">◎</button><button class="close">✕ Close</button></div>`;
+      <div class="mapbtns"><button class="zin" aria-label="Zoom in">＋</button><button class="zout" aria-label="Zoom out">－</button><button class="me" aria-label="Find me">◎</button></div></div>
+      <section class="hub-pane" data-pane="online" aria-label="Online"></section><section class="hub-pane" data-pane="progress" aria-label="Progress"></section>
+      <header class="hub-bar"><svg class="hub-mark" role="img" aria-label="Miami Theft"><use href="#mark"/></svg><nav class="hub-tabs" role="tablist">${['map', 'online', 'progress'].map((t) => `<button role="tab" data-tab="${t}">${ico(t)}<span>${t[0].toUpperCase() + t.slice(1)}</span></button>`).join('')}<i class="hub-ink"></i></nav><div class="hub-info"></div><button class="close" aria-label="Close">${ico('x')}</button></header>`;
     const cv = this.fcv = f.querySelector('canvas'); this.fctx = cv.getContext('2d');
     this.side = f.querySelector('.mp-side'); this.list = f.querySelector('.mp-list'); this.card = f.querySelector('.mp-card'); this.search = f.querySelector('.mp-search');
+    this.hub = new Hub(this);
     this.sideOpen = innerWidth >= WIDE;
     f.classList.toggle('folded', !this.sideOpen);
     const btn = (sel, fn) => f.querySelector(sel).addEventListener('click', fn);
@@ -736,8 +742,8 @@ export class Minimap {
     const nl = el.querySelector('.mp-steps');
     if (was) nl.scrollTop = keep;
   }
-  openFull() {
-    if (this.isOpen) return;
+  openFull(tab) {
+    if (this.isOpen) { if (tab) this.hub.go(tab); return; }
     this.isOpen = true; G.uiOpen = true; G.input.unlock();
     clearTimeout(this._closeT);
     this.full.classList.remove('closing'); this.full.classList.add('open');
@@ -749,9 +755,11 @@ export class Minimap {
     if (this.route && this.route.nav) { this.fitTo([o, ...this.route.nav.pts.slice(this.route.i)]); this.stepAnim(1); }
     else this.vx -= this.viewPad() / this.fs;
     this.drawFull();
+    this.hub.opened(tab);
   }
   closeFull() {
     if (!this.isOpen) return;
+    this.hub.closed();
     this.isOpen = false; G.uiOpen = !!(G.phone && G.phone.open);
     if (document.activeElement === this.search) this.search.blur();
     G.input.blockKeys = false;

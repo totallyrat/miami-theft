@@ -1083,6 +1083,7 @@ export class Heists {
         this.showHostLobby();
         break;
       }
+      case 'open': if (H && G.coop) { G.coop.setOpen(!G.coop.open); this.showHostLobby(); } break;
       case 'start': {
         if (!H) break;
         if (H.plan.kind === 'mil' || CREW4.includes(H.plan.kind)) H.plan.mates = H.members.map((m) => m.id); // the crew keeps each other in step
@@ -1104,6 +1105,7 @@ export class Heists {
         break;
     }
   }
+  lobbyMax() { return this.host && CREW4.includes(this.host.plan.kind) ? 4 : 8; }
   // the Jobs app's "Join" button
   acceptInvite(leaderId) {
     const inv = this.invites.get(leaderId);
@@ -1136,8 +1138,22 @@ export class Heists {
   lobbyNet(m) {
     const from = m.from, me = G.net && G.net.myId;
     switch (m.ev) {
+      case 'askin': { // quick join from the Online tab: an open lobby answers with an invite that lets them straight in
+        const H = this.host;
+        if (H && G.coop && G.coop.open && !H.members.some((x) => x.id === from) && H.members.length < this.lobbyMax()) {
+          const ups = H.w.base && G.bases ? G.bases.ups(H.w.id) : null;
+          this.invitedOut.add(from); G.net.send({ t: 'heist', to: from, ev: 'invite', auto: 1, lead: me, plan: H.plan, wh: H.w.id, ups });
+        } else G.net.send({ t: 'coop', to: from, ev: 'no' });
+        return true;
+      }
       case 'invite': {
         if (this.job) return true;
+        if (m.auto && this.askedIn && this.askedIn.id === from && Date.now() - this.askedIn.t < 9000) {
+          this.askedIn = null; if (G.coop) G.coop.asked = null;
+          if (G.minimap.isOpen) G.minimap.closeFull();
+          this.invites.set(from, { leader: from, name: m.name || 'A friend', plan: m.plan, wh: m.wh, ups: m.ups || null, t: Date.now() });
+          this.acceptInvite(from); return true;
+        }
         this.invites.set(from, { leader: from, name: m.name || 'A friend', plan: m.plan, wh: m.wh, ups: m.ups || null, t: Date.now() });
         const title = (JOBS[m.plan.kind] || 'A job') + (m.plan.kind === 'casino' || m.plan.kind === 'gov' || m.plan.kind === 'island' || m.plan.kind === 'bunker' ? (m.plan.approach === 'loud' ? ' (Loud)' : ' (Stealthy)') : '');
         G.ui.toast(`📨 ${m.name || 'A friend'} invited you to ${title}. Open Jobs to join`, 5000);

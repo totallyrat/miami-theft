@@ -25,6 +25,7 @@ import { Voice } from './voice.js';
 import { Minimap } from './minimap.js';
 import { Phone } from './phone.js';
 import { Net } from './net.js';
+import { Coop } from './coop.js';
 import { FaceTime } from './facetime.js';
 import { Garages } from './garage.js';
 import { Cutscenes } from './cutscene.js';
@@ -87,7 +88,7 @@ async function boot() {
   const resume = G.resume = takeResume();
   if (resume) $('loadtxt').textContent = `Switching to ${resume.name}...`;
   // a new player picks the look before anything is built, so there is nothing to restart
-  if (!G.save.loaded && !G.save.data.named && s.quality === 'auto') {
+  if (!G.save.data.named && s.quality === 'auto') {
     let gl2 = false; try { gl2 = !!document.createElement('canvas').getContext('webgl2'); } catch (e) { /* none */ }
     s.quality = await askLook(gl2); G.save.dirty();
   }
@@ -150,6 +151,7 @@ async function boot() {
   G.qb = new QuickBuck();
   G.phone = new Phone();
   G.net = new Net();
+  G.coop = new Coop(R.scene);
   G.facetime = new FaceTime();
   G.cutscene = new Cutscenes();
   G.scenes = new Scenes();
@@ -296,17 +298,17 @@ G.finishWelcome = () => {
 };
 
 G.netStart = async (opts) => {
-  if (G.net.connected) { G.ui.toast('Already online — leave first (phone → Online)'); return; }
-  const say = (t) => G.ui.toast('🌐 ' + t);
+  if (G.net.connected) { G.ui.toast('Leave the server you are on first'); return; }
+  const say = (t) => G.ui.toast(t);
   try {
     if (opts.mode === 'host') {
       say('Creating a game...');
-      const code = await G.net.host();
+      const code = await G.net.host({ pub: opts.pub });
       startGame();
       const url = location.origin + location.pathname + '?join=' + code;
       G.phone.ensureThread('all', 'Everyone (server)', '🌐', '#1e6bff');
-      G.phone.message('all', `You're hosting! Room code: ${code}. Friends open the game and join with that code (or this link: ${url}). Max 10 players — everyone gets their own garage.`, null, 'Server');
-      G.ui.bigText('HOSTING', '#3dff8b', 'Room code: ' + code);
+      G.phone.message('all', `Your server is up. Code: ${code}. Friends join with it from the map menu's Online tab, or with this link: ${url}`, null, 'Server');
+      if (!G.minimap.isOpen) G.ui.bigText('Server started', '#ff3f9e', 'Code: ' + code);
     } else if (opts.mode === 'join') {
       say('Joining ' + opts.code + '...');
       await G.net.join(opts.code);
@@ -318,7 +320,7 @@ G.netStart = async (opts) => {
     }
   } catch (e) {
     console.warn(e);
-    say('⚠️ ' + (e && e.message ? e.message : 'Connection failed'));
+    say((e && e.message ? e.message : 'Connection failed'));
   }
 };
 
@@ -441,6 +443,7 @@ function frame(now) {
     G.scenes.update(dt);
     G.weapons.update(dt);
     G.net.update(dt);
+    G.coop.update(dt);
     G.weather.update(dt);
     R.updateTime(dt);
     if (G._lastHour !== undefined && R.hour < G._lastHour) { G.save.data.day = (G.save.data.day || 0) + 1; G.save.dirty(); } // a new day

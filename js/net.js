@@ -6,13 +6,14 @@ import * as THREE from './three.js';
 import { G, bus, clamp, lerp, angLerp, escapeHtml, dist } from './game.js';
 import { RoomCore, PROTOCOL } from './roomcore.js';
 import { Relay, BROKERS } from './relay.js';
+import { safeName } from './names.js';
 import { placePassenger } from './crew.js';
 import { Character, ALL_PEOPLE } from './characters.js';
 import { Vehicle, VEH, seatsShow } from './vehicles.js';
 import { angDiff } from './game.js';
 import { WEAPONS, rayVehicle } from './weapons.js';
 
-const TOPIC = 'miamitheft/v2/';
+const TOPIC = 'miamitheft/v2/', LISTING = TOPIC + 'pub';
 const TYPES = Object.keys(VEH);
 const STATES = ['stand', 'sit', 'bike', 'swim', 'ragdoll', 'dead'];
 const MODELS_N = ['male', 'female', 'cop', 'swat', 'pedA', 'pedB', 'pedC', 'pedD', ...ALL_PEOPLE.slice(4)];
@@ -38,8 +39,10 @@ export class Net {
     this.vprox = new Map(); this.cprox = new Map(); this.npcChars = []; this.taken = new Set();
     this.npcT = 0;
     bus.on('hitChar', (c, dmg, from, w, dx, dz) => {
+      if (c.coopFoe) { if (from && from.isPlayer) G.coop.hitFoe(c, dmg, w, dx, dz); return; }
       if (c.npcProxy) { if (from && from.isPlayer) this.send({ t: 'nhit', toAuth: true, id: c.proxyId, dmg, kind: w, dx, dz }); return; }
       if (!c.remote) return;
+      if (from && from.mission && !from.isPlayer && G.coop.isHelper(c.remoteId)) { this.send({ t: 'nhitp', to: c.remoteId, dmg }); return; } // my mission's enemies shot a helper
       if (this.isAuthority && (!from || (!from.isPlayer && !from.remote))) { this.send({ t: 'nhitp', to: c.remoteId, dmg }); return; } // our cops shot them
       if (!from || !from.isPlayer) return;
       if (this.sameGang(c.remoteId)) return;
@@ -64,8 +67,8 @@ export class Net {
     }
     throw new Error('Could not reach the multiplayer relay (are you offline?)');
   }
-  async host() {
-    this.isHost = true;
+  async host(opts = {}) {
+    this.isHost = true; this.pub = !!opts.pub; this.banned = new Set(); this.pubT = 0;
     const room = this.room = new RoomCore((id, msg) => this.roomSend(id, msg), (m) => G.ui.toast('🌐 ' + m));
     const { relay } = await this.openRelay();
     const code = this.code = makeCode();
@@ -76,7 +79,7 @@ export class Net {
     relay.onmessage = (topic, text) => {
       let w; try { w = JSON.parse(text); } catch (e) { return; }
       const id = w && w.f;
-      if (!id || typeof id !== 'string' || id === this.localId) return;
+      if (!id || typeof id !== 'string' || id === this.localId || this.banned.has(id)) return;
       if (w.m && w.m.t === 'bye') { if (seen.delete(id)) room.removeClient(id); return; }
       if (!seen.has(id)) room.addClient(id);
       seen.set(id, Date.now());
@@ -90,6 +93,48 @@ export class Net {
     this.sendRaw = (msg) => room.handle(this.localId, msg);
     this.onOpen();
     return code;
+  }
+  // ---- the public list: a public server says it exists every few seconds, on one shared topic
+  listMyself(gone) {
+    if (!this.relay || !this.isHost) return;
+    const jobs = [...this.remotes.values()].filter((r) => r.act && r.act.o).length + (G.coop && G.coop.now().o ? 1 : 0);
+    this.relay.publish(LISTING, JSON.stringify(gone ? { v: PROTOCOL, c: this.code, x: 1 } : { v: PROTOCOL, c: this.code, h: G.save.data.name, n: 1 + this.remotes.size, m: 10, u: G.R.ultra ? 1 : 0, j: jobs }));
+  }
+  setPublic(on) { if (!this.isHost || this.pub === !!on) return; this.pub = !!on; this.pubT = 0; if (!on) this.listMyself(true); bus.emit('netChanged'); }
+  // listen to the list while the Online tab is open. Anyone can write to it, so nothing in it is trusted
+  async browse() {
+    if (this.browsing) return;
+    const B = this.browsing = { relays: [], found: new Map(), ready: false };
+    await Promise.all(BROKERS.map(async (url) => {
+      try {
+        const r = await Relay.open(url, 6000);
+        if (this.browsing !== B) { r.close(); return; }
+        B.relays.push(r); B.ready = true;
+        r.onmessage = (topic, text) => {
+          if (text.length > 400) return;
+          let m; try { m = JSON.parse(text); } catch (e) { return; }
+          if (!m || m.v !== PROTOCOL || !/^[A-Z2-9]{4}$/.test(m.c)) return;
+          if (m.x) { if (B.found.delete(m.c)) bus.emit('serverList'); return; }
+          if (!B.found.has(m.c) && B.found.size >= 60) return;
+          const num = (v, a, b) => Math.max(a, Math.min(b, Math.floor(+v) || 0)), had = B.found.has(m.c);
+          B.found.set(m.c, { code: m.c, host: safeName(m.h), n: num(m.n, 1, 10), max: 10, ultra: !!m.u, jobs: num(m.j, 0, 10), t: Date.now() });
+          bus.emit('serverList', had);
+        };
+        r.subscribe(LISTING);
+        bus.emit('serverList');
+      } catch (e) { /* that one is down: the others will do */ }
+    }));
+    if (this.browsing === B && !B.relays.length) { B.failed = true; bus.emit('serverList'); }
+  }
+  stopBrowsing() { const B = this.browsing; this.browsing = null; if (B) for (const r of B.relays) r.close(); }
+  servers() { const B = this.browsing; if (!B) return []; for (const [c, s] of B.found) if (Date.now() - s.t > 26000) B.found.delete(c); return [...B.found.values()].filter((s) => s.code !== this.code).sort((a, b) => (a.n >= a.max) - (b.n >= b.max) || b.n - a.n); }
+  // the host can take somebody off the server for good
+  kick(id) {
+    const r = this.remotes.get(id);
+    if (!this.isHost || !this.room || !r) return;
+    this.roomSend(id, { t: 'kicked' });
+    this.banned.add(id); if (this.seen) this.seen.delete(id);
+    this.room.removeClient(id);
   }
   roomSend(id, msg) {
     if (id === this.localId) { this.onMessage(msg); return; }
@@ -157,6 +202,8 @@ export class Net {
   }
   onClose(reason) {
     const was = this.connected;
+    if (this.pub) this.listMyself(true);
+    this.pub = false;
     this.connected = false;
     for (const id of [...this.remotes.keys()]) this.removeRemote(id);
     this.clearProxies(); this.authority = null; if (G.weather) G.weather.unfollow();
@@ -181,6 +228,8 @@ export class Net {
         G.ui.toast(`🌐 Connected! Your garage is #${m.garage + 1}`);
         bus.emit('netChanged');
         break;
+      case 'kicked': this.leave('The host removed you from the server'); break;
+      case 'act': case 'coop': if (G.coop) G.coop.onNet(m); break;
       case 'full': G.ui.toast('🌐 That game is full (10/10)'); this.leave(); break;
       case 'join': this.addRemote(m.p); G.ui.toast(`🌐 ${m.p.name} joined`); bus.emit('netChanged'); break;
       case 'leave': { const r = this.remotes.get(m.id); if (r) G.ui.toast(`🌐 ${r.name} left`); if (G.groups) G.groups.onLeave(m.id); this.removeRemote(m.id); bus.emit('netChanged'); break; }
@@ -229,7 +278,7 @@ export class Net {
       // ---- Ultra world sync
       case 'npc': if (this.ultraClient) this.applyNPC(m); break;
       case 'nshot': {
-        if (!this.ultraClient) break;
+        if (!this.ultraClient && !(G.coop.lead && G.coop.lead.id === m.from)) break;
         const o = m.o, d = m.d, w = WEAPONS[m.w];
         if (!w) break;
         if (w.rocket || m.w === 'cannon') { G.weapons.projectiles.push({ x: o[0], y: o[1], z: o[2], vx: d[0] * 60, vy: d[1] * 60, vz: d[2] * 60, life: 3, shooter: null, dmg: 0, team: 'remote', radius: 7 }); break; }
@@ -318,6 +367,7 @@ export class Net {
   // ------------------------------------------------------------ per frame
   update(dt) {
     if (!this.connected) return;
+    if (this.pub && (this.pubT -= dt) <= 0) { this.pubT = 8; this.listMyself(); }
     if (this.isAuthority) { this.npcT -= dt; if (this.npcT <= 0) { this.npcT = 0.12; this.sendNPC(); } }
     if (this.ultraClient) this.smoothProxies(dt);
     // send my state at 10 Hz
@@ -537,7 +587,7 @@ export class Net {
     G.vehicles.remove(v);
   }
 
-  chars() { const out = []; for (const r of this.remotes.values()) out.push(r.char); for (const c of this.npcChars) out.push(c); return out; }
+  chars() { const out = []; for (const r of this.remotes.values()) out.push(r.char); for (const c of this.npcChars) out.push(c); if (G.coop) for (const c of G.coop.list) out.push(c); return out; }
   renderVehicles() { /* remote vehicles live in G.vehicles.list and render with everything else */ }
   traceRemote() { return null; }
 }

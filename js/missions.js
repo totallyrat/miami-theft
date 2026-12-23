@@ -105,12 +105,12 @@ export class HostileBrain {
   constructor(c) { this.char = c; this.fireCd = rand(0.8, 1.8); this.alert = false; }
   onHurt() { this.alert = true; }
   update(dt) {
-    const c = this.char, pc = G.player.char;
+    const c = this.char, pc = (G.coop && G.coop.targetFor(c)) || G.player.char;
     if (c.dead) return;
     if (c.pose.state === 'ragdoll') { c.knockT -= dt; c.physics(dt, 0, 0, 3); if (c.knockT <= 0) { c.pose.state = 'stand'; c.pose.fall = 0; } return; }
     const dx = pc.x - c.x, dz = pc.z - c.z, d = Math.hypot(dx, dz);
     if (d < 45) this.alert = true;
-    if (!this.alert || G.player.state !== 'alive') { c.physics(dt, 0, 0); return; }
+    if (!this.alert || (pc.isPlayer && G.player.state !== 'alive')) { c.physics(dt, 0, 0); return; }
     c.yaw += angDiff(Math.atan2(dx, dz), c.yaw) * Math.min(1, dt * 8);
     c.pose.aim = true; c.weapon = c.gun || 'pistol';
     const want = d > 16 ? 1 : d < 8 ? -0.5 : 0;

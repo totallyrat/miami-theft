@@ -1,5 +1,6 @@
 // Room logic shared by the in-browser host (iPad can host!) and the optional Node server.
-// No imports, no DOM: plain JS so `node server/server.js` can use it as-is.
+// No DOM: plain JS so `node server/server.js` can use it as-is.
+import { safeName, cleanChat } from './names.js';
 export const MAX_PLAYERS = 10;
 export const PROTOCOL = 1;
 
@@ -56,7 +57,7 @@ export class RoomCore {
         const readyCount = [...this.players.values()].filter((x) => x.ready).length;
         const garage = this.freeGarage();
         if (readyCount >= MAX_PLAYERS || garage < 0) { this.send(id, { t: 'full' }); return; }
-        p.name = String(msg.name || 'Player').replace(/[<>]/g, '').slice(0, 16) || 'Player';
+        p.name = safeName(msg.name, 'Player ' + (readyCount + 1));
         p.look = msg.look || null;
         p.garage = garage;
         p.ready = true;
@@ -78,7 +79,7 @@ export class RoomCore {
         break;
       }
       case 'chat': {
-        const text = String(msg.text || '').slice(0, 200);
+        const text = cleanChat(String(msg.text || '').slice(0, 200));
         if (!text) return;
         const out = { t: 'chat', from: id, fromName: p.name, to: msg.to, text, link: msg.link || null };
         if (msg.to === 'all') this.broadcast(out, id);
@@ -88,12 +89,13 @@ export class RoomCore {
       }
       case 'gang': this.gangOp(p, msg); break;
       case 'look': p.look = msg.look || p.look; this.broadcast({ t: 'look', id, look: p.look }, id); break;      // wardrobe change
-      case 'name': p.name = String(msg.name || p.name).replace(/[<>]/g, '').slice(0, 16) || p.name; this.broadcast({ t: 'name', id, name: p.name }, id); break;
+      case 'name': p.name = safeName(msg.name, p.name); this.broadcast({ t: 'name', id, name: p.name }, id); break;
       case 'dj': this.dj = /^[A-Za-z0-9_-]{11}$/.test(String(msg.vid)) ? msg.vid : null; this.broadcast({ t: 'dj', vid: this.dj, by: p.name }, id); break; // UNDR's YouTube track
       case 'ping': this.send(id, { t: 'pong', ts: msg.ts }); break;
       case 'blift': msg.from = id; this.broadcast(msg, id); break;      // a base lift started (riders on the platform go with it)
       case 'air': msg.from = id; this.broadcast(msg, id); break;        // plane races (hosting, lining up, progress, results)
-      case 'heist': msg.from = id; msg.name = msg.name || p.name; if (msg.to && this.players.has(msg.to)) this.send(msg.to, msg); else this.broadcast(msg, id); break; // heist crews (relayed to everyone)
+      case 'act': case 'coop':                                             // what everyone's doing + co-op missions (coop.js)
+      case 'heist': msg.from = id; msg.name = p.name; if (msg.to && this.players.has(msg.to)) this.send(msg.to, msg); else this.broadcast(msg, id); break; // heist crews (relayed to everyone)
       default: {
         // Ultra world sync and friends: route to one player, to the world authority, or to everyone
         if (!/^[a-z]{2,8}$/.test(String(msg.t))) return;
@@ -110,7 +112,7 @@ export class RoomCore {
       case 'create': {
         if (p.gangId) return;
         const gid = 'g' + this.nextGang++;
-        const g = { id: gid, name: String(msg.name || 'Gang').replace(/[<>]/g, '').slice(0, 20), color: /^#[0-9a-f]{6}$/i.test(msg.color) ? msg.color : '#ff2fa0', leader: p.id, members: [p.id] };
+        const g = { id: gid, name: safeName(msg.name, 'Gang'), color: /^#[0-9a-f]{6}$/i.test(msg.color) ? msg.color : '#ff2fa0', leader: p.id, members: [p.id] };
         this.gangs.set(gid, g);
         p.gangId = gid;
         this.log(`${p.name} founded ${g.name}`);
