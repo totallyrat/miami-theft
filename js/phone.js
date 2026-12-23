@@ -4,7 +4,7 @@ import { CONTACTS, MISSIONS } from './missions.js';
 import { ZSHOPS, itemOwned, hasExpress, carEta, EXPRESS_PRICE, EXPRESS_ITEM, EXPRESS_CAR } from './drones.js';
 import { VEH } from './vehicles.js';
 import { WEAPONS } from './weapons.js';
-import { QUALITY } from './render.js';
+import { gfxHtml, bindGfx } from './gfx.js';
 import { AIRPORT, PORT } from './map.js';
 import { GYM_PRICE } from './buildings.js';
 import { isRaceEligible, upgradesFor, RACE_CARS, piClass, tuneValue } from './tuning.js';
@@ -421,6 +421,7 @@ export class Phone {
     if (body) body.scrollTop = body.scrollHeight;
     if (this.app === 'thread' && this.threads[this.thread]) this.popBubbles(this.threads[this.thread]);
     if (this.app === 'home') this.popBadges();
+    if (this.app === 'settings') bindGfx(this.screen);
     const nb = this.screen.querySelector('.body');
     if (nb && this._scroll) nb.scrollTop = this._scroll;
   }
@@ -686,10 +687,9 @@ export class Phone {
     const tog = (k) => `<label class="sw2"><input type="checkbox" data-k="${k}"${s[k] ? ' checked' : ''}><i></i></label>`;
     const rng = (k, a, b, st) => `<input type="range" data-k="${k}" min="${a}" max="${b}" step="${st}" value="${s[k]}">`;
     return `<div class="ios-title">Settings</div>
-      <div class="sgroup"><div class="srow"><span>🖥️ Graphics</span>${sel('quality', [['auto', 'Auto'], ...Object.keys(QUALITY).map((k) => [k, QUALITY[k].name])])}</div>
+      <div class="ios-sub">GRAPHICS</div><div class="sgroup">${gfxHtml()}
       <div class="srow"><span>🔋 Frame cap</span>${sel('fpsCap', [[30, '30'], [60, '60']])}</div>
       <div class="srow"><span>📈 Show FPS</span>${tog('showFps')}</div></div>
-      <div class="snote">Ultra: realistic lighting, shadows, cutscenes, FaceTime faces in HD and smarter cops & traffic. Needs a strong device.</div>
       <div class="sgroup"><div class="srow"><span>🔊 Sound</span>${rng('volume', 0, 1, 0.05)}</div>
       <div class="srow"><span>📻 Radio</span>${rng('music', 0, 1, 0.05)}</div></div>
       <div class="sgroup"><div class="srow"><span>🎮 Look speed</span>${rng('sens', 0.3, 2.5, 0.1)}</div>
@@ -983,7 +983,6 @@ export class Phone {
     const s = G.save.data.settings, k = inp.dataset.k;
     s[k] = inp.type === 'checkbox' ? inp.checked : inp.type === 'range' ? +inp.value : k === 'fpsCap' ? +inp.value : inp.value;
     G.save.dirty();
-    if (k === 'quality' && e.type === 'change') { G.save.write(); G.applyQuality(); }
     if (k === 'volume' || k === 'music') G.audio.setVolume();
     if (k === 'sens') G.input.sens = s.sens;
   }

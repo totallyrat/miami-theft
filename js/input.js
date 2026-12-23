@@ -1,5 +1,6 @@
 // Unified input: keyboard + mouse, touch (floating joystick + buttons), gamepad.
 import { G, clamp } from './game.js';
+import { ico } from './icons.js';
 
 const KEYMAP = {
   KeyW: 'up', ArrowUp: 'up', KeyS: 'down', ArrowDown: 'down', KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right',
@@ -75,13 +76,14 @@ export class Input {
     if ('ontouchstart' in window && navigator.maxTouchPoints > 0) enable();
     const zone = document.getElementById('touchzone');
     const stick = document.getElementById('stick'), knob = document.getElementById('knob');
+    root.querySelectorAll('[data-ico]').forEach((e) => e.insertAdjacentHTML('afterbegin', ico(e.dataset.ico)));
     const btns = root.querySelectorAll('[data-act]');
     const W = () => window.innerWidth;
     zone.addEventListener('touchstart', (e) => {
       for (const t of e.changedTouches) {
         if (t.clientX < W() * 0.42 && this.joy.id === null) {
           this.joy.id = t.identifier; this.joy.ox = t.clientX; this.joy.oy = t.clientY; this.joy.x = 0; this.joy.y = 0;
-          stick.style.display = 'block'; stick.style.left = t.clientX + 'px'; stick.style.top = t.clientY + 'px';
+          stick.classList.remove('rest'); stick.style.left = t.clientX + 'px'; stick.style.top = t.clientY + 'px';
           knob.style.transform = 'translate(-50%,-50%)';
         } else if (!this.lookTouch) {
           this.lookTouch = { id: t.identifier, x: t.clientX, y: t.clientY };
@@ -106,7 +108,7 @@ export class Input {
     };
     const end = (e) => {
       for (const t of e.changedTouches) {
-        if (t.identifier === this.joy.id) { this.joy.id = null; this.joy.x = this.joy.y = 0; stick.style.display = 'none'; }
+        if (t.identifier === this.joy.id) { this.joy.id = null; this.joy.x = this.joy.y = 0; stick.classList.add('rest'); knob.style.transform = ''; }
         if (this.lookTouch && t.identifier === this.lookTouch.id) this.lookTouch = null;
       }
     };

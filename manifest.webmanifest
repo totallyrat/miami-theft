@@ -1,0 +1,16 @@
+{
+  "name": "Miami Theft",
+  "short_name": "Miami Theft",
+  "description": "A lightweight open-world crime game set in Miami.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#0c0612",
+  "theme_color": "#0c0612",
+  "icons": [
+    { "src": "assets/icon-180.png", "sizes": "180x180", "type": "image/png" },
+    { "src": "assets/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "assets/icon.svg", "sizes": "any", "type": "image/svg+xml" }
+  ]
+}

@@ -133,7 +133,7 @@ export class HeistLobby {
     const inLobby = new Set(S.members.map((m) => m.id));
     const others = net ? G.net.remoteList().filter((p) => !inLobby.has(p.id)) : [];
     const invited = this.mgr.invitedOut || new Set();
-    this.panel.innerHTML = `<div class="lp-h"><small>${S.host ? 'HEIST LOBBY · HOST' : 'HEIST LOBBY'}</small><b>${escapeHtml(S.title)}</b><span>${escapeHtml(S.sub)}</span></div>
+    this.panel.innerHTML = `<div class="lp-h"><small>${S.host ? 'Heist lobby, you are hosting' : 'Heist lobby'}</small><b>${escapeHtml(S.title)}</b><span>${escapeHtml(S.sub)}</span></div>
       <div class="lp-rows">
         <div><span>Target</span><b>${escapeHtml(S.target)}</b></div>
         <div><span>Approach</span><b>${escapeHtml(S.approach)}</b></div>
@@ -141,13 +141,13 @@ export class HeistLobby {
         <div><span>Planned at</span><b>${escapeHtml(S.whName)}</b></div>
         <div><span>Host</span><b>${escapeHtml(S.leaderName)}</b></div>
       </div>
-      <div class="lp-sec">CREW ${S.members.length}/${S.max || 8}</div>
-      <div class="lp-crew">${S.members.map((m, i) => `<div><i>${i + 1}</i><b>${escapeHtml(m.name)}</b><span>${m.id === S.leaderId ? 'HOST' : 'READY'}</span></div>`).join('')}</div>
-      ${S.host ? `<div class="lp-sec">INVITE · ANYONE IN YOUR SESSION</div>
-        <div class="lp-inv">${others.length ? others.map((p) => `<div><b>${escapeHtml(p.name)}</b>${invited.has(p.id) ? '<span>INVITED</span>' : `<button data-l="invite" data-v="${p.id}">INVITE</button>`}</div>`).join('') : '<p>Nobody else is in your session right now.</p>'}</div>
-        ${others.some((p) => !invited.has(p.id)) ? '<button class="lp-wide" data-l="inviteall">INVITE EVERYONE</button>' : ''}
-        <button class="lp-go" data-l="start">START HEIST</button><button class="lp-wide" data-l="cancel">CANCEL</button>`
-      : `<p class="lp-wait">Waiting for ${escapeHtml(S.leaderName)} to start the heist…</p><button class="lp-wide" data-l="leave">LEAVE LOBBY</button>`}`;
+      <div class="lp-sec">Crew ${S.members.length}/${S.max || 8}</div>
+      <div class="lp-crew">${S.members.map((m, i) => `<div><i>${i + 1}</i><b>${escapeHtml(m.name)}</b><span>${m.id === S.leaderId ? 'Host' : 'Ready'}</span></div>`).join('')}</div>
+      ${S.host ? `<div class="lp-sec">Invite people on this server</div>
+        <div class="lp-inv">${others.length ? others.map((p) => `<div><b>${escapeHtml(p.name)}</b>${invited.has(p.id) ? '<span>Invited</span>' : `<button data-l="invite" data-v="${p.id}">Invite</button>`}</div>`).join('') : '<p>Nobody else is in your session right now.</p>'}</div>
+        ${others.some((p) => !invited.has(p.id)) ? '<button class="lp-wide" data-l="inviteall">Invite everyone</button>' : ''}
+        <button class="lp-go" data-l="start">Start the heist</button><button class="lp-wide" data-l="cancel">Cancel</button>`
+      : `<p class="lp-wait">Waiting for ${escapeHtml(S.leaderName)} to start the heist…</p><button class="lp-wide" data-l="leave">Leave the lobby</button>`}`;
   }
   onClick(e) {
     const b = e.target.closest('[data-l]');

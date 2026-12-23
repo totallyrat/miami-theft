@@ -4,7 +4,9 @@ import { G, bus, fmtMoney, clamp, escapeHtml } from './game.js';
 import { WEAPONS } from './weapons.js';
 import { VEH } from './vehicles.js';
 import { carSpec, bikeSpec, piClass } from './tuning.js';
-import { QUALITY } from './render.js';
+import { ico } from './icons.js';
+import { gfxHtml, bindGfx } from './gfx.js';
+import { CONTACTS } from './missions.js';
 
 const $ = (id) => document.getElementById(id);
 const _v = new THREE.Vector3();
@@ -18,6 +20,7 @@ export class UI {
     this.el = {
       money: $('money'), stars: $('stars'), clock: $('clock'), hp: document.querySelector('#bars .hp i'), ar: document.querySelector('#bars .ar i'), arBar: document.querySelector('#bars .ar'),
       toasts: $('toasts'), big: $('bigtext'), obj: $('objective'), mtimer: $('mtimer'), prompt: $('prompt'), progress: $('progress'),
+      mission: $('mission'), kick: $('ms-kick'), title: $('ms-title'), steps: $('ms-steps'), foot: $('ms-foot'), sky: $('sky'), hpBar: document.querySelector('#bars .hp'),
       trick: $('trick'), cross: $('crosshair'), speedo: $('speedo'), district: $('district'), fps: $('fps'), inv: $('invbar'), hurt: $('hurt'),
       tags: $('tags'), dialog: $('dialog'), fade: $('fade'), weapon: $('weaponinfo'),
     };
@@ -38,25 +41,40 @@ export class UI {
   // ------------------------------------------------------------ inventory bar
   buildInv() {
     const inv = G.save.data.inv, P = G.player;
-    const slots = [{ id: 'none', icon: '✋', label: 'Unarmed' }, { id: 'fist', icon: '👊', label: 'Fists' }]; // the phone lives in the bottom-left corner now (tap it or press P)
-    for (const w of ['pistol', 'smg', 'shotgun', 'rifle', 'rpg']) if (inv.weapons[w]) slots.push({ id: w, icon: WEAPONS[w].icon, label: WEAPONS[w].name, ammo: inv.weapons[w] });
-    if (inv.drill) slots.push({ id: 'drill', icon: '🪛', label: 'Drill' });
-    slots.push({ id: 'medkit', icon: '🩹', label: 'Medkit', count: inv.medkits });
-    if (inv.armor) slots.push({ id: 'armor', icon: '🦺', label: 'Armor', count: inv.armor });
-    if (inv.snacks) slots.push({ id: 'snack', icon: '🥪', label: 'Snack', count: inv.snacks });
+    const slots = [{ id: 'none', icon: 'hand', label: 'Hands free' }, { id: 'fist', icon: 'fist', label: 'Fists' }]; // the phone lives in the bottom-left corner (tap it or press P)
+    for (const w of ['pistol', 'smg', 'shotgun', 'rifle', 'rpg']) if (inv.weapons[w]) slots.push({ id: w, icon: w, label: WEAPONS[w].name, ammo: inv.weapons[w] });
+    if (inv.drill) slots.push({ id: 'drill', icon: 'drill', label: 'Drill' });
+    const gear0 = slots.length;
+    slots.push({ id: 'medkit', icon: 'medkit', label: 'Medkit', count: inv.medkits });
+    if (inv.armor) slots.push({ id: 'armor', icon: 'armor', label: 'Armor', count: inv.armor });
+    if (inv.snacks) slots.push({ id: 'snack', icon: 'snack', label: 'Snack', count: inv.snacks });
     this.slots = slots;
-    const eq = P ? P.equipped : 'none';
-    this.el.inv.innerHTML = slots.map((s, i) => {
-      const sel = s.id === eq;
-      const sub = s.ammo ? `<em>${s.ammo.mag}/${s.ammo.reserve}</em>` : s.count !== undefined ? `<em>×${s.count}</em>` : '';
-      return `<div class="slot${sel ? ' sel' : ''}${s.count === 0 ? ' empty' : ''}" data-i="${i}" title="${s.label}"><span class="k">${i + 1 <= 9 ? i + 1 : ''}</span><span class="ic">${s.icon}</span>${sub}</div>`;
-    }).join('');
+    const eq = P ? P.equipped : 'none', hurt = P && P.char && P.char.health < 60;
+    // rebuilt only when something on it changed, so the selected slot doesn't replay its little animation on every shot
+    const key = slots.map((s) => s.id).join() + eq + (hurt ? 'h' : '');
+    if (key === this._invKey) {
+      slots.forEach((s, i) => { const d = this.el.inv.children[i], e = d && d.querySelector('.am'); if (e) e.innerHTML = this.slotSub(s); if (d) d.classList.toggle('empty', s.count === 0); });
+      return;
+    }
+    this._invKey = key;
+    this.el.inv.innerHTML = slots.map((s, i) => `<div class="slot${s.id === eq ? ' sel' : ''}${s.count === 0 ? ' empty' : ''}${i === gear0 ? ' gear0' : ''}${s.id === 'medkit' && hurt && s.count ? ' quick' : ''}" data-i="${i}" title="${s.label}"><span class="k">${i < 9 ? i + 1 : ''}</span>${ico(s.icon)}${s.count !== undefined ? `<span class="n am">${s.count}</span>` : `<span class="t"><b>${s.label}</b>${s.ammo ? `<em class="am">${this.slotSub(s)}</em>` : ''}</span>`}</div>`).join('');
+    const sel = this.el.inv.querySelector('.sel');
+    if (sel && this.el.inv.classList.contains('open')) sel.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     this.el.inv.querySelectorAll('.slot').forEach((d) => {
-      const fn = (e) => { e.preventDefault(); e.stopPropagation(); this.useSlot(+d.dataset.i); };
+      const fn = (e) => { e.preventDefault(); e.stopPropagation(); this.tapSlot(+d.dataset.i); };
       d.addEventListener('click', fn);
-      d.addEventListener('touchstart', fn, { passive: false });
+      if (!G.isTouch) d.addEventListener('touchstart', fn, { passive: false });
     });
   }
+  slotSub(s) { return s.ammo ? `<u>${s.ammo.mag}</u> / ${s.ammo.reserve}` : s.count !== undefined ? s.count : ''; }
+  // on a touch screen the bar is folded down to what you're holding: the first tap opens it, a pick closes it again
+  tapSlot(i) {
+    const bar = this.el.inv, s = this.slots[i];
+    if (G.isTouch && s && !bar.classList.contains('open') && s.id !== 'medkit') { bar.classList.add('open'); this.foldIn(4200); bus.emit('sound', 'ui'); return; }
+    this.useSlot(i);
+    if (G.isTouch) this.foldIn(s && s.count !== undefined ? 2500 : 260);
+  }
+  foldIn(ms) { clearTimeout(this._foldT); this._foldT = setTimeout(() => this.el.inv.classList.remove('open'), ms); }
   useSlot(i) {
     const s = this.slots[i];
     if (!s) return;
@@ -85,19 +103,43 @@ export class UI {
   }
   bigText(text, color, sub) {
     const b = this.el.big;
-    b.innerHTML = `<b style="color:${color}">${escapeHtml(text)}</b>${sub ? `<small>${escapeHtml(sub)}</small>` : ''}`;
+    // the band's two lines: red for bad news, the storyline's own colour if it has one, the dusk gradient for the rest
+    const bad = /^#(ff3|ff2a|d64)/i.test(color || ''), own = /^#(2bd46a|d4af37)/i.test(color || '');
+    b.style.setProperty('--c', bad ? '#ff6b7a' : '#fff');
+    b.style.setProperty('--c1', bad ? '#ff3b52' : own ? color : '#ff3f9e'); b.style.setProperty('--c2', bad ? '#ff3b52' : own ? color : '#7d42ff');
+    b.innerHTML = `<b>${escapeHtml(text)}</b>${sub ? `<small>${escapeHtml(sub)}</small>` : ''}`;
     b.classList.remove('show'); void b.offsetWidth; b.classList.add('show');
     clearTimeout(this._bigT);
     this._bigT = setTimeout(() => b.classList.remove('show'), 3800);
   }
-  objective(text) { this.el.obj.textContent = text || ''; this.el.obj.style.display = text ? 'block' : 'none'; }
+  // ---- the mission card. Missions only set the line of text; the rest comes from whatever job is running.
+  // card({ kick, title, text, step, of, foot, onFoot }) pins your own (the tutorial, co-op); card(null) lets go of it
+  card(c) { this._card = c; this._cardKey = null; this.drawCard(); }
+  objective(text) { this._obj = text || ''; this.drawCard(); }
   missionTimer(t) {
-    const e = this.el.mtimer;
-    if (t < 0) { e.style.display = 'none'; return; }
-    e.style.display = 'block';
-    const s = Math.ceil(t);
-    e.textContent = `⏱ ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
-    e.classList.toggle('low', t < 15);
+    const e = this.el.mtimer, s = Math.ceil(t), txt = t < 0 ? '' : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+    if (e.textContent !== txt) { e.textContent = txt; e.classList.toggle('low', t >= 0 && t < 15); this.drawCard(); }
+  }
+  drawCard() {
+    const M = G.missions && G.missions.active, own = this._card, E = this.el;
+    const c = own || (M ? { kick: this.jobOf(M.def), title: M.def.title, text: this._obj, step: Math.max(0, M.step), of: M.def.steps.length } : { text: this._obj });
+    const on = !!(c.text || E.mtimer.textContent);
+    if (on !== this._cardOn) { this._cardOn = on; E.mission.classList.toggle('on', on); }
+    if (!on) { this._cardKey = null; return; }
+    const say = c.text || '', key = (c.title || '') + '|' + (c.step || 0) + '|' + say.replace(/[\d.,:%$❤]+/g, '#');
+    if (E.obj.textContent !== say) E.obj.textContent = say;
+    if (key === this._cardKey) return;
+    this._cardKey = key;
+    E.kick.textContent = c.kick || ''; E.title.textContent = c.title || '';
+    E.steps.innerHTML = c.of > 1 ? Array.from({ length: c.of }, (_, i) => `<i class="${i < c.step ? 'done' : i === c.step ? 'cur' : ''}"></i>`).join('') : '';
+    E.foot.innerHTML = c.foot || '';
+    const b = E.foot.querySelector('button');
+    if (b && c.onFoot) { b.onclick = c.onFoot; b.addEventListener('touchstart', (e) => { e.preventDefault(); e.stopPropagation(); c.onFoot(); }, { passive: false }); }
+    E.mission.classList.remove('new'); void E.mission.offsetWidth; E.mission.classList.add('new');
+  }
+  jobOf(def) {
+    if (def.story && G.story && G.story.by[def.line]) { const L = G.story.by[def.line], i = L.chapters.findIndex((x) => x.id === def.id); return L.name + (i >= 0 ? `, chapter ${i + 1}` : ''); }
+    const C = CONTACTS[def.contact]; return C ? C.name : '';
   }
   moneyPop(n) {
     const d = document.createElement('div');
@@ -183,51 +225,53 @@ export class UI {
     this.dialog(html, (root) => root.querySelectorAll('.floor').forEach((b) => b.addEventListener('click', () => { this.closeDialog(); cb(+b.dataset.f); })));
   }
 
-  openPause() {
+  openPause(tab = 'settings') {
     const s = G.save.data.settings;
-    const opt = (k, v, label) => `<option value="${v}"${String(s[k]) === String(v) ? ' selected' : ''}>${label}</option>`;
-    const html = `<h2>Paused</h2>
-      <div class="settings">
-        <label>Graphics <select data-k="quality">${opt('quality', 'auto', 'Auto')}${Object.keys(QUALITY).map((k) => opt('quality', k, QUALITY[k].name)).join('')}</select></label>
-        <label>Frame cap <select data-k="fpsCap">${opt('fpsCap', 30, '30 (battery saver)')}${opt('fpsCap', 60, '60')}</select></label>
-        <label>Look sensitivity <input type="range" min="0.3" max="2.5" step="0.1" data-k="sens" value="${s.sens}"></label>
-        <label>Sound <input type="range" min="0" max="1" step="0.05" data-k="volume" value="${s.volume}"></label>
-        <label>Radio <input type="range" min="0" max="1" step="0.05" data-k="music" value="${s.music}"></label>
-        <label><input type="checkbox" data-k="voices"${s.voices !== false ? ' checked' : ''}> Voices (dialogue read aloud)</label>
-        <label><input type="checkbox" data-k="invertY"${s.invertY ? ' checked' : ''}> Invert look Y</label>
-        <label><input type="checkbox" data-k="aimAssist"${s.aimAssist ? ' checked' : ''}> Aim assist (always on for touch)</label>
-        <label><input type="checkbox" data-k="flightAssist"${s.flightAssist ? ' checked' : ''}> Flight assist (planes level off by themselves)</label>
-        <label><input type="checkbox" data-k="showFps"${s.showFps ? ' checked' : ''}> Show FPS</label>
-      </div>
-      <div class="row"><button data-close class="primary">Resume</button><button id="p-help">Controls</button><button id="p-quit">Save & quit</button></div>`;
+    const tog = (k, label, sub) => `<label class="tog"><span>${label}${sub ? `<small>${sub}</small>` : ''}</span><input type="checkbox" data-k="${k}"${s[k] !== false && s[k] ? ' checked' : ''}></label>`;
+    const rng = (k, label, a, b, st) => `<label><span>${label}</span><input type="range" min="${a}" max="${b}" step="${st}" data-k="${k}" value="${s[k]}"></label>`;
+    const nav = (k, label) => `<button data-t="${k}" class="${k === tab ? 'on' : ''}">${label}</button>`;
+    const html = `<div class="pause"><nav><svg role="img" aria-label="Miami Theft"><use href="#logo"/></svg>
+        <button data-close>Resume</button><button id="p-map">Map</button>${nav('settings', 'Settings')}${nav('controls', 'Controls')}<span class="sp"></span><button id="p-quit">Save and quit</button></nav>
+      <div class="pn"><section data-p="settings" class="${tab === 'settings' ? 'on' : ''}"><div class="settings">
+        <h3>Graphics</h3>${gfxHtml()}
+        <label><span>Frame rate limit</span><span class="seg" data-seg="fpsCap">${[30, 60].map((v) => `<button data-v="${v}" class="${s.fpsCap === v ? 'on' : ''}">${v}</button>`).join('')}</span></label>
+        ${tog('showFps', 'Show frame rate')}
+        <h3>Sound</h3>${rng('volume', 'Effects', 0, 1, 0.05)}${rng('music', 'Radio', 0, 1, 0.05)}${tog('voices', 'Voices', 'Dialogue is read aloud')}
+        <h3>Controls</h3>${rng('sens', 'Look speed', 0.3, 2.5, 0.1)}${tog('invertY', 'Invert up and down')}${tog('aimAssist', 'Aim assist', 'Always on with touch')}${tog('flightAssist', 'Flight assist', 'Planes level off by themselves')}
+      </div></section>
+      <section data-p="controls" class="${tab === 'controls' ? 'on' : ''}">${this.helpHtml()}</section></div></div>`;
     this.dialog(html, (root) => {
+      bindGfx(root);
       root.querySelectorAll('[data-k]').forEach((inp) => inp.addEventListener('input', () => {
         const k = inp.dataset.k;
-        s[k] = inp.type === 'checkbox' ? inp.checked : inp.type === 'range' ? +inp.value : inp.tagName === 'SELECT' && k === 'fpsCap' ? +inp.value : inp.value;
+        s[k] = inp.type === 'checkbox' ? inp.checked : +inp.value;
         G.save.dirty();
-        if (k === 'quality') G.applyQuality();
         if (k === 'volume' || k === 'music') G.audio.setVolume();
         if (k === 'sens') G.input.sens = s.sens;
         if (k === 'voices' && !s.voices && G.voice) G.voice.stop();
       }));
-      root.querySelector('#p-help').addEventListener('click', () => this.openHelp());
+      root.querySelectorAll('[data-seg] button').forEach((b) => b.addEventListener('click', (e) => { e.preventDefault(); s.fpsCap = +b.dataset.v; G.save.dirty(); b.parentNode.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b)); }));
+      root.querySelectorAll('nav [data-t]').forEach((b) => b.addEventListener('click', () => {
+        root.querySelectorAll('nav [data-t]').forEach((x) => x.classList.toggle('on', x === b));
+        root.querySelectorAll('.pn > section').forEach((x) => x.classList.toggle('on', x.dataset.p === b.dataset.t));
+      }));
+      root.querySelector('#p-map').addEventListener('click', () => { this.closeDialog(); G.minimap.openFull(); });
       root.querySelector('#p-quit').addEventListener('click', () => { G.save.write(); location.reload(); });
-    });
+    }, true);
   }
 
-  openHelp() {
-    this.dialog(`<h2>Controls</h2>
-      <div class="help"><div><h3>⌨️ Keyboard + mouse</h3>
-      <p><b>WASD</b> move / drive · <b>Mouse</b> look (click to lock) · <b>Shift</b> sprint<br>
-      <b>Left click</b> shoot · <b>Right click</b> aim · <b>R</b> reload · <b>1-9</b> inventory · <b>Q / X / wheel</b> switch weapon<br>
-      <b>F</b> enter / exit vehicle · <b>E</b> use / interact (hold to drill) · <b>Space</b> jump / handbrake<br>
-      <b>Bikes:</b> <b>Shift</b> wheelie (lean back), <b>Space</b> stoppie (lean forward)<br>
-      <b>Racing:</b> the <b>Miami Race</b> group chat drops a 🏁 pin before each race: get there within 5 minutes in a <b>Race Eligible</b> car (check the <b>Vehicle Info</b> app) and stop inside the glowing circle for 5 seconds. Tune it at an 🔧 Auto Shop.<br>
-      <b>Planes:</b> <b>W/S</b> throttle, <b>A/D</b> bank (steer on the ground), <b>Shift</b> pull up, <b>Space</b> push down / brake<br>
-      <b>Tab / P</b> phone · <b>M</b> map · <b>H</b> horn (siren in cop cars) · <b>V</b> camera · <b>C</b> look back · <b>Esc</b> pause</p></div>
-      <div><h3>📱 Touch</h3><p>Left thumb: joystick. Right thumb: drag to look. Buttons appear when they're useful (enter car, use, wheelie...). Tap the minimap for the full map, tap the 📱 in the bar for the phone.</p>
-      <h3>🎮 Gamepad</h3><p>Sticks move/look · RT fire/gas · LT aim · A jump · Y enter · X use · LB/RB weapons (wheelie/stoppie on bikes, pull up/dive in planes) · Start phone · Back map</p></div>
-      <div><h3>💸 Making money</h3><p>Aim a gun at a cashier to rob a store. Banks have vaults: buy a drill on Zamazama. Wheelies and stoppies pay every second you stay on one wheel — better bikes pay more, but cops hate it. Missions are on your phone.</p></div></div>`, null, true);
+  openHelp() { this.openPause('controls'); }
+  helpHtml() {
+    return `<div class="help"><div><h3>Keyboard and mouse</h3>
+      <p><b>WASD</b> move or drive, <b>mouse</b> look (click to lock), <b>Shift</b> sprint<br>
+      <b>Left click</b> shoot, <b>right click</b> aim, <b>R</b> reload, <b>1 to 9</b> toolbar, <b>Q</b>, <b>X</b> or <b>wheel</b> switch weapon<br>
+      <b>F</b> get in or out, <b>E</b> use (hold to drill), <b>Space</b> jump or handbrake<br>
+      <b>Tab</b> or <b>P</b> phone, <b>M</b> map, <b>H</b> horn or siren, <b>V</b> camera, <b>C</b> look back, <b>Esc</b> pause</p>
+      <h3>Bikes</h3><p><b>Shift</b> wheelie (lean back), <b>Space</b> stoppie (lean forward)</p>
+      <h3>Planes</h3><p><b>W</b> and <b>S</b> throttle, <b>A</b> and <b>D</b> bank, <b>Shift</b> pull up, <b>Space</b> dive or brake, <b>G</b> landing gear</p></div>
+      <div><h3>Touch</h3><p>Left thumb moves, right thumb looks. Buttons show up when they are useful. Tap the toolbar to switch weapons, the small map for the big one, and the phone in the corner to pull it out.</p>
+      <h3>Gamepad</h3><p>Sticks move and look, <b>RT</b> fire or gas, <b>LT</b> aim, <b>A</b> jump, <b>Y</b> get in, <b>X</b> use, <b>LB</b> and <b>RB</b> weapons (lean on bikes), <b>Start</b> phone, <b>Back</b> map</p>
+      <h3>Making money</h3><p>Aim at a cashier to rob a store. Banks have vaults: buy a drill on Zamazama. Wheelies and stoppies pay by the second. Jobs are on your phone, and races start at the flag pins on the map.</p></div></div>`;
   }
 
   // ------------------------------------------------------------ per frame
@@ -274,11 +318,17 @@ export class UI {
     this.hudT -= dt;
     if (this.hudT <= 0) {
       this.hudT = 0.1;
+      const hpk = c.health / (G.player.maxHealth ? G.player.maxHealth() : 100);
+      this.el.hpBar.classList.toggle('low', hpk < 0.25);
+      if ((c.health < 60) !== this._hurtInv) { this._hurtInv = c.health < 60; this.buildInv(); }
       this.el.hp.style.width = clamp(c.health / (G.player.maxHealth ? G.player.maxHealth() : 100) * 100, 0, 100) + '%';
       this.el.ar.style.width = clamp(c.armor, 0, 100) + '%';
       this.el.arBar.style.display = c.armor > 0 ? 'block' : 'none';
       const h = G.R.hour, hh = Math.floor(h), mm = Math.floor((h - hh) * 60);
       this.el.clock.textContent = `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
+      const W = G.weather, wk = W ? (W.type === 'clear' ? (h < 6 || h > 19.5 ? 'moon' : 'sun') : { fair: 'partly', cloudy: 'cloud', overcast: 'cloud', drizzle: 'rain', rain: 'rain', storm: 'storm', fog: 'fog' }[W.type]) : null;
+      const sk = wk + Math.round(W ? W.temp : 0);
+      if (W && sk !== this._skyK) { this._skyK = sk; this.el.sky.innerHTML = `${ico(wk)}${Math.round(W.temp)}°`; }
       const dn = P.interior ? (P.interior.name || 'Garage') : G.homes && G.homes.at ? G.homes.at.H.name : G.map.districtAt(c.x, c.z);
       if (dn !== this.lastDistrict) { this.lastDistrict = dn; const e = this.el.district; e.textContent = dn; e.classList.remove('show'); void e.offsetWidth; e.classList.add('show'); }
       if (d.settings.showFps && G.R.fps) this.el.fps.textContent = `${Math.round(G.R.fps)} fps · ${Math.round(G.R.dyn * 100)}% res · ${G.R.r.info.render.calls} draws`;
@@ -289,24 +339,24 @@ export class UI {
     }
     // prompt (interactions + vehicles)
     let ptxt = null, key = 'E';
-    if (G.places.prompt) { ptxt = G.places.prompt.text; if (G.isTouch) ptxt = ptxt.replace(/Hold E\b/g, 'Hold 👆').replace(/\(E\)/g, ''); }
+    if (G.places.prompt) { ptxt = G.places.prompt.text; if (G.isTouch) ptxt = ptxt.replace(/Hold E\b/g, 'Hold').replace(/\(E\)/g, ''); }
     else if (!c.vehicle && P.nearVehicle && P.state === 'alive') { const v = P.nearVehicle; ptxt = (v.driver ? 'Steal ' : 'Enter ') + v.def.name; key = 'F'; }
     if (ptxt !== this._ptxt || key !== this._pkey) {
       this._ptxt = ptxt; this._pkey = key;
       this.el.prompt.style.display = ptxt ? 'flex' : 'none';
-      if (ptxt) this.el.prompt.innerHTML = `<span class="key">${G.isTouch ? (key === 'F' ? '🚗' : '👆') : key}</span><span class="txt">${escapeHtml(ptxt)}</span>`;
+      if (ptxt) this.el.prompt.innerHTML = `<span class="key">${G.isTouch ? ico(key === 'F' ? 'car' : 'use') : key}</span><span class="txt">${escapeHtml(ptxt)}</span>`;
     }
     // robbery / drill progress
     if (this._robT > 0) {
       this._robT -= dt;
       const s = this._rob;
       this.el.progress.style.display = 'block';
-      this.el.progress.querySelector('.label').textContent = s.label || (s.drill ? '🪛 Drilling the vault' : `💰 Robbing ${s.name} — keep aiming!`);
+      this.el.progress.querySelector('.label').textContent = s.label || (s.drill ? 'Drilling the vault' : `Robbing ${s.name}. Keep aiming!`);
       this.el.progress.querySelector('i').style.width = (s.progress * 100) + '%';
     } else if (P.activity && P.activity.progress) {
       const a = P.activity;
       this.el.progress.style.display = 'block';
-      this.el.progress.querySelector('.label').textContent = `💪 ${a.label} — move to stop`;
+      this.el.progress.querySelector('.label').textContent = `${a.label}. Move to stop`;
       this.el.progress.querySelector('i').style.width = clamp(a.t / a.dur * 100, 0, 100) + '%';
     } else this.el.progress.style.display = 'none';
     // crosshair

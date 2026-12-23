@@ -73,6 +73,7 @@ import { Concierge } from './concierge.js';
 import { Weather } from './weather.js';
 import { Blobs } from './blob.js';
 import { Glow } from './glow.js';
+import { askLook, restartInto, takeResume } from './gfx.js';
 
 const $ = (id) => document.getElementById(id);
 // yield so the loading bar can paint; falls back to a timer if the tab is in the background
@@ -83,6 +84,13 @@ async function boot() {
   G.save = new Save();
   const s = G.save.data.settings;
   G.autoQ = autoQuality();
+  const resume = G.resume = takeResume();
+  if (resume) $('loadtxt').textContent = `Switching to ${resume.name}...`;
+  // a new player picks the look before anything is built, so there is nothing to restart
+  if (!G.save.loaded && !G.save.data.named && s.quality === 'auto') {
+    let gl2 = false; try { gl2 = !!document.createElement('canvas').getContext('webgl2'); } catch (e) { /* none */ }
+    s.quality = await askLook(gl2); G.save.dirty();
+  }
   const qKey = s.quality === 'auto' ? G.autoQ : s.quality;
   setLoad(0.05, 'Warming up the engine...');
   await nextFrame();
@@ -197,9 +205,10 @@ async function boot() {
   G._allChars = allChars;
   G.applyQuality = () => {
     const k = G.save.data.settings.quality === 'auto' ? G.autoQ : G.save.data.settings.quality;
-    // Ultra swaps materials, models and the whole lighting pipeline: that needs a fresh start
-    if (qualityTier(k) !== qualityTier(R.qKey)) { G.save.write(); location.reload(); return; }
-    R.setQuality(k); G.city.setDistances(R.q);
+    // Ultra swaps materials, models and the whole lighting pipeline: crossing into it (or out) needs a fresh start.
+    // Everything else, inside the lower levels or inside the Ultra ones, changes while you play
+    if ((qualityTier(k) === 'classic') !== (qualityTier(R.qKey) === 'classic')) { restartInto(k); return; }
+    R.setQuality(k); G.city.setDistances(R.q); G.weather.rebuild();
   };
   if (R.ultraUnsupported) setTimeout(() => G.ui.toast('Ultra needs WebGL2, which this browser lacks — using High'), 2000);
   wireEvents();
@@ -262,6 +271,15 @@ function startGame() {
   if (d.pos && G.map.onLand(d.pos.x, d.pos.z) && d.pos.x < 4500) P.spawnAt(d.pos.x, d.pos.z, d.pos.yaw || 0);
   else P.spawnAt(g.doorX + Math.sin(g.yaw) * 4, g.doorZ + Math.cos(g.yaw) * 4, g.yaw);
   G.ui.buildInv();
+  // back from switching graphics: the car you were in, and the server you were on
+  const rs = G.resume; G.resume = null;
+  if (rs && rs.veh && VEH[rs.veh.type]) {
+    const V = rs.veh, v = G.vehicles.spawn(V.type, V.x, V.z, V.yaw, V.paint);
+    const rec = V.id && d.garage.find((g2) => g2.id === V.id);
+    v.keep = !!rec; if (rec) { v.ownedRec = rec; v.owned = true; rec.out = true; }
+    P.spawnAt(V.x, V.z, V.yaw); P.enterVehicle(v);
+  }
+  if (rs && rs.join) setTimeout(() => G.netStart({ mode: 'join', code: rs.join }), 1500);
   // first time: the phone pops up and asks who you are
   if (!d.named) setTimeout(() => { G.phone.app = 'welcome'; G.phone.toggle(true); }, 700);
 }

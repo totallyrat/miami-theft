@@ -6,15 +6,21 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="theme-color" content="#120a24">
+<meta name="theme-color" content="#0c0612">
 <meta name="description" content="Miami Theft — a lightweight open-world crime game that runs on old phones, laptops and iPads.">
 <title>Miami Theft</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23120a24'/%3E%3Ctext x='32' y='44' font-size='34' text-anchor='middle' font-family='Arial Black,Arial' font-weight='900' fill='%23ff2fa0'%3EM%3C/text%3E%3C/svg%3E">
+<link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="assets/icon-180.png">
+<link rel="manifest" href="manifest.webmanifest">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;600;700&family=Barlow+Condensed:wght@500;600;700&display=swap">
 <link rel="stylesheet" href="css/style.css">
+<link rel="stylesheet" href="css/miami.css">
 </head>
 <body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><linearGradient id="mtg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffb066"/><stop offset=".42" stop-color="#ff3f9e"/><stop offset="1" stop-color="#8b45ff"/></linearGradient></defs>
+<symbol id="logo" viewBox="0 0 555 222"><path fill="url(#mtg)" fill-rule="evenodd" d="M21 136L38.9 8L82.4 8L97.6 64.3L128.5 8L172 8L154.1 136L115.7 136L124.6 72L100.6 115.5L80.1 115.5L68.3 72L59.4 136ZM181 8L220.7 8L202.8 136L163.1 136ZM211.8 136L268.1 8L316.7 8L337.2 136L296.2 136L293.4 110.4L262.7 110.4L252.7 136ZM272.7 84.8L290.6 84.8L287.6 42.6ZM346.2 136L364.1 8L407.6 8L422.8 64.3L453.7 8L497.2 8L479.3 136L440.9 136L449.9 72L425.9 115.5L405.4 115.5L393.6 72L384.6 136ZM506.2 8L545.9 8L528 136L488.3 136Z"/><path fill="#fff" d="M25.2 156L70 156L67.8 171.1L53.8 171.1L48.1 212L31.3 212L37 171.1L23 171.1ZM143.2 156L160 156L157.2 176.2L172.9 176.2L175.7 156L192.5 156L184.7 212L167.9 212L170.8 191.3L155.1 191.3L152.2 212L135.4 212ZM265.8 156L303.9 156L301.9 170L280.6 170L279.6 177.3L297.5 177.3L295.7 190.2L277.8 190.2L276.7 198L298 198L296 212L258 212ZM377.2 156L414.1 156L412.1 170.6L391.9 170.6L390.7 179L407.5 179L405.7 192.4L388.9 192.4L386.1 212L369.3 212ZM487.4 156L532.2 156L530.1 171.1L516.1 171.1L510.4 212L493.6 212L499.3 171.1L485.3 171.1Z"/></symbol>
+<symbol id="mark" viewBox="0 0 116 64"><path fill="url(#mtg)" d="M8.8 60L15.5 4L34.6 4L41.7 28.6L54.7 4L73.8 4L67 60L50.2 60L53.6 32L43.5 51L34.5 51L29 32L25.6 60ZM77.8 4L122.6 4L120.7 19.1L106.7 19.1L101.8 60L85 60L89.9 19.1L75.9 19.1Z"/></symbol></svg>
 <canvas id="game"></canvas>
 
 <!-- ============================== HUD -->
@@ -22,12 +28,12 @@
   <div id="minimap-wrap">
     <canvas id="minimap"></canvas>
     <div id="bars"><div class="bar hp"><i></i></div><div class="bar ar"><i></i></div></div>
+    <div id="skyrow"><span id="clock">18:00</span><span id="sky"></span></div>
     <div id="turn"></div>
   </div>
-  <div id="topright"><div id="money">$0</div><div id="stars"></div><div id="clock">18:00</div></div>
+  <div id="topright"><div id="money">$0</div><div id="stars"></div></div>
+  <div id="mission"><div class="ms-k"><span id="ms-kick"></span><span id="mtimer"></span></div><b id="ms-title"></b><div id="objective"></div><div id="ms-steps"></div><div id="ms-foot"></div></div>
   <div id="toasts"></div>
-  <div id="objective"></div>
-  <div id="mtimer"></div>
   <div id="bigtext"></div>
   <div id="progress"><div class="label"></div><div class="track"><i></i></div></div>
   <div id="trick"></div>
@@ -44,19 +50,19 @@
 <!-- ============================== touch controls -->
 <div id="touch">
   <div id="touchzone"></div>
-  <div id="stick"><div id="knob"></div></div>
+  <div id="stick" class="rest"><div id="knob"></div></div>
   <div class="tbtns">
-    <div class="tbtn big" data-act="fire" title="Fire">🔥</div>
-    <div class="tbtn" data-act="aim" title="Aim">🎯</div>
-    <div class="tbtn" data-act="jump" title="Jump / handbrake"><span class="foot-only">⤒</span><span class="veh-only">🅿</span></div>
-    <div class="tbtn" data-act="sprint" title="Sprint">🏃</div>
-    <div class="tbtn" data-act="enter" title="Enter / exit vehicle">🚗</div>
-    <div class="tbtn" data-act="use" title="Use">👆</div>
-    <div class="tbtn" data-act="reload" title="Reload">🔄</div>
-    <div class="tbtn" data-act="horn" title="Horn">📯</div>
-    <div class="tbtn wide" data-act="wheelie" title="Wheelie (lean back) / pull up"><span class="nplane">WHEELIE</span><span class="plane-only">PULL UP</span><span class="fly-only">▲ UP</span></div>
-    <div class="tbtn" data-act="gear" title="Landing gear">⚙</div>
-    <div class="tbtn wide" data-act="stoppie" title="Stoppie (lean forward) / push down"><span class="nplane">STOPPIE</span><span class="plane-only">DIVE</span><span class="fly-only">▼ DOWN</span></div>
+    <div class="tbtn big" data-act="fire" data-ico="fire" title="Fire"></div>
+    <div class="tbtn" data-act="aim" data-ico="aim" title="Aim"></div>
+    <div class="tbtn" data-act="jump" title="Jump / handbrake"><span class="foot-only" data-ico="jump"></span><span class="veh-only" data-ico="brake"></span></div>
+    <div class="tbtn" data-act="sprint" data-ico="sprint" title="Sprint"></div>
+    <div class="tbtn" data-act="enter" data-ico="car" title="Get in / out"></div>
+    <div class="tbtn" data-act="use" data-ico="use" title="Use"></div>
+    <div class="tbtn" data-act="reload" data-ico="reload" title="Reload"></div>
+    <div class="tbtn" data-act="horn" data-ico="horn" title="Horn"></div>
+    <div class="tbtn wide" data-act="wheelie" title="Wheelie (lean back) / pull up"><span class="nplane">Wheelie</span><span class="plane-only">Pull up</span><span class="fly-only">Up</span></div>
+    <div class="tbtn" data-act="gear" data-ico="gear" title="Landing gear"></div>
+    <div class="tbtn wide" data-act="stoppie" title="Stoppie (lean forward) / push down"><span class="nplane">Stoppie</span><span class="plane-only">Dive</span><span class="fly-only">Down</span></div>
   </div>
 </div>
 
@@ -73,7 +79,10 @@
 <div id="dialog"></div>
 <div id="fade"></div>
 
-<div id="loading"><div class="logo small"><span>MIAMI</span><b>THEFT</b></div><div class="lbar"><i id="loadbar"></i></div><div id="loadtxt">Loading…</div></div>
+<div id="loading"><svg class="l-sky" viewBox="0 0 1600 300" preserveAspectRatio="xMidYMax slice" aria-hidden="true"><path fill="#4a1657" d="M0 300V175h73V278h4V177h63V289h5V120h57V282h12V177h13v-11h13v14h14V286h6V200h58V292h6V127h24v-8h24v8h25V288h7V198h21v-20h2V198h21V288h6V190h78V282h8V148h35V290h8V156h18v-33h2V156h18V294h13V154h25v-13h25v12h27V279h9V117h45V289h4V235h50V283h10V100h35V283h10V238h71V289h13V210h46V280h9V150h66V286h11V146h40V293h10V187h18v-33h2V187h19V283h6V170h55V292h8V159h37v-16h2V159h38V290h8V199h64V292h13V137h22v-17h22v13h24V286h11V133h25v-18h25v8h25V279h9V207h47V290h14V304H0Z"/><path fill="#220a30" d="M0 300V192h36v-18h2V192h37V289h14V227h46V292h9V192h81V282h6V213h91V281h6V240h18v-10h18v16h20V292h10V257h96V288h14V217h60V286h7V235h34v-15h2V235h35V288h4V218h34v-14h34v15h34V290h4V216h61V291h13V255h46V288h7V269h67V290h12V268h104V279h12V245h104V282h7V259h86V290h6V265h28v-16h28v18h28V290h8V197h93V291h10V240h34v-16h34v8h35V283h14V195h79V292h9V304H0Z"/><path fill="#0c0612" d="M130 300q8 -65 23 -118l6 0q-15 53 -19 118zM155 182Q127 160 99 191Q127 175 155 188ZM155 182Q131 143 108 171Q131 158 155 188ZM155 182Q147 137 139 164Q147 152 155 188ZM155 182Q163 137 171 164Q163 152 155 188ZM155 182Q178 143 201 171Q178 158 155 188ZM155 182Q183 161 211 192Q183 176 155 188ZM155 182Q177 174 199 207Q177 189 155 188ZM155 182Q132 173 110 206Q132 188 155 188ZM212 300q-6 -48 -17 -87l-4 0q11 39 14 87zM194 213Q173 197 153 220Q173 208 194 217ZM194 213Q177 184 159 205Q177 195 194 217ZM194 213Q188 180 182 200Q188 191 194 217ZM194 213Q200 180 205 200Q200 191 194 217ZM194 213Q211 184 228 205Q211 195 194 217ZM194 213Q214 197 235 221Q214 209 194 217ZM194 213Q210 207 226 232Q210 218 194 217ZM194 213Q177 206 161 231Q177 218 194 217ZM1380 300q-8 -71 -25 -130l-6 0q17 59 21 130zM1353 170Q1322 145 1291 179Q1322 162 1353 176ZM1353 170Q1327 126 1301 158Q1327 143 1353 176ZM1353 170Q1344 120 1335 150Q1344 136 1353 176ZM1353 170Q1361 120 1370 150Q1361 136 1353 176ZM1353 170Q1378 126 1404 158Q1378 143 1353 176ZM1353 170Q1384 146 1415 181Q1384 163 1353 176ZM1353 170Q1377 161 1402 197Q1377 177 1353 176ZM1353 170Q1328 159 1303 196Q1328 176 1353 176ZM1490 300q6 -51 18 -93l4 0q-12 42 -15 93zM1510 207Q1487 189 1465 214Q1487 201 1510 212ZM1510 207Q1491 176 1473 198Q1491 188 1510 212ZM1510 207Q1503 171 1497 193Q1503 183 1510 212ZM1510 207Q1516 171 1522 193Q1516 183 1510 212ZM1510 207Q1528 176 1546 198Q1528 188 1510 212ZM1510 207Q1532 190 1554 215Q1532 202 1510 212ZM1510 207Q1527 200 1544 227Q1527 212 1510 212ZM1510 207Q1492 200 1474 226Q1492 212 1510 212ZM820 300q4 -37 13 -68l3 0q-9 31 -11 68zM834 232Q818 219 802 237Q818 228 834 235ZM834 232Q821 209 807 225Q821 218 834 235ZM834 232Q830 205 825 221Q830 214 834 235ZM834 232Q839 205 843 221Q839 214 834 235ZM834 232Q848 209 861 225Q848 218 834 235ZM834 232Q851 219 867 238Q851 228 834 235ZM834 232Q847 227 860 246Q847 236 834 235ZM834 232Q821 226 808 246Q821 235 834 235ZM0 292H1600V300H0Z"/></svg>
+  <svg class="l-logo" role="img" aria-label="Miami Theft"><use href="#logo"/></svg>
+  <div id="firstlook"></div>
+  <div class="l-foot"><div class="lbar"><i id="loadbar"></i></div><div id="loadtxt">Loading...</div></div></div>
 
 <noscript>Miami Theft needs JavaScript.</noscript>
 <script type="module" src="js/main.js"></script>
