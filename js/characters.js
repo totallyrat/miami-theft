@@ -122,7 +122,8 @@ class Batch {
     this.tex.magFilter = this.tex.minFilter = THREE.NearestFilter;
     this.tex.generateMipmaps = false;
     this.tex.needsUpdate = true;
-    this.mesh = new THREE.Mesh(geo, MAT.makeCharMat(this.tex, this.W, this.cap));
+    const mat = MAT.makeCharMat(this.tex, this.W, this.cap); mat.side = THREE.DoubleSide; mat.shadowSide = THREE.BackSide; // the inside of the shirt shows where a raised arm leaves the body
+    this.mesh = new THREE.Mesh(geo, mat);
     this.mesh.frustumCulled = false;
     // the colour texture streams in after boot (Low keeps the baked vertex colours: less memory, same speed)
     const q = G.R && G.R.q;

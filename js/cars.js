@@ -13,7 +13,7 @@ export const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const lerp = (a, b, t) => a + (b - a) * t;
 const ss = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 const M4 = THREE.Matrix4;
-const T = (x, y, z) => new M4().makeTranslation(x, y, z), RX = (a) => new M4().makeRotationX(a), RY = (a) => new M4().makeRotationY(a), RZ = (a) => new M4().makeRotationZ(a);
+export const T = (x, y, z) => new M4().makeTranslation(x, y, z), RX = (a) => new M4().makeRotationX(a), RY = (a) => new M4().makeRotationY(a), RZ = (a) => new M4().makeRotationZ(a);
 const BLACK = 0x0c0c0e, TRIM = 0x17171a, CHROME = 0xd6d8dc, HEAD = 0xfff4d6, TAIL = 0xe0141a, AMBER = 0xff8a00;
 
 // a smooth curve through [x, y] points that never overshoots them (monotone cubic)
@@ -69,7 +69,7 @@ export function text(b, str, cx, y, z, px, col, flag = 255) {
 // ---------------------------------------------------------------- mesh helpers
 // a smooth patch from a grid of points P[i][j]. pick(i, j) -> [builder, colour, flag] for each cell (null = a hole).
 // Faces look towards dj x di; flip turns them round. wrap: the j direction closes on itself (tyres, rings)
-function patch(P, pick, flip = false, wrap = false) {
+export function patch(P, pick, flip = false, wrap = false) {
   const ni = P.length, nj = P[0].length, S = flip ? -1 : 1;
   const cell = [];
   for (let i = 0; i < ni - 1; i++) {
@@ -99,12 +99,12 @@ function patch(P, pick, flip = false, wrap = false) {
   }
 }
 // a ribbon between two lines of points, seen from both sides
-function strip2(b, A, B, col, flag = 255) {
+export function strip2(b, A, B, col, flag = 255) {
   for (let i = 0; i < A.length - 1; i++) { b.quad(A[i], B[i], B[i + 1], A[i + 1], col, flag); b.quad(A[i], A[i + 1], B[i + 1], B[i], col, flag); }
 }
 function quad2(b, a, c, d, e, col, flag = 255) { b.quad(a, c, d, e, col, flag); b.quad(a, e, d, c, col, flag); }
 // the same builder on the other side of the car
-function mirror(src) {
+export function mirror(src) {
   const b = new GeoBuilder();
   if (!src.n) return b;
   b._grow(src.n); b.n = src.n;
@@ -116,7 +116,7 @@ function mirror(src) {
   }
   return b;
 }
-function geoOf(list) {
+export function geoOf(list) {
   const b = new GeoBuilder();
   for (const s of list) if (s && s.n) b.merge(s);
   return b.build();
@@ -162,18 +162,18 @@ export function pipe(b, pts, r, sides, col, flag = 255) {
   patch(P, () => [b, col, flag], true, true);
 }
 // spun around the X axis: [x, radius] outline, colour per ring from colOf(i)
-function lathe(b, prof, n, colOf) {
+export function lathe(b, prof, n, colOf) {
   const P = prof.map(([x, r]) => Array.from({ length: n + 1 }, (_, k) => { const t = (k / n) * Math.PI * 2; return [x, r * Math.cos(t), r * Math.sin(t)]; }));
   patch(P, (i) => { const c = colOf(i); return c && [b, c[0], c[1]]; }, false, true);
 }
-function disc(b, x, r, n, col, flag, out = 1) {
+export function disc(b, x, r, n, col, flag, out = 1) {
   for (let k = 0; k < n; k++) {
     const a = (k / n) * Math.PI * 2, c = ((k + 1) / n) * Math.PI * 2, p = [x, r * Math.cos(a), r * Math.sin(a)], q = [x, r * Math.cos(c), r * Math.sin(c)];
     if (out > 0) b.tri([x, 0, 0], p, q, col, flag); else b.tri([x, 0, 0], q, p, col, flag);
   }
 }
 // corners of a [z, y] outline rounded off (first/last points of an open path stay put)
-function round(pts, r, closed = true) {
+export function round(pts, r, closed = true) {
   const n = pts.length, out = [];
   for (let i = 0; i < n; i++) {
     const p = pts[i], a = pts[(i + n - 1) % n], c = pts[(i + 1) % n];

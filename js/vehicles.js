@@ -1,13 +1,14 @@
 // Vehicles: definitions, arcade physics (cars + bikes with wheelie balance), damage and instanced rendering.
 import * as THREE from './three.js';
 import { G, clamp, lerp, smooth, angWrap, rand, pick, bus, SpatialHash } from './game.js';
-import { MODELS, vehicleGeo, bikeInfo, GeoBuilder, F, wheelSet } from './models.js';
+import { MODELS, vehicleGeo, bikeInfo, GeoBuilder, F, wheelSet, KIT } from './models.js';
+import { steerMatrix } from './craft.js';
 import { RACE_CARS, specFor } from './tuning.js';
 import { updatePlane as flightStep, AERO, initPlane } from './flight.js';
 import { planeParts } from './models.js';
 import { MAT, U } from './render.js';
 import { car, hasCar, carSize, carBody, carGlass, carLod, carMid, doorGeo, steerGeo } from './cars.js';
-import { sit, standAt, seatInfo, doorMatrix } from './seating.js';
+import { sit, straddle, standAt, seatInfo, doorMatrix } from './seating.js';
 import { WORLD } from './map.js';
 
 const C = (h) => h;
@@ -915,21 +916,8 @@ export class Vehicle {
       P.steer = this.ctrl.steer; P.tuck = 0; P.pedal = false; c.hidden = false;
       sit(c, this, -1); c.vx = this.vx; c.vz = this.vz; return;
     }
-    if (this.kind === 'bike') {
-      const b = this.bike;
-      P.state = 'bike';
-      P.tuck = b.tuck ? 0.25 : 0; P.pedal = !!b.pedal;
-      P.steer = this.ctrl.steer;
-      if (P.pedal) P.phase += Math.abs(this.speed) * 0.016 * 3;
-      const M = this.bodyMatrix(_m4); // (bodyMatrix uses _v internally: build the matrix first)
-      _v.set(0, b.seatY, b.seatZ).applyMatrix4(M);
-      const pitch = -this.wheelie, roll = this.roll;
-      _e.set(pitch, this.yaw, roll, 'YXZ'); _q.setFromEuler(_e);
-      const hip = _hip.set(0, c.model_hipY, 0).applyQuaternion(_q);
-      c.x = _v.x - hip.x; c.y = _v.y - hip.y; c.z = _v.z - hip.z;
-      c.yaw = this.yaw; P.rootX = 0; P.rootY = 0; P.rootZ = 0; P.rootPitch = pitch; P.rootRoll = roll;
-      c.hidden = false;
-    } else {
+    if (this.kind === 'bike') { P.steer = this.ctrl.steer; c.hidden = false; straddle(c, this); c.vx = this.vx; c.vz = this.vz; return; }
+    {
       P.state = 'sit'; P.steer = this.ctrl.steer; P.tuck = 0; P.pedal = false; P.carSeat = G.frame;
       const s = d.seat || [0.45, 0.55, 0.1];
       const M = this.bodyMatrix(_m4);
@@ -969,6 +957,14 @@ export class Vehicle {
     return out;
   }
 
+  // how far the bars are turned: a lot when crawling along or parked, hardly at all at speed (it leans instead)
+  barAngle() {
+    if (this._barF !== G.frame) {
+      const sp = Math.abs(this.speed || 0), to = this.fallen > 0 ? 0.5 : (this.steerVis || 0) * (0.15 + 0.7 / (1 + sp * 0.22)) + (!this.driver && sp < 0.3 ? 0.4 : 0);
+      this._barF = G.frame; this._bar = this._bar === undefined ? to : this._bar + (to - this._bar) * 0.16;
+    }
+    return this._bar;
+  }
   // cars with a door that opens (not bikes, buggies, the bus or the tank)
   get hasDoor() { return this.kind === 'car' && !!car(this.def.model) && !!car(this.def.model).doors[0]; }
   // where you stand to open the driver's door: just behind it, so it swings past you
@@ -1112,13 +1108,14 @@ export class VehicleRenderer {
     }
     // separate wheels that roll with the road and steer (the far LOD of imported cars has them baked in)
     if (!(lod && MODELS[d.model]) && (v.kind === 'car' || v.kind === 'bike')) {
-      const ws = wheelSet(d.model);
+      const ws = wheelSet(d.model), bk = v.kind === 'bike' && !(MODELS[d.model] && MODELS[d.model].bike) ? KIT.bike(d.model) : null, kb = bk && steerMatrix(bk.info, v.barAngle(), _tmp2);
+      if (bk) this.pushRaw(d.model + ':front', () => bk.front, cap, _wm.copy(this.m).multiply(kb), col);
       for (let i = 0; i < ws.length; i++) {
         const w = ws[i];
         if (v.lostWheels && v.lostWheels.has((w.front ? 'F' : 'R') + (w.left ? 'L' : 'R'))) continue;
         _wm.copy(this.m).multiply(_tmp.makeTranslation(w.pivot[0], w.pivot[1], w.pivot[2]));
-        if (w.front && v.steerVis && v.kind === 'car') _wm.multiply(_tmp2.makeRotationY(v.steerVis));
-        _wm.multiply(_tmp.makeRotationX(w.front ? v.spinF || 0 : v.spinR || 0));
+        if (w.front && kb) _wm.copy(this.m).multiply(kb).multiply(_tmp.makeTranslation(w.pivot[0], w.pivot[1], w.pivot[2]));
+        _wm.multiply(_tmp.makeRotationX((w.front ? v.spinF || 0 : v.spinR || 0) * (w.ratio || 1)));
         const g = w.geo;
         this.pushRaw(w.key, () => g, cap * 2, _wm, v.paint);
       }
@@ -1131,13 +1128,13 @@ export class VehicleRenderer {
       const t = new THREE.Matrix4().makeTranslation(0, 1.4, -0.3).multiply(new THREE.Matrix4().makeRotationY(v.turret));
       this.pushRaw('tankTurret', () => vehicleGeo('tankTurret'), 4, this.m.clone().multiply(t), v.paint);
     }
-    if (v.police && v.type !== 'heli') this.siren(v, v.kind === 'bike' ? [1.22, 0.3, 0.28] : [1.6, -0.3, 0.28]);
+    if (v.police && v.type !== 'heli') this.siren(v, v.kind === 'bike' ? [1.07, -0.73, 0.075, 0.24] : [1.6, -0.3, 0.28]);
   }
   // the light bar: blue and red take turns, and at night they light up the street around them
-  siren(v, [y, z, w]) {
+  siren(v, [y, z, w, k]) {
     const on = v.siren ? (Math.floor(this.flash * 6 + v.id) % 2) : -1;
     for (const s of [1, -1]) {
-      const lm = _wm.copy(this.m).multiply(_tmp.makeTranslation(s * w, y, z)), lit = on >= 0 && (on === 0) === (s > 0);
+      const lm = _wm.copy(this.m).multiply(_tmp.makeTranslation(s * w, y, z)), lit = on >= 0 && (on === 0) === (s > 0); if (k) lm.multiply(_tmp.makeScale(k, 0.8, k * 1.6));
       this.pushRaw('light', lightBox, 40, lm, lit ? (s > 0 ? _red : _blue) : (s > 0 ? _dimR : _dimB));
       if (lit && G.glow) { const e = lm.elements; if (s > 0) G.glow.add(e[12], e[13] + 0.1, e[14], 1.5, 1.6, 0.12, 0.16); else G.glow.add(e[12], e[13] + 0.1, e[14], 1.5, 0.16, 0.3, 1.8); }
     }

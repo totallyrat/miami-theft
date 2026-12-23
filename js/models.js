@@ -164,6 +164,7 @@ export class GeoBuilder {
 // ===================================================================== binary model loader
 // the car factory (cars.js) plugs itself in here: CARS.get(model), .body(model, mask), .has(model)
 export const CARS = { get: () => null, body: null, has: () => false };
+export const KIT = { bike: () => null, build: {} }; // craft.js: bikes, boats, the tank
 export const MODELS = {}; // name -> { kind, parts:[{name,pivot,parent,geo}], ... }
 
 // merge = true: only replace parts of models that already exist (the Ultra hi-res pack)
@@ -208,13 +209,8 @@ const GF = 224; // glass flag
 
 // ---------------------------------------------------------------- aircraft (+z = nose, y = 0 on the wheels)
 const W_ = 0xf4f4f2;
-function fuselage(b, secs, col, flag = F.PAINT) {
-  // secs: [z, halfWidth, yBottom, yTop] from tail to nose; lofted as 4-sided hull segments
-  for (let i = 0; i < secs.length - 1; i++) {
-    const [za, wa, ba, ta] = secs[i], [zb, wb, bb, tb] = secs[i + 1];
-    b.hexa([[-wa, ba, za], [wa, ba, za], [wb, bb, zb], [-wb, bb, zb], [-wa, ta, za], [wa, ta, za], [wb, tb, zb], [-wb, tb, zb]], col, flag, { bottom: true, front: i === secs.length - 2, back: i === 0 });
-  }
-}
+function fuselage(b, secs, col, flag = F.PAINT) { KIT.loft(b, secs, col, flag, FE, 20); }
+const FE = 0.62; // how round a fuselage is (craft.js loft)
 function wing(b, z, y, span, root, tip, sweep, col, flag = F.PAINT, t = 0.18, dihedral = 0, main = false) {
   // two tapered panels meeting at x = 0 (main wings go to their own parts so they can break off)
   const B0 = b;
@@ -246,13 +242,10 @@ function gear(b, x, z, r, h, w = 0.18) {
 const side = (b, s) => (b.parts ? (s > 0 ? b.parts.wingL : b.parts.wingR) : b);
 const PLANES = {
   cessna(b) {
-    fuselage(b, [[-4.6, 0.12, 1.7, 2.15], [-1.6, 0.45, 1.15, 2.25], [0.2, 0.6, 0.85, 2.4], [2.6, 0.6, 0.85, 2.15], [3.5, 0.45, 1.05, 1.9]], W_, 255);
+    const S = [[-4.6, 0.12, 1.7, 2.15], [-1.6, 0.45, 1.15, 2.25], [0.2, 0.62, 0.82, 2.46], [1.4, 0.64, 0.8, 2.46], [2.6, 0.6, 0.85, 2.12], [3.3, 0.48, 1.0, 1.95], [3.55, 0.36, 1.12, 1.84]];
+    fuselage(b, S, W_, 255);
     // cabin glass + stripes
-    for (const s of [1, -1]) {
-      const x = s * 0.61;
-      const q = (z0, z1, ya, yb, col, fl = 255) => s > 0 ? b.quad([x, ya, z1], [x, ya, z0], [x, yb, z0], [x, yb, z1], col, fl) : b.quad([x, ya, z0], [x, ya, z1], [x, yb, z1], [x, yb, z0], col, fl);
-      q(0.4, 2.3, 1.6, 2.25, GLASS); q(-1.6, 3.4, 1.15, 1.35, 0xffffff, F.PAINT);
-    }
+    KIT.onSide(b, S, FE, 0.35, 1.25, 1.62, 2.2, GLASS, 255); KIT.onSide(b, S, FE, 1.35, 2.15, 1.62, 2.2, GLASS, 255, 0.012, -0.2); KIT.onSide(b, S, FE, -0.75, 0.2, 1.66, 2.12, GLASS, 255); KIT.onSide(b, S, FE, -4.2, 3.3, 1.36, 1.5, 0xffffff, F.PAINT); KIT.onSide(b, S, FE, -4.0, 3.2, 1.28, 1.32, 0xffffff, F.PAINT);
     b.hexa([[-0.55, 2.15, 2.6], [0.55, 2.15, 2.6], [0.45, 1.85, 3.35], [-0.45, 1.85, 3.35], [-0.55, 2.4, 2.25], [0.55, 2.4, 2.25], [0.45, 2.15, 2.55], [-0.45, 2.15, 2.55]], GLASS);
     b.cyl(0, 1.5, 3.5, 0.32, 0.45, 8, 0x333333, F.METAL, 'z', 0.08);
     wing(b, 1.4, 2.4, 11, 1.6, 1.2, 0.15, W_, 255, 0.16, 0, true);
@@ -274,13 +267,9 @@ const PLANES = {
     gear(b, 0.9, 1.2, 0.28, 0.8); gear(b, -0.9, 1.2, 0.28, 0.8); b.cyl(0, 1.05, -3.4, 0.1, 0.06, 6, DARK, F.RUBBER, 'x');
   },
   jet(b) {
-    fuselage(b, [[-7.4, 0.25, 2.1, 2.6], [-4.5, 0.8, 1.2, 2.9], [3.5, 0.85, 1.15, 2.95], [5.8, 0.65, 1.3, 2.55], [7.4, 0.12, 1.85, 2.0]], 0xffffff, 255);
-    for (const s of [1, -1]) {
-      const x = s * 0.86;
-      const q = (z0, z1, ya, yb, col, fl = 255) => s > 0 ? b.quad([x, ya, z1], [x, ya, z0], [x, yb, z0], [x, yb, z1], col, fl) : b.quad([x, ya, z0], [x, ya, z1], [x, yb, z1], [x, yb, z0], col, fl);
-      for (let z = -3; z < 3.2; z += 1.1) q(z, z + 0.55, 2.1, 2.5, GLASS);
-      q(-7, 6.5, 1.55, 1.75, 0xffffff, F.PAINT);
-    }
+    const S = [[-7.4, 0.25, 2.1, 2.6], [-6, 0.6, 1.6, 2.8], [-4.5, 0.82, 1.2, 2.94], [3.5, 0.9, 1.1, 3.0], [4.9, 0.82, 1.15, 2.86], [6.2, 0.56, 1.4, 2.4], [7.1, 0.28, 1.68, 2.12], [7.5, 0.06, 1.85, 1.95]];
+    fuselage(b, S, 0xffffff, 255);
+    for (let z = -3; z < 3.2; z += 1.1) KIT.onSide(b, S, FE, z, z + 0.55, 2.1, 2.5, GLASS); KIT.onSide(b, S, FE, -6.8, 6.6, 1.62, 1.8, 0xffffff, F.PAINT); KIT.onSide(b, S, FE, -6.6, 6.4, 1.54, 1.58, 0x1d2430);
     b.hexa([[-0.6, 2.35, 5.1], [0.6, 2.35, 5.1], [0.35, 2.0, 6.4], [-0.35, 2.0, 6.4], [-0.62, 2.8, 4.8], [0.62, 2.8, 4.8], [0.4, 2.3, 6.1], [-0.4, 2.3, 6.1]], GLASS);
     wing(b, 0.2, 1.25, 13.5, 3.2, 1.2, 2.3, 0xe8e8e8, 255, 0.22, 0.35, true);
     for (const s of [1, -1]) { b.cyl(s * 1.6, 2.5, -4.4, 0.55, 3.0, 10, 0xe8e8e8, F.METAL, 'z'); b.cyl(s * 1.6, 2.5, -4.42, 0.42, 0.04, 10, 0x222222, 255, 'z'); b.box(s * 1.15, 2.4, -3.3, 0.6, 0.2, 1.2, 0xffffff); }
@@ -326,18 +315,6 @@ const PLANES = {
 };
 
 const BUILDERS = {
-  tank(b) {
-    b.hexa([[-1.5, 0.5, -3.3], [1.5, 0.5, -3.3], [1.5, 0.5, 3.3], [-1.5, 0.5, 3.3], [-1.6, 1.4, -3.4], [1.6, 1.4, -3.4], [1.6, 1.4, 2.6], [-1.6, 1.4, 2.6]], 0x4b5a32);
-    for (const s of [1, -1]) {
-      b.hexa([[s * 1.15 - 0.4, 0, -3.3], [s * 1.15 + 0.4, 0, -3.3], [s * 1.15 + 0.4, 0, 3.3], [s * 1.15 - 0.4, 0, 3.3], [s * 1.15 - 0.4, 0.95, -3.6], [s * 1.15 + 0.4, 0.95, -3.6], [s * 1.15 + 0.4, 0.95, 3.6], [s * 1.15 - 0.4, 0.95, 3.6]], 0x222222);
-      for (let z = -2.8; z <= 2.8; z += 0.93) b.cyl(s * 1.6, 0.42, z, 0.36, 0.05, 8, 0x3a3a3a, 255, 'x');
-    }
-  },
-  tankTurret(b) {
-    b.taper(0, 0, 0, 2.2, 2.6, 0.75, 1.8, 2.0, 0x55663a);
-    b.cyl(0, 0.4, 0.9, 0.13, 3.4, 6, 0x3c4728, 255, 'z');
-    b.box(0.5, 0.75, -0.5, 0.5, 0.25, 0.5, 0x3c4728);
-  },
   heli(b) {
     b.hexa([[-0.9, 0.45, -1.6], [0.9, 0.45, -1.6], [0.9, 0.45, 1.4], [-0.9, 0.45, 1.4], [-0.75, 2.1, -1.5], [0.75, 2.1, -1.5], [0.6, 1.9, 0.6], [-0.6, 1.9, 0.6]], 0x16233d);
     b.hexa([[-0.88, 0.5, 1.4], [0.88, 0.5, 1.4], [0.6, 0.7, 2.5], [-0.6, 0.7, 2.5], [-0.6, 1.9, 0.6], [0.6, 1.9, 0.6], [0.35, 1.3, 2.4], [-0.35, 1.3, 2.4]], GLASS);
@@ -385,49 +362,6 @@ const BUILDERS = {
     }
     b.box(0, 0.95, -3.85, 1.8, 0.04, 0.04, 0xc8ccd2, F.METAL);                             // grab rail
     b.box(0, 1.7, -0.2, 0.06, 0.06, 0.06, 0xffffff, F.EMIT); b.box(0, 1.5, -0.2, 0.03, 0.2, 0.03, 0xc8ccd2, F.METAL); // the masthead light
-  },
-  // the Flats Skiff 18 (Reel Deal): a low flats boat, centre console, a poling platform over the outboard. Bow +z.
-  skiff(b) {
-    const P = 0xffffff, WH = 0xf4f4f2, DK = 0x1a1c20, MT = 0xc8ccd2;
-    b.box(0, -0.42, -0.7, 2.1, 0.62, 4.0, P, F.PAINT);
-    b.box(0, 0.2, -0.7, 2.1, 0.22, 4.0, WH);
-    b.hexa([[-1.05, -0.42, 1.3], [1.05, -0.42, 1.3], [0.05, 0.05, 2.8], [-0.05, 0.05, 2.8], [-1.05, 0.2, 1.3], [1.05, 0.2, 1.3], [0.05, 0.3, 2.85], [-0.05, 0.3, 2.85]], P, F.PAINT);
-    b.hexa([[-1.05, 0.2, 1.3], [1.05, 0.2, 1.3], [0.05, 0.3, 2.85], [-0.05, 0.3, 2.85], [-1.05, 0.42, 1.3], [1.05, 0.42, 1.3], [0.05, 0.5, 2.9], [-0.05, 0.5, 2.9]], WH);
-    b.box(0, 0.26, -0.7, 1.9, 0.04, 3.8, 0xe8e6e0);
-    b.box(0, 0.4, -0.7, 2.14, 0.06, 4.04, DK, F.RUBBER);
-    b.box(0, 0.3, 0.1, 0.7, 0.8, 0.6, WH);                                                    // the console
-    b.box(0, 1.1, 0.36, 0.66, 0.3, 0.04, 0x9fc4d6, F.GLASS);
-    b.cyl(0, 1.0, -0.22, 0.16, 0.04, 12, DK, F.RUBBER, 'z');
-    b.box(0, 0.3, -0.75, 0.8, 0.45, 0.5, 0xffffff); b.box(0, 0.74, -0.75, 0.82, 0.04, 0.52, 0x2f6f5e); // cooler seat
-    for (const x of [-0.42, 0.42]) for (const z of [-2.15, -2.75]) b.box(x, 0.42, z, 0.05, 1.0, 0.05, MT, F.METAL);
-    b.box(0, 1.4, -2.45, 1.0, 0.05, 0.75, MT, F.METAL);                                        // poling platform
-    b.box(0, 0.3, -2.9, 0.4, 0.7, 0.45, DK, F.METAL); b.box(0, -0.55, -2.93, 0.12, 0.9, 0.2, 0x2a2e33, F.METAL);
-    for (const x of [-0.3, 0.3]) b.box(x, 0.9, 0.42, 0.03, 1.6, 0.03, 0x222222, F.METAL);          // rods in the holders
-  },
-  // the Conch Republic 38 (Reel Deal): a sportfisher with a cabin, a flybridge (the helm is up top), a tuna tower,
-  // outriggers and a fighting chair in the cockpit. Bow +z.
-  sportfish(b) {
-    const P = 0xffffff, WH = 0xf4f4f2, DK = 0x1a1c20, MT = 0xc8ccd2, TEAK = 0xb08a5a;
-    b.box(0, -0.6, -1.4, 3.8, 1.1, 8.8, P, F.PAINT);
-    b.box(0, 0.5, -1.4, 3.8, 0.7, 8.8, WH);
-    b.hexa([[-1.9, -0.6, 3.0], [1.9, -0.6, 3.0], [0.08, 0.2, 5.8], [-0.08, 0.2, 5.8], [-1.9, 0.5, 3.0], [1.9, 0.5, 3.0], [0.08, 0.7, 5.9], [-0.08, 0.7, 5.9]], P, F.PAINT);
-    b.hexa([[-1.9, 0.5, 3.0], [1.9, 0.5, 3.0], [0.08, 0.7, 5.9], [-0.08, 0.7, 5.9], [-1.9, 1.2, 3.0], [1.9, 1.2, 3.0], [0.08, 1.35, 6.0], [-0.08, 1.35, 6.0]], WH);
-    b.box(0, 1.15, -1.4, 3.86, 0.08, 8.86, DK, F.RUBBER);
-    b.box(0, 0.55, -4.0, 3.4, 0.05, 3.4, TEAK);                                               // the cockpit
-    b.box(0, 1.2, -0.3, 3.4, 1.6, 4.4, WH);                                                   // the cabin
-    b.box(0, 2.0, -0.3, 3.44, 0.5, 3.6, 0x1c2a36, F.GLASS);
-    b.box(0, 2.0, 1.93, 2.6, 0.55, 0.04, 0x1c2a36, F.GLASS);
-    b.box(0, 2.8, -0.6, 3.0, 0.15, 3.2, WH);                                                  // the flybridge
-    b.box(0, 2.95, 0.5, 1.6, 0.6, 0.5, WH); b.cyl(0, 3.6, 0.2, 0.18, 0.04, 12, DK, F.RUBBER, 'z');
-    b.box(0, 2.95, -0.3, 1.0, 0.4, 0.5, 0xe8e2d6); b.box(0, 3.35, -0.58, 1.0, 0.5, 0.1, 0xe8e2d6);
-    for (const x of [-1.45, 1.45]) for (const z of [-2.1, 0.9]) b.box(x, 2.95, z, 0.06, 0.8, 0.06, MT, F.METAL); // bridge rails
-    b.box(0, 3.72, -0.6, 2.96, 0.05, 3.06, MT, F.METAL);
-    for (const x of [-0.9, 0.9]) for (const z of [-1.4, 0.2]) b.box(x, 3.75, z, 0.07, 2.6, 0.07, MT, F.METAL); // the tuna tower
-    b.box(0, 6.35, -0.6, 2.0, 0.06, 1.8, MT, F.METAL);
-    for (const s of [-1, 1]) { b.push(new THREE.Matrix4().makeTranslation(s * 1.5, 2.9, -0.8).multiply(new THREE.Matrix4().makeRotationZ(-s * 0.55))); b.cyl(0, 0, 0, 0.04, 7.5, 4, MT, F.METAL); b.pop(); }
-    b.cyl(0, 0.6, -4.3, 0.12, 0.7, 8, MT, F.METAL); b.box(0, 1.3, -4.3, 0.8, 0.15, 0.7, 0xe8e2d6); b.box(0, 1.45, -4.66, 0.8, 0.6, 0.1, 0xe8e2d6); // fighting chair
-    b.box(0, 0.0, -5.95, 3.4, 0.1, 0.5, TEAK);                                                // swim platform
-    b.box(0, 3.2, 1.2, 0.06, 0.06, 0.06, 0xffffff, F.EMIT);
   },
   // the Halcyon AH-4: an executive helicopter you can fly (paint = the lower body + tail). +z is the nose.
   // See-through cabin with four seats (pilot front right, like VEH.halcyon.seat).
@@ -487,119 +421,6 @@ const BUILDERS = {
   parcel(b) { b.box(0, 0, 0, 0.6, 0.45, 0.6, 0xc49a6c); b.box(0, 0.452, 0, 0.62, 0.02, 0.1, 0xff8a00); },
 };
 
-// ---------------------------------------------------------------- bikes
-function bikeBase(b, o) {
-  const wb = o.wb || 1.4, r = o.r || 0.33, w = o.tw || 0.12;
-  const fz = wb / 2, rz = -wb / 2;
-  if (b.bikeWheels) { // drawn separately so they can spin (and the front one steer)
-    b.bikeWheels.push({ z: fz, r, w, front: true }, { z: rz, r, w: w + 0.04, front: false });
-    return { fz, rz, r };
-  }
-  b.cyl(-w / 2, r, fz, r, w, 10, 0x151515, 255, 'x'); b.cyl(-w / 2 - 0.01, r, fz, r * 0.55, w + 0.02, 6, 0x9a9a9a, 255, 'x');
-  b.cyl(-w / 2, r, rz, r, w + 0.04, 10, 0x151515, 255, 'x'); b.cyl(-w / 2 - 0.01, r, rz, r * 0.55, w + 0.06, 6, 0x9a9a9a, 255, 'x');
-  return { fz, rz, r };
-}
-// one bike wheel about its own axle (axis x): tyre, hub, and spokes on both sides so you can see it turn
-function bikeWheelGeo(r, w) {
-  const b = new GeoBuilder();
-  b.cyl(-w / 2, 0, 0, r, w, 12, 0x151515, F.RUBBER, 'x');
-  b.cyl(-w / 2 - 0.01, 0, 0, r * 0.58, w + 0.02, 8, 0x9a9a9a, F.METAL, 'x');
-  for (const s of [1, -1]) {
-    const xs = s * (w / 2 + 0.014);
-    for (let k = 0; k < 3; k++) {
-      b.push(new THREE.Matrix4().makeRotationX(k * Math.PI / 3));
-      b.box(xs, -r * 0.55, -r * 0.05, 0.006, r * 1.1, r * 0.1, 0x2a2a2a, F.METAL);
-      b.pop();
-    }
-  }
-  return b.build();
-}
-const BIKES = {
-  scooter(b) {
-    const { fz, rz, r } = bikeBase(b, { wb: 1.25, r: 0.25, tw: 0.11 });
-    b.box(0, 0.32, -0.15, 0.36, 0.1, 0.8, 0xffffff, F.PAINT); // floor
-    b.hexa([[-0.22, 0.25, -0.75], [0.22, 0.25, -0.75], [0.22, 0.25, -0.15], [-0.22, 0.25, -0.15], [-0.2, 0.75, -0.8], [0.2, 0.75, -0.8], [0.2, 0.7, -0.2], [-0.2, 0.7, -0.2]], 0xffffff, F.PAINT);
-    b.box(0, 0.75, -0.45, 0.3, 0.1, 0.6, 0x222222);
-    b.hexa([[-0.2, 0.25, 0.25], [0.2, 0.25, 0.25], [0.2, 0.25, 0.45], [-0.2, 0.25, 0.45], [-0.18, 1.0, 0.38], [0.18, 1.0, 0.38], [0.18, 1.0, 0.52], [-0.18, 1.0, 0.52]], 0xffffff, F.PAINT);
-    b.box(0, 1.0, 0.45, 0.62, 0.05, 0.05, 0x333333);
-    b.box(0, 0.92, 0.55, 0.14, 0.1, 0.04, HEAD, F.EMIT);
-    b.box(0, 0.55, -0.82, 0.12, 0.08, 0.04, TAIL, F.EMIT);
-    return { seatY: 0.8, seatZ: -0.45, barY: 1.0, barZ: 0.42, fz, rz, r };
-  },
-  dirt(b) {
-    const { fz, rz, r } = bikeBase(b, { wb: 1.45, r: 0.36, tw: 0.11 });
-    b.box(0, 0.45, -0.05, 0.16, 0.3, 0.9, 0x333333);
-    b.hexa([[-0.15, 0.7, -0.75], [0.15, 0.7, -0.75], [0.15, 0.75, 0.3], [-0.15, 0.75, 0.3], [-0.14, 0.92, -0.75], [0.14, 0.92, -0.75], [0.16, 1.0, 0.25], [-0.16, 1.0, 0.25]], 0xffffff, F.PAINT);
-    b.box(0, 0.9, -0.95, 0.18, 0.05, 0.5, 0xffffff, F.PAINT);
-    b.hexa([[-0.06, 0.4, 0.66], [0.06, 0.4, 0.66], [0.06, 0.4, 0.74], [-0.06, 0.4, 0.74], [-0.06, 1.15, 0.38], [0.06, 1.15, 0.38], [0.06, 1.15, 0.46], [-0.06, 1.15, 0.46]], 0xb0b0b0);
-    b.box(0, 0.75, 0.72, 0.18, 0.04, 0.35, 0xffffff, F.PAINT);
-    b.box(0, 1.15, 0.4, 0.75, 0.04, 0.04, 0x222222);
-    b.box(0.12, 0.45, -0.6, 0.07, 0.07, 0.55, 0x888888);
-    return { seatY: 0.98, seatZ: -0.3, barY: 1.15, barZ: 0.4, fz, rz, r };
-  },
-  sport(b) {
-    const { fz, rz, r } = bikeBase(b, { wb: 1.42, r: 0.32, tw: 0.16 });
-    b.box(0, 0.35, 0, 0.22, 0.35, 0.9, 0x2a2a2a);
-    b.hexa([[-0.24, 0.35, -0.2], [0.24, 0.35, -0.2], [0.24, 0.35, 0.75], [-0.24, 0.35, 0.75], [-0.18, 0.85, -0.15], [0.18, 0.85, -0.15], [0.12, 1.12, 0.55], [-0.12, 1.12, 0.55]], 0xffffff, F.PAINT);
-    b.hexa([[-0.12, 1.05, 0.5], [0.12, 1.05, 0.5], [0.12, 1.05, 0.62], [-0.12, 1.05, 0.62], [-0.1, 1.22, 0.38], [0.1, 1.22, 0.38], [0.1, 1.22, 0.45], [-0.1, 1.22, 0.45]], GLASS);
-    b.hexa([[-0.15, 0.75, -0.85], [0.15, 0.75, -0.85], [0.15, 0.75, -0.15], [-0.15, 0.75, -0.15], [-0.1, 0.95, -0.85], [0.1, 0.95, -0.85], [0.15, 0.88, -0.15], [-0.15, 0.88, -0.15]], 0xffffff, F.PAINT);
-    b.box(0, 0.88, -0.35, 0.26, 0.06, 0.4, 0x111111);
-    b.box(0, 0.75, 0.75, 0.2, 0.08, 0.04, HEAD, F.EMIT);
-    b.box(0, 0.85, -0.87, 0.14, 0.06, 0.03, TAIL, F.EMIT);
-    b.box(0.14, 0.5, -0.65, 0.1, 0.1, 0.45, 0x999999);
-    return { seatY: 0.95, seatZ: -0.35, barY: 1.0, barZ: 0.35, fz, rz, r, tuck: true };
-  },
-  naked(b) {
-    const { fz, rz, r } = bikeBase(b, { wb: 1.4, r: 0.32, tw: 0.15 });
-    b.box(0, 0.35, 0, 0.24, 0.38, 0.75, 0x444444);
-    b.hexa([[-0.2, 0.72, -0.15], [0.2, 0.72, -0.15], [0.2, 0.72, 0.45], [-0.2, 0.72, 0.45], [-0.17, 1.0, -0.1], [0.17, 1.0, -0.1], [0.15, 1.02, 0.4], [-0.15, 1.02, 0.4]], 0xffffff, F.PAINT);
-    b.box(0, 0.86, -0.45, 0.24, 0.08, 0.5, 0x111111);
-    b.box(0, 0.86, -0.8, 0.16, 0.05, 0.3, 0xffffff, F.PAINT);
-    b.hexa([[-0.06, 0.35, 0.63], [0.06, 0.35, 0.63], [0.06, 0.35, 0.72], [-0.06, 0.35, 0.72], [-0.06, 1.05, 0.42], [0.06, 1.05, 0.42], [0.06, 1.05, 0.5], [-0.06, 1.05, 0.5]], 0xffcc00);
-    b.box(0, 1.08, 0.42, 0.72, 0.04, 0.04, 0x222222);
-    b.cyl(0, 0.95, 0.56, 0.1, 0.05, 8, HEAD, F.EMIT, 'z');
-    b.box(0.13, 0.4, -0.6, 0.09, 0.09, 0.6, 0x999999);
-    return { seatY: 0.95, seatZ: -0.4, barY: 1.08, barZ: 0.42, fz, rz, r };
-  },
-  chopper(b) {
-    const { fz, rz, r } = bikeBase(b, { wb: 1.85, r: 0.34, tw: 0.16 });
-    b.box(0, 0.32, -0.25, 0.3, 0.45, 0.6, 0x9a9a9a);
-    b.hexa([[-0.18, 0.75, -0.05], [0.18, 0.75, -0.05], [0.18, 0.75, 0.5], [-0.18, 0.75, 0.5], [-0.16, 0.95, 0.0], [0.16, 0.95, 0.0], [0.14, 0.98, 0.45], [-0.14, 0.98, 0.45]], 0xffffff, F.PAINT);
-    b.box(0, 0.68, -0.45, 0.34, 0.1, 0.45, 0x2a1a10);
-    b.box(0, 0.75, -0.72, 0.3, 0.45, 0.06, 0x2a1a10);
-    b.hexa([[-0.05, 0.3, 0.88], [0.05, 0.3, 0.88], [0.05, 0.3, 0.96], [-0.05, 0.3, 0.96], [-0.05, 1.2, 0.45], [0.05, 1.2, 0.45], [0.05, 1.2, 0.53], [-0.05, 1.2, 0.53]], 0xd0d0d0);
-    b.box(0, 1.35, 0.42, 0.8, 0.05, 0.05, 0xd0d0d0);
-    for (const s of [1, -1]) b.box(s * 0.38, 1.18, 0.42, 0.05, 0.22, 0.05, 0xd0d0d0);
-    b.cyl(0, 1.05, 0.6, 0.12, 0.06, 8, HEAD, F.EMIT, 'z');
-    b.box(0.16, 0.35, -0.75, 0.08, 0.08, 0.8, 0xd0d0d0);
-    return { seatY: 0.75, seatZ: -0.45, barY: 1.35, barZ: 0.42, fz, rz, r, chopper: true };
-  },
-  superbike(b) {
-    const s = BIKES.sport(b);
-    b.box(0, 1.0, -0.7, 0.36, 0.04, 0.12, 0xffffff, F.PAINT);
-    for (const x of [0.14, -0.14]) b.box(x, 0.52, -0.55, 0.1, 0.1, 0.5, 0x333333);
-    b.box(0, 0.6, 0.2, 0.5, 0.03, 0.7, 0x00e5ff, F.EMIT, { top: false });
-    return s;
-  },
-  bmx(b) {
-    const { fz, rz, r } = bikeBase(b, { wb: 1.0, r: 0.3, tw: 0.06 });
-    b.hexa([[-0.03, 0.3, -0.5], [0.03, 0.3, -0.5], [0.03, 0.3, -0.42], [-0.03, 0.3, -0.42], [-0.03, 0.8, -0.2], [0.03, 0.8, -0.2], [0.03, 0.8, -0.12], [-0.03, 0.8, -0.12]], 0xffffff, F.PAINT);
-    b.box(0, 0.72, 0.0, 0.05, 0.05, 0.45, 0xffffff, F.PAINT);
-    b.box(0, 0.4, 0.0, 0.05, 0.05, 0.45, 0xffffff, F.PAINT);
-    b.hexa([[-0.03, 0.3, 0.46], [0.03, 0.3, 0.46], [0.03, 0.3, 0.52], [-0.03, 0.3, 0.52], [-0.03, 1.0, 0.25], [0.03, 1.0, 0.25], [0.03, 1.0, 0.31], [-0.03, 1.0, 0.31]], 0x777777);
-    b.box(0, 1.0, 0.25, 0.6, 0.04, 0.04, 0x222222);
-    b.box(0, 0.82, -0.2, 0.12, 0.05, 0.25, 0x111111);
-    return { seatY: 0.85, seatZ: -0.25, barY: 1.0, barZ: 0.27, fz, rz, r, pedal: true };
-  },
-  policebike(b) {
-    const s = BIKES.naked(b);
-    b.box(0, 1.15, 0.3, 0.36, 0.08, 0.06, 0x2060ff, F.EMIT);
-    b.box(0.2, 0.55, -0.75, 0.22, 0.32, 0.4, 0xf2f2f2);
-    b.box(-0.2, 0.55, -0.75, 0.22, 0.32, 0.4, 0xf2f2f2);
-    return s;
-  },
-};
-
 // geometry cache
 const GEO = {};
 const BIKE_INFO = {};
@@ -643,8 +464,10 @@ function wheelGeo(wd, left) {
 export function vehicleGeo(name) {
   if (CARS.has(name)) return CARS.body(name, 0);
   if (GEO[name]) return GEO[name];
+  const K = KIT.bike(name); if (K) { BIKE_INFO[name] = K.info; WHEELSETS[name] = K.wheels; return (GEO[name] = K.geo); }
   const b = new GeoBuilder();
-  if (PLANES[name]) {
+  if (KIT.build[name]) KIT.build[name](b);
+  else if (PLANES[name]) {
     if (name !== 'prop') b.parts = { wingL: new GeoBuilder(), wingR: new GeoBuilder(), gear: new GeoBuilder(), gearTop: 0 };
     PLANES[name](b);
     if (b.parts) PLANEPARTS[name] = { wingL: b.parts.wingL.build(), wingR: b.parts.wingR.build(), gear: b.parts.gear.build(), gearTop: b.parts.gearTop };
@@ -659,11 +482,6 @@ export function vehicleGeo(name) {
       return { key: geos[k].key, pivot: [wd.x, wd.y, wd.z], front: wd.z > 0, left, r: wd.r, geo: geos[k].geo };
     });
   }
-  else if (BIKES[name]) {
-    b.bikeWheels = [];
-    BIKE_INFO[name] = BIKES[name](b);
-    WHEELSETS[name] = b.bikeWheels.map((wd) => ({ key: name + (wd.front ? ':bwF' : ':bwR'), pivot: [0, wd.r, wd.z], front: wd.front, left: false, r: wd.r, geo: bikeWheelGeo(wd.r, wd.w) }));
-  }
   else throw new Error('no model ' + name);
   GEO[name] = b.build();
   return GEO[name];
@@ -673,7 +491,7 @@ export function bikeInfo(name) {
   vehicleGeo(name);
   const o = MODELS[name] && MODELS[name].bike;
   if (!o) return BIKE_INFO[name];
-  return BIKE_INFO['_m:' + name] || (BIKE_INFO['_m:' + name] = Object.assign({}, BIKE_INFO[name], o));
+  return BIKE_INFO['_m:' + name] || (BIKE_INFO['_m:' + name] = KIT.fit(Object.assign({}, BIKE_INFO[name], o, { grip: [0.36, o.barY + 0.02, o.barZ - 0.06], peg: [0.2, 0.36, 0.34], seatY: o.seatY + 0.08, head: [o.barY - 0.2, o.barZ + 0.1, 0.5], lean: 0.04 })));
 }
 
 // police light bar for the imported police car (flashing done via a second instanced mesh)

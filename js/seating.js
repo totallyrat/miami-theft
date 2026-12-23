@@ -5,6 +5,7 @@
 import * as THREE from './three.js';
 import { G, clamp, lerp } from './game.js';
 import { car, doorOfSeat, steerR } from './cars.js';
+import { steerMatrix } from './craft.js';
 
 const _m = new THREE.Matrix4(), _v = new THREE.Vector3(), _e = new THREE.Euler(), _q = new THREE.Quaternion(), _qy = new THREE.Quaternion(), _hip = new THREE.Vector3(), _Y = new THREE.Vector3(0, 1, 0);
 const ease = (k) => { k = clamp(k, 0, 1); return k * k * (3 - 2 * k); };
@@ -86,6 +87,44 @@ export function sit(c, v, seat) {
     t.set(lerp(t.x, tx, k), lerp(t.y, ty, k) + Math.sin(k * Math.PI) * 0.05, lerp(t.z, tz, k), 1);
   }
   if (P.aim) I.hR.w = 0;
+}
+
+// ---------------------------------------------------------------- bikes: hands on the grips (they turn with the bars), feet on the pegs,
+// one foot down when it stands still. The one on the back sits up and holds on to the rider.
+const _sm = new THREE.Matrix4(), _bv = new THREE.Vector3(), _bq = new THREE.Quaternion();
+function onGrip(t, M, b, S, s, w) { _bv.set(s * b.grip[0], b.grip[1] + 0.01, b.grip[2] - 0.02); if (S) _bv.applyMatrix4(S); aim(t, M, _bv.x, _bv.y, _bv.z, w); }
+function hold(c, v, M, hx, hy, hz, yaw) { // hips in bike space, the body tilting with the bike
+  const P = c.pose; _bv.set(hx, hy, hz).applyMatrix4(M); _bq.setFromRotationMatrix(M); if (yaw) _bq.multiply(_qy.setFromAxisAngle(_Y, yaw));
+  _e.setFromQuaternion(_bq, 'YXZ'); _hip.set(0, c.model_hipY, 0).applyQuaternion(_bq); c.x = _bv.x - _hip.x; c.y = _bv.y - _hip.y; c.z = _bv.z - _hip.z; c.yaw = _e.y; P.rootPitch = _e.x; P.rootRoll = _e.z; P.rootX = P.rootY = P.rootZ = 0;
+}
+const crankAt = (b, a, s) => [s * 0.115, b.crank[0] + Math.cos(a) * b.crank[2] * s + 0.03, b.crank[1] + Math.sin(a) * b.crank[2] * s];
+export function straddle(c, v, back = false) {
+  const b = v.bike, P = c.pose, M = v.bodyMatrix(_m), S = steerMatrix(b, v.barAngle(), _sm), sp = Math.abs(v.speed || 0), I = ikOf(P);
+  P.state = 'bike'; P.sitBlend = 1; P.mount = 0; P.pedal = false; P.tuck = 0;
+  if (back) {
+    hold(c, v, M, 0, b.seatY + 0.07, b.seatZ - 0.33, 0); I.lean = (b.lean || 0.2) * 0.75;
+    aim(I.hL, M, 0.17, b.seatY + 0.2, b.seatZ + 0.05, 1); aim(I.hR, M, -0.17, b.seatY + 0.2, b.seatZ + 0.05, 1); const p = b.peg || [0.12, 0.3, -0.3]; aim(I.fL, M, p[0] + 0.02, p[1] + 0.1, p[2] - 0.24, 1); aim(I.fR, M, -p[0] - 0.02, p[1] + 0.1, p[2] - 0.24, 1); return;
+  }
+  const tuck = b.tuck ? clamp(sp / 45, 0, 1) * 0.16 : 0; hold(c, v, M, 0, b.seatY, b.seatZ, 0);
+  I.lean = (b.lean || 0) + tuck + clamp(v.wheelie || 0, -0.3, 0.6) * 0.45; I.twist = (v.steerVis || 0) * 0.2; I.roll = -(v.roll || 0) * 0.18;
+  onGrip(I.hL, M, b, S, 1, 1); onGrip(I.hR, M, b, S, -1, 1);
+  if (b.crank) { const a = (v.spinR || 0) * b.crank[3], l = crankAt(b, a, 1), r = crankAt(b, a, -1); aim(I.fL, M, l[0], l[1], l[2], 1); aim(I.fR, M, r[0], r[1], r[2], 1); }
+  else { const p = b.peg; aim(I.fL, M, p[0], p[1] + 0.03, p[2] + 0.02, 1); aim(I.fR, M, -p[0], p[1] + 0.03, p[2] + 0.02, 1); }
+  // standing still: the left foot goes down
+  const want = sp < 1.1 && v.grounded !== false && !(v.fallen > 0) && Math.abs(v.wheelie || 0) < 0.05 ? 1 : 0; if (v._footF !== G.frame) { v._footF = G.frame; v._foot = lerp(v._foot === undefined ? want : v._foot, want, 0.12); }
+  const d = ease(v._foot || 0); if (d > 0.01) { const x = I.fL.x, y = I.fL.y, z = I.fL.z; _bv.set(0.3, 0, b.seatZ + 0.2).applyMatrix4(M); I.fL.set(lerp(x, _bv.x, d), lerp(y, (v.y || 0) + 0.03, d), lerp(z, _bv.z, d), 1); }
+  if (P.aim) I.hR.w = 0;
+}
+// swinging a leg over: k 0 = standing beside it on the left, 1 = in the saddle
+export function mount(c, v, k) {
+  const b = v.bike, P = c.pose, M = v.bodyMatrix(_m), S = steerMatrix(b, v.barAngle(), _sm), H = c.model_hipY, sy = b.seatY, sz = b.seatZ, p = b.peg || [0.12, b.crank ? b.crank[0] : 0.3, 0];
+  // the bike leans on its stand while you climb on: feet stay on the ground (world height)
+  hold(c, v, M, track([[0, 0.5], [0.35, 0.3], [0.7, 0.03], [1, 0]], k), track([[0, H], [0.45, Math.max(sy, H) + 0.05], [0.75, sy + 0.05], [1, sy]], k), track([[0, sz + 0.12], [0.5, sz + 0.06], [1, sz]], k), track([[0, -0.75], [0.35, -0.35], [0.8, 0], [1, 0]], k));
+  const I = ikOf(P), up = span(k, 0, 0.5); P.rootRoll *= up; P.state = 'bike'; P.sitBlend = span(k, 0.1, 0.8); P.mount = 0; P.pedal = false; P.aim = false; c.hidden = false;
+  I.lean = track([[0, 0.05], [0.4, 0.42], [1, b.lean || 0]], k); I.roll = Math.sin(clamp(k / 0.8, 0, 1) * Math.PI) * 0.16;
+  onGrip(I.hL, M, b, S, 1, span(k, 0, 0.22)); onGrip(I.hR, M, b, S, -1, span(k, 0.3, 0.62));
+  _bv.set(0.34, 0, sz + 0.2).applyMatrix4(M); I.fL.set(_bv.x, (v.y || 0) + 0.03, _bv.z, 1);
+  aim(I.fR, M, track([[0, 0.5], [0.22, 0.34], [0.46, 0.02], [0.68, -0.3], [1, -p[0]]], k), track([[0, 0.03], [0.22, 0.4], [0.46, sy + 0.2], [0.68, sy - 0.1], [1, p[1] + 0.03]], k), track([[0, sz + 0.05], [0.22, sz - 0.35], [0.46, sz - 0.5], [0.68, sz - 0.25], [1, p[2]]], k), 1);
 }
 
 // between standing in the opening (k = 0) and sitting (k = 1)

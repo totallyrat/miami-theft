@@ -5,7 +5,7 @@ import * as THREE from './three.js';
 import { G, bus, dist, clamp, angDiff, rand } from './game.js';
 import { Character } from './characters.js';
 import { seatsShow } from './vehicles.js';
-import { sit as sitIn } from './seating.js';
+import { sit as sitIn, straddle } from './seating.js';
 
 const _m = new THREE.Matrix4(), _v = new THREE.Vector3();
 
@@ -122,6 +122,7 @@ export function placePassenger(c, v, idx) {
   if (v.kind === 'car' && !v.def.open) { // cars: hips, hands and feet each have their place (seating.js)
     c.hidden = false; c.vx = v.vx; c.vz = v.vz; Object.assign(c.pose, { steer: 0, tuck: 0, pedal: false, aim: false }); sitIn(c, v, idx); return;
   }
+  if (v.kind === 'bike') { c.hidden = false; c.vx = v.vx; c.vz = v.vz; Object.assign(c.pose, { steer: 0, aim: false }); straddle(c, v, true); return; }
   const st = seatFor(v, idx);
   v.bodyMatrix(_m);
   _v.set(st.pos[0], st.pos[1], st.pos[2]).applyMatrix4(_m);

@@ -4,7 +4,7 @@ import { G, clamp, lerp, smooth, angWrap, angDiff, bus, fmtMoney, rand } from '.
 import { Character } from './characters.js';
 import { WEAPONS } from './weapons.js';
 import { VEH } from './vehicles.js';
-import { Boarding, climb, grab, reach, standAt, stepAt, sit } from './seating.js';
+import { Boarding, mount, climb, grab, reach, standAt, stepAt, sit } from './seating.js';
 
 const _v = new THREE.Vector3(), _d = new THREE.Vector3(), _hand = new THREE.Vector3();
 
@@ -379,7 +379,7 @@ export class Player {
       return;
     }
     if (tr.type === 'enter') {
-      const isCar = v.kind === 'car', [dx, dz] = isCar ? (v.hasDoor ? standAt(v, -1) : stepAt(v, -1, 0.5)) : v.doorPos(1);
+      const isCar = v.kind === 'car', [dx, dz] = isCar ? (v.hasDoor ? standAt(v, -1) : stepAt(v, -1, 0.5)) : v.kind === 'bike' ? [v.x + Math.cos(v.yaw) * 0.56 + Math.sin(v.yaw) * (v.bike.seatZ + 0.12), v.z - Math.sin(v.yaw) * 0.56 + Math.cos(v.yaw) * (v.bike.seatZ + 0.12)] : v.doorPos(1);
       if (tr.phase === 'walk') {
         const ex = dx - c.x, ez = dz - c.z, d = Math.hypot(ex, ez);
         if (d > 9) { this.trans = null; return; } // it drove off
@@ -425,8 +425,9 @@ export class Player {
         return;
       }
       // sliding into the seat / swinging a leg over
-      const dur = v.kind === 'bike' ? 0.5 : 0.6;
+      const dur = v.kind === 'bike' ? 0.72 : 0.6;
       const k = Math.min(1, tr.t / dur), e = ease(k);
+      if (v.kind === 'bike') { v.roll = (v.roll || 0) * (1 - Math.min(1, dt * 7)); mount(c, v, k); if (k >= 1) { this.trans = null; this.enterVehicle(v); } return; }
       v.placeDriver(c); // where the seat is
       const f = tr.from;
       c.x = f.x + (c.x - f.x) * e; c.y = f.y + (c.y - f.y) * e; c.z = f.z + (c.z - f.z) * e;
@@ -438,9 +439,14 @@ export class Player {
       return;
     }
     // exit (the door opens first, then you climb out)
-    const dur = v.kind === 'bike' ? 0.45 : 0.55, lag = v.hasDoor ? 0.18 : 0;
+    const dur = v.kind === 'bike' ? 0.6 : 0.55, lag = v.hasDoor ? 0.18 : 0;
     const k = clamp((tr.t - lag) / dur, 0, 1), e = ease(k);
     const S = tr.seat, D = tr.door;
+    if (v.kind === 'bike' && k < 1) { v.roll = (v.roll || 0) + ((v.fallen > 0 ? v.roll : 0.25) - (v.roll || 0)) * Math.min(1, dt * 6); mount(c, v, 1 - k); return; }
+    if (v.kind === 'bike' && tr.t < dur + 0.26) { // a step away from it
+      if (!tr.off) tr.off = { x: c.x, z: c.z }; const a = ease((tr.t - dur) / 0.26); P.state = 'stand'; P.rootPitch = P.rootRoll = P.rootY = 0; c.y = Math.max(G.map.groundY(D.x, D.z), v.y);
+      c.x = tr.off.x + (D.x - tr.off.x) * a; c.z = tr.off.z + (D.z - tr.off.z) * a; c.vx = (D.x - tr.off.x) * 2.5; c.vz = (D.z - tr.off.z) * 2.5; c.animate(dt); return;
+    }
     const gy = Math.max(G.map.groundY(D.x, D.z), v.y);
     c.x = S.x + (D.x - S.x) * e; c.z = S.z + (D.z - S.z) * e;
     c.y = S.y + (gy - S.y) * e;
