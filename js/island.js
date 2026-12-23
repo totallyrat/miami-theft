@@ -15,7 +15,7 @@ import { PORT, ISLAND } from './map.js';
 import { text, textPx } from './archi.js';
 import { box, wall, solid, sign, lamp, shell } from './casinobh.js';
 
-const SANDC = 0xe8d39c, GRASS = 0x5f9649, PAVE = 0xd9d2c2, ASPH = 0x34373c, WOOD = 0x8a6a48;
+const SANDC = 0xe8d39c, GRASS = 0x5f9649, PAVE = 0xd9d2c2, ASPH = 0x3d3c39, WOOD = 0x8a6a48;
 const WHITE = 0xf1eee6, HULL = 0x1c1f24, ROCK = 0x5b554c, ROCK2 = 0x6d665b, GREENS = [0x2f5e2a, 0x3a6b30, 0x2a4f26, 0x4a7a35];
 
 // a quad that faces up (flips its winding if it has to)

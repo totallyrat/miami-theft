@@ -18,7 +18,7 @@ import { buildAirport } from './airport.js';
 
 const CHUNK = 200;
 const CELL = 20;
-const ASPHALT = 0x3b3e44, WALK = 0xb9b5ad, CURB = 0x8d8a84, GRASS = 0x5f9e4c, SANDC = 0xf0dca6, CONCRETE = 0xa7a39b;
+const ASPHALT = 0x444340, WALK = 0xb9b5ad, CURB = 0x8d8a84, GRASS = 0x5f9e4c, SANDC = 0xf0dca6, CONCRETE = 0xa7a39b;
 const ROOF = 0x6b6e73;
 export function groundKind(c) {
   const r = c >> 16 & 255, g = c >> 8 & 255, b = c & 255, l = (r + g + b) / 3, sat = Math.max(r, g, b) - Math.min(r, g, b);

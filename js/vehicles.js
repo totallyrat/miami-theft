@@ -353,14 +353,15 @@ export class Vehicle {
     // steering with less lock at speed; the tyres only give so much sideways grip (past that you understeer)
     const steerMax = d.steer * s.steerMul / (1 + av * 0.045);
     let target = -(vF / this.wheelbase) * Math.tan(this.steerS * steerMax);
-    const latMax = s.grip * 9.81 * (c.handbrake ? 1.35 : 1.05);
+    const wet = this.driver && this.driver.isPlayer && G.weather ? G.weather.grip : 1; // wet roads slide a bit more
+    const latMax = s.grip * 9.81 * (c.handbrake ? 1.35 : 1.05) * wet;
     if (av > 2) target = clamp(target, -latMax / av, latMax / av);
     const yk = 11 * clamp(1250 / s.mass, 0.55, 1.25); // heavier cars take longer to turn in
     this.yawRate = smooth(this.yawRate, target, c.handbrake ? 5 : yk, dt);
-    let gripK = 1;
+    let gripK = wet;
     if (this.lostWheels && this.lostWheels.size) {
       // scraping on a bare hub: less grip, lots of drag, it pulls towards the missing corner, sparks
-      gripK = Math.pow(0.65, this.lostWheels.size);
+      gripK *= Math.pow(0.65, this.lostWheels.size);
       vF -= Math.sign(vF) * Math.min(Math.abs(vF), 3.2 * this.lostWheels.size * dt);
       for (const k of this.lostWheels) this.yawRate += (k[1] === 'L' ? 1 : -1) * Math.min(av, 18) * 0.01 * dt * 60 * 0.02;
       if (av > 3 && Math.random() < dt * 25 && G.weapons) G.weapons.emit(this.x, this.y + 0.2, this.z, (Math.random() - 0.5) * 3, 2, (Math.random() - 0.5) * 3, 0.5, 1, 0.8, 0.3, 0.1, 0.25, -6, 0.6);
@@ -1178,7 +1179,7 @@ export class VehicleRenderer {
     const brake = v.driver && (v.ctrl.handbrake || v.ctrl.throttle * v.speed < -0.2 || (v.brain && Math.abs(v.speed) < 0.4)) ? 1 : 0;
     if ((!on && !brake) || d2 > 240 * 240) return;
     const e = this.m.elements, dx = this.cam.x - e[12], dz = this.cam.z - e[14], l = Math.hypot(dx, dz) || 1, face = (e[8] * dx + e[10] * dz) / l;
-    const put = (p, s, size, r, g, b) => { const x = p[0] * s; G.glow.add(e[0] * x + e[4] * p[1] + e[8] * p[2] + e[12], e[1] * x + e[5] * p[1] + e[9] * p[2] + e[13], e[2] * x + e[6] * p[1] + e[10] * p[2] + e[14], size, r, g, b); };
+    const put = (p, s, size, r, g, b) => { const x = p[0] * s * 0.9; G.glow.add(e[0] * x + e[4] * p[1] + e[8] * p[2] + e[12], e[1] * x + e[5] * p[1] + e[9] * p[2] + e[13], e[2] * x + e[6] * p[1] + e[10] * p[2] + e[14], size, r, g, b); };
     if (on && face > 0.08) { const a = on * Math.min(1, (face - 0.08) * 1.6); for (const s of [1, -1]) put(c.head, s, 0.24 + Math.min(0.75, l * 0.012) * a, 1.0 * a, 0.93 * a, 0.76 * a); }
     if (face < -0.08) { const a = Math.min(1, (-face - 0.08) * 1.8) * (brake ? 0.55 + 0.45 * on : 0.4 * on); if (a > 0.02) for (const s of [1, -1]) put(c.tail, s, (brake ? 0.26 : 0.18) + Math.min(0.3, l * 0.006), 1.25 * a, 0.08 * a, 0.07 * a); }
   }

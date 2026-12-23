@@ -159,7 +159,7 @@ export class Net {
     const was = this.connected;
     this.connected = false;
     for (const id of [...this.remotes.keys()]) this.removeRemote(id);
-    this.clearProxies(); this.authority = null;
+    this.clearProxies(); this.authority = null; if (G.weather) G.weather.unfollow();
     clearInterval(this.reapT); clearInterval(this.hostWatch);
     if (this.relay) { this.relay.onclose = null; try { this.relay.close(); } catch (e) { } }
     this.relay = null; this.myRelayId = null; this.seen = null; this.sendRaw = null;
@@ -279,9 +279,11 @@ export class Net {
 
   // which interior I'm in (heist levels, bases, garages, the club) so players in the same one can see each other
   roomKey() { const I = G.player.interior; return I ? String(I.netKey || I.name || 'room').slice(0, 48) : 0; }
+  ownsClock() { for (const id of this.remotes.keys()) if (id < this.myId) return false; return true; }
   onState(m) {
     const r = this.remotes.get(m.id);
     if (!r) return;
+    if (m.w && G.weather && m.id < this.myId && Array.isArray(m.w)) G.weather.follow(m.w);
     m.rt = performance.now() / 1000;
     r.buf.push(m);
     if (r.buf.length > 20) r.buf.shift();
@@ -327,6 +329,7 @@ export class Net {
       const msg = { t: 'st', p: [f(c.x), f(c.y), f(c.z), f(c.yaw)], a: [STATES.indexOf(ps.state), f(ps.walk), f(ps.run), ps.aim ? 1 : 0, f(ps.aimPitch || 0), ps.handsUp ? 1 : 0, f(ps.fall || 0), f(ps.phase, 10), f(ps.aim ? ps.aimTwist || 0 : 0)], h: Math.round(c.health), s: G.police.stars, i: this.roomKey() };
       if (G.ride && G.ride.active) msg.r = G.ride.netField();
       if (v) msg.c = [TYPES.indexOf(v.type), v.paint.getHex(), f(v.x), f(v.y), f(v.z), f(v.yaw), f(v.wheelie), f(v.roll), f(v.pitch), v.siren ? 1 : 0, f(v.speed), v.destroyed ? 1 : 0, f(v.turret || 0)];
+      if (G.weather && this.ownsClock() && !((this.clockN = (this.clockN || 0) + 1) % 20)) msg.w = G.weather.clock();
       this.send(msg);
     }
     // interpolate remotes

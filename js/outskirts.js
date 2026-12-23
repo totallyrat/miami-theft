@@ -11,7 +11,7 @@ import { buildVossExterior } from './vossbunker.js';
 import { buildPort, buildIsland } from './island.js';
 import { text, textPx } from './archi.js';
 
-const GRASS = [0x5c9346, 0x5f9649, 0x62984a, 0x5a9044], DIRT = 0x8a7a58, SAND = 0xe8d39c, ASPH = 0x34373c, BARK = 0x5a4430;
+const GRASS = [0x5c9346, 0x5f9649, 0x62984a, 0x5a9044], DIRT = 0x8a7a58, SAND = 0xe8d39c, ASPH = 0x3d3c39, BARK = 0x5a4430;
 const GREENS = [0x2f5e2a, 0x3a6b30, 0x2a4f26, 0x4a7a35];
 // a rect with a rectangular hole cut out of it -> up to 4 rects
 function rectMinus(r, h) {

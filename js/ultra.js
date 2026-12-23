@@ -651,12 +651,13 @@ float ign(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00
 `;
 // time-of-day looks: shadow tint, highlight tint, saturation, contrast, exposure
 const LOOKS = {
-  day: { lo: [-0.004, 0.004, 0.018], hi: [0.018, 0.008, -0.012], sat: 1.1, con: 1.05, exp: 1.0 },
-  gold: { lo: [0.01, -0.004, 0.034], hi: [0.045, 0.012, -0.036], sat: 1.12, con: 1.06, exp: 1.1 },
+  day: { lo: [0.004, 0.002, 0.01], hi: [0.022, 0.012, -0.016], sat: 1.17, con: 1.1, exp: 1.2 },
+  gold: { lo: [0.01, -0.004, 0.034], hi: [0.045, 0.012, -0.036], sat: 1.16, con: 1.09, exp: 1.18 },
   night: { lo: [0.012, -0.004, 0.036], hi: [0.026, -0.006, 0.016], sat: 1.18, con: 1.1, exp: 1.5 },
   storm: { lo: [-0.006, 0.004, 0.012], hi: [-0.012, 0.004, 0.004], sat: 0.86, con: 1.03, exp: 1.08 },
   room: { lo: [0.012, 0.0, 0.012], hi: [0.02, 0.008, -0.012], sat: 1.08, con: 1.04, exp: 1.04 },
 };
+const _bounce = new THREE.Color(0.62, 0.55, 0.47);
 const mixLook = (o, L, k) => { for (let i = 0; i < 3; i++) { o.lo[i] = lerp(o.lo[i], L.lo[i], k); o.hi[i] = lerp(o.hi[i], L.hi[i], k); } o.sat = lerp(o.sat, L.sat, k); o.con = lerp(o.con, L.con, k); o.exp = lerp(o.exp, L.exp, k); };
 
 export class UltraFX {
@@ -934,8 +935,9 @@ export class UltraFX {
     // clouds take the hard light away and spread it over the sky
     this.sun.intensity = lerp(4.6, 0.6, night) * (1 - cloud * 0.88);
     this.hemi.color.copy(U.uSkyZ.value).lerp(U.uSkyH.value, 0.4);
-    this.hemi.groundColor.setRGB(0.16, 0.14, 0.13);
-    this.hemi.intensity = lerp(0.42 + cloud * 0.3, 1.5, night) + flash * 3.5;
+    // the sun bounces off pale sand and concrete: shade in Miami is warm and bright, not blue
+    const bnc = (1 - night) * (1 - cloud * 0.6); this.hemi.color.lerp(_bounce, 0.42 * bnc); this.hemi.groundColor.setRGB(0.16 + 0.34 * bnc, 0.14 + 0.27 * bnc, 0.13 + 0.17 * bnc);
+    this.hemi.intensity = lerp(1.05 + cloud * 0.1, 1.5, night) + flash * 3.5;
     // indoors: warm, even light from the ceiling no matter the time of day
     const ind = U.uIndoor.value;
     if (ind > 0.001) {

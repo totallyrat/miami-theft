@@ -71,6 +71,7 @@ import { Sea } from './sea.js';
 import { Fences } from './fences.js';
 import { Concierge } from './concierge.js';
 import { Weather } from './weather.js';
+import { Blobs } from './blob.js';
 import { Glow } from './glow.js';
 
 const $ = (id) => document.getElementById(id);
@@ -121,6 +122,7 @@ async function boot() {
   G.vehicles = new Vehicles(R.scene);
   G.wake = new Wake();                   // boat wakes on the water
   G.weapons = new Weapons(R.scene);
+  if (!R.ultra) G.blobs = new Blobs(R.scene);
   if (R.q.name !== 'Low') G.skids = new SkidMarks(R.scene);
   G.player = new Player(G.save.data.look);
   G.npc = new NPCs();
@@ -442,6 +444,7 @@ function frame(now) {
   for (const c of all) cr.push(c);
   cr.end();
   G.vehicles.render(G.camera, dt);
+  if (G.blobs) G.blobs.update(all);
   if (G.skids) G.skids.update();
   if (G.lights) G.lights.render(R.scene);
   G.minimap.update(dt);
@@ -450,8 +453,8 @@ function frame(now) {
   G.facetime.update(dt);
   G.audio.update(dt);
   G.glow.flush();
+  R.adapt(frameMs); // dynamic resolution runs on every preset (before drawing: changing the size clears the canvas)
   R.render(dt);
-  R.adapt(frameMs); // dynamic resolution runs on every preset
   input.endFrame();
 }
 

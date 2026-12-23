@@ -24,6 +24,8 @@ function defaults() {
     settings: { quality: 'auto', fpsCap: 60, showFps: false, invertY: false, aimAssist: false, flightAssist: true, volume: 0.7, music: 0.45, sens: 1, server: '', voices: true },
     pos: null,
     hour: 18.2,
+    day: 0,
+    wxSeed: 1 + Math.floor(Math.random() * 99999), // this Miami's weather (weather.js)
     tutorial: true,
     named: false,
     homes: { owned: [], gyms: [] },   // apartment unit ids, gym membership building ids

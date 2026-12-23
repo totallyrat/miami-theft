@@ -31,7 +31,16 @@ export class Weather {
     this.snap();
   }
   get seed() { return this.netSeed || (G.save && G.save.data.wxSeed) || 7; }
-  get day() { return (G.save && G.save.data.day) || 0; }
+  get day() { return this.netDay !== undefined && this.netDay !== null ? this.netDay : (G.save && G.save.data.day) || 0; }
+  // online: one player's clock counts for everyone (the lowest id: the host). `m` = [hour, day, seed]
+  clock() { return [Math.round(this.R.hour * 1000) / 1000, this.day, this.seed]; }
+  follow([h, d, s]) {
+    if (G.cutscene && G.cutscene.active) return;
+    this.netSeed = s; this.netDay = d; let e = h - this.R.hour; if (e > 12) e -= 24; if (e < -12) e += 24;
+    this.R.hour = (this.R.hour + (Math.abs(e) > 1 ? e : e * 0.2) + 24) % 24; G._lastHour = this.R.hour;
+    if (Math.abs(e) > 1) this.snap();
+  }
+  unfollow() { this.netSeed = null; this.netDay = null; }
 
   // the forecast for one block (abs = blocks since day 0)
   typeAt(abs) {

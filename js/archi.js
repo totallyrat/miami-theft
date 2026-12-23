@@ -1283,7 +1283,7 @@ export function buildPlaza(city, bk, lot) {
   const b = city.B(cx, cz), d = city.D(cx, cz);
   const kind = bk.district === 'industrial' || r.chance(0.3) ? 'parking' : w > 15 && dp > 26 && r.chance(0.3) ? 'court' : r.chance(0.5) ? 'square' : 'garden';
   if (kind === 'parking') {
-    b.boxMM(x0, 0.15, z0, x1, 0.17, z1, 0x45484d, F.ASPH, { bottom: false });
+    b.boxMM(x0, 0.15, z0, x1, 0.17, z1, 0x4b4a47, F.ASPH, { bottom: false });
     const alongX = w >= dp, L = alongX ? w : dp;
     for (let t = 1.5; t < L - 1; t += 2.6) {
       if (alongX) { b.boxMM(x0 + t, 0.17, z0 + 0.5, x0 + t + 0.12, 0.18, z0 + 5, 0xf2f2f2); b.boxMM(x0 + t, 0.17, z1 - 5, x0 + t + 0.12, 0.18, z1 - 0.5, 0xf2f2f2); }
