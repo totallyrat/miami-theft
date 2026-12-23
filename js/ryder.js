@@ -122,24 +122,4 @@ export class Ryder {
       if (G.minimap.route && dist(G.minimap.route.x, G.minimap.route.z, dest.x, dest.z) < 5) G.minimap.clearRoute();
     });
   }
-
-  // the phone app
-  html() {
-    const J = this.job;
-    let h = '<div class="zcbanner" style="background:#0d0d10"><div class="zl">Ryder<span class="zdot">.</span></div><small>Rides across Miami, any time. Fares go by distance.</small></div>';
-    if (J) {
-      const st = J.stage === 'coming' ? `On the way · about ${Math.max(5, Math.round(this.eta() / 5) * 5)} s` : J.stage === 'wait' ? 'Waiting for you at the curb' : J.stage === 'ride' ? 'On your trip' : 'Trip over';
-      h += `<div class="ocard"><div class="ot">🚗 ${escapeHtml(J.name)} · ${escapeHtml(J.model)}</div><p>${st}<br>To <b>${escapeHtml(J.dest.label.replace(/^\S+\s/, ''))}</b> · ${fmtMoney(J.fare)}</p>${J.stage === 'coming' || J.stage === 'wait' ? '<button class="ob danger" data-a="rycancel">Cancel ride</button>' : ''}</div>`;
-      return h;
-    }
-    const pc = G.player.char;
-    this.list = this.places();
-    if (!this.list.length) return h + '<p class="muted">Nowhere to go yet. Drop a pin on the map and it shows up here.</p>';
-    h += '<p class="muted">Where to?</p>';
-    h += this.list.map((o, i) => {
-      const d = dist(pc.x, pc.z, o.x, o.z);
-      return `<div class="zcard"><div><b>${escapeHtml(o.label)}</b><small>${escapeHtml(G.map.districtAt(o.x, o.z))} · ${(d / 1000).toFixed(1)} km</small></div>${d < 150 ? '<span class="tick">Here</span>' : `<button class="zbuy" data-a="ryreq" data-v="${i}">${fmtMoney(fare(d))}</button>`}</div>`;
-    }).join('');
-    return h;
-  }
 }

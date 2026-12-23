@@ -544,7 +544,7 @@ export class Offices {
   // Messages: quick replies under her thread
   replies() {
     if (!this.mine()) return '<div class="qreplies"><small>Marisol works for office owners. Lease an office first (Estates app).</small></div>';
-    return `<div class="qreplies"><small>Text Marisol:</small>${this.options().map((o) => `<button class="qr" data-a="offq" data-v="${o.id}">${escapeHtml(o.label)}</button>`).join('')}</div>`;
+    return `<div class="qreplies"><small>Text Marisol</small>${this.options().map((o) => `<button class="qr" data-a="offq" data-v="${o.id}">${escapeHtml(o.label)}</button>`).join('')}</div>`;
   }
   reply(id) {
     const o = this.options().find((x) => x.id === id);

@@ -4,6 +4,7 @@ import * as THREE from './three.js';
 import { G, bus, clamp, rand, escapeHtml, smooth } from './game.js';
 import { GeoBuilder, F, MODELS } from './models.js';
 import { CONTACTS } from './missions.js';
+import { PI, face } from './phoneui.js';
 
 // per-contact look
 const LOOKS = {
@@ -250,13 +251,47 @@ export class FaceTime {
   html() {
     const c = this.active;
     if (!c) return '';
-    const C = CONTACTS[c.id];
-    if (c.phase === 'ringing' && c.out) return `<div class="ftring out"><div class="fav" style="background:${C.color}">${C.avatar}</div><div class="fn">${escapeHtml(C.name)}</div><div class="fs">Calling…</div>
-      <div class="ftbtns"><div><button class="no" data-a="ftend">✕</button><small>End</small></div></div></div>`;
-    if (c.phase === 'ringing') return `<div class="ftring"><div class="fav" style="background:${C.color}">${C.avatar}</div><div class="fn">${escapeHtml(C.name)}</div><div class="fs">FaceTime Video…</div>
-      <div class="ftbtns"><div><button class="no" data-a="ftdecline">✕</button><small>Decline</small></div><div><button class="ok" data-a="ftaccept">📹</button><small>Accept</small></div></div></div>`;
-    const ch = c.choices && c.idx >= c.lines.length ? `<div class="ftch">${c.choices.map((o, i) => `<button data-a="ftchoice" data-v="${i}">${escapeHtml(o.label)}</button>`).join('')}</div>` : '';
-    return `<div class="ftlive${ch ? ' choosing' : ''}"><div class="fttop">${escapeHtml(C.name)}<small class="ftclock">0:00</small></div><div class="ftpip">🙂</div><div class="ftsub" data-a="ftnext"></div>${ch}<button class="ftend" data-a="ftend">✕</button></div>`;
+    const C = CONTACTS[c.id], B = (cls, a, ic, l) => `<div><button class="${cls}" data-a="${a}" aria-label="${l}">${PI[ic]}</button><small>${l}</small></div>`;
+    if (c.phase === 'ringing') return `<div class="ftring${c.out ? ' out' : ''}" style="--c:${C.color}">${face(c.id, 'xl')}<h1>${escapeHtml(C.name)}</h1><p>${c.out ? 'Calling…' : 'Video call'}</p>
+      <div class="ftbtns">${c.out ? B('no', 'ftend', 'call', 'End') : B('no', 'ftdecline', 'call', 'Decline') + B('ok', 'ftaccept', 'video', 'Accept')}</div></div>`;
+    const ch = c.choices && c.idx >= c.lines.length ? `<div class="ftch">${c.choices.map((o, i) => `<button data-a="ftchoice" data-v="${i}">${escapeHtml(o.label.replace(/^[^\p{L}\p{N}"']+/u, ''))}</button>`).join('')}</div>` : '';
+    return `<div class="ftlive${ch ? ' choosing' : ''}"><div class="fttop"><b>${escapeHtml(C.name)}</b><small class="ftclock">0:00</small></div><div class="ftsub" data-a="ftnext"></div>${ch}<button class="ftend" data-a="ftend" aria-label="End call">${PI.call}</button></div>`;
+  }
+
+  // a contact's photo: their real character, shot once in front of their own backdrop. Returns the picture, or null while
+  // it's still being taken ('portrait' goes out on the bus when it's ready). Only made for people the phone is showing.
+  portrait(id) {
+    const P = this.photos || (this.photos = {});
+    if (P[id] === undefined) { P[id] = null; (this.shoot || (this.shoot = [])).push(id); }
+    return P[id];
+  }
+  shootNext() {
+    const id = this.shoot[0], S = 144;
+    if (!this.studio) {
+      this.studio = { scene: new THREE.Scene(), cam: new THREE.PerspectiveCamera(20, 1, 0.05, 10), rt: new THREE.WebGLRenderTarget(S, S), buf: new Uint8Array(S * S * 4), cv: document.createElement('canvas'), rig: null, id: null, wait: 0 };
+      this.studio.cam.position.set(0.14, 0.03, 1.2); this.studio.cam.lookAt(0, 0.0, 0);
+      this.studio.cv.width = this.studio.cv.height = S;
+    }
+    const T = this.studio;
+    if (T.id !== id) { T.id = id; T.wait = 0; try { T.rig = buildRig(id); T.rig.group.visible = true; T.scene.add(T.rig.group); } catch (e) { T.rig = null; } return; }
+    let ready = !!T.rig;
+    if (T.rig) T.rig.group.traverse((o) => { const u = o.material && o.material.uniforms; if (u && u.uUse && !u.uUse.value) ready = false; });
+    if (!ready && ++T.wait < 120) return; // its texture is still loading
+    if (T.rig) {
+      const r = G.R.r, was = r.getRenderTarget(), ac = r.autoClear;
+      T.rig.head.rotation.y = 0.12; if (T.rig.lids) { T.rig.lids.scale.y = 0.15; T.rig.lids.position.y = 0.11; }
+      r.autoClear = false; r.setRenderTarget(T.rt); r.setClearColor(0x2a1a3a, 1); r.clear(true, true, true); r.render(T.scene, T.cam);
+      r.readRenderTargetPixels(T.rt, 0, 0, S, S, T.buf);
+      r.setRenderTarget(was); r.autoClear = ac;
+      const cx = T.cv.getContext('2d'), im = cx.createImageData(S, S);
+      for (let y = 0; y < S; y++) im.data.set(T.buf.subarray((S - 1 - y) * S * 4, (S - y) * S * 4), y * S * 4);
+      cx.putImageData(im, 0, 0);
+      this.photos[id] = T.cv.toDataURL('image/jpeg', 0.86);
+      T.scene.remove(T.rig.group);
+      T.rig.group.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) { const u = o.material.uniforms; if (u && u.uMap && u.uMap.value) u.uMap.value.dispose(); o.material.dispose(); } });
+      T.rig = null; bus.emit('portrait', id);
+    }
+    T.id = null; this.shoot.shift();
   }
 
   updateUI() {
@@ -270,7 +305,7 @@ export class FaceTime {
 
   update(dt) {
     const c = this.active;
-    if (!c) return;
+    if (!c) { if (this.shoot && this.shoot.length && G.phone.open) this.shootNext(); return; }
     if (c.phase === 'ringing') {
       c.ringT += dt;
       if (Math.floor(c.ringT * 1.2) !== Math.floor((c.ringT - dt) * 1.2)) bus.emit('sound', 'ring');

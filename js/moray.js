@@ -1089,7 +1089,7 @@ export class Moray {
     });
   }
   // Messages → Captain Ruiz
-  replies() { return `<div class="qreplies"><small>Text Captain Ruiz:</small>${this.options().map((o) => `<button class="qr" data-a="ruizq" data-v="${o.id}">${escapeHtml(o.label)}</button>`).join('')}</div>`; }
+  replies() { return `<div class="qreplies"><small>Text Captain Ruiz</small>${this.options().map((o) => `<button class="qr" data-a="ruizq" data-v="${o.id}">${escapeHtml(o.label)}</button>`).join('')}</div>`; }
   reply(id) {
     const o = this.options().find((x) => x.id === id);
     if (!o) return;
