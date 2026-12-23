@@ -163,7 +163,8 @@ device? **Ultra (Extra)** adds on top: sharper and wider sun shadows (4K shadow 
   - **Tony (pink T):** five chapters + End of the Road, briefed and paid in his casino backroom (see Main Story below).
 - **Real people:** every pedestrian, shopkeeper, dealer, gangster and story character is now a proper textured 3D model (14 different citizens, Fuera Streets gangsters, Tony, Reba and the crews), drawn with the same one-draw-call-per-model trick. The skin stretches smoothly across elbows, knees, shoulders and hips (blend zones fitted to each model's seams), so no gaps open up when limbs bend. FaceTime shows the real person too.
 - **Fuera Streets:** a new, sketchier district west of Red Road, across the old rail line under the "Bienvenidos" arch. Small run-down houses behind chain-link fences, graffiti, burnt-out cars in empty lots, basketball courts, San Fuerarara crews hanging out on corners, and lowriders everywhere. Tacos El Santo (+HP), Hop City Customs (buy a lowrider, then hold WHEELIE to hop and STOPPIE to rock it side to side), Fuera Liquors, and El Patio, the gang's clubhouse. Homies get angry if you start trouble, until you're familia.
-- **The Flamingo Casino is open:** slots, blackjack, European roulette, horse racing on Flamingo Downs (with a live race on the big screen), five-card draw poker against the dealer, the Flamingo Bar, and the **Lucky Wheel**: one free spin per in-game day for cash, guns, medkits, or the top prizes: a Neon Diablo, a Hyperion R1 or a lowrider.
+- **The Flamingo Casino:** renovated and open to walk around in. Gambling is switched off.
+- **New in this update:** rebuilt cars with real interiors and opening doors, redone buildings, a graphics slider, a tutorial with a starter apartment, dynamic weather with a Weather app, a new phone, a map menu with Map, Online and Progress tabs, and heist lobbies set in a planning room for each job.
 - **Better indoor lighting** everywhere you can walk in (shops, banks, garages, lobbies, flats, the casino, UNDR, El Patio, Pier 9): steady warm ceiling light that doesn't go dark at night, and on Ultra the room's own lights.
 - **Ragdolls:** people who die, get shot, blown up or run over go limp and tumble with real physics (thrown the way the hit came from, sliding to a stop, floating in water), and bodies get tossed again if you drive over them. Knocked-down people get back up. Same for you when you're wasted.
 - **Car doors** swing open when you get in or out.
@@ -242,6 +243,9 @@ js/hollow.js                  The Hollow: Jeffery's Everglades bunker (surface, 
 js/hollow2.js                 Equalix Part Two, chapters 12 and 13 (FBI evidence warehouse, Priya on the Metrorail)
 js/heists.js                  Warehouses + heists: planning board, crews, pickups, checkpoints, guards, vault, loot, payouts, online sync
 js/casinobh.js                the Flamingo Casino back of house: parking P1, deliveries P2, security B1, the vault B2
+js/lobby.js                   the heist lobby: crew, camera and panel
+js/planroom.js                the planning rooms: walls, the plan, the model on the table
+js/inkit.js                   interior kit: doors, ceilings, racks, lockers, screens, pipes
 js/govbh.js                   the Government Tower: exterior + lobby, security floor (vents, fire door) and vault level (lasers)
 js/lobby.js                   the pre-heist lobby: line-up scene, info + invites panel
 js/bases.js                   Underground Bases: the lift ride (shared, per-owner copies), garage, upgrades, hangar + airstrip, tunnels
