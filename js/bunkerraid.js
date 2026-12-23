@@ -17,13 +17,15 @@ import { MAT } from './render.js';
 import { Character } from './characters.js';
 import { PORT } from './map.js';
 import { box, wall, solid, sign } from './casinobh.js';
+import * as FN from './furniture.js';
+import * as K from './inkit.js';
 import { glowMat } from './vossbunker.js';
 import { subMesh, lootMesh } from './island.js';
 import { ChaseBrain, IronBrain } from './aitakedown.js';
 import { frameOf, wbox, xz } from './buildings.js';
 import { DECK_Y, HATCH_Z, waterMat, dolly, follow, stroll, climb, tween, addHatch, swingLid, ease } from './moray.js';
 
-export const BUNK = { id: 'TORES', label: 'Tores Bunker', ox: 18000, oz: 0, W: 46, D: 142, H: 6.2, floor: 0x2e2c2a, wall: 0xd6cfc2, camMax: 3.4 };
+export const BUNK = { id: 'TORES', label: 'Tores Bunker', ox: 18000, oz: 0, W: 46, D: 142, H: 6.2, floor: 0x2e2c2a, wall: 0xd6cfc2, wf: F.STUCCO, camMax: 3.4, mood: { sky: 0xf0e2d0, amb: 1.2, lamp: 0xffd8a8, pow: 1.4, tint: [1.02, 0.96, 0.9] } };
 export const SEA = { id: 'SEAGATE', label: 'Biscayne Bay, 40 m down', ox: 20000, oz: 0, W: 90, D: 300, H: 46, floor: 0x1a2628, wall: 0x0a1a22, camMax: 3 };
 export const COOLDOWN = 20 * 60;
 const PAY_EACH = 500000, IRON_R = 170, HACK_T = 75, WAVES = 4;
@@ -63,26 +65,9 @@ function gateHalf(R, side, depth, col) {
   for (let k = 0; k < 5; k++) { const y = -R * 0.6 + k * R * 0.3; b.cyl(side * R * 0.55, y, -depth / 2 - 0.12, R * 0.05, 0.14, 8, 0x5a5f66, F.METAL, 'z'); }
   return new THREE.Mesh(b.build(), MAT.lite);
 }
-// a wall plate with a round hole (strips either side of the circle), centred cx, cy at z, half-width hw, y0..y1
-function holePlate(b, cx, cy, z, R, hw, y0, y1, col, depth = 0.6) {
-  const n = Math.ceil((y1 - y0) / 0.25);
-  for (let i = 0; i < n; i++) {
-    const a = y0 + (y1 - y0) * i / n, c = y0 + (y1 - y0) * (i + 1) / n, ym = (a + c) / 2, dy = ym - cy;
-    const w = Math.abs(dy) < R ? Math.sqrt(R * R - dy * dy) : 0;
-    if (w <= 0) { b.boxMM(cx - hw, a, z - depth / 2, cx + hw, c, z + depth / 2, col); continue; }
-    b.boxMM(cx - hw, a, z - depth / 2, cx - w, c, z + depth / 2, col); b.boxMM(cx + w, a, z - depth / 2, cx + hw, c, z + depth / 2, col);
-  }
-}
-// a chunky ring of boxes around a circle (a gate frame / lock ring), in the x-y plane at z
-function ring(b, cx, cy, z, R, thick, depth, col, n = 24, flag = F.METAL) {
-  for (let k = 0; k < n; k++) {
-    const a = k / n * Math.PI * 2;
-    b.push(new THREE.Matrix4().makeTranslation(cx + Math.cos(a) * R, cy + Math.sin(a) * R, z).multiply(new THREE.Matrix4().makeRotationZ(a)));
-    b.box(0, -R * Math.PI / n - 0.05, 0, thick, 2 * R * Math.PI / n + 0.1, depth, col, flag);
-    b.pop();
-  }
-}
-function lampAt(lv, x, z, y, w = 1.6) { const L = lv.L; box(lv, x - w / 2, z - 0.15, x + w / 2, z + 0.15, y - 0.1, y, 0xfff6e0, F.EMIT, { bottom: true }); lv.lights.push(L.ox + x, y - 0.4, L.oz + z); }
+// a chunky ring round a gate or a lock, in the x-y plane at z
+function ring(b, cx, cy, z, R, thick, depth, col, n = 24, flag = F.METAL) { K.ringZ(b, cx, cy, z - depth / 2, z + depth / 2, R - thick / 2, R + thick / 2, col, flag, Math.max(56, n)); for (let k = 0; k < 16; k++) { const a = k / 16 * Math.PI * 2; b.cyl(cx + Math.cos(a) * R, cy + Math.sin(a) * R, z - depth / 2 - 0.05, thick * 0.16, depth + 0.1, 12, 0xc3c8ce, F.METAL, 'z'); } }
+function lampAt(lv, x, z, y, w = 1.6) { const L = lv.L; if (z < -21) { FN.rbox(lv.b, L.ox + x - w / 2, y - 0.34, L.oz + z - 0.25, L.ox + x + w / 2, y - 0.16, L.oz + z + 0.25, 0.04, 0x24262c, F.METAL); lv.b.boxMM(L.ox + x - w / 2 + 0.08, y - 0.36, L.oz + z - 0.18, L.ox + x + w / 2 - 0.08, y - 0.34, L.oz + z + 0.18, 0xeaf4ff, F.EMIT, { bottom: true }); } else K.troffer(lv.b, L.ox + x, y, L.oz + z, w, 0.32, 0xffe6c2); lv.lights.push(L.ox + x, y - 0.4, L.oz + z); }
 // a chevron arrow on a wall plate (dir: 'L', 'R', 'U' as you look at it), with VAULT under it
 function arrowSign(lv, x, y, z, faces, dir) {
   const L = lv.L, yaw = { S: 0, N: Math.PI, E: Math.PI / 2, W: -Math.PI / 2 }[faces], b = lv.b;
@@ -100,114 +85,68 @@ function arrowSign(lv, x, y, z, faces, dir) {
 
 // ---------------------------------------------------------------- the bunker
 function buildBunker(lv) {
-  const L = lv.L, hw = L.W / 2, hd = L.D / 2, b = lv.b, P = lv.pts;
-  // floor (the pen basin is a pit), ceiling, the outer walls
-  box(lv, DOCK_EDGE, -hd, hw, -21, 0, 0.02, 0x3a3c3f);
-  box(lv, -hw, -21, hw, hd, 0, 0.02, L.floor);
-  box(lv, -hw, -hd, hw, hd, L.H, L.H + 0.3, 0x2a2c30, 255, { top: false, bottom: true });
-  const ow = (x0, z0, x1, z1, col) => wall(lv, x0, z0, x1, z1, col);
+  const L = lv.L, hw = L.W / 2, hd = L.D / 2, b = lv.b, P = lv.pts, PI = Math.PI;
+  const col = (x0, z0, x1, z1, h) => G.city.collider(L.ox + Math.min(x0, x1), L.oz + Math.min(z0, z1), L.ox + Math.max(x0, x1), L.oz + Math.max(z0, z1), h, 'wall', -1), ow = (x0, z0, x1, z1, c) => wall(lv, x0, z0, x1, z1, c), az0 = ANTE.z0, az1 = ANTE.z1, vz0 = az1 + 0.3, vz1 = hd;
+  // ---- structure: outer walls, the pen's end walls, the hallway (up, a left turn, up again), the antechamber, the vault
+  box(lv, DOCK_EDGE, -hd, hw, -21, 0, 0.02, 0x6a6c70, F.WALK); box(lv, -hw, -21, hw, hd, 0, 0.02, L.floor, F.STONE); box(lv, -hw, -hd, hw, hd, L.H, L.H + 0.3, 0x3a3a40, 255, { top: false, bottom: true });
   ow(-hw - 0.4, hd, hw + 0.4, hd + 0.4, STONE); ow(-hw - 0.4, -hd, -hw, hd, CONC); ow(hw, -hd, hw + 0.4, hd, CONC);
-  // ---- the sub pen: the basin, the inner sea gate in the south wall, the dock, the booth
-  box(lv, -hw, -hd, DOCK_EDGE, -21, -7, -6.95, 0x0a1416);
-  box(lv, DOCK_EDGE - 0.3, -hd, DOCK_EDGE, -21, -7, 0.02, 0x5a5d60); // the dock wall going down into the water
-  box(lv, DOCK_EDGE - 0.35, -hd, DOCK_EDGE + 0.05, -21, 0.02, 0.12, YEL);
-  box(lv, -hw, -21.4, DOCK_EDGE, -21, -7, 0, CONC);
-  holePlate(b, L.ox + IGATE.x, IGATE.y, L.oz - hd + 0.3, IGATE.R + 0.1, hw, -7, L.H, 0x6a6d70, 0.6);
-  b.boxMM(L.ox + DOCK_EDGE, -7, L.oz - hd, L.ox + hw, L.H, L.oz - hd + 0.6, 0x6a6d70);
-  G.city.collider(L.ox - hw, L.oz - hd - 0.4, L.ox + hw, L.oz - hd + 0.6, L.H, 'wall', -1);
-  ring(b, L.ox + IGATE.x, IGATE.y, L.oz - hd + 0.75, IGATE.R + 0.35, 0.7, 0.5, 0x3a3d42);
-  sign(lv, 'SEA GATE', IGATE.x, 5.4, -hd + 0.68, 'S', 3.4, 0xffffff, 0x8a1a1a, 0.6);
-  // behind the gate: the flooded tunnel out to sea (dim strip lights fading into the dark)
-  const tx0 = IGATE.x - 8, tx1 = IGATE.x + 8, tz = -hd - 0.4, tl = 46;
-  box(lv, tx0 - 0.3, tz - tl, tx0, tz, -7, L.H + 1, 0x24292c); box(lv, tx1, tz - tl, tx1 + 0.3, tz, -7, L.H + 1, 0x24292c);
-  box(lv, tx0, tz - tl, tx1, tz, L.H + 1, L.H + 1.3, 0x1c2124, 255, { bottom: true }); box(lv, tx0, tz - tl, tx1, tz, -7, -6.95, 0x081012);
-  box(lv, tx0, tz - tl - 0.3, tx1, tz - tl, -7, L.H + 1, 0x061014);
-  for (let k = 0; k < 6; k++) { const z = tz - 4 - k * 7, c = k < 3 ? 0x8ff8ff : 0x2a8a9a; box(lv, tx0, z - 1.2, tx0 + 0.05, z, 2.0, 2.2, c, F.EMIT); box(lv, tx1 - 0.05, z - 1.2, tx1, z, 2.0, 2.2, c, F.EMIT); }
-  // the railing along the dock edge (a gap by the gangplank is closed by a little gate: board from the prompt)
-  for (let z = -hd + 1; z < -21.5; z += 2.5) box(lv, DOCK_EDGE + 0.15, z - 0.04, DOCK_EDGE + 0.23, z + 0.04, 0, 1.05, 0xc8ccd2, F.METAL);
-  box(lv, DOCK_EDGE + 0.12, -hd + 0.8, DOCK_EDGE + 0.26, -21.4, 1.0, 1.08, YEL, F.METAL);
-  G.city.collider(L.ox + DOCK_EDGE - 0.3, L.oz - hd, L.ox + DOCK_EDGE + 0.3, L.oz - 21, 1.2, 'wall', -1);
-  // the gangplank across to the Moray (rails both sides)
-  box(lv, SUB_AT.x + 1.0, PLANK_Z - 0.6, DOCK_EDGE, PLANK_Z + 0.6, 0.0, 0.1, 0x6a5a3a);
-  for (const s of [-1, 1]) box(lv, SUB_AT.x + 1.0, PLANK_Z + s * 0.6 - 0.03, DOCK_EDGE, PLANK_Z + s * 0.6 + 0.03, 0.9, 0.95, 0xc8ccd2, F.METAL);
-  P.board = { x: L.ox + DOCK_EDGE + 0.8, z: L.oz + PLANK_Z };
-  // dock clutter: crates, pallets, a crane, barrels, mooring bollards; walls with pipes
-  for (const [x, z, s] of [[2, -60, 1.2], [3.6, -60, 0.9], [2.6, -58.4, 1.0], [20, -66, 1.3], [20, -63.6, 1.1], [8, -48, 1.0], [9.4, -48.6, 0.8], [-2, -26, 1.0], [18, -50, 1.2]]) solid(lv, x - 0.6 * s, z - 0.6 * s, x + 0.6 * s, z + 0.6 * s, 1.2 * s, 0x6a5a3a);
-  for (const [x, z] of [[14, -58], [14.8, -58], [14.4, -57.2], [6, -30], [6.8, -30]]) { b.cyl(L.ox + x, 0, L.oz + z, 0.32, 1.0, 10, 0x2a5a8a, F.METAL); G.city.collider(L.ox + x - 0.32, L.oz + z - 0.32, L.ox + x + 0.32, L.oz + z + 0.32, 1.0, 'wall', -1); }
-  for (const z of [-62, -52, -38, -28]) b.cyl(L.ox + DOCK_EDGE + 0.8, 0, L.oz + z, 0.22, 0.5, 10, 0x2a2c30, F.METAL);
-  box(lv, 21.5, -70, 22.3, -69.2, 0, L.H, YEL, F.METAL); box(lv, -4, -70, 22.3, -69.2, L.H - 0.9, L.H - 0.5, YEL, F.METAL);
-  for (const y of [1.4, 1.7, 4.4]) b.cyl(L.ox + hw - 0.3, y, L.oz - hd, 0.1, 50, 8, y > 4 ? 0x8a7a5a : 0x5a7a8a, F.METAL, 'z');
-  sign(lv, 'TORES', 4, 4.2, -21.45, 'N', 6, 0xffffff, 0x8a1a1a, 1.3);
-  sign(lv, 'DOCK 1', DOCK_EDGE + 2.5, 3.2, -hd + 0.65, 'S', 2.4, 0x111111, YEL, 0.5);
-  // the security booth: glass walls, a desk, monitors (the keycard sits on the desk)
-  const glass = (x0, z0, x1, z1) => { box(lv, x0, z0, x1, z1, 0.9, 2.6, 0x9fd8ff, F.GLASS); box(lv, x0, z0, x1, z1, 0, 0.9, 0x3a3d42); box(lv, x0, z0, x1, z1, 2.6, 2.8, 0x3a3d42); G.city.collider(L.ox + Math.min(x0, x1), L.oz + Math.min(z0, z1), L.ox + Math.max(x0, x1), L.oz + Math.max(z0, z1), 2.8, 'wall', -1); };
-  glass(BOOTH.x0, BOOTH.z1 - 0.1, BOOTH.x1, BOOTH.z1); glass(BOOTH.x0, BOOTH.z0, BOOTH.x1, BOOTH.z0 + 0.1);
-  glass(BOOTH.x0, BOOTH.z0, BOOTH.x0 + 0.1, -35.2); glass(BOOTH.x0, -33.0, BOOTH.x0 + 0.1, BOOTH.z1);
-  box(lv, BOOTH.x0, BOOTH.z0, BOOTH.x1, BOOTH.z1, 2.8, 2.9, 0x2a2c30);
-  solid(lv, 19.9, -36.2, 22.6, -31.8, 0.85, 0x2a2420);
-  for (let k = 0; k < 3; k++) box(lv, 22.5, -35.6 + k * 1.3, 22.6, -34.6 + k * 1.3, 1.0, 1.7, 0x3a8aff, F.EMIT);
-  sign(lv, 'SECURITY', 19, 3.1, BOOTH.z1 + 0.02, 'S', 2.6, 0xffffff, 0x1d2a3a, 0.45);
-  // the hallway door: a heavy door that slides up (its own mesh); the card reader; hazard frame
-  ow(-hw, -21.2, DOOR.x - 1.2, -20.8, STONE); ow(DOOR.x + 1.2, -21.2, hw, -20.8, STONE);
-  box(lv, DOOR.x - 1.2, -21.2, DOOR.x + 1.2, -20.8, 3.0, L.H, STONE);
-  for (const s of [-1, 1]) box(lv, DOOR.x + s * 1.2 - 0.08, -21.3, DOOR.x + s * 1.2 + 0.08, -20.7, 0, 3.0, YEL, F.METAL);
-  box(lv, DOOR.x - 1.28, -21.3, DOOR.x + 1.28, -20.7, 2.95, 3.08, YEL, F.METAL);
-  box(lv, READER.x - 0.14, -21.32, READER.x + 0.14, -21.2, 1.15, 1.55, 0x2a2c30, F.METAL);
-  P.reader = { x: L.ox + READER.x, y: 1.45, z: L.oz - 21.34 };
-  // ---- the hallway: up, a left turn, up again (low ceilings, wall lights, signs to the vault)
+  col(-hw, -hd - 0.4, hw, -hd + 0.6, L.H); col(DOCK_EDGE - 0.3, -hd, DOCK_EDGE + 0.3, -21, 1.2);
+  const glass = (x0, z0, x1, z1) => { box(lv, x0, z0, x1, z1, 0, 0.9, 0x3a3d46, F.METAL); K.glass(b, L.ox + x0, 0.9, L.oz + z0, L.ox + x1, 2.6, L.oz + z1); box(lv, x0 - 0.02, z0 - 0.02, x1 + 0.02, z1 + 0.02, 2.55, 2.8, 0x2a2c34, F.METAL, { bottom: true }); box(lv, x0 - 0.02, z0 - 0.02, x1 + 0.02, z1 + 0.02, 0.88, 0.95, 0xc3c8ce, F.METAL); col(x0, z0, x1, z1, 2.8); };
+  glass(BOOTH.x0, BOOTH.z1 - 0.1, BOOTH.x1, BOOTH.z1); glass(BOOTH.x0, BOOTH.z0, BOOTH.x1, BOOTH.z0 + 0.1); glass(BOOTH.x0, BOOTH.z0, BOOTH.x0 + 0.1, -35.2); glass(BOOTH.x0, -33.0, BOOTH.x0 + 0.1, BOOTH.z1);
+  ow(-hw, -21.2, DOOR.x - 1.2, -20.8, STONE); ow(DOOR.x + 1.2, -21.2, hw, -20.8, STONE); box(lv, DOOR.x - 1.2, -21.2, DOOR.x + 1.2, -20.8, 3.0, L.H, STONE, F.STUCCO, { bottom: true });
   const hwall = (x0, z0, x1, z1) => ow(x0, z0, x1, z1, STONE);
   hwall(10.2, -21, 10.5, 1); hwall(13.5, -21, 13.8, 4.3); hwall(-10.5, 4, 13.8, 4.3); hwall(-13.8, 0.7, 10.5, 1); hwall(-13.8, 0.7, -13.5, 34); hwall(-10.5, 4, -10.2, 34);
-  for (const [x0, z0, x1, z1] of [[10.5, -21, 13.5, 4], [-13.5, 1, 13.5, 4], [-13.5, 1, -10.5, 34]]) { box(lv, x0, z0, x1, z1, 3.4, 3.5, 0xe8e2d6, 255, { top: false, bottom: true }); box(lv, x0, z0, x1, z1, 0.02, 0.03, 0x4a3a2a); }
-  for (const [x0, z0, x1, z1] of [[10.52, -21, 10.56, 4], [13.44, -21, 13.48, 4], [-13.48, 1, -13.44, 34], [-10.56, 4, -10.52, 34]]) box(lv, x0, z0, x1, z1, 0.95, 1.0, GOLD, F.METAL);
-  for (let z = -16; z < 2; z += 6) lampAt(lv, 12, z, 3.4, 1.2);
-  for (let x = -8; x < 12; x += 6) lampAt(lv, x, 2.5, 3.4, 1.2);
-  for (let z = 6; z < 34; z += 6) lampAt(lv, -12, z, 3.4, 1.2);
-  // paintings + plants along the way (the corridor is narrow: little cover)
-  for (const [x, z, f, c] of [[10.54, -12, 'E', 0x8a3a2a], [13.46, -4, 'W', 0x2a5a8a], [-13.46, 14, 'E', 0x6a2a6a], [-10.54, 22, 'W', 0x2a6a3a]]) {
-    const dx = f === 'E' ? 1 : -1;
-    box(lv, x, z - 0.9, x + dx * 0.04, z + 0.9, 1.3, 2.5, GOLD, F.METAL); box(lv, x + dx * 0.04, z - 0.8, x + dx * 0.06, z + 0.8, 1.4, 2.4, c);
-  }
-  for (const [x, z] of [[13.1, -19.5], [-13.1, 32.5]]) { solid(lv, x - 0.3, z - 0.3, x + 0.3, z + 0.3, 0.6, 0x3a3226); box(lv, x - 0.45, z - 0.45, x + 0.45, z + 0.45, 0.6, 1.5, 0x2a6a3a); }
+  ow(-hw, az0 - 0.3, -13.5, az0, STONE); ow(-10.5, az0 - 0.3, hw, az0, STONE); box(lv, -13.5, az0 - 0.3, -10.5, az0, 3.4, L.H, STONE, F.STUCCO, { bottom: true });
+  ow(18, az0, 18.3, 44, STONE); ow(18, 48, 18.3, az1, STONE); box(lv, 18, 44, 18.3, 48, 3.4, L.H, STONE, F.STUCCO, { bottom: true }); ow(18, 43.7, hw, 44, CONC); ow(18, 48, hw, 48.3, CONC);
+  col(-hw, az1 - 0.3, -VAULT.R - 0.05, az1 + 0.3, L.H); col(VAULT.R + 0.05, az1 - 0.3, hw, az1 + 0.3, L.H); ow(-10.3, vz0, -10, vz1, 0x8a8f96); ow(10, vz0, 10.3, vz1, 0x8a8f96);
+  for (const [x, z] of [[-6, 41], [6, 41], [-6, 51], [6, 51]]) col(x - 0.7, z - 0.7, x + 0.7, z + 0.7, L.H); for (const [x, z] of [[-20, 37], [15, 37], [-20, 55], [15, 55]]) col(x - 0.6, z - 0.6, x + 0.6, z + 0.6, 0.9);
+  for (const c of [[-17.5, 45.3, -14.5, 46.5, 0.5], [8.5, 45.3, 11.5, 46.5, 0.5], [CONSOLE.x - 0.5, CONSOLE.z - 0.25, CONSOLE.x + 0.5, CONSOLE.z + 0.25, 1.0], [-0.6, 64.4, 0.6, 65.6, 2], [19.9, -36.2, 22.6, -31.8, 0.85], [12.8, -19.8, 13.4, -19.2, 0.6], [-13.4, 32.2, -12.8, 32.8, 0.6]]) col(...c);
+  const CR = [[2, -60, 1.2], [3.6, -60, 0.9], [2.6, -58.4, 1.0], [20, -66, 1.3], [20, -63.6, 1.1], [8, -48, 1.0], [9.4, -48.6, 0.8], [-2, -26, 1.0], [18, -50, 1.2]], BR = [[14, -58], [14.8, -58], [14.4, -57.2], [6, -30], [6.8, -30]];
+  for (const [x, z, s] of CR) col(x - 0.6 * s, z - 0.6 * s, x + 0.6 * s, z + 0.6 * s, 1.2 * s); for (const [x, z] of BR) col(x - 0.32, z - 0.32, x + 0.32, z + 0.32, 1.0); for (const t of LOOT) col(t.x - 0.75, t.z - 0.5, t.x + 0.75, t.z + 0.5, 0.95);
+  P.reader = { x: L.ox + READER.x, y: 1.45, z: L.oz - 21.34 }; P.board = { x: L.ox + DOCK_EDGE + 0.8, z: L.oz + PLANK_Z };
+  K.inLevel(lv, () => {
+    const NVY = 0x1f2f45, HZ = L.H, WAL = 0x5a3826;
+    // ---- the sub pen: a flooded hall under concrete ribs, the round sea gate, a gantry crane
+    b.boxMM(-hw, -7, -hd, DOCK_EDGE, -6.95, -21, 0x0a1416); b.boxMM(DOCK_EDGE - 0.3, -7, -hd, DOCK_EDGE, 0.02, -21, 0x5a5d60, F.STUCCO); for (let k = 0; k < 25; k++) b.boxMM(DOCK_EDGE - 0.36, 0.02, -hd + k * 2, DOCK_EDGE + 0.3, 0.1, -hd + k * 2 + 1, YEL); for (let k = 0; k < 25; k++) b.boxMM(DOCK_EDGE - 0.36, 0.02, -hd + k * 2 + 1, DOCK_EDGE + 0.3, 0.1, -hd + k * 2 + 2, DARK); b.boxMM(-hw, -7, -21.4, DOCK_EDGE, 0, -21, CONC, F.STUCCO); for (const z of [-62, -48, -34]) FN.rbox(b, DOCK_EDGE - 0.6, -1.6, z - 0.4, DOCK_EDGE - 0.3, -0.1, z + 0.4, 0.08, 0x17171b, F.RUBBER);
+    K.holeWall(b, IGATE.x, IGATE.y, -hd, -hd + 0.6, IGATE.R + 0.1, -hw, hw, -7, HZ, 0x7a7d82, F.STUCCO, 0x4a4d54); ring(b, IGATE.x, IGATE.y, -hd + 0.75, IGATE.R + 0.35, 0.7, 0.5, 0x4a4f5a); K.ringZ(b, IGATE.x, IGATE.y, -hd + 0.98, -hd + 1.02, IGATE.R + 0.72, IGATE.R + 0.8, 0xffb24d, F.EMIT);
+    K.onWall(b, IGATE.x, -hd + 0.68, 0, () => { K.plate(b, 'SEA GATE', 5.62, 3.4, 0.5, 0xffffff, 0x8a1a1a); }); K.onWall(b, 9, -hd + 0.6, 0, () => { K.word(b, 'DOCK 1', -7.6, 2.6, 0.03, 5, 1.1, YEL, false, 1); K.panelBox(b, 0, 1.1, 1.2, 1.5); K.panelBox(b, 1.6, 1.1, 1.2, 1.5); K.extinguisher(b, 4); K.word(b, 'NO SWIMMING', 8, 2.7, 0.03, 5, 0.5, 0xf4f1ea, false, 1); });
+    const tx0 = IGATE.x - 8, tx1 = IGATE.x + 8, tz = -hd - 0.4, tl = 46, TC = 0x24292c;
+    b.boxMM(tx0 - 0.3, -7, tz - tl, tx0, HZ + 1, tz, TC); b.boxMM(tx1, -7, tz - tl, tx1 + 0.3, HZ + 1, tz, TC); b.boxMM(tx0, HZ + 1, tz - tl, tx1, HZ + 1.3, tz, 0x1c2124, 255, { bottom: true }); b.boxMM(tx0, -7, tz - tl, tx1, -6.95, tz, 0x081012); b.boxMM(tx0, -7, tz - tl - 0.3, tx1, HZ + 1, tz - tl, 0x061014);
+    for (let k = 0; k < 6; k++) { const z = tz - 4 - k * 7, c = k < 3 ? 0x8ff8ff : 0x2a8a9a; b.boxMM(tx0, 2, z - 1.2, tx0 + 0.05, 2.2, z, c, F.EMIT); b.boxMM(tx1 - 0.05, 2, z - 1.2, tx1, 2.2, z, c, F.EMIT); K.ringZ(b, IGATE.x, IGATE.y, z - 0.3, z, 7.4, 7.9, 0x2f353c, 255, 32); }
+    for (let z = -hd + 5; z < -21; z += 7.4) { for (const s of [-1, 1]) K.onWall(b, s * hw, z, -s * PI / 2, () => { b.taper(0, s < 0 ? -7 : 0, 0.35, 1.1, 0.7, HZ + (s < 0 ? 7 : 0), 0.8, 1.3, 0x9a9890, F.STUCCO, 0.3); if (s > 0) b.boxMM(-0.05, 1.4, 0.95, 0.05, 3.4, 1.1, 0xffcf8a, F.EMIT); }); b.boxMM(-hw, HZ - 0.7, z - 0.4, hw, HZ, z + 0.4, 0x8a8880, F.STUCCO, { bottom: true }); }
+    for (let z = -hd + 1; z < -21.5; z += 2.5) if (Math.abs(z - PLANK_Z) > 1) b.cyl(DOCK_EDGE + 0.19, 0, z, 0.035, 1.05, 8, 0xc8ccd2, F.METAL); for (const y of [0.55, 1.02]) for (const [a, c] of [[-hd + 0.8, PLANK_Z - 0.8], [PLANK_Z + 0.8, -21.4]]) b.cyl(DOCK_EDGE + 0.19, y, a, 0.03, c - a, 8, YEL, F.METAL, 'z');
+    b.boxMM(SUB_AT.x + 1.0, 0.0, PLANK_Z - 0.6, DOCK_EDGE, 0.08, PLANK_Z + 0.6, 0x5a5f66, F.METAL); for (let x = SUB_AT.x + 1.2; x < DOCK_EDGE; x += 0.4) b.boxMM(x, 0.08, PLANK_Z - 0.55, x + 0.06, 0.1, PLANK_Z + 0.55, 0x8a8f96, F.METAL); for (const s of [-1, 1]) { b.cyl(SUB_AT.x + 1.0, 0.95, PLANK_Z + s * 0.6, 0.025, DOCK_EDGE - SUB_AT.x - 1, 8, YEL, F.METAL, 'x'); for (const x of [-9, -7, -5.1]) b.cyl(x, 0.05, PLANK_Z + s * 0.6, 0.025, 0.92, 8, YEL, F.METAL); }
+    for (const [x, z, s] of CR) { K.crate(b, x, 0, z, 0, 1.2 * s, 0.62 * s, 1.2 * s, 0x6a5a3a); K.crate(b, x, 0.63 * s, z, 0.06, 1.1 * s, 0.55 * s, 1.1 * s, 0x4a5a44); } BR.forEach(([x, z], i) => K.barrel(b, x, z, [0x2a6a9a, 0xb8452a, 0x2a6a9a][i % 3])); for (const z of [-62, -52, -38, -28]) { b.cyl(DOCK_EDGE + 0.9, 0, z, 0.16, 0.42, 14, DARK, F.METAL); b.cyl(DOCK_EDGE + 0.9, 0.42, z, 0.26, 0.12, 14, DARK, F.METAL); }
+    // the crane on its rails, a net of boxes hanging from it
+    for (const z of [-hd + 1.8, -22.4]) b.boxMM(-hw + 1, HZ - 1.05, z - 0.14, hw - 1, HZ - 0.72, z + 0.14, 0x4a4f5a, F.METAL, { bottom: true }); FN.rbox(b, 10.6, HZ - 1.25, -hd + 1.8, 11.4, HZ - 0.75, -22.4, 0.06, YEL, F.METAL); FN.rbox(b, 10.2, HZ - 1.6, -55, 11.8, HZ - 1.2, -53.2, 0.06, DARK, F.METAL); b.cyl(11, 3.6, -54.1, 0.02, 1.1, 6, 0x9aa0a6, F.METAL); b.boxMM(10.85, 3.3, -54.25, 11.15, 3.62, -53.95, 0xc4232b, F.METAL);
+    K.pipe(b, 'z', -hd + 1, -21.4, 1.5, hw - 0.4, 0.12, 0x5a7a8a); K.pipe(b, 'z', -hd + 1, -21.4, 1.9, hw - 0.4, 0.09, 0xc4232b); K.duct(b, 'z', -hd + 1, -21.4, 4.6, hw - 1, 0.9, 0.55); K.floor(b, 1.6, -69, 4.4, -24, 0.03, 0x54565c, F.ASPH); for (const x of [1.5, 4.4]) K.floor(b, x, -69, x + 0.1, -24, 0.034, YEL); K.hazard(b, DOOR.x - 2, -23.6, DOOR.x + 2, -22.8, 0.035);
+    K.onWall(b, 0.6, -21.2, PI, () => { K.word(b, 'TORES', 0, 3.4, 0.03, 8.6, 1.5, 0xf4f1ea, false, 1); b.boxMM(-4.4, 3.1, 0, 4.4, 3.2, 0.03, 0xc4232b); K.lockers(b, 8, NVY, 1.95, true); K.noticeBoard(b, 2.4, 1.2, 1.1); });
+    // the security booth
+    b.boxMM(BOOTH.x0 - 0.1, 2.78, BOOTH.z0 - 0.1, BOOTH.x1, 2.96, BOOTH.z1 + 0.1, 0x2a2c34, F.METAL, { bottom: true }); b.boxMM(16, 2.74, -35.6, 22, 2.78, -35.3, 0xdff0ff, F.EMIT, { bottom: true }); K.floor(b, BOOTH.x0, BOOTH.z0, BOOTH.x1, BOOTH.z1, 0.03, 0x33363e, F.CARPET); FN.rbox(b, 19.9, 0.72, -36.2, 22.6, 0.85, -31.8, 0.03, WAL, F.WOOD); b.boxMM(20.1, 0, -36.1, 22.6, 0.72, -35.9, 0x24262c, F.METAL); b.boxMM(20.1, 0, -32.1, 22.6, 0.72, -31.9, 0x24262c, F.METAL); K.onWall(b, 23, -34, -PI / 2, () => K.videoWall(b, 5, 2, 0.95, 0.56, 1.15)); for (const z of [-35, -33.2]) FN.at(b, 21.9, 0, z, -PI / 2, () => K.monitor(b, 0, 0.95, 0, 0.55, 0.34, z)); FN.officeChair(b, 19.2, 0, -32.9, PI / 2); K.onWall(b, 19, BOOTH.z1 + 0.02, 0, () => K.plate(b, 'SECURITY', 3.02, 2.8, 0.46, 0xffffff, NVY)); K.onWall(b, 19, BOOTH.z0 + 0.12, 0, () => K.noticeBoard(b, 1.6, 1.2, 0.9));
+    // the way in: a heavy steel portal, the reader
+    K.onWall(b, DOOR.x, -21.2, PI, () => { for (const s of [-1, 1]) FN.rbox(b, s * 1.42 - 0.22, 0, 0, s * 1.42 + 0.22, 3.2, 0.24, 0.04, 0x3a3d46, F.METAL); FN.rbox(b, -1.64, 3.0, 0, 1.64, 3.42, 0.24, 0.04, 0x3a3d46, F.METAL); b.boxMM(-1.2, 3.02, 0.24, 1.2, 3.08, 0.26, 0xff5a4a, F.EMIT); K.word(b, 'PRIVATE', 0, 3.15, 0.25, 2, 0.18, 0xffffff); for (const s of [-1, 1]) for (let k = 0; k < 6; k++) b.boxMM(s * 1.42 - 0.23, 0.1 + k * 0.24, 0.2, s * 1.42 + 0.23, 0.22 + k * 0.24, 0.25, k % 2 ? DARK : YEL); }); FN.rbox(b, READER.x - 0.16, 1.12, -21.34, READER.x + 0.16, 1.6, -21.2, 0.03, DARK, F.METAL);
+    // ---- the hallway: walnut, brass, low coved light, pictures with their own lamps, a runner all the way
+    const runs = [[10.5, -21, 13.5, 4], [-13.5, 1, 13.5, 4], [-13.5, 1, -10.5, 34]]; for (const [x0, z0, x1, z1] of runs) { b.quad([x0, 3.4, z0], [x1, 3.4, z0], [x1, 3.4, z1], [x0, 3.4, z1], 0xe8e0d2, F.STUCCO); K.floor(b, x0, z0, x1, z1, 0.026, 0x8a7460, F.STONE); }
+    K.floor(b, 11.1, -20.6, 12.9, 3.2, 0.032, 0x7a2f3a, F.CARPET); K.floor(b, -12.9, 1.7, 11.1, 3.2, 0.032, 0x7a2f3a, F.CARPET); K.floor(b, -12.9, 3.2, -11.1, 33.8, 0.032, 0x7a2f3a, F.CARPET); for (const [x0, z0, x1, z1] of [[11.1, -20.6, 11.2, 1.7], [12.8, -20.6, 12.9, 3.2], [-11.2, 3.2, -11.1, 33.8], [-12.9, 1.7, -12.8, 33.8], [-11.1, 3.1, 12.8, 3.2], [-12.8, 1.7, 11.1, 1.8]]) K.floor(b, x0, z0, x1, z1, 0.036, GOLD);
+    for (const [x, z, a, w] of [[10.5, -10, PI / 2, 21.8], [13.5, -8.6, -PI / 2, 24.6], [-1.5, 1, 0, 23.8], [1.6, 4, PI, 23.6], [-13.5, 17.5, PI / 2, 32.6], [-10.5, 19, -PI / 2, 29.6]]) K.onWall(b, x, z, a, () => { K.wainscot(b, w, 1.15, WAL, GOLD); b.boxMM(-w / 2, 3.12, 0, w / 2, 3.26, 0.16, 0xe8e0d2, F.STUCCO, { bottom: true }); b.boxMM(-w / 2, 3.26, 0.04, w / 2, 3.3, 0.12, 0xffc890, F.EMIT); });
+    for (const [x, z, a, s] of [[10.5, -8.6, PI / 2, 2], [13.5, -4, -PI / 2, 5], [-13.5, 12, PI / 2, 1], [-10.5, 22, -PI / 2, 3], [-13.5, 28, PI / 2, 6], [2, 4, PI, 4], [-5, 1, 0, 0]]) K.onWall(b, x, z, a, () => { FN.art(b, 0, 1.45, 0.04, 0, 1.5, 1.1, s); b.cyl(-0.35, 2.72, 0.2, 0.03, 0.7, 10, GOLD, F.METAL, 'x'); b.boxMM(-0.3, 2.68, 0.19, 0.3, 2.7, 0.22, 0xffe2b0, F.EMIT, { bottom: true }); }); for (const [x, z] of [[13.1, -19.5], [-13.1, 32.5]]) { b.cyl(x, 0, z, 0.26, 0.6, 20, 0x2f4a5a, F.STONE, 'y', 0.32); FN.plant(b, x, 0.4, z, { kind: 2, h: 1.7 }); }
+    // ---- the antechamber: black marble with gold lines, fluted columns, deep coffers, two seats, the name in light
+    b.boxMM(-hw, 0.02, az0, 18, 0.03, az1, 0x3a343a, F.STONE); K.checker(b, -hw, az0, 18, az1, 3, 0x3a343a, 0x453d44, F.STONE, 0.031); for (let x = -20; x < 18; x += 3) K.floor(b, x, az0, x + 0.06, az1, 0.036, GOLD, F.METAL); for (let z = az0 + 3; z < az1; z += 3) K.floor(b, -hw, z, 18, z + 0.06, 0.036, GOLD, F.METAL);
+    for (const [r, c] of [[4.2, GOLD], [4.05, 0xe8e0d2], [2.6, GOLD], [2.48, 0x7a2f3a]]) K.disc(b, 0, 0.038 + (4.2 - r) * 0.002, 46, r, c, r === 4.2 || r === 2.6 ? F.METAL : F.STONE, 56); for (const [x, z] of [[-6, 41], [6, 41], [-6, 51], [6, 51]]) K.column(b, x, z, HZ, 0.62, 0xeee6da); for (const [x, z] of [[-20, 37], [15, 37], [-20, 55], [15, 55]]) K.planter(b, x, z, 1.2, 0.8, 0x2a2428, 2.4); for (const x of [-16, 10]) { FN.rug(b, x, 0.04, 46, 0, 6, 4.4, 0x7a2f3a, 0xc9a75a); FN.sofa(b, x, 0, 45.9, PI, { w: 3, col: 0xd8c8b4, pillow: 0x7a2f3a }); FN.table(b, x, 0, 44.4, 0, { w: 1.4, d: 0.6, h: 0.4 }); }
+    K.coffers(b, -hw, az0, 18, az1, HZ, 7, 4, 0x5a4a44, 0xffc890); K.onWall(b, -hw, 46, PI / 2, () => { K.wainscot(b, 23.6, 1.3, WAL, GOLD); for (const [x, s] of [[-7, 1], [0, 4], [7, 2]]) FN.art(b, x, 1.9, 0.05, 0, 3.2, 2.2, s); }); K.onWall(b, 3.8, az0, 0, () => { K.wainscot(b, 28, 1.3, WAL, GOLD); for (const [x, s] of [[-10, 3], [10, 6]]) FN.art(b, x, 1.9, 0.05, 0, 2.6, 2, s); }); K.onWall(b, 18.3, 46, PI / 2, () => K.plate(b, 'STAIRS · B2', 3.46, 2.6, 0.4, 0xffffff, NVY)); K.floor(b, 18, 44, hw, 48, 0.03, 0x6a6c70, F.WALK); K.onWall(b, hw, 46, -PI / 2, () => { K.doorSet(b, { w: 1.7, h: 2.3, col: 0x5a5f6a, win: 1 }); K.exitSign(b, 2.5, 'STAIRS', 1.1); }); for (const z of [44, 48]) FN.rbox(b, 17.9, 0, z - 0.18, 18.4, 3.5, z + 0.18, 0.04, 0x3a3d46, F.METAL); FN.rbox(b, 17.9, 3.4, 43.8, 18.4, 3.75, 48.2, 0.04, 0x3a3d46, F.METAL); for (const x of [-13.5, -10.5]) FN.rbox(b, x - 0.18, 0, az0 - 0.4, x + 0.18, 3.5, az0 + 0.1, 0.04, 0x3a3d46, F.METAL); FN.rbox(b, -13.7, 3.4, az0 - 0.4, -10.3, 3.75, az0 + 0.1, 0.04, 0x3a3d46, F.METAL);
+    // the vault wall: brushed steel plates, the round mouth, brass, the console
+    K.holeWall(b, VAULT.x, VAULT.y, az1 - 0.3, az1 + 0.3, VAULT.R + 0.05, -hw, hw, 0, HZ, 0x9aa0a8, 255, 0x5f656d); ring(b, VAULT.x, VAULT.y, az1 - 0.42, VAULT.R + 0.34, 0.62, 0.4, 0xb9bfc6, 24, 255); K.ringZ(b, VAULT.x, VAULT.y, az1 - 0.5, az1 - 0.3, VAULT.R + 0.66, VAULT.R + 0.76, GOLD, F.METAL);
+    K.onWall(b, 0, az1 - 0.3, PI, () => { for (let x = -17; x < 23; x += 2.5) if (Math.abs(x) > 4.2) { b.boxMM(x - 0.03, 0, 0, x + 0.03, HZ, 0.03, 0x5f656d); for (const y of [0.4, 2.2, 4, 5.8]) b.cyl(x + 0.18, y, 0, 0.05, 0.03, 10, 0xd9dde2, F.METAL, 'z'); } b.boxMM(-18, 0, 0, -4, 0.5, 0.1, 0x3a343a, F.STONE); b.boxMM(4, 0, 0, 23, 0.5, 0.1, 0x3a343a, F.STONE); K.word(b, 'TORES', -10.6, 3.6, 0.05, 6, 1.0, 0xffd77a, true, 2); });
+    FN.at(b, CONSOLE.x, 0, CONSOLE.z, PI, () => { FN.rbox(b, -0.5, 0, -0.25, 0.5, 0.96, 0.22, 0.05, DARK, F.METAL); b.quad([-0.44, 0.97, 0.24], [0.44, 0.97, 0.24], [0.44, 1.16, -0.2], [-0.44, 1.16, -0.2], 0x3dff8b, F.EMIT); b.boxMM(-0.5, 0.94, -0.25, 0.5, 0.99, 0.26, GOLD, F.METAL); });
+    // ---- the vault: walls of boxes, a red carpet, lit plinths, an armillary sphere in solid gold
+    K.floor(b, -10, vz0, 10, vz1, 0.034, 0x4a4248, F.STONE); K.border(b, -10, vz0, 10, vz1, 0.2, GOLD, F.METAL, 0.04); K.floor(b, -1.4, vz0, 1.4, 69, 0.04, 0x7a2f3a, F.CARPET); K.onWall(b, 0, vz1, PI, () => K.safeBoxes(b, 19.6, 0.3, 5)); for (const s of [-1, 1]) K.onWall(b, s * 10, 64.8, -s * PI / 2, () => K.safeBoxes(b, 12, 0.3, 5)); for (const y of [5.1, 0.22]) { b.boxMM(-9.9, y, vz1 - 0.16, 9.9, y + 0.06, vz1 - 0.1, 0xffcf8a, F.EMIT); for (const s of [-1, 1]) b.boxMM(s * 9.9 - (s > 0 ? 0.06 : 0), y, vz0 + 0.2, s * 9.9 + (s > 0 ? 0 : 0.06), y + 0.06, vz1 - 0.1, 0xffcf8a, F.EMIT); } K.beams(b, -10, vz0, 10, vz1, HZ, 4.2, 'x', 0x5f656d, 0.4, 0.5);
+    for (const t of LOOT) FN.at(b, t.x, 0, t.z, 0, () => { FN.rbox(b, -0.75, 0, -0.5, 0.75, 0.88, 0.5, 0.05, 0x2a2428, F.STONE); FN.rbox(b, -0.78, 0.88, -0.53, 0.78, 0.95, 0.53, 0.02, GOLD, F.METAL); b.boxMM(-0.7, 0.04, -0.52, 0.7, 0.09, 0.52, 0xffcf8a, F.EMIT); });
+    FN.rbox(b, -0.6, 0, 64.4, 0.6, 1.0, 65.6, 0.06, 0x2a2428, F.STONE); b.cyl(0, 1.0, 65, 0.3, 0.06, 28, 0xffc93c, F.METAL); b.cyl(0, 1.06, 65, 0.06, 0.4, 14, 0xffc93c, F.METAL, 'y', 0.04); for (const [ax, ay] of [[0, 0], [0, PI / 2], [1.2, 0.4]]) { b.push(new THREE.Matrix4().makeTranslation(0, 1.98, 65).multiply(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(ax, ay, 0)))); K.ringZ(b, 0, 0, -0.03, 0.03, 0.5, 0.56, 0xffc93c, F.METAL, 40); b.pop(); } b.sphere(0, 1.98, 65, 0.2, 0.2, 0.2, 20, 14, 0xffd75a, F.METAL);
+  });
+  for (let z = -16; z < 2; z += 6) lampAt(lv, 12, z, 3.4, 0.9); for (let x = -8; x < 12; x += 6) lampAt(lv, x, 2.5, 3.4, 0.9); for (let z = 6; z < 34; z += 6) lampAt(lv, -12, z, 3.4, 0.9);
   // (a sign facing N points 'R' toward -x; one facing E points 'L' toward +z)
-  arrowSign(lv, 10.54, 2.4, -14, 'E', 'L'); // first leg: keep going north
-  arrowSign(lv, 12, 2.4, 3.97, 'N', 'R');   // the end of the first leg: turn west
-  arrowSign(lv, -13.47, 2.4, 2.5, 'E', 'L'); // the bend: north
-  arrowSign(lv, -13.47, 2.4, 20, 'E', 'L');
-  sign(lv, 'PRIVATE', 12, 3.3, -21.42, 'N', 2.2, 0xffffff, 0x8a1a1a, 0.45);
-  // ---- the vault antechamber: marble, gold, pillars, two ways in (both get shutters), the vault door
-  const az0 = ANTE.z0, az1 = ANTE.z1;
-  ow(-hw, az0 - 0.3, -13.5, az0, STONE); ow(-10.5, az0 - 0.3, hw, az0, STONE);
-  box(lv, -13.5, az0 - 0.3, -10.5, az0, 3.4, L.H, STONE);
-  ow(18, az0, 18.3, 44, STONE); ow(18, 48, 18.3, az1, STONE); box(lv, 18, 44, 18.3, 48, 3.4, L.H, STONE);
-  ow(18, 43.7, hw, 44, CONC); ow(18, 48, hw, 48.3, CONC);
-  sign(lv, 'STAIRS B2', 20.5, 2.8, 44.02, 'S', 2.4, 0xffffff, 0x1d2a3a, 0.4);
-  box(lv, -hw, az0, 18, az1, 0.02, 0.03, 0x1c1a18);
-  for (let x = -21; x < 18; x += 3) box(lv, x, az0, x + 0.06, az1, 0.031, 0.034, GOLD, F.METAL);
-  for (let z = az0 + 3; z < az1; z += 3) box(lv, -hw, z, 18, z + 0.06, 0.031, 0.034, GOLD, F.METAL);
-  for (const [x, z] of [[-6, 41], [6, 41], [-6, 51], [6, 51]]) { solid(lv, x - 0.7, z - 0.7, x + 0.7, z + 0.7, L.H, 0xe8e2d6); box(lv, x - 0.78, z - 0.78, x + 0.78, z + 0.78, 0, 0.3, GOLD, F.METAL); box(lv, x - 0.78, z - 0.78, x + 0.78, z + 0.78, L.H - 0.3, L.H, GOLD, F.METAL); }
-  for (const [x, z] of [[-20, 37], [15, 37], [-20, 55], [15, 55]]) { solid(lv, x - 0.6, z - 0.6, x + 0.6, z + 0.6, 0.9, 0x3a3226); box(lv, x - 0.7, z - 0.7, x + 0.7, z + 0.7, 0.9, 1.9, 0x2a6a3a); }
-  solid(lv, -17.5, 45.6, -14.5, 46.4, 0.5, 0x5a3a22); solid(lv, 8.5, 45.6, 11.5, 46.4, 0.5, 0x5a3a22);
-  for (const [x, z] of [[-16, 40], [-16, 52], [12, 40], [12, 52], [0, 38]]) lampAt(lv, x, z, L.H, 2.2);
-  sign(lv, 'TORES', 0, 5.0, az1 - 0.34, 'N', 5, 0xffd77a, 0x1a1712, 1.0);
-  // the vault wall: a plate with the round hole, a frame ring, status lights (separate), the console
-  holePlate(b, L.ox + VAULT.x, VAULT.y, L.oz + az1, VAULT.R + 0.05, hw, 0, L.H, 0x7a7f86, 0.6);
-  ring(b, L.ox + VAULT.x, VAULT.y, L.oz + az1 - 0.42, VAULT.R + 0.32, 0.6, 0.4, 0x9aa0a6);
-  G.city.collider(L.ox - hw, L.oz + az1 - 0.3, L.ox - VAULT.R - 0.05, L.oz + az1 + 0.3, L.H, 'wall', -1);
-  G.city.collider(L.ox + VAULT.R + 0.05, L.oz + az1 - 0.3, L.ox + hw, L.oz + az1 + 0.3, L.H, 'wall', -1);
-  solid(lv, CONSOLE.x - 0.5, CONSOLE.z - 0.25, CONSOLE.x + 0.5, CONSOLE.z + 0.25, 1.0, 0x2a2c30);
-  box(lv, CONSOLE.x - 0.45, CONSOLE.z - 0.2, CONSOLE.x + 0.45, CONSOLE.z + 0.15, 1.0, 1.02, 0x3dff8b, F.EMIT);
-  // ---- the vault: steel, gold light, pedestals for the loot, art on the walls
-  const vz0 = az1 + 0.3, vz1 = hd;
-  ow(-10.3, vz0, -10, vz1, 0x8a8f96); ow(10, vz0, 10.3, vz1, 0x8a8f96);
-  box(lv, -10, vz0, 10, vz1, 0.03, 0.05, 0x3a3a3a);
-  for (let x = -9; x < 10; x += 1.5) box(lv, x, vz1 - 0.1, x + 0.75, vz1 - 0.02, 0.3, L.H - 0.3, 0x9aa0a6, F.METAL);
-  for (const t of LOOT) solid(lv, t.x - 0.75, t.z - 0.5, t.x + 0.75, t.z + 0.5, 0.95, 0x2a2420);
-  for (const [x, z, f, c] of [[-9.95, 59.8, 'E', 0x2a4a8a], [9.95, 59.8, 'W', 0x8a2a2a]]) { const dx = f === 'E' ? 1 : -1; box(lv, x, z - 0.9, x + dx * 0.05, z + 0.9, 1.4, 3.2, GOLD, F.METAL); box(lv, x + dx * 0.05, z - 0.8, x + dx * 0.07, z + 0.8, 1.5, 3.1, c); }
-  for (const [x, z] of [[-5, 61], [5, 61], [0, 66]]) lampAt(lv, x, z, L.H, 2.4);
-  box(lv, -0.6, 64.4, 0.6, 65.6, 0, 1.0, 0x2a2420); b.cyl(L.ox, 1.0, L.oz + 65, 0.28, 0.9, 10, 0xffc93c, F.METAL); b.box(L.ox, 1.9, L.oz + 65, 0.34, 0.34, 0.3, 0xffc93c, F.METAL);
-  G.city.collider(L.ox - 0.6, L.oz + 64.4, L.ox + 0.6, L.oz + 65.6, 2, 'wall', -1);
-  // the pen lights (big floods), the dock lamps
-  for (const [x, z] of [[4, -62], [14, -62], [4, -46], [14, -46], [4, -30], [-12, -60], [-12, -38]]) lampAt(lv, x, z, L.H, 2.6);
+  arrowSign(lv, 10.6, 2.2, -14, 'E', 'L'); arrowSign(lv, 12, 2.2, 3.92, 'N', 'R'); arrowSign(lv, -13.42, 2.2, 2.5, 'E', 'L'); arrowSign(lv, -13.42, 2.2, 20, 'E', 'L');
+  for (const [x, z] of [[-16, 40], [-16, 52], [12, 40], [12, 52], [0, 38], [0, 50]]) lv.lights.push(L.ox + x, L.H - 1.3, L.oz + z); for (const [x, z] of [[-5, 61], [5, 61], [0, 66]]) lampAt(lv, x, z, L.H, 2.4); for (const [x, z] of [[4, -62], [14, -62], [4, -46], [14, -46], [4, -30], [-12, -60], [-12, -38]]) lampAt(lv, x, z, L.H, 2.6);
   P.spawnDock = { x: L.ox + DOCK_EDGE + 1.8, z: L.oz + PLANK_Z };
   P.spawnAnte = { x: L.ox - 2, z: L.oz + 38 };
 }
@@ -235,7 +174,7 @@ function buildSea(lv) {
   for (let i = 0; i < 90; i++) { const x = -hw + 3 + rnd() * (L.W - 6), z = -hd + 6 + rnd() * (L.D - 50), h = 3 + rnd() * 11; b.box(L.ox + x, 0, L.oz + z, 0.18, h, 0.18, 0x1f4a2a); b.box(L.ox + x + 0.15, h * 0.4, L.oz + z, 0.5, 0.06, 0.3, 0x2a5a32); }
   // the sea wall + the gate frame, TORES lit in red over it
   const gz = 110, gy = 15, R = 9;
-  holePlate(b, L.ox, gy, L.oz + gz, R + 0.1, hw, 0, L.H, 0x3a4448, 1.6);
+  K.holeWall(b, L.ox, gy, L.oz + gz - 0.8, L.oz + gz + 0.8, R + 0.1, L.ox - hw, L.ox + hw, 0, L.H, 0x3a4448, F.STUCCO, 0x24292c);
   ring(b, L.ox, gy, L.oz + gz - 1.0, R + 0.7, 1.4, 0.8, 0x4a5258, 28);
   ring(b, L.ox, gy, L.oz + gz - 1.45, R + 1.5, 0.3, 0.2, 0x7a1a1a, 28, F.EMIT);
   sign(lv, 'TORES', 0, gy + R + 4, gz - 0.85, 'N', 12, 0xff3040, 0x111417, 2.4);
@@ -246,11 +185,9 @@ function buildSea(lv) {
   P.gate = { x: L.ox, y: gy, z: L.oz + gz, R };
 }
 function buildLevel(L, fn, anchor) {
-  const lv = { L, id: L.id, name: L.label, b: new GeoBuilder(), pts: {}, lights: [], camMax: L.camMax, anchor };
+  const lv = { L, id: L.id, name: L.label, b: K.begin(new GeoBuilder()), pts: {}, lights: [], camMax: L.camMax, mood: L.mood, anchor };
   fn(lv);
-  const mesh = new THREE.Mesh(lv.b.build(), MAT.city);
-  mesh.matrixAutoUpdate = false; mesh.updateMatrix(); mesh.receiveShadow = true; mesh.visible = false;
-  lv.mesh = mesh; lv.b = null;
+  lv.mesh = K.finish(G.R.scene, lv.b); lv.b = null;
   return lv;
 }
 
@@ -401,7 +338,7 @@ export class BunkerRaid {
     this.bubbles.frustumCulled = false; this.bubN = 0; this.bubEmit = null;
     // the hallway door (slides up), the card reader light, the keycard, the shutters, the vault door + wheel + its lights
     const db = new GeoBuilder();
-    db.boxMM(-1.2, 0, -0.15, 1.2, 3.0, 0.15, 0x5a5f66, F.METAL);
+    FN.rbox(db, -1.2, 0, -0.15, 1.2, 3.0, 0.15, 0.03, 0x7d848d);
     for (let k = 0; k < 6; k++) db.boxMM(-1.15 + k * 0.4, 0.15, -0.18, -0.95 + k * 0.4, 2.85, -0.15, k % 2 ? DARK : 0x7a7f86, F.METAL);
     this.door = add(new THREE.Mesh(db.build(), MAT.lite), 'bunk'); this.door.position.set(L.ox + DOOR.x, 0, L.oz + DOOR.z);
     this.doorCol = G.city.collider(L.ox + DOOR.x - 1.2, L.oz + DOOR.z - 0.3, L.ox + DOOR.x + 1.2, L.oz + DOOR.z + 0.3, 3.2, 'wall', -1);
@@ -420,15 +357,12 @@ export class BunkerRaid {
       return { m, col };
     });
     const vb = new GeoBuilder(), R = VAULT.R;
-    vb.cyl(-R, 0, -0.45, R, 0.9, 32, 0x9aa0a6, F.METAL, 'z'); vb.cyl(-R, 0, -0.5, R * 0.86, 0.06, 32, 0x7a7f86, F.METAL, 'z');
-    for (let k = 0; k < 12; k++) { const a = k / 12 * Math.PI * 2; vb.cyl(-R + Math.cos(a) * (R - 0.25), Math.sin(a) * (R - 0.25), 0.45, 0.16, 0.5, 8, 0xc8ccd2, F.METAL, 'z'); }
-    vb.box(-0.12, -0.9, 0, 0.3, 1.8, 0.9, 0x5a5f66, F.METAL);
+    vb.push(new THREE.Matrix4().makeTranslation(-R, 0, 0).multiply(new THREE.Matrix4().makeRotationY(Math.PI))); K.roundVault(vb, R * 0.96); vb.pop(); FN.rbox(vb, -0.2, -1.2, -0.2, 0.2, 1.2, 0.5, 0.06, 0x7d848d);
     this.vdoor = add(new THREE.Group(), 'bunk'); this.vdoor.position.set(L.ox + VAULT.x + R, VAULT.y, L.oz + VAULT.z);
     this.vdoor.add(new THREE.Mesh(vb.build(), MAT.lite));
     const wb = new GeoBuilder();
-    wb.cyl(0, 0, 0, 0.22, 0.3, 12, GOLD, F.METAL, 'z');
-    for (let k = 0; k < 4; k++) { wb.push(new THREE.Matrix4().makeRotationZ(k * Math.PI / 4)); wb.box(0, -0.06, 0.12, 2.2, 0.12, 0.12, GOLD, F.METAL); wb.pop(); }
-    this.wheel = new THREE.Mesh(wb.build(), MAT.lite); this.wheel.position.set(-R, 0, -0.8); this.vdoor.add(this.wheel);
+    K.ringZ(wb, 0, 0, 0.02, 0.1, 1.0, 1.1, GOLD, F.METAL, 40); wb.cyl(0, 0, -0.06, 0.24, 0.26, 24, GOLD, F.METAL, 'z'); for (let k = 0; k < 6; k++) { wb.push(new THREE.Matrix4().makeRotationZ(k * Math.PI / 3)); wb.cyl(0, 0.2, 0.06, 0.045, 0.85, 10, GOLD, F.METAL, 'y'); wb.pop(); }
+    this.wheel = new THREE.Mesh(wb.build(), MAT.lite); this.wheel.position.set(-R, 0, -0.95); this.vdoor.add(this.wheel);
     this.vaultCol = G.city.collider(L.ox - R - 0.1, L.oz + VAULT.z - 0.5, L.ox + R + 0.1, L.oz + VAULT.z + 0.5, L.H, 'vault', -1);
     this.vlights = []; for (let k = 0; k < 10; k++) { const a = k / 10 * Math.PI * 2 + Math.PI / 2; const m = add(new THREE.Mesh(new THREE.SphereGeometry(0.12, 8, 6), glowMat(RED)), 'bunk'); m.position.set(L.ox + Math.cos(a) * (R + 0.75), VAULT.y + Math.sin(a) * (R + 0.75), L.oz + VAULT.z - 0.7); this.vlights.push(m); }
     const vg = glowMat(0xffc860, { transparent: true, additive: true }); vg.uniforms.uAlpha.value = 0.0;

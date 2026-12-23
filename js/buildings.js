@@ -10,6 +10,7 @@ import { Character, randomPedLook } from './characters.js';
 import { text, textPx, shade } from './archi.js';
 import { homeLobby, local } from './venues.js';
 import * as FN from './furniture.js';
+import * as K from './inkit.js';
 
 const LOBBY_H = 5, FLOOR_H = 3.5, GOLDC = 0xc9a75a;
 export const LOOKS = [
@@ -339,7 +340,7 @@ export class Homes {
     if (!this.floors[k]) {
       const f = make();
       f.colliders = f.cols.map(([x0, z0, x1, z1, y0, y1]) => { const c = G.city.collider(x0, z0, x1, z1, y1, 'wall', y0); c.on = false; return c; });
-      if (f.geo) { f.mesh = new THREE.Mesh(f.geo, MAT.city); f.mesh.receiveShadow = true; f.mesh.visible = false; this.scene.add(f.mesh); }
+      if (f.b) { f.mesh = K.finish(this.scene, f.b); f.b = null; }
       if (f.glassGeo) { f.glass = new THREE.Mesh(f.glassGeo, GLASS_MAT()); f.glass.renderOrder = 4; f.glass.visible = false; this.scene.add(f.glass); }
       this.floors[k] = f;
     }
@@ -549,7 +550,7 @@ export function walls(b, g, fr, cols, x0, z0, x1, z1, Y, H, sides, wallCol) {
 function W2(fr, lx, lz) { return poiToWorld(fr, lx, lz); }
 
 function buildApartment(H, u, Y) {
-  const fr = frameOf(H), b = new GeoBuilder(), g = new GeoBuilder(), cols = [], spots = [];
+  const fr = frameOf(H), b = K.begin(new GeoBuilder()), g = new GeoBuilder(), cols = [], spots = [];
   const R = H.W / 2 - 0.65, Fz = H.D / 2 - 0.65;
   let x0, x1, z0, z1;
   if (u.size === 'XL') { x0 = -R; x1 = R; z0 = -Fz; z1 = Fz; }
@@ -572,9 +573,7 @@ function buildApartment(H, u, Y) {
   const bedC = rr.pick([0x2b4a6a, 0x8a3a4a, 0x3a6a5a, 0xc79a6a]), kc = lux ? { col: 0x23252c, upper: 0xe9e2d6, top: 0xf2ece2, splash: 0xe9e4dc } : { col: rr.pick([0x2f6f78, 0xe9e2d6, 0x6a8a6a]), upper: 0xf4f1ea, top: 0x8a6a48, splash: 0xffffff };
   local(b, fr, () => {
     // private elevator in the back-left corner
-    b.boxMM(ex - 1.08, Y, z0 + 0.2, ex + 1.08, Y + 2.78, z0 + 0.27, trim, F.METAL);
-    for (const s of [-1, 1]) b.boxMM(ex + (s < 0 ? -0.92 : 0.012), Y, z0 + 0.25, ex + (s < 0 ? -0.012 : 0.92), Y + 2.6, z0 + 0.31, 0xc3c9ce, F.METAL);
-    b.boxMM(ex + 1.2, Y + 1.1, z0 + 0.2, ex + 1.38, Y + 1.45, z0 + 0.24, 0x1c1c22); b.boxMM(ex + 1.26, Y + 1.24, z0 + 0.24, ex + 1.32, Y + 1.31, z0 + 0.25, 0xffd23f, F.EMIT);
+    FN.at(b, ex, Y, z0 + 0.2, 0, () => K.elevator(b, { w: 1.84, h: 2.4, at: 'HOME', col: lux ? 0xd9b45a : 0xc3c9ce, frame: lux ? 0x2f2a2c : 0x8a8d92, lit: 0xffd23f }));
     // skirting + curtains in the window corners
     if (!XL) { b.boxMM(x0, Y, z0 + 0.12, x1, Y + 0.12, z0 + 0.22, 0xffffff); b.boxMM(x0 + 0.12, Y, z0, x0 + 0.22, Y + 0.12, z1, 0xffffff); }
     for (const [cx, cz, al] of [[x0 + 0.4, z1 - 0.32, 0], [x1 - 0.35, z1 - 0.32, 0], [x1 - 0.32, z1 - 0.5, 1]]) for (let i = 0; i < 7; i++) { const q = i * 0.1 * (cx > (x0 + x1) / 2 && !al ? -1 : 1) * (al ? -1 : 1); b.cyl(al ? cx + (i % 2) * 0.04 : cx + q, Y + 0.03, al ? cz + q : cz + (i % 2) * 0.04, 0.06, CH - 0.12, 7, i % 2 ? shade(lux ? 0xe9e2d6 : acc, 0.92) : lux ? 0xe9e2d6 : acc, F.CLOTH); }
@@ -636,13 +635,13 @@ function buildApartment(H, u, Y) {
   if (XL) { const px = (x0 + x1) / 2, pz = (z0 + z1) / 2; cols.push(box2(fr, px - 3.2, pz - 1.5, px - 1.6, pz + 0.4, Y - 0.5, Y + 1)); cols.push(box2(fr, px + 1.1, pz - 1.15, px + 3.7, pz + 0.35, Y - 0.5, Y + 1)); spots.push({ k: 'bar', ...xz(fr, x0 + 3, z1 - 2.5) }); }
   const [cx0, cz0] = poiToWorld(fr, x0, z0), [cx1, cz1] = poiToWorld(fr, x1, z1);
   const spawn = poiToWorld(fr, ex, ez + 1.4);
-  return { geo: b.build(), glassGeo: g.build(), cols, spots, lights, y: Y, spawn, spawnYaw: H.yaw, floorRef: { y: Y, x0: Math.min(cx0, cx1), x1: Math.max(cx0, cx1), z0: Math.min(cz0, cz1), z1: Math.max(cz0, cz1) } };
+  return { b, glassGeo: g.build(), cols, spots, lights, y: Y, spawn, spawnYaw: H.yaw, floorRef: { y: Y, x0: Math.min(cx0, cx1), x1: Math.max(cx0, cx1), z0: Math.min(cz0, cz1), z1: Math.max(cz0, cz1) } };
 }
 export const xz = (fr, lx, lz) => { const [x, z] = poiToWorld(fr, lx, lz); return { x, z }; };
 export function box2(fr, lx0, lz0, lx1, lz1, y0, y1) { const [a, b] = poiToWorld(fr, lx0, lz0), [c, d] = poiToWorld(fr, lx1, lz1); return [Math.min(a, c), Math.min(b, d), Math.max(a, c), Math.max(b, d), y0, y1]; }
 
 function buildGym(H, Y) {
-  const fr = frameOf(H), b = new GeoBuilder(), g = new GeoBuilder(), cols = [], spots = [];
+  const fr = frameOf(H), b = K.begin(new GeoBuilder()), g = new GeoBuilder(), cols = [], spots = [];
   const R = H.W / 2 - 0.65, Fz = H.D / 2 - 0.65, x0 = -R, x1 = R, z0 = -Fz, z1 = Fz, CH = 3.1;
   wtop(b, fr, x0, z0, x1, z1, Y + 0.01, 0x24262b);
   wbox(b, fr, x0, z0, x1, z1, Y + CH, Y + CH + 0.15, 0x3a3f46, 255, { bottom: true, top: false });
@@ -685,7 +684,7 @@ function buildGym(H, Y) {
   wbox(b, fr, x0 + 2.2, z0 + 2.2, x0 + 3.8, z0 + 2.3, Y, Y + 2.4, 0x9aa0a6, F.METAL);
   cols.push(box2(fr, -3, z0 + 1.2, 3, z0 + 1.8, Y - 0.5, Y + 1));
   const [cx0, cz0] = poiToWorld(fr, x0, z0), [cx1, cz1] = poiToWorld(fr, x1, z1);
-  return { geo: b.build(), glassGeo: g.build(), cols, spots, lights, y: Y, spawn: poiToWorld(fr, ex, ez + 1.6), spawnYaw: H.yaw, floorRef: { y: Y, x0: Math.min(cx0, cx1), x1: Math.max(cx0, cx1), z0: Math.min(cz0, cz1), z1: Math.max(cz0, cz1) } };
+  return { b, glassGeo: g.build(), cols, spots, lights, y: Y, spawn: poiToWorld(fr, ex, ez + 1.6), spawnYaw: H.yaw, floorRef: { y: Y, x0: Math.min(cx0, cx1), x1: Math.max(cx0, cx1), z0: Math.min(cz0, cz1), z1: Math.max(cz0, cz1) } };
 }
 
 function roofFloor(H) {

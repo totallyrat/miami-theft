@@ -17,11 +17,13 @@ import { frameOf } from './buildings.js';
 import { poiToWorld } from './map.js';
 import { dolly, tween } from './moray.js';
 import { towah, eotrSave } from './tonytower.js';
+import * as FN from './furniture.js';
+import * as K from './inkit.js';
+import { PANEL, RIDE_VIEW, cabinShell, cabinMat, doorLeaf, rideScreen, THEMES } from './elevator.js';
 
-const HQ = { id: 'EOTR', label: "Tony's Hideout", ox: 30000, oz: 30000, W: 36, D: 30, H: 7, floor: 0x262322, wall: 0x34302d, camMax: 5 };
-const WH = { id: 'BARRACUDA', label: "Salazar's warehouse", ox: 30000, oz: 30700, W: 48, D: 36, H: 9, floor: 0x4a4844, wall: 0x7d786f, camMax: 6 };
+const HQ = { id: 'EOTR', label: "Tony's Hideout", ox: 30000, oz: 30000, W: 36, D: 30, H: 7, floor: 0x5a4a52, wall: 0x6a3a52, wf: F.STUCCO, camMax: 5, mood: { sky: 0xffd2e4, amb: 1.3, lamp: 0xffcfa8, pow: 1.8, tint: [1.05, 0.95, 0.99] } };
+const WH = { id: 'BARRACUDA', label: "Salazar's warehouse", ox: 30000, oz: 30700, W: 48, D: 36, H: 9, floor: 0x7d7c78, wall: 0xa8a69c, wf: F.STUCCO, camMax: 6, mood: { sky: 0xdce8f4, amb: 1.15, lamp: 0xffe8c4, pow: 1.7, tint: [0.98, 0.99, 1.0] } };
 const KX = HQ.ox, KZ = HQ.oz - HQ.D / 2 - 1.28;            // the elevator cabin behind the north wall (built like elevator.js's)
-const PANEL = { x: 0.8, y: 1.42, w: 0.66, h: 0.9 };
 const SCR = { w: 14, h: 5.6, y: 3.7, z: 14.42 }, SW = 1280, SH = 512;
 const PAY = 3000000, COOLDOWN = 30 * 60;
 const SLOTS = [0, -2.2, 2.2, -4.4], LINE_Z = 11.4, SIDE = { x: -7.6, z: 13.5 };
@@ -45,120 +47,95 @@ const casinoFr = () => { const p = G.map.poi('casino'); return p && { cx: p.cx, 
 const cw = (lx, lz) => poiToWorld(casinoFr(), lx, lz);
 
 function buildLevel(L, fn) {
-  const lv = { L, id: L.id, name: L.label, b: new GeoBuilder(), pts: {}, lights: [], camMax: L.camMax, anchor: null };
+  const lv = { L, id: L.id, name: L.label, b: K.begin(new GeoBuilder()), pts: {}, lights: [], camMax: L.camMax, mood: L.mood, anchor: null };
   fn(lv);
-  const mesh = new THREE.Mesh(lv.b.build(), MAT.city);
-  mesh.matrixAutoUpdate = false; mesh.updateMatrix(); mesh.visible = false;
-  lv.mesh = mesh; lv.b = null;
+  lv.mesh = K.finish(G.R.scene, lv.b); lv.b = null;
   return lv;
 }
-function lampAt(lv, x, z, y, w = 2) { const L = lv.L; box(lv, x - w / 2, z - 0.15, x + w / 2, z + 0.15, y - 0.1, y, 0xfff1dc, F.EMIT, { bottom: true }); lv.lights.push(L.ox + x, y - 0.5, L.oz + z); }
+const colOf = (L) => (x0, z0, x1, z1, h) => G.city.collider(L.ox + Math.min(x0, x1), L.oz + Math.min(z0, z1), L.ox + Math.max(x0, x1), L.oz + Math.max(z0, z1), h, 'wall', -1);
 
-// ---------------------------------------------------------------- the hideout under Tony Towah
+// ---------------------------------------------------------------- the hideout under Tony Towah: a private club with a bank in it
 function buildHQ(lv) {
-  const L = lv.L, hw = L.W / 2, hd = L.D / 2, H = L.H;
-  box(lv, -hw, -hd, hw, hd, -0.1, 0.01, L.floor);
-  for (let x = -hw + 3; x < hw; x += 6) box(lv, x - 0.02, -hd, x + 0.02, hd, 0.01, 0.015, 0x3a3532);
-  box(lv, -0.9, -hd, 0.1, 10.6, 0.012, 0.018, PINK, F.EMIT);                                   // the pink runway to the screen
-  box(lv, -hw, -hd, hw, hd, H, H + 0.3, 0x15131a, 255, { top: false, bottom: true });
-  wall(lv, -hw - 0.4, hd, hw + 0.4, hd + 0.4); wall(lv, -hw - 0.4, -hd, -hw, hd); wall(lv, hw, -hd, hw + 0.4, hd);
-  wall(lv, -hw - 0.4, -hd - 0.4, -1.0, -hd); wall(lv, 0.2, -hd - 0.4, hw + 0.4, -hd);
-  box(lv, -1.0, -hd - 0.4, 0.2, -hd, 2.25, H, L.wall);
-  // the elevator surround: gold frame, TONY in pink neon over it
-  for (const x of [-1.15, 0.2]) box(lv, x, -hd, x + 0.15, -hd + 0.12, 0, 2.4, GOLD, F.METAL);
-  box(lv, -1.15, -hd, 0.35, -hd + 0.12, 2.25, 2.4, GOLD, F.METAL);
-  sign(lv, 'TONY', -2.9, 3.2, -hd + 0.1, 'S', 4.8, 0xff5fa2, 0x16121a, 1.3);
-  // the giant screen on the south wall: a frame and a stage edge in front of it
-  box(lv, -SCR.w / 2 - 0.35, hd - 0.5, SCR.w / 2 + 0.35, hd, SCR.y - SCR.h / 2 - 0.35, SCR.y + SCR.h / 2 + 0.35, 0x0c0b0e);
-  box(lv, -SCR.w / 2 - 0.4, hd - 0.55, SCR.w / 2 + 0.4, hd - 0.5, SCR.y - SCR.h / 2 - 0.4, SCR.y - SCR.h / 2 - 0.35, PINK, F.EMIT);
-  box(lv, -8.5, 12.4, 8.5, 12.48, 0.012, 0.02, GOLD, F.METAL);
-  for (const s of SLOTS) box(lv, s - 0.45, LINE_Z - 0.45, s + 0.45, LINE_Z + 0.45, 0.012, 0.022, 0xffffff, F.EMIT, { bottom: false });
-  // the planning table in the middle: a lit city map on top
-  solid(lv, 4.4, -1.5, 9.6, 1.5, 0.95, 0x1a1a20);
-  box(lv, 4.5, -1.4, 9.5, 1.4, 0.95, 0.97, 0x123a5a, F.EMIT);
-  for (let i = 0; i < 8; i++) box(lv, 4.6 + i * 0.65, -1.35, 4.63 + i * 0.65, 1.35, 0.97, 0.975, 0x5fb0ff, F.EMIT);
-  box(lv, 7.8, -0.2, 8.2, 0.2, 0.97, 1.05, PINK, F.EMIT);
-  // west: the lounge, a pool table, the bar
-  solid(lv, -16.5, -7, -15.6, -1, 0.85, 0xff8fb8); solid(lv, -16.5, -7.9, -11.5, -7, 0.85, 0xff8fb8);
-  box(lv, -16.5, -7, -15.9, -1, 0.85, 1.25, 0xff8fb8);
-  solid(lv, -14.2, -5.2, -12.6, -3.2, 0.4, GOLD, F.METAL);
-  solid(lv, -14.4, 4.6, -11.6, 6.0, 0.82, 0x3a2414); box(lv, -14.3, 4.7, -11.7, 5.9, 0.82, 0.86, 0x0f6a3a);
-  solid(lv, -18, 8, -16.9, 13.5, 1.1, 0x16121a); box(lv, -18, 7.95, -16.85, 13.55, 1.1, 1.16, PINK, F.EMIT);
-  box(lv, -18, 8, -17.7, 13.5, 1.4, 3.2, 0x3a2414);
-  for (let i = 0; i < 12; i++) box(lv, -17.7, 8.3 + i * 0.42, -17.6, 8.4 + i * 0.42, 1.6 + (i % 3) * 0.5, 1.95 + (i % 3) * 0.5, [0x3dff8b, 0xffd23f, 0xff5fa2, 0x29f0ff][i % 4], F.EMIT);
-  solid(lv, -17.9, -11.4, -17.0, -9.8, 1.7, 0x5a1a3a); box(lv, -17.05, -11.2, -16.98, -10.0, 0.4, 1.5, 0xffd23f, F.EMIT);      // jukebox
-  // east: the weapons wall, the money table (the counter is animated), Tony's cars (spawned)
-  box(lv, 17.6, 8.5, 17.95, 13.5, 0.8, 3.2, 0x16121a);
-  for (let i = 0; i < 6; i++) box(lv, 17.5, 8.9 + i * 0.75, 17.6, 9.1 + i * 0.75, 1.2, 2.8, 0x2a2a30, F.METAL);
-  box(lv, 17.5, 8.5, 17.6, 13.5, 3.2, 3.3, PINK, F.EMIT);
-  solid(lv, 6.6, -12.4, 9.4, -10.6, 0.9, 0x2a2a30); box(lv, 6.7, -12.3, 9.3, -10.7, 0.9, 0.95, 0x3a6a3a);
-  for (let i = 0; i < 6; i++) box(lv, 6.9 + (i % 3) * 0.35, -12.1 + Math.floor(i / 3) * 0.5, 7.15 + (i % 3) * 0.35, -11.8 + Math.floor(i / 3) * 0.5, 0.95, 1.05 + (i % 2) * 0.08, 0x7ac27a);
-  for (const [x, z] of [[-12, -10], [-12, 0], [-12, 10], [0, -10], [0, 5], [12, -10], [12, 0], [12, 10]]) lampAt(lv, x, z, H - 0.02);
+  const L = lv.L, hw = L.W / 2, hd = L.D / 2, H = L.H, PI = Math.PI, col = colOf(L);
+  box(lv, -hw, -hd, hw, hd, -0.1, 0.01, L.floor, F.STONE); box(lv, -hw, -hd, hw, hd, H, H + 0.3, 0x3a2432, 255, { top: false, bottom: true });
+  wall(lv, -hw - 0.4, hd, hw + 0.4, hd + 0.4); wall(lv, -hw - 0.4, -hd, -hw, hd); wall(lv, hw, -hd, hw + 0.4, hd); wall(lv, -hw - 0.4, -hd - 0.4, -1.0, -hd); wall(lv, 0.2, -hd - 0.4, hw + 0.4, -hd); box(lv, -1.0, -hd - 0.4, 0.2, -hd, 2.25, H, L.wall, F.STUCCO, { bottom: true });
+  for (const c of [[4.4, -1.5, 9.6, 1.5, 0.95], [-16.5, -7, -15.6, -1, 0.85], [-16.5, -7.9, -11.5, -7, 0.85], [-14.2, -5.2, -12.6, -3.2, 0.4], [-14.4, 4.6, -11.6, 6.0, 0.82], [-18, 8, -16.9, 13.5, 1.1], [-17.9, -11.4, -17.0, -9.8, 1.7], [6.6, -12.4, 9.4, -10.6, 0.9]]) col(...c);
+  K.inLevel(lv, (b) => {
+    const HOT = 0xff5fa8, BLU = 0xffb0cc, WAL = 0x6a3a2c, PLUM = 0x4a2438, neon = (x0, y0, z0, x1, y1, z1, c = PINK) => b.boxMM(x0, y0, z0, x1, y1, z1, c, F.EMIT);
+    // rose terrazzo with brass seams, the pink runway from the lift to the screen
+    K.checker(b, -hw, -hd, hw, hd, 3, 0x6a5660, 0x624e58, F.STONE, 0.014); for (let x = -hw + 3; x < hw; x += 6) K.floor(b, x - 0.025, -hd, x + 0.025, hd, 0.02, GOLD, F.METAL); for (let z = -hd + 3; z < hd; z += 6) K.floor(b, -hw, z - 0.025, hw, z + 0.025, 0.02, GOLD, F.METAL);
+    K.floor(b, -1.7, -hd, 0.9, 10.6, 0.022, 0xa8486e, F.CARPET); for (const x of [-1.72, 0.84]) K.floor(b, x, -hd, x + 0.08, 10.6, 0.028, HOT, F.EMIT); K.disc(b, -0.4, 0.026, 0, 2.6, GOLD, F.METAL, 56); K.disc(b, -0.4, 0.028, 0, 2.5, 0x8a3a5a, F.CARPET, 56);
+    // the walls: quilted plum panels between brass fins, a neon line, art deco fans
+    const pan = (x, z, a, w, n) => K.onWall(b, x, z, a, () => { const d = w / n; for (let k = 0; k < n; k++) { const c = -w / 2 + (k + 0.5) * d; for (let r = 0; r < 4; r++) for (let q = 0; q < 3; q++) FN.rbox(b, c - d / 2 + 0.14 + q * (d - 0.28) / 3, 0.5 + r * 0.6, 0, c - d / 2 + 0.12 + (q + 1) * (d - 0.28) / 3, 1.08 + r * 0.6, 0.09, 0.05, (k + r + q) % 2 ? PLUM : 0x54293f, F.CLOTH); b.boxMM(c - d / 2 + 0.12, 3.1, 0, c + d / 2 - 0.12, H - 0.7, 0.03, 0x7a4058, F.STUCCO); for (let f = 0; f < 7; f++) { const g = PI * (0.12 + f * 0.76 / 6), r1 = Math.min(1.5, d * 0.4); b.quad([c + Math.cos(g + 0.03) * 0.3, 3.4 + Math.sin(g + 0.03) * 0.3, 0.04], [c + Math.cos(g - 0.03) * 0.3, 3.4 + Math.sin(g - 0.03) * 0.3, 0.04], [c + Math.cos(g - 0.03) * r1, 3.4 + Math.sin(g - 0.03) * r1 * 1.5, 0.04], [c + Math.cos(g + 0.03) * r1, 3.4 + Math.sin(g + 0.03) * r1 * 1.5, 0.04], GOLD, F.METAL); } } for (let k = 0; k <= n; k++) FN.rbox(b, -w / 2 + k * d - 0.08, 0, 0, -w / 2 + k * d + 0.08, H, 0.18, 0.02, GOLD, F.METAL); b.boxMM(-w / 2, 0, 0, w / 2, 0.4, 0.12, 0x2a1822, F.STONE); neon(-w / 2, 2.96, 0.03, w / 2, 3.02, 0.12); b.boxMM(-w / 2, H - 0.6, 0, w / 2, H - 0.4, 0.4, 0x2a1822, 255, { bottom: true }); neon(-w / 2, H - 0.4, 0.1, w / 2, H - 0.34, 0.36, 0xffb070); });
+    pan(-hw, 0, PI / 2, L.D, 7); pan(hw, 0, -PI / 2, L.D, 7); pan(-9.6, -hd, 0, 16.8, 4); pan(9.2, -hd, 0, 17.6, 4); for (const s of [-1, 1]) pan(s * 12.9, hd, PI, 10.2, 3);
+    // the elevator surround: gold, TONY in neon, a flamingo each side
+    K.onWall(b, -0.4, -hd, 0, () => { for (const s of [-1, 1]) FN.rbox(b, s * 0.72 - 0.12, 0, 0, s * 0.72 + 0.12, 2.6, 0.2, 0.03, GOLD, F.METAL); FN.rbox(b, -0.84, 2.25, 0, 0.84, 2.6, 0.2, 0.03, GOLD, F.METAL); neon(-0.6, 2.2, 0.2, 0.6, 2.25, 0.23); FN.rbox(b, -3.4, 3.3, 0, 3.4, 5.3, 0.16, 0.08, 0x24121c, F.METAL); K.word(b, 'TONY', 0, 3.72, 0.18, 6, 1.2, HOT, true, 2); for (const s of [-1, 1]) K.flamingo(b, s * 5.4, 3.3, 0.2, 1.1); });
+    // the ceiling: a pink lacquered coffer with a huge halo over the runway
+    K.coffers(b, -hw, -hd, hw, hd, H, 6, 5, 0x4a2c3c, 0xff9ac4); for (const [r, y, c] of [[4.2, 0.95, 0xffc0d8], [3.0, 1.35, 0xffd9a8], [1.8, 1.75, 0xffc0d8]]) { const n = 56; for (let k = 0; k < n; k++) { const a = k / n * PI * 2, e = (k + 1) / n * PI * 2, p = (q, R, Y) => [-0.4 + Math.cos(q) * R, H - Y, Math.sin(q) * R]; b.quad(p(a, r, y), p(a, r + 0.14, y), p(e, r + 0.14, y), p(e, r, y), c, F.EMIT); b.quad(p(a, r + 0.14, y - 0.12), p(e, r + 0.14, y - 0.12), p(e, r + 0.14, y), p(a, r + 0.14, y), GOLD, F.METAL); b.quad(p(e, r, y - 0.12), p(a, r, y - 0.12), p(a, r, y), p(e, r, y), GOLD, F.METAL); } }
+    // the giant screen on its stage: curtains, a gold frame, footlights
+    FN.rbox(b, -SCR.w / 2 - 0.4, SCR.y - SCR.h / 2 - 0.4, hd - 0.52, SCR.w / 2 + 0.4, SCR.y + SCR.h / 2 + 0.4, hd, 0.08, 0x140b12, F.METAL); for (const [x0, y0, x1, y1] of [[-7.5, 0.42, 7.5, 0.52], [-7.5, 6.88, 7.5, 6.98], [-7.5, 0.42, -7.4, 6.98], [7.4, 0.42, 7.5, 6.98]]) b.boxMM(x0, y0, hd - 0.6, x1, y1, hd - 0.5, GOLD, F.METAL); neon(-7.4, 0.34, hd - 0.64, 7.4, 0.4, hd - 0.56); for (const s of [-1, 1]) for (let k = 0; k < 6; k++) b.cyl(s * (7.7 + k * 0.16), 0, hd - 0.35 - (k % 2) * 0.1, 0.12, H - 0.6, 10, k % 2 ? 0xa82a5a : 0x8a2048, F.CLOTH); b.boxMM(-8.8, 0.012, 12.3, 8.8, 0.03, hd - 0.6, 0x3a2430, F.WOOD); K.floor(b, -8.8, 12.3, 8.8, 12.42, 0.036, GOLD, F.METAL); for (let k = 0; k < 12; k++) b.cyl(-8.2 + k * 1.49, 0.03, 12.6, 0.07, 0.03, 14, 0xffd9a8, F.EMIT);
+    for (const s of SLOTS) { K.disc(b, s, 0.03, LINE_Z, 0.5, GOLD, F.METAL, 40); K.disc(b, s, 0.034, LINE_Z, 0.44, 0x2a1822, 255, 40); K.disc(b, s, 0.038, LINE_Z, 0.1, HOT, F.EMIT, 24); }
+    // the planning table: black lacquer, gold edge, the city in light under glass
+    FN.rbox(b, 4.9, 0, -1.1, 9.1, 0.82, 1.1, 0.12, 0x2a1822, F.STONE); neon(4.86, 0.1, -1.14, 9.14, 0.15, 1.14); FN.rbox(b, 4.35, 0.82, -1.55, 9.65, 0.95, 1.55, 0.05, GOLD, F.METAL); b.boxMM(4.5, 0.95, -1.4, 9.5, 0.96, 1.4, 0x0f2a40, F.EMIT); for (let i = 0; i < 60; i++) { const x = 4.8 + (i % 12) * 0.38, z = -1.15 + ((i / 12) | 0) * 0.52, h = 0.04 + ((i * 17) % 13) / 13 * 0.3; if (i % 11 === 4) continue; b.boxMM(x, 0.96, z, x + 0.24, 0.96 + h, z + 0.34, i % 9 === 2 ? HOT : [0x2a6a9a, 0x3a86b8, 0x245a86][i % 3], F.EMIT); } for (let i = 0; i < 4; i++) FN.stool(b, 5.2 + i * 1.2, 0, 2.3, 0.72, 0xa8486e); FN.at(b, 7, H, 0, 0, () => { b.boxMM(-2, -2.3, -0.06, 2, -2.22, 0.06, GOLD, F.METAL); b.boxMM(-1.9, -2.33, -0.04, 1.9, -2.3, 0.04, 0xffe2b0, F.EMIT, { bottom: true }); for (const s of [-1, 1]) b.cyl(s * 1.6, -2.22, 0, 0.012, 2.22, 6, GOLD, F.METAL); });
+    // west: the lounge in blush velvet, a pool table under a lamp, the bar with its lit bottles, the jukebox
+    FN.rug(b, -13.2, 0.03, -4, 0, 7.6, 8, 0xa8486e, 0xe9b8c8); FN.sofa(b, -16.05, 0, -4, PI / 2, { w: 6, d: 0.95, col: 0xe07a9c, pillow: 0xffd9a8 }); FN.sofa(b, -13.6, 0, -7.45, 0, { w: 4.2, d: 0.95, col: 0xe07a9c, pillow: 0x7a2f58 }); FN.rbox(b, -14.2, 0.3, -5.2, -12.6, 0.4, -3.2, 0.04, 0xf4e6ea, F.STONE); b.boxMM(-13.9, 0, -4.9, -12.9, 0.3, -3.5, GOLD, F.METAL); b.cyl(-13.4, 0.4, -4.4, 0.1, 0.24, 16, 0x7a2f58, F.GLASS); FN.plant(b, -16.8, 0, -8.9, { kind: 2, h: 2.4 }); FN.floorLamp(b, -10.9, 0, -7.6, 2.4);
+    FN.poolTable(b, -13, 0, 5.3, PI / 2, 0xa8386a); FN.at(b, -13, H, 5.3, 0, () => { FN.rbox(b, -1.1, -2.7, -0.28, 1.1, -2.45, 0.28, 0.06, GOLD, F.METAL); b.boxMM(-1.0, -2.73, -0.2, 1.0, -2.7, 0.2, 0xffe2b0, F.EMIT, { bottom: true }); for (const s of [-1, 1]) b.cyl(s * 0.8, -2.45, 0, 0.012, 2.45, 6, GOLD, F.METAL); });
+    FN.rbox(b, -17.6, 0, 8, -16.95, 1.02, 13.5, 0.05, WAL, F.WOOD); for (let k = 0; k < 14; k++) b.cyl(-16.93, 0.12, 8.2 + k * 0.39, 0.09, 0.85, 12, k % 2 ? 0xa8486e : 0x8a3a5a, F.CLOTH); FN.rbox(b, -17.75, 1.02, 7.9, -16.8, 1.1, 13.6, 0.03, 0x2a1822, F.STONE); neon(-16.86, 0.96, 8, -16.82, 1.0, 13.5); for (let k = 0; k < 5; k++) FN.stool(b, -16.1, 0, 8.6 + k * 1.05, 0.76, 0xa8486e); K.onWall(b, -hw + 0.12, 10.75, PI / 2, () => { b.boxMM(-2.7, 1.2, 0, 2.7, 2.9, 0.05, 0x24121c, F.METAL); for (let r = 0; r < 3; r++) { b.boxMM(-2.6, 1.34 + r * 0.52, 0.04, 2.6, 1.38 + r * 0.52, 0.3, 0xd9b0c0, F.GLASS); neon(-2.6, 1.31 + r * 0.52, 0.05, 2.6, 1.34 + r * 0.52, 0.09, r % 2 ? 0xffb070 : HOT); for (let k = 0; k < 17; k++) { const h = 0.2 + ((k * 3 + r) % 4) * 0.035; b.cyl(-2.45 + k * 0.306, 1.38 + r * 0.52, 0.18, 0.05, h, 12, [0xb8621e, 0x3a7a5a, 0xe07a9c, 0x3a5a8a, 0xd9b45a][(k + r * 2) % 5], F.GLASS); b.cyl(-2.45 + k * 0.306, 1.38 + r * 0.52 + h, 0.18, 0.02, 0.08, 8, GOLD, F.METAL); } } });
+    K.onWall(b, -hw, -10.6, PI / 2, () => { FN.rbox(b, -0.75, 0, 0.1, 0.75, 1.2, 0.95, 0.08, WAL, F.WOOD); b.cyl(0, 1.2, 0.1, 0.75, 0.85, 40, WAL, F.WOOD, 'z'); for (const [r, c] of [[0.68, HOT], [0.6, 0xffd070], [0.52, 0x35c6b4]]) K.ringZ(b, 0, 1.2, 0.95, 0.99, r - 0.05, r, c, F.EMIT, 40); b.boxMM(-0.45, 1.05, 0.94, 0.45, 1.5, 0.97, 0x24121c); for (let k = 0; k < 6; k++) b.boxMM(-0.4 + k * 0.14, 1.12, 0.97, -0.3 + k * 0.14, 1.42, 0.98, k % 2 ? 0xffe2b0 : 0xffb0cc, F.EMIT); for (let k = 0; k < 7; k++) b.boxMM(-0.5 + k * 0.16, 0.2, 0.95, -0.44 + k * 0.16, 0.85, 0.98, GOLD, F.METAL); });
+    // east: the weapons wall, the money table, Tony's own bay for the cars
+    K.onWall(b, hw - 0.05, 11, -PI / 2, () => { FN.rbox(b, -2.7, 0.7, 0, 2.7, 3.3, 0.1, 0.05, 0x24121c, F.METAL); for (const x of [-1.3, 1.3]) { b.push(new THREE.Matrix4().makeTranslation(x, 0, 0.1)); K.gunWall(b, 2.4, 1.1); b.pop(); } neon(-2.6, 3.2, 0.1, 2.6, 3.26, 0.16); });
+    FN.rbox(b, 6.6, 0.8, -12.4, 9.4, 0.9, -10.6, 0.03, 0x2a1822, F.STONE); FN.rbox(b, 6.56, 0.76, -12.44, 9.44, 0.82, -10.56, 0.02, GOLD, F.METAL); for (const x of [6.9, 9.1]) for (const z of [-12.1, -10.9]) b.cyl(x, 0, z, 0.06, 0.78, 12, GOLD, F.METAL); for (let i = 0; i < 18; i++) { const x = 6.85 + (i % 6) * 0.2, z = -12.15 + ((i / 6) | 0) * 0.5, h = 0.1 + ((i * 5) % 4) * 0.05; b.boxMM(x, 0.9, z, x + 0.16, 0.9 + h, z + 0.36, 0x7ab07a); b.boxMM(x - 0.002, 0.9, z + 0.14, x + 0.162, 0.9 + h + 0.002, z + 0.22, 0xf4f0e6); } K.floor(b, 10.4, -9.4, 17.6, 7.4, 0.018, 0x4a3a44, F.ASPH); K.border(b, 10.4, -9.4, 17.6, 7.4, 0.1, HOT, F.EMIT, 0.026);
+    for (const [x, z] of [[-12, -10], [-12, 0], [-12, 10], [0, -10], [0, 5], [12, -10], [12, 0], [12, 10]]) lv.lights.push(L.ox + x, H - 1.2, L.oz + z);
+  });
   lv.pts.spawn = { x: -0.4, z: -13.6 };
 }
 // the foyer outside Tony's office (top floor): only ever seen from the elevator
 function buildFoyer(b) {
-  const bx = (x0, z0, x1, z1, y0, y1, col, flag, o) => b.boxMM(HQ.ox + x0, y0, HQ.oz + z0, HQ.ox + x1, y1, HQ.oz + z1, col, flag, o);
-  const z0 = -15, z1 = -8.2;
-  bx(-5, z0, 5, z1, -0.1, 0.012, 0xf2d6df);
-  for (let x = -4; x <= 4; x += 2) bx(x - 0.02, z0, x + 0.02, z1, 0.012, 0.016, GOLD, F.METAL);
-  bx(-5, z0, 5, z1, 3.2, 3.4, 0xfff3e6, 255, { top: false, bottom: true });
-  bx(-2, -12.6, 2, -10.6, 3.15, 3.2, 0xfff1d0, F.EMIT, { bottom: true });
-  bx(-5.3, z0, -5, z1, 0, 3.3, 0xfbe6ee); bx(5, z0, 5.3, -12.2, 0, 3.3, 0xfbe6ee); bx(5, -9.6, 5.3, z1, 0, 3.3, 0xfbe6ee);
-  bx(5, -12.2, 5.3, -9.6, 2.7, 3.3, 0xfbe6ee);
-  bx(5.25, -12.2, 5.35, -9.6, 0, 2.7, 0x3a2414);                                              // the office doors (open)
-  bx(-5, z1 - 0.3, 5, z1, 0, 3.3, 0xffe3ec);
-  bx(-4, z1 - 0.32, 4, z1 - 0.3, 0.9, 2.9, 0x1a0f18);
-  bx(-3.7, z1 - 0.34, 3.7, z1 - 0.32, 1.1, 2.7, PINK, F.EMIT);
-  bx(-3.4, z1 - 0.36, 3.4, z1 - 0.34, 1.35, 2.45, 0x1a0f18);
-  bx(-5, z0, -1.0, z0 + 0.1, 0, 3.3, 0xfbe6ee); bx(0.2, z0, 5, z0 + 0.1, 0, 3.3, 0xfbe6ee);
-  for (const x of [-4.2, 4.2]) { bx(x - 0.4, -14.4, x + 0.4, -13.6, 0, 0.8, GOLD, F.METAL); bx(x - 0.55, -14.55, x + 0.55, -13.45, 0.8, 2.3, 0x2f7a3a); }
-  bx(-4.6, -11.4, -3.8, -10.6, 0, 0.9, CREAM); bx(-4.35, -11.15, -4.05, -10.85, 0.9, 2.3, 0xff8fb8);  // a pink flamingo on a plinth
-  bx(-4.4, -11.1, -4.0, -10.9, 2.25, 2.55, 0xff8fb8); bx(-4.2, -11.1, -3.9, -10.9, 2.4, 2.48, 0x1a1a1a);
-}
-// the elevator cabin, like elevator.js's (so the handoff from that cabin to this one is invisible)
-function cabinGeo() {
-  const b = new GeoBuilder(), W = 2.6, D = 2.4, H = 2.9, hw = W / 2, hd = D / 2, t = 0.08;
-  b.boxMM(-hw - t, -0.1, -hd - t, hw + t, 0, hd + t, 0x2a2b30);
-  b.boxMM(-hw + 0.25, 0.001, -hd + 0.25, hw - 0.25, 0.006, hd - 0.25, 0x3a3c44);
-  b.boxMM(-hw - t, H, -hd - t, hw + t, H + 0.1, hd + t, 0xd9dde4, 255, { top: false, bottom: true });
-  b.boxMM(-0.8, H - 0.02, -0.7, 0.8, H, 0.7, 0xfff6e0, 255, { top: false, bottom: true });
-  b.boxMM(-hw - t, 0, -hd, -hw, H, hd, 0x9aa0aa); b.boxMM(hw, 0, -hd, hw + t, H, hd, 0x8c929c); b.boxMM(-hw, 0, -hd - t, hw, H, -hd, 0x7d838d);
-  b.boxMM(-hw + 0.3, 0.9, -hd, hw - 0.3, 2.3, -hd + 0.01, 0x5d6878);
-  for (const x of [-hw, hw - 0.05]) b.boxMM(x, 0.95, -hd + 0.3, x + 0.05, 1.0, hd - 0.3, 0xc8ccd2);
-  b.boxMM(-hw + 0.3, 0.95, -hd, hw - 0.3, 1.0, -hd + 0.05, 0xc8ccd2);
-  b.boxMM(-hw, 0, hd, -1.0, H, hd + t, 0x8a909a); b.boxMM(0.2, 0, hd, hw, H, hd + t, 0x8a909a); b.boxMM(-1.0, 2.25, hd, 0.2, H, hd + t, 0x8a909a);
-  b.boxMM(PANEL.x - PANEL.w / 2 - 0.05, PANEL.y - PANEL.h / 2 - 0.05, hd - 0.03, PANEL.x + PANEL.w / 2 + 0.05, PANEL.y + PANEL.h / 2 + 0.05, hd, 0x1a1b1f);
-  const g = b.build(); g.setAttribute('color', g.getAttribute('col'));
-  return g;
+  b.push(new THREE.Matrix4().makeTranslation(HQ.ox, 0, HQ.oz));
+  const z0 = -15, z1 = -8.2, WL = 0xf6dbe4, WAL = 0x5a3424, bx = (x0, a, x1, c, y0, y1, col, flag, o) => b.boxMM(x0, y0, a, x1, y1, c, col, flag, o);
+  bx(-5, z0, 5, z1, -0.1, 0.012, 0xf4e4e8, F.STONE); K.checker(b, -5, z0, 5, z1, 1, 0xf8ecee, 0xe9b8c8, F.STONE, 0.014); K.border(b, -5, z0, 5, z1, 0.14, GOLD, F.METAL, 0.02); K.disc(b, -0.4, 0.022, -11.6, 1.9, GOLD, F.METAL, 56); K.disc(b, -0.4, 0.024, -11.6, 1.8, 0xf8ecee, F.STONE, 56); K.disc(b, -0.4, 0.026, -11.6, 1.2, 0xd9638c, F.STONE, 48);
+  bx(-5, z0, 5, z1, 3.2, 3.4, 0xfff3ea, 255, { top: false, bottom: true }); for (const s of [-1, 1]) { bx(s * 3.4 - 0.05, z0 + 0.4, s * 3.4 + 0.05, z1 - 0.6, 3.16, 3.2, 0xffd9b0, F.EMIT, { bottom: true }); } b.cyl(-0.4, 2.95, -11.6, 0.9, 0.08, 40, GOLD, F.METAL); b.cyl(-0.4, 2.93, -11.6, 0.82, 0.02, 40, 0xffe2c0, F.EMIT);
+  bx(-5.3, z0, -5, z1, 0, 3.3, WL); bx(5, z0, 5.3, -12.2, 0, 3.3, WL); bx(5, -9.6, 5.3, z1, 0, 3.3, WL); bx(5, -12.2, 5.3, -9.6, 2.7, 3.3, WL); bx(-5, z1 - 0.3, 5, z1, 0, 3.3, WL); bx(-5, z0, -1.0, z0 + 0.1, 0, 3.3, WL); bx(0.2, z0, 5, z0 + 0.1, 0, 3.3, WL);
+  // the office doors (open) in walnut, the name in neon on the far wall, a gold flamingo on a plinth
+  K.onWall(b, 5.0, -10.9, -Math.PI / 2, () => { for (const s of [-1, 1]) { FN.rbox(b, s * 1.36 - 0.1, 0, -0.3, s * 1.36 + 0.1, 2.8, 0.06, 0.02, GOLD, F.METAL); FN.rbox(b, s * 1.28 - 0.04, 0, -1.3, s * 1.28 + 0.04, 2.66, -0.3, 0.02, WAL, F.WOOD); } FN.rbox(b, -1.46, 2.68, -0.3, 1.46, 2.84, 0.06, 0.02, GOLD, F.METAL); });
+  K.onWall(b, 0, z1 - 0.3, Math.PI, () => { for (let k = 0; k < 25; k++) FN.rbox(b, -5 + k * 0.4 + 0.02, 0, 0, -4.64 + k * 0.4, 3.2, 0.1, 0.04, k % 2 ? 0xd9638c : 0xcf5682, F.CLOTH); FN.rbox(b, -3.4, 1.1, 0.1, 3.4, 2.7, 0.2, 0.06, 0x24121c, F.METAL); K.word(b, 'TONY', 0, 1.45, 0.215, 5.6, 0.95, 0xff5fa8, true, 2); for (const s of [-1, 1]) K.flamingo(b, s * 4.2, 1.0, 0.16, 0.7); });
+  for (const x of [-4.95, 4.95]) K.onWall(b, x, x < 0 ? -11.6 : -13.6, x < 0 ? Math.PI / 2 : -Math.PI / 2, () => { const w = x < 0 ? 6.6 : 2.6; b.boxMM(-w / 2, 0, 0, w / 2, 1.05, 0.03, 0xe9b8c8, F.WOOD); b.boxMM(-w / 2, 1.05, 0, w / 2, 1.12, 0.06, GOLD, F.METAL); FN.art(b, x < 0 ? 1.6 : 0, 1.45, 0.04, 0, 1.4, 1.1, x < 0 ? 2 : 5); });
+  for (const x of [-4.2, 4.2]) K.planter(b, x, -14, 0.8, 0.7, 0xf4e4e8, 1.9); K.column(b, -4.2, -10.0, 1.0, 0.26, 0xf4e4e8); FN.at(b, -4.2, 1.02, -10.0, 0.9, () => { b.cyl(0, 0, 0, 0.02, 0.6, 8, GOLD, F.METAL); b.sphere(0, 0.72, 0, 0.14, 0.12, 0.24, 18, 12, 0xff7aa8); b.cyl(0, 0.78, 0.18, 0.03, 0.34, 10, 0xff7aa8); b.sphere(0, 1.14, 0.2, 0.06, 0.06, 0.08, 12, 8, 0xff7aa8); b.taper(0, 1.08, 0.3, 0.03, 0.12, 0.05, 0.02, 0.04, 0x1c1a20); });
+  b.pop();
 }
 // ---------------------------------------------------------------- Salazar's warehouse (Barracuda Import·Export)
 function buildWH(lv) {
-  const L = lv.L, hw = L.W / 2, hd = L.D / 2, H = L.H;
-  box(lv, -hw, -hd, hw, hd, -0.1, 0.01, L.floor);
-  for (let z = -hd + 4; z < hd; z += 8) box(lv, -hw, z - 0.08, hw, z + 0.08, 0.01, 0.014, 0xd8c23a);
-  box(lv, -hw, -hd, hw, hd, H, H + 0.3, 0x3a3c40, 255, { top: false, bottom: true });
-  wall(lv, -hw - 0.4, -hd - 0.4, hw + 0.4, -hd); wall(lv, -hw - 0.4, -hd, -hw, hd); wall(lv, hw, -hd, hw + 0.4, hd);
-  wall(lv, -hw - 0.4, hd, -2, hd + 0.4); wall(lv, 2, hd, hw + 0.4, hd + 0.4); box(lv, -2, hd, 2, hd + 0.4, 3.2, H, L.wall);
-  box(lv, -2, hd + 0.1, 2, hd + 0.3, 0, 3.2, 0x222326);
-  sign(lv, 'BARRACUDA IMPORT EXPORT', -9, 6.0, hd - 0.1, 'N', 18, 0x7fd4ff, 0x10202e, 1.2);
-  // racks of crates (cover), a few loose stacks, a forklift-ish block
-  for (const x of [-14, -6, 6, 14]) for (const z0 of [-8, 3]) {
-    solid(lv, x - 0.6, z0, x + 0.6, z0 + 6, 3.4, 0x3a5a8a, F.METAL);
-    for (let k = 0; k < 4; k++) box(lv, x - 0.55, z0 + 0.2 + k * 1.45, x + 0.55, z0 + 1.45 + k * 1.45, 0.2, 1.4, 0x9a7a4a);
-    for (let k = 0; k < 3; k++) box(lv, x - 0.55, z0 + 0.4 + k * 1.9, x + 0.55, z0 + 1.9 + k * 1.9, 1.8, 3.0, 0x8a6a3a);
-  }
-  for (const [x, z] of [[-20, 4], [20, -2], [-3, 12], [10, 14], [-12, -16], [0, 8]]) solid(lv, x - 0.9, z - 0.9, x + 0.9, z + 0.9, 1.8, 0x7a5a32);
-  // Salazar's office: north-east corner, glass on two sides, a desk with his ledger
-  const ox0 = 12, oz1 = -9;
-  solid(lv, ox0, oz1 - 0.2, 17, oz1, 3.2, 0xb8c4cc); solid(lv, 19.2, oz1 - 0.2, hw, oz1, 3.2, 0xb8c4cc);
-  solid(lv, ox0 - 0.2, -hd, ox0, oz1, 3.2, 0xb8c4cc);
-  box(lv, ox0, -hd, hw, oz1, 3.2, 3.35, 0x5a5d62);
-  solid(lv, 16, -15.5, 20, -14, 0.8, 0x3a2414); box(lv, 17.6, -15.2, 18.4, -14.6, 0.8, 0.86, 0x1a1a1a); box(lv, 17.65, -15.15, 18.35, -14.65, 0.86, 0.87, 0x29f0ff, F.EMIT);
-  box(lv, 16.6, -16.6, 18.2, -16.2, 0, 1.4, 0x111111);
+  const L = lv.L, hw = L.W / 2, hd = L.D / 2, H = L.H, PI = Math.PI, col = colOf(L), ox0 = 12, oz1 = -9;
+  box(lv, -hw, -hd, hw, hd, -0.1, 0.01, L.floor, F.WALK); box(lv, -hw, -hd, hw, hd, H, H + 0.3, 0x4a4f58, 255, { top: false, bottom: true });
+  wall(lv, -hw - 0.4, -hd - 0.4, hw + 0.4, -hd); wall(lv, -hw - 0.4, -hd, -hw, hd); wall(lv, hw, -hd, hw + 0.4, hd); wall(lv, -hw - 0.4, hd, -2, hd + 0.4); wall(lv, 2, hd, hw + 0.4, hd + 0.4); box(lv, -2, hd, 2, hd + 0.4, 3.2, H, L.wall, F.STUCCO, { bottom: true });
+  const LOOSE = [[-20, 4], [20, -2], [-3, 12], [10, 14], [-12, -16], [0, 8]];
+  for (const x of [-14, -6, 6, 14]) for (const z0 of [-8, 3]) col(x - 0.6, z0, x + 0.6, z0 + 6, 3.4); for (const [x, z] of LOOSE) col(x - 0.9, z - 0.9, x + 0.9, z + 0.9, 1.8);
+  col(ox0, oz1 - 0.2, 17, oz1, 3.2); col(19.2, oz1 - 0.2, hw, oz1, 3.2); col(ox0 - 0.2, -hd, ox0, oz1, 3.2); col(16, -15.5, 20, -14, 0.8);
+  K.inLevel(lv, (b) => {
+    const BLU = 0x1f5a86, SEA = 0x7fd4ff, ORG = 0xe8762c, STL = 0x4a5562;
+    // corrugated blue cladding over a concrete kerb, steel portals, high windows with morning in them
+    for (const [x, z, a, w] of [[0, -hd, 0, L.W], [-hw, 0, PI / 2, L.D], [hw, 0, -PI / 2, L.D], [-13, hd, PI, 22], [13, hd, PI, 22]]) K.onWall(b, x, z, a, () => { for (let q = -w / 2; q < w / 2 - 0.05; q += 0.36) b.boxMM(q, 1.2, 0, q + 0.2, H, 0.05, BLU, F.METAL); b.boxMM(-w / 2, 0, 0, w / 2, 1.2, 0.1, 0x8a8a84, F.STUCCO); b.boxMM(-w / 2, 1.2, 0, w / 2, 1.28, 0.12, 0xf2c14e); for (let q = -w / 2 + 2.6; q < w / 2 - 2; q += 6) { FN.rbox(b, q, 6.2, 0.04, q + 3.2, 7.6, 0.12, 0.02, STL, F.METAL); for (let k = 0; k < 4; k++) b.boxMM(q + 0.1 + k * 0.76, 6.3, 0.12, q + 0.8 + k * 0.76, 7.5, 0.13, 0xbfd8ea, F.EMIT); } });
+    for (let x = -18; x <= 18; x += 9) { for (const s of [-1, 1]) b.boxMM(x - 0.16, 0, s * (hd - 0.36) - 0.2, x + 0.16, H, s * (hd - 0.36) + 0.2, ORG, F.METAL); b.boxMM(x - 0.12, H - 1.2, -hd, x + 0.12, H - 1.05, hd, ORG, F.METAL, { bottom: true }); b.boxMM(x - 0.12, H - 0.2, -hd, x + 0.12, H, hd, ORG, F.METAL, { bottom: true }); for (let z = -hd + 0.5; z < hd - 1.6; z += 2) b.boxMM(x - 0.04, H - 1.05, z, x + 0.04, H - 0.2, z + 0.1, ORG, F.METAL); }
+    // the floor: worn aisle, yellow lanes, dock numbers, the fish
+    K.floor(b, -3, -hd, 3, hd, 0.016, 0x8a8984, F.WALK); for (const x of [-3.1, 3]) K.floor(b, x, -hd + 0.4, x + 0.1, hd - 0.4, 0.022, 0xf2c14e); for (const z of [-9.2, 1.2, 10.4]) K.floor(b, -hw + 1, z, hw - 1, z + 0.1, 0.022, 0xf2c14e); K.hazard(b, -2.6, hd - 1.6, 2.6, hd - 0.6, 0.024);
+    K.onWall(b, 0, hd + 0.1, PI, () => { K.rollerDoor(b, 4, 3.2, 0x8a96a2, '1'); }); K.onWall(b, 0, hd, PI, () => { FN.rbox(b, -10.4, 4.0, 0.12, 10.4, 5.9, 0.22, 0.05, 0x10283a, F.METAL); K.word(b, 'BARRACUDA IMPORT EXPORT', 0, 4.95, 0.235, 19.6, 0.72, SEA, true, 1); K.word(b, 'SEAFOOD · FURNITURE · ASK NO QUESTIONS', 0, 4.3, 0.235, 13, 0.32, 0xf2c14e, false, 1); b.boxMM(-10.2, 3.9, 0.14, 10.2, 3.96, 0.24, SEA, F.EMIT); for (const x of [-15, 14]) { K.extinguisher(b, x); K.panelBox(b, x + 1, 1.2, 1.1, 1.4); } });
+    K.onWall(b, -9, -hd, 0, () => { const c = 0x9ae0ff, P = [[-5, 3.4], [-3.4, 4.3], [0, 4.7], [3.2, 4.3], [5, 3.7], [3.2, 3.1], [0, 2.7], [-3.4, 2.9]]; for (let k = 1; k < P.length - 1; k++) b.tri([P[0][0], P[0][1], 0.12], [P[k + 1][0], P[k + 1][1], 0.12], [P[k][0], P[k][1], 0.12], c); b.tri([5.0, 3.7, 0.12], [6.6, 2.5, 0.12], [6.6, 4.9, 0.12], c); b.tri([-0.6, 4.6, 0.12], [1.6, 4.4, 0.12], [1.6, 5.4, 0.12], c); b.cyl(-3.5, 3.75, 0.13, 0.16, 0.02, 20, 0x10283a, 255, 'z'); for (let k = 0; k < 5; k++) b.tri([-4.9 + k * 0.32, 3.42, 0.14], [-4.6 + k * 0.32, 3.42, 0.14], [-4.75 + k * 0.32, 3.2, 0.14], 0xffffff); });
+    // the racks: orange beams on blue uprights, shrink-wrapped pallets, drums, crates stencilled with a fish
+    [-14, -6, 6, 14].forEach((x, i) => [-8, 3].forEach((z0, j) => {
+      for (let k = 0; k < 4; k++) for (const s of [-1, 1]) b.boxMM(x + s * 0.55 - 0.05, 0, z0 + k * 2 - 0.05 + (k ? k === 3 ? -0.05 : 0 : 0.05), x + s * 0.55 + 0.05, 3.7, z0 + k * 2 + 0.05 + (k ? k === 3 ? -0.05 : 0 : 0.05), 0x2f6a9a, F.METAL); for (const y of [1.55, 3.35]) { b.boxMM(x - 0.6, y, z0, x + 0.6, y + 0.04, z0 + 6, 0x9aa2ac, F.METAL, { bottom: true }); for (const s of [-1, 1]) b.boxMM(x + s * 0.58 - 0.03, y - 0.1, z0, x + s * 0.58 + 0.03, y + 0.05, z0 + 6, ORG, F.METAL); }
+      for (let k = 0; k < 4; k++) { const z = z0 + 0.78 + k * 1.48, n = (i * 3 + j * 5 + k) % 4; if (n === 2) { for (const s of [-1, 1]) K.barrel(b, x + s * 0.28, z, s > 0 ? BLU : 0xb8452a); } else if (n === 3) { K.crate(b, x, 0, z, PI / 2, 1.2, 0.66, 1.0, 0x9a7a4a); K.crate(b, x, 0.68, z, PI / 2, 1.1, 0.6, 0.95, 0xa8885a); } else K.pallet(b, x, z, PI / 2, n); }
+      for (let k = 0; k < 4; k++) { const z = z0 + 0.8 + k * 1.48; if ((i + j + k) % 3) { K.crate(b, x, 1.6, z, PI / 2, 1.2, 0.8 + (k % 2) * 0.3, 1.0, [0x9a7a4a, 0x5a7a86, 0x8a5a3a][(i + k) % 3]); } else { FN.rbox(b, x - 0.5, 1.6, z - 0.55, x + 0.5, 2.9, z + 0.55, 0.06, 0xd4dde4, F.METAL); } if ((i + k * j) % 2) K.crate(b, x, 3.4, z, PI / 2, 1.1, 0.6, 0.9, 0xa8885a); }
+    }));
+    for (const [i, [x, z]] of LOOSE.entries()) { if (i % 2) { K.crate(b, x, 0, z, 0, 1.75, 0.9, 1.75, 0x9a7a4a); K.crate(b, x, 0.92, z, 0.08, 1.5, 0.8, 1.5, 0x5a7a86); } else { for (const [p, q] of [[-0.45, -0.42], [0.45, -0.42], [-0.45, 0.42], [0.45, 0.42]]) { K.barrel(b, x + p, z + q, BLU); if ((p > 0) === (q > 0)) K.barrel(b, x + p, z + q, ORG, 0.94); } } }
+    K.forklift(b, 9.6, 9.4, 0.7); K.pallet(b, -20.6, -14.6, 0, 1); K.pallet(b, -18.6, -15.2, 0.1, 0); for (let k = 0; k < 5; k++) FN.at(b, -22.4, 0, -4 + k * 1.5, PI / 2, () => { FN.rbox(b, -0.6, 0, -0.5, 0.6, 0.9, 0.5, 0.05, 0xe9eef2, F.METAL); b.boxMM(-0.55, 0.9, -0.45, 0.55, 0.94, 0.45, 0xbfe0f0); for (let i = 0; i < 3; i++) { b.sphere(-0.3 + i * 0.3, 0.97, 0, 0.09, 0.05, 0.3, 12, 8, 0x8a9aa8, F.METAL); } });
+    // Salazar's office: glass on two sides, a good carpet, a trophy barracuda, a desk with the ledger
+    const g = (x0, z0, x1, z1) => { b.boxMM(x0, 0, z0, x1, 0.95, z1, STL, F.METAL); K.glass(b, x0 + 0.06, 0.95, z0 + 0.06, x1 - 0.06, 3.1, z1 - 0.06); b.boxMM(x0 - 0.02, 0.92, z0 - 0.02, x1 + 0.02, 1.0, z1 + 0.02, 0xc3c8ce, F.METAL); b.boxMM(x0 - 0.02, 3.08, z0 - 0.02, x1 + 0.02, 3.25, z1 + 0.02, 0xc3c8ce, F.METAL, { bottom: true }); const lx = x1 - x0 > z1 - z0, n = Math.round((lx ? x1 - x0 : z1 - z0) / 1.6); for (let k = 0; k <= n; k++) { const c = (lx ? x0 : z0) + k * (lx ? x1 - x0 : z1 - z0) / n; if (lx) b.boxMM(c - 0.04, 0.95, z0, c + 0.04, 3.1, z1, 0xc3c8ce, F.METAL); else b.boxMM(x0, 0.95, c - 0.04, x1, 3.1, c + 0.04, 0xc3c8ce, F.METAL); } };
+    g(ox0, oz1 - 0.2, 17, oz1); g(19.2, oz1 - 0.2, hw, oz1); g(ox0 - 0.2, -hd, ox0, oz1); b.boxMM(ox0 - 0.2, 3.25, -hd, hw, 3.45, oz1, STL, F.METAL, { bottom: true }); K.floor(b, ox0, -hd, hw, oz1 - 0.2, 0.02, 0x5a3a2a, F.WOOD); FN.rug(b, 18, 0.024, -13.6, 0, 6.4, 5, 0x1f5a86, 0xf2c14e); for (const x of [15, 20.5]) { K.troffer(b, x, 3.25, -13.4, 1.4, 0.4); lv.lights.push(L.ox + x, 2.8, L.oz - 13.4); }
+    FN.rbox(b, 16, 0.7, -15.5, 20, 0.8, -14, 0.03, 0x5a3424, F.WOOD); for (const s of [-1, 1]) FN.rbox(b, 18 + s * 1.5 - 0.42, 0, -15.4, 18 + s * 1.5 + 0.42, 0.7, -14.1, 0.03, 0x4a2a1c, F.WOOD); b.boxMM(16.2, 0.1, -14.16, 19.8, 0.62, -14.1, 0x4a2a1c, F.WOOD); FN.at(b, 18, 0, -14.9, 0.12, () => { b.boxMM(-0.34, 0.8, -0.24, 0.34, 0.86, 0.24, 0x7a1f24); b.boxMM(-0.32, 0.86, -0.22, -0.01, 0.875, 0.22, 0xf6f2e6); b.boxMM(0.01, 0.86, -0.22, 0.32, 0.875, 0.22, 0xf6f2e6); for (let k = 0; k < 7; k++) for (const s of [-0.29, 0.05]) b.boxMM(s, 0.876, -0.17 + k * 0.05, s + 0.22, 0.878, -0.16 + k * 0.05, 0x3a4a6a); }); FN.tableLamp(b, 19.5, 0.8, -15); FN.officeChair(b, 17.6, 0, -16.5, 0, 0x2a1c18); for (const x of [16.8, 19.2]) FN.chair(b, x, 0, -12.6, PI, 0x1f5a86); K.onWall(b, 18, -hd, 0, () => { b.boxMM(-5.9, 0, 0.12, 5.9, 3.24, 0.16, 0x6a4a34, F.WOOD); K.slats(b, 11.6, 0.05, 3.2, 0x7a5236, 0.3); FN.rbox(b, -1.5, 1.7, 0.16, 1.5, 2.5, 0.24, 0.05, 0x3a2418, F.WOOD); b.sphere(0, 2.1, 0.36, 1.1, 0.16, 0.12, 24, 12, 0x9ab4c4, F.METAL); b.tri([1.0, 2.1, 0.36], [1.4, 1.86, 0.36], [1.4, 2.36, 0.36], 0x7a96a8); b.sphere(-0.92, 2.14, 0.45, 0.04, 0.04, 0.03, 10, 8, 0xf2c14e); }); K.onWall(b, hw, -13.5, -PI / 2, () => { b.push(new THREE.Matrix4().makeTranslation(0, 0, 0.36)); FN.shelf(b, -2, 0, 0, 0, { w: 2, h: 2.2, col: 0x5a3424 }); b.pop(); FN.rbox(b, 0.6, 0, 0.1, 1.7, 1.3, 0.95, 0.05, 0x3a4552, F.METAL); K.vaultWheel(b, 1.15, 0.75, 0.95, 0.2, 5); }); FN.plant(b, 13, 0, -16.8, { kind: 2, h: 2 }); K.onWall(b, 14.5, oz1, 0, () => { FN.rbox(b, -1.6, 2.4, 0.02, 1.6, 2.95, 0.08, 0.03, 0x10283a); K.word(b, 'OFFICE', 0, 2.56, 0.086, 2.6, 0.25, SEA); });
+    for (let x = -18; x <= 18; x += 9) for (const z of [-10, 0, 10]) { b.cyl(x + 4.5 > 22 ? x : x + 4.5, H - 1.9, z, 0.62, 0.42, 26, 0x2a323c, F.METAL, 'y', 0.18); b.cyl(x + 4.5 > 22 ? x : x + 4.5, H - 1.92, z, 0.55, 0.03, 26, 0xfff1d8, F.EMIT); b.cyl(x + 4.5 > 22 ? x : x + 4.5, H - 1.48, z, 0.02, 1.48, 6, 0x2a323c, F.METAL); lv.lights.push(L.ox + Math.min(x + 4.5, 18), H - 2.4, L.oz + z); }
+    K.duct(b, 'z', -17.6, 17.6, 7.0, 0, 1.2, 0.8); K.pipe(b, 'x', -23.6, 23.6, 5.6, -17.5, 0.1, 0xc4232b);
+  });
   lv.pts.desk = { x: 18, z: -13.2 };
-  sign(lv, 'OFFICE', 13.5, 2.4, oz1 + 0.05, 'S', 3, 0xffffff, 0x222326, 0.6);
-  for (let x = -18; x <= 18; x += 9) for (const z of [-10, 0, 10]) lampAt(lv, x, z, H - 0.02, 2.4);
   lv.pts.spawn = { x: 0, z: hd - 2 };
 }
 
@@ -245,17 +222,13 @@ export class EndRoad {
     this.wh = buildLevel(WH, buildWH);
     this.scene.add(this.hq.mesh, this.wh.mesh);
     { const H = towah(); if (H) this.hq.anchor = [H.doorX, H.doorZ]; }
-    const fb = new GeoBuilder(); buildFoyer(fb);
-    this.foyer = new THREE.Mesh(fb.build(), MAT.city); this.foyer.visible = false; this.scene.add(this.foyer);
+    const fb = K.begin(new GeoBuilder()); buildFoyer(fb); this.foyer = K.finish(this.scene, fb);
     // the cabin, its doors and its little floor screen
     const g = this.cabin = new THREE.Group(); g.position.set(KX, 0, KZ); g.visible = false; this.scene.add(g);
-    const mat = new THREE.MeshBasicMaterial({ vertexColors: true });
-    g.add(new THREE.Mesh(cabinGeo(), mat));
-    const db = new GeoBuilder(); db.boxMM(0, 0, 0, 0.6, 2.25, 0.04, 0xb4bac4); db.boxMM(0.02, 1.0, -0.002, 0.58, 1.02, 0, 0x6c727c);
-    const dg = db.build(); dg.setAttribute('color', dg.getAttribute('col'));
-    this.doorL = new THREE.Mesh(dg, mat); this.doorR = new THREE.Mesh(dg, mat);
+    g.add(new THREE.Mesh(cabinShell('pink'), cabinMat())); // (the same one as elevator.js's: the handoff from that cabin to this one is invisible)
+    const dg = doorLeaf('pink'); this.doorL = new THREE.Mesh(dg, cabinMat()); this.doorR = new THREE.Mesh(dg, cabinMat());
     for (const d of [this.doorL, this.doorR]) { d.position.set(0, 0, 1.215); g.add(d); }
-    this.pc = document.createElement('canvas'); this.pc.width = 256; this.pc.height = 350; this.pctx = this.pc.getContext('2d');
+    this.pc = document.createElement('canvas'); this.pc.width = 512; this.pc.height = 720; this.pctx = this.pc.getContext('2d');
     this.ptex = new THREE.CanvasTexture(this.pc);
     const ps = new THREE.Mesh(new THREE.PlaneGeometry(PANEL.w, PANEL.h), new THREE.MeshBasicMaterial({ map: this.ptex, toneMapped: false }));
     ps.position.set(PANEL.x, PANEL.y, 1.2 - 0.035); ps.rotation.y = Math.PI; g.add(ps);
@@ -276,17 +249,7 @@ export class EndRoad {
     this.slide('idle', true);
   }
   doors(open) { const s = 0.6 * open; this.doorL.position.x = -1.0 - s; this.doorR.position.x = -0.4 + s; this.doorOpen = open; }
-  panel(a, b, arrow) {
-    const c = this.pctx;
-    c.fillStyle = '#05070c'; c.fillRect(0, 0, 256, 350);
-    c.fillStyle = '#0d1422'; c.fillRect(0, 0, 256, 60);
-    c.textAlign = 'center'; c.textBaseline = 'middle';
-    c.fillStyle = '#ff7ab0'; c.font = '700 20px system-ui, sans-serif'; c.fillText('🦩 TONY TOWAH', 128, 30);
-    c.fillStyle = '#ffd23f'; c.font = '900 90px system-ui, sans-serif'; c.fillText(arrow || '', 128, 140);
-    c.fillStyle = '#fff'; c.font = '800 46px system-ui, sans-serif'; c.fillText(String(a), 128, 240);
-    c.fillStyle = '#9aa7b8'; c.font = '500 18px system-ui, sans-serif'; c.fillText(String(b || ''), 128, 300);
-    this.ptex.needsUpdate = true;
-  }
+  panel(a, b, arrow) { rideScreen(this.pctx, 512, 720, { title: 'Tony Towah', name: String(a), sub: String(b || ''), down: arrow === '▼', done: arrow === '●', k: arrow === '●' ? 1 : 0.5, acc: THEMES.pink.acc, t: performance.now() / 1000 }); this.ptex.needsUpdate = true; }
   // which world is showing: 'foyer' (Tony's office floor outside the doors) or 'hq' (the hideout)
   set(which) {
     this.ensure();
@@ -335,18 +298,18 @@ export class EndRoad {
     const f = CS.walkTo(c, x, z, speed), a = CS.active, t0 = a ? a.t : 0, lim = dist(c.x, c.z, x, z) / speed * 1.6 + 1.5;
     return () => { if (f()) return true; if (CS.active && CS.active.t - t0 > lim) { c.x = x; c.z = z; c.vx = c.vz = 0; return true; } return false; };
   }
-  elevatorLook(CS) { CS.cut(KX + 0.12, 1.74, KZ - 1.15, KX + PANEL.x - 0.12, PANEL.y - 0.1, KZ + 1.2); }
-  doorTask(CS, to, secs = 0.85) { const from = this.doorOpen; let t = 0; CS.tasks.push((dt) => { t = Math.min(secs, t + dt); this.doors(from + (to - from) * ease(t / secs)); return t >= secs; }); }
+  elevatorLook(CS) { const R = RIDE_VIEW; CS.cut(KX + R[0], R[1], KZ + R[2], KX + R[3], R[4], KZ + R[5]); }
+  doorTask(CS, to, secs = 0.5) { const from = this.doorOpen; let t = 0; CS.tasks.push((dt) => { t = Math.min(secs, t + dt); this.doors(from + (to - from) * ease(t / secs)); return t >= secs; }); }
   floors(CS, from, to, secs, arrow) { let t = 0; CS.tasks.push((dt) => { t = Math.min(secs, t + dt); const f = Math.round(from + (to - from) * ease(t / secs)); if (f !== this._fl) { this._fl = f; this.panel(f > 0 ? f : `B${-f}`, to < from ? 'going down' : 'going up', arrow); } return t >= secs; }); }
   rideDown() {
     const CS = G.cutscene, self = this;
     CS.play('eotrDown', function* () {
       self.elevatorLook(CS);
-      self.floors(CS, 1, -3, 2.2, '▼'); bus.emit('sound', 'elevator');
-      yield 2.3;
+      self.floors(CS, 1, -3, 0.9, '▼'); bus.emit('sound', 'elevator');
+      yield 0.95;
       bus.emit('sound', 'ping'); self.panel('B3', "Tony's hideout", '●');
       self.doorTask(CS, 1);
-      yield dolly(CS, [KX + 0.12, 1.74, KZ - 1.15, KX + 0.68, 1.32, KZ + 1.2], [KX - 0.3, 1.7, KZ - 0.9, KX - 0.4, 1.5, KZ + 6], 1.2);
+      yield dolly(CS, [KX + RIDE_VIEW[0], RIDE_VIEW[1], KZ + RIDE_VIEW[2], KX + RIDE_VIEW[3], RIDE_VIEW[4], KZ + RIDE_VIEW[5]], [KX - 0.3, 1.7, KZ - 0.9, KX - 0.4, 1.5, KZ + 6], 1.2);
     }, () => { this.doors(1); const P = G.player; P.spawnAt(...hq(-0.4, -13.6), 0); P.interior = this.hq; G.ui.toast("🎬 Tony's hideout · the screen is at the far end", 3000); });
   }
 

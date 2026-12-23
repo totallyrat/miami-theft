@@ -13,6 +13,8 @@ import { Character } from './characters.js';
 import { box, wall, sign } from './casinobh.js';
 import { IronBrain } from './aitakedown.js';
 import { glowMat } from './vossbunker.js';
+import * as FN from './furniture.js';
+import * as K from './inkit.js';
 import { WEAPONS } from './weapons.js';
 import { HOLLOW } from './map.js';
 import { railPath, stationName, PLAT_Y } from './metro.js';
@@ -24,7 +26,7 @@ const PRIYA = { model: 'cit02', paint: [0.11, 0.11, 0.14], paint2: [0.11, 0.11, 
 const SUIT = { paint: [0.07, 0.07, 0.08], paint2: [0.07, 0.07, 0.08], skin: [0.86, 0.66, 0.5] };
 const GOLD = 0xd4af37, GOLDS = '#d4af37';
 // the evidence warehouse inside (an interior far from everything, like the rest); its street door is the 'fbiev' spot
-const EV = { id: 'FBI_EVIDENCE', label: 'Federal Evidence Storage', ox: 34400, oz: 33600, W: 40, D: 30, H: 8, floor: 0x6a6c70, wall: 0xb4b1a8, camMax: 5.5 };
+const EV = { id: 'FBI_EVIDENCE', label: 'Federal Evidence Storage', ox: 34400, oz: 33600, W: 40, D: 30, H: 8, floor: 0x8a8d92, wall: 0xcfd2d4, wf: F.STUCCO, camMax: 5.5, mood: { sky: 0xe8f0f6, amb: 1.2, lamp: 0xf4f6ff, pow: 1.5, tint: [0.97, 0.99, 1.03] } };
 const ew = (x, z) => [EV.ox + x, EV.oz + z];
 const CZ = -9.5, CAGES = [[-19, -13], [-12, -6], [-5, 1]], GATE3 = (CAGES[2][0] + CAGES[2][1]) / 2; // cage fronts; cage 3's gate
 const SHELF = [-2, -13.7], JBOX = [19.0, 10], BED = [17.4, 3], DOOR = [0, 13.4];
@@ -43,64 +45,51 @@ let H = null; // P2's helpers (bound once hollow.js has finished loading)
 
 // ---------------------------------------------------------------- the evidence warehouse
 function buildEV(scene) {
-  const lv = { L: EV, id: EV.id, name: EV.label, b: new GeoBuilder(), pts: {}, lights: [], camMax: EV.camMax, fbi: true };
+  const lv = { L: EV, id: EV.id, name: EV.label, b: K.begin(new GeoBuilder()), pts: {}, lights: [], camMax: EV.camMax, mood: EV.mood, fbi: true };
   const hw = EV.W / 2, hd = EV.D / 2, HH = EV.H;
   const col = (x0, z0, x1, z1, h) => G.city.collider(EV.ox + Math.min(x0, x1), EV.oz + Math.min(z0, z1), EV.ox + Math.max(x0, x1), EV.oz + Math.max(z0, z1), h, 'wall', -1);
-  box(lv, -hw, -hd, hw, hd, -0.1, 0.01, EV.floor);
-  for (let z = -hd + 3; z < hd; z += 6) box(lv, -hw, z - 0.06, hw, z + 0.06, 0.01, 0.014, 0xd8c23a);
-  box(lv, -hw, -hd, hw, hd, HH, HH + 0.3, 0x4a4d52, 255, { top: false, bottom: true });
-  wall(lv, -hw - 0.4, -hd - 0.4, hw + 0.4, -hd); wall(lv, -hw - 0.4, hd, hw + 0.4, hd + 0.4);
-  wall(lv, -hw - 0.4, -hd, -hw, hd); wall(lv, hw, -hd, hw + 0.4, hd);
-  box(lv, -0.8, hd - 0.12, 0.8, hd, 0, 2.4, 0x2f3338); box(lv, -0.4, hd - 0.15, 0.4, hd - 0.12, 2.5, 2.7, 0x30ff60, F.EMIT);
-  sign(lv, 'EVIDENCE CONTROL · AUTHORIZED PERSONNEL ONLY', 0, 3.3, hd - 0.15, 'N', 10, 0xffffff, 0x1b2a44, 0.7);
-  // five rows of evidence shelving (cover from the agents): uprights, shelves, boxes
-  for (const x of [-15, -9, -3, 3, 9]) {
-    col(x - 0.6, -6, x + 0.6, 8, 3.6);
-    for (let z = -6; z <= 8.01; z += 3.5) for (const s of [-1, 1]) box(lv, x + s * 0.6 - 0.06, z - 0.06, x + s * 0.6 + 0.06, z + 0.06, 0, 3.6, 0x2a5a8a, F.METAL);
-    for (const y of [0.12, 1.3, 2.45, 3.55]) box(lv, x - 0.62, -6, x + 0.62, 8, y, y + 0.06, 0x8a929a, F.METAL);
-    for (let k = 0; k < 3; k++) for (let z = -5.7; z < 7.5; z += 1.15) {
-      const n = Math.abs(Math.round(x * 13 + z * 7 + k * 5)) % 5;
-      if (n === 0) continue;
-      const y = [0.18, 1.36, 2.51][k], h = 0.55 + (n % 3) * 0.17;
-      box(lv, x - 0.5, z, x + 0.5, z + 0.95, y, y + h, [0xb08a58, 0x9a7a4a, 0xc8b48a, 0x8a9aa8][n % 4]);
-    }
-  }
-  // the cages along the north wall: wire fronts and sides, a gate each (cage 3's gate opens: see gate below)
-  CAGES.forEach(([x0, x1], i) => {
-    const gx = (x0 + x1) / 2, bar = (x, z) => box(lv, x - 0.025, z - 0.025, x + 0.025, z + 0.025, 0, 3.0, 0x7a8088, F.METAL);
-    for (let x = x0; x <= x1 + 0.01; x += 0.25) if (Math.abs(x - gx) > 0.66 || i < 2) bar(x, CZ);
-    box(lv, x0, CZ - 0.04, x1, CZ + 0.04, 2.96, 3.06, 0x7a8088, F.METAL);
-    for (const sx of [x0, x1]) { for (let z = -hd + 0.2; z <= CZ; z += 0.25) bar(sx, z); box(lv, sx - 0.04, -hd, sx + 0.04, CZ, 2.96, 3.06, 0x7a8088, F.METAL); }
-    col(x0, CZ - 0.05, i < 2 ? x1 : gx - 0.65, CZ + 0.05, 3.0); if (i === 2) col(gx + 0.65, CZ - 0.05, x1, CZ + 0.05, 3.0);
-    col(x0 - 0.05, -hd, x0 + 0.05, CZ, 3.0); col(x1 - 0.05, -hd, x1 + 0.05, CZ, 3.0);
-    sign(lv, `CAGE ${i + 1}`, gx, 3.25, CZ + 0.06, 'S', 2.2, 0xffd23f, 0x1a1a1a, 0.5);
-    if (i < 2) for (let k = 0; k < 3; k++) box(lv, x0 + 0.5 + k * 1.9, -hd + 0.4, x0 + 1.9 + k * 1.9, -hd + 1.5, 0, 0.9 + (k % 2) * 0.7, 0x8a6a3a);
+  const PI = Math.PI, bx0 = 12, bz1 = -8, BOOTHW = [[bx0 - 0.1, -hd, bx0 + 0.1, bz1], [bx0, bz1 - 0.1, 15.6, bz1 + 0.1], [17.6, bz1 - 0.1, hw, bz1 + 0.1]];
+  box(lv, -hw, -hd, hw, hd, -0.1, 0.01, EV.floor, F.WALK); box(lv, -hw, -hd, hw, hd, HH, HH + 0.3, 0x5a5e66, 255, { top: false, bottom: true });
+  wall(lv, -hw - 0.4, -hd - 0.4, hw + 0.4, -hd); wall(lv, -hw - 0.4, hd, hw + 0.4, hd + 0.4); wall(lv, -hw - 0.4, -hd, -hw, hd); wall(lv, hw, -hd, hw + 0.4, hd);
+  for (const x of [-15, -9, -3, 3, 9]) col(x - 0.6, -6, x + 0.6, 8, 3.6);
+  CAGES.forEach(([x0, x1], i) => { const gx = (x0 + x1) / 2; col(x0, CZ - 0.05, i < 2 ? x1 : gx - 0.65, CZ + 0.05, 3.0); if (i === 2) col(gx + 0.65, CZ - 0.05, x1, CZ + 0.05, 3.0); col(x0 - 0.05, -hd, x0 + 0.05, CZ, 3.0); col(x1 - 0.05, -hd, x1 + 0.05, CZ, 3.0); });
+  col(SHELF[0] - 2.2, -hd, SHELF[0] + 2.2, -hd + 0.7, 2.2); for (const c of BOOTHW) col(...c, 2.7); col(14, -12.7, 18.6, -11.9, 0.8);
+  K.inLevel(lv, (b) => {
+    const NVY = 0x1f3a5a, BLUE = 0x2f6a9a, STL = 0x9aa2ac;
+    // sealed concrete with painted aisles and row numbers, navy dado, a blue rail
+    K.checker(b, -hw, -hd, hw, hd, 4, 0x8a8d92, 0x7f8288, F.WALK, 0.014); for (const x of [-18, -12, -6, 0, 6, 12]) K.floor(b, x - 0.05, -7, x + 0.05, 9, 0.022, 0xf2c14e); K.floor(b, -19.4, 9.6, 19.4, 9.72, 0.022, 0xf2c14e); K.floor(b, -19.4, -8.4, 11.6, -8.28, 0.022, 0xf2c14e);
+    for (const [x, z, a, w] of [[0, hd, PI, EV.W], [0, -hd, 0, EV.W], [-hw, 0, PI / 2, EV.D], [hw, 0, -PI / 2, EV.D]]) K.onWall(b, x, z, a, () => { b.boxMM(-w / 2, 0, 0, w / 2, 1.5, 0.03, NVY, F.STUCCO); b.boxMM(-w / 2, 1.5, 0, w / 2, 1.58, 0.05, 0xf2c14e); b.boxMM(-w / 2, 0, 0, w / 2, 0.16, 0.05, 0x1a1c22); for (let q = -w / 2 + 5; q < w / 2; q += 5) b.boxMM(q - 0.2, 0, 0, q + 0.2, HH, 0.28, 0xdfe2e4, F.STUCCO); });
+    K.onWall(b, 0, hd, PI, () => { K.doorSet(b, { w: 2.0, h: 2.45, col: 0x3a4552, win: 1, bar: true }); K.exitSign(b, 2.7); FN.rbox(b, -6, 3.5, 0.28, 6, 4.4, 0.36, 0.03, NVY, F.METAL); K.word(b, 'FEDERAL EVIDENCE CONTROL', 0, 3.92, 0.37, 11, 0.32, 0xffffff); K.word(b, 'AUTHORIZED PERSONNEL ONLY', 0, 3.62, 0.37, 7, 0.16, 0xf2c14e); });
+    // five rows of evidence shelving: blue uprights, three decks, every box labelled, a letter on each end
+    [-15, -9, -3, 3, 9].forEach((x, r) => {
+      for (let z = -6; z <= 8.01; z += 3.5) for (const s of [-1, 1]) { b.boxMM(x + s * 0.57 - 0.05, 0, z - 0.05, x + s * 0.57 + 0.05, 3.7, z + 0.05, BLUE, F.METAL); b.boxMM(x + s * 0.57 - 0.1, 0, z - 0.1, x + s * 0.57 + 0.1, 0.02, z + 0.1, 0xf2c14e); }
+      for (const y of [0.12, 1.3, 2.45, 3.6]) { b.boxMM(x - 0.6, y, -6, x + 0.6, y + 0.04, 8, STL, F.METAL, { bottom: true }); for (const s of [-1, 1]) b.boxMM(x + s * 0.6 - 0.02, y - 0.04, -6, x + s * 0.6 + 0.02, y + 0.06, 8, 0xe8762c, F.METAL); }
+      for (let k = 0; k < 3; k++) for (let z = -5.7, q = 0; z < 7.5; z += 0.78, q++) { const n = (r * 13 + q * 7 + k * 5) % 9; if (n === 0) continue; const y = [0.16, 1.34, 2.49][k], h = 0.34 + (n % 3) * 0.16, w = 0.52, c = [0xc49a6c, 0xb98a56, 0xd8c8a4, 0x8a9aa8, 0xcfa678][n % 5];
+        if (n === 5) { FN.rbox(b, x - w, y, z, x + w, y + 0.7, z + 0.66, 0.04, 0x3a4552, F.METAL); for (const s of [-1, 1]) b.boxMM(x + s * w - 0.015, y + 0.5, z + 0.2, x + s * w + 0.015, y + 0.56, z + 0.46, STL, F.METAL); continue; }
+        b.boxMM(x - w, y, z, x + w, y + h, z + 0.68, c); b.boxMM(x - w - 0.02, y + h - 0.09, z - 0.02, x + w + 0.02, y + h + 0.02, z + 0.7, K.shade(c, 0.9)); for (const s of [-1, 1]) { b.boxMM(x + s * (w + 0.021) - 0.002, y + 0.08, z + 0.16, x + s * (w + 0.021) + 0.002, y + 0.24, z + 0.52, 0xf6f2ea); b.boxMM(x + s * (w + 0.024) - 0.002, y + 0.17, z + 0.2, x + s * (w + 0.024) + 0.002, y + 0.2, z + 0.44, n % 2 ? 0xc4232b : 0x1c1a20); } }
+      for (const [z, a] of [[8.06, 0], [-6.06, PI]]) K.onWall(b, x, z, a, () => { b.boxMM(-0.62, 0, -0.02, 0.62, 3.7, 0.02, 0xdfe2e4, F.METAL); FN.rbox(b, -0.45, 2.3, 0.02, 0.45, 3.2, 0.05, 0.03, NVY); K.word(b, 'ABCDE'[r], 0, 2.48, 0.06, 0.6, 0.5, 0xffffff, false, 1); for (let k = 0; k < 6; k++) b.boxMM(-0.6, 0.06 + k * 0.16, 0.02, 0.6, 0.14 + k * 0.16, 0.03, k % 2 ? 0x1a1a1e : 0xf2c14e); });
+    });
+    // the cages: mesh fronts and sides on steel frames, a sign each; the first two are full of somebody's life
+    CAGES.forEach(([x0, x1], i) => {
+      const gx = (x0 + x1) / 2, C = 0x8a929c, mesh = (ax0, az0, ax1, az1) => { const L = Math.hypot(ax1 - ax0, az1 - az0), n = Math.round(L / 0.16); for (let k = 0; k <= n; k++) { const x = ax0 + (ax1 - ax0) * k / n, z = az0 + (az1 - az0) * k / n; b.boxMM(x - 0.008, 0.1, z - 0.008, x + 0.008, 3, z + 0.008, C, F.METAL); } for (let y = 0.1; y <= 3.01; y += 0.29) b.boxMM(Math.min(ax0, ax1) - 0.01, y - 0.008, Math.min(az0, az1) - 0.01, Math.max(ax0, ax1) + 0.01, y + 0.008, Math.max(az0, az1) + 0.01, C, F.METAL); };
+      if (i < 2) { mesh(x0, CZ, x1, CZ); FN.rbox(b, gx - 0.15, 1.05, CZ, gx + 0.15, 1.4, CZ + 0.12, 0.03, 0xc8a030, F.METAL); for (const s of [-1, 1]) b.boxMM(gx + s * 0.7 - 0.04, 0, CZ - 0.04, gx + s * 0.7 + 0.04, 3, CZ + 0.04, 0x5a616c, F.METAL); } else { mesh(x0, CZ, gx - 0.66, CZ); mesh(gx + 0.66, CZ, x1, CZ); for (const s of [-1, 1]) b.boxMM(gx + s * 0.7 - 0.04, 0, CZ - 0.05, gx + s * 0.7 + 0.04, 3.06, CZ + 0.05, 0x5a616c, F.METAL); }
+      for (const sx of [x0, x1]) { mesh(sx, -hd + 0.02, sx, CZ); b.boxMM(sx - 0.05, 0, CZ - 0.05, sx + 0.05, 3.06, CZ + 0.05, 0x5a616c, F.METAL); b.boxMM(sx - 0.04, 2.98, -hd, sx + 0.04, 3.06, CZ, 0x5a616c, F.METAL); } b.boxMM(x0, 2.98, CZ - 0.05, x1, 3.06, CZ + 0.05, 0x5a616c, F.METAL);
+      K.onWall(b, gx, CZ + 0.05, 0, () => { FN.rbox(b, -1.3, 3.15, 0, 1.3, 3.7, 0.05, 0.03, 0xf2c14e); K.word(b, `CAGE ${i + 1}`, 0, 3.3, 0.056, 2.2, 0.26, 0x1a1a1e, false, 1); });
+      if (i === 0) { K.pallet(b, x0 + 1.3, -hd + 1.1, 0, 1); K.pallet(b, x0 + 3, -hd + 1.1, 0.05, 0); K.coverCar(b, x0 + 4.8, -hd + 2.6, 0, 0x9a8f86); } if (i === 1) { FN.at(b, x0 + 1.2, 0, -hd + 1.2, 0.3, () => { b.boxMM(-0.5, 0, -0.4, 0.5, 0.9, 0.4, 0x7a5236, F.WOOD); for (let k = 0; k < 5; k++) b.boxMM(-0.42 + k * 0.18, 0.9, -0.3, -0.28 + k * 0.18, 1.02 + (k % 3) * 0.1, 0.3, 0x5a8a5a); }); K.pallet(b, x0 + 3.2, -hd + 1.0, 0, 2); FN.art(b, x0 + 4.9, 0.1, -hd + 0.05, 0, 1.3, 1.7, 4); FN.at(b, x0 + 4.4, 0, -hd + 2.6, 0.5, () => { b.cyl(0, 0, 0, 0.32, 0.8, 24, 0xe9e5da, F.STONE); b.sphere(0, 1.15, 0, 0.24, 0.32, 0.26, 20, 14, 0xe9e5da, F.STONE); }); }
+    });
+    for (const [x, c] of [[SHELF[0] - 2.2, BLUE], [SHELF[0] + 2.12, BLUE], [SHELF[0] - 0.04, BLUE]]) for (const z of [-hd + 0.04, -hd + 0.64]) b.boxMM(x, 0, z, x + 0.08, 2.2, z + 0.06, c, F.METAL); for (const y of [0.4, 1.1, 1.8]) b.boxMM(SHELF[0] - 2.25, y, -hd, SHELF[0] + 2.25, y + 0.05, -hd + 0.74, STL, F.METAL, { bottom: true }); for (let k = 0; k < 11; k++) if (k !== 5) for (const y of [0.45, 1.85]) b.boxMM(SHELF[0] - 2.1 + k * 0.39, y, -hd + 0.1, SHELF[0] - 1.78 + k * 0.39, y + 0.26 + (k % 3) * 0.05, -hd + 0.6, [0xc49a6c, 0xd8c8a4, 0x8a9aa8][k % 3]); K.onWall(b, SHELF[0], -hd, 0, () => K.plate(b, '14-C', 2.45, 1.3, 0.42, 0xffffff, NVY)); b.boxMM(SHELF[0] - 2.1, 1.74, -hd + 0.66, SHELF[0] + 2.1, 1.78, -hd + 0.72, 0xfff2d6, F.EMIT, { bottom: true });
+    // the agents' booth: real glass, a desk, a wall of cameras
+    for (const [x0, z0, x1, z1] of BOOTHW) { b.boxMM(x0, 0, z0, x1, 1.05, z1, NVY, F.METAL); b.boxMM(x0 - 0.02, 1.05, z0 - 0.02, x1 + 0.02, 1.12, z1 + 0.02, 0xc3c8ce, F.METAL); K.glass(b, x0 + 0.06, 1.12, z0 + 0.06, x1 - 0.06, 2.6, z1 - 0.06); b.boxMM(x0 - 0.02, 2.6, z0 - 0.02, x1 + 0.02, 2.75, z1 + 0.02, 0xc3c8ce, F.METAL, { bottom: true }); } b.boxMM(bx0, 2.75, -hd, hw, 2.85, bz1, 0x3a4552, F.METAL, { bottom: true }); b.boxMM(14, 2.7, -11.4, 18, 2.74, -11.1, 0xf4f8ff, F.EMIT, { bottom: true }); K.floor(b, bx0 + 0.1, -hd, hw, bz1 - 0.1, 0.02, 0x3a4552, F.CARPET);
+    FN.rbox(b, 14, 0.72, -12.7, 18.6, 0.8, -11.9, 0.02, 0x7a5236, F.WOOD); for (const x of [14.1, 16.2, 18.3]) b.boxMM(x, 0, -12.6, x + 0.2, 0.72, -12.0, 0x3a4552, F.METAL); for (let i = 0; i < 3; i++) { K.onWall(b, 14.9 + i * 1.45, -12.55, 0, () => K.monitor(b, 0, 0.95, 0, 1.15, 0.64, i * 3)); b.boxMM(14.7 + i * 1.45, 0.8, -12.2, 15.1 + i * 1.45, 0.82, -12.05, 0x1c1a20); } K.onWall(b, 16.3, -hd, 0, () => { K.videoWall(b, 4, 2, 1.2, 0.68, 1.05); }); K.onWall(b, 16.6, bz1 + 0.1, 0, () => { FN.rbox(b, -1.5, 2.9, 0, 1.5, 3.4, 0.05, 0.03, NVY); K.word(b, 'SECURITY', 0, 3.04, 0.056, 2.6, 0.22, 0xffffff); }); K.onWall(b, hw, -11.5, -PI / 2, () => K.lockers(b, 5, 0x5a6a7a));
+    // the camera power box, the intake desk by the door, a trolley, and Biscuit's corner (no dog)
+    K.onWall(b, hw, JBOX[1], -PI / 2, () => { FN.rbox(b, -0.65, 0.95, 0, 0.65, 2.35, 0.5, 0.04, 0x9aa2ac, F.METAL); for (let k = 0; k < 7; k++) b.boxMM(-0.62 + k * 0.18, 2.12, 0.5, -0.53 + k * 0.18, 2.24, 0.51, k % 2 ? 0x1a1a1e : 0xf2c14e); b.boxMM(-0.5, 1.1, 0.5, 0.5, 1.95, 0.515, 0x7a828c, F.METAL); b.tri([-0.16, 1.4, 0.52], [0.16, 1.4, 0.52], [0, 1.72, 0.52], 0xf2c14e); K.plate(b, 'CCTV POWER', 2.55, 1.9, 0.36, 0xf2c14e, 0x1a1c22); for (const x of [-0.3, 0.3]) b.cyl(x, 2.35, 0.25, 0.06, HH - 2.4, 10, 0x9aa2ac, F.METAL); });
+    K.onWall(b, hw, BED[1], -PI / 2, () => { FN.rbox(b, -0.95, 0, 1.7, 0.95, 0.24, 3.4, 0.1, 0x8a4a34, F.CLOTH); FN.rbox(b, -0.7, 0.16, 1.95, 0.7, 0.28, 3.15, 0.08, 0xe0c49a, F.CLOTH); b.cyl(1.4, 0, 2.6, 0.2, 0.09, 24, 0xc4232b, F.METAL, 'y', 0.16); b.cyl(1.4, 0.05, 2.6, 0.15, 0.02, 20, 0x8a5a34); b.sphere(-1.3, 0.09, 2.2, 0.09, 0.09, 0.09, 14, 10, 0xc6e04a); FN.rbox(b, -0.8, 1.7, 0.02, 0.8, 2.2, 0.06, 0.03, 0xc49a6c, F.WOOD); K.word(b, 'BISCUIT', 0, 1.86, 0.066, 1.4, 0.2, 0xffffff, false, 1); });
+    K.desk(b, -4.6, 13.2, PI, { w: 1.8, screens: 1, seed: 2 }); col(-5.5, 12.8, -3.7, 13.6, 0.8); FN.at(b, 13, 0, 12.6, 0.4, () => { b.boxMM(-0.7, 0.3, -0.4, 0.7, 0.36, 0.4, STL, F.METAL); for (const s of [-1, 1]) { b.cyl(s * 0.68, 0.36, 0, 0.02, 0.7, 8, STL, F.METAL); for (const q of [-0.3, 0.3]) b.cyl(s * 0.55 - 0.03, 0.12, q, 0.12, 0.06, 14, 0x1a1a1e, F.RUBBER, 'x'); } b.boxMM(-0.5, 0.36, -0.3, 0.1, 0.72, 0.3, 0xc49a6c); });
+    // steel, ducts, light
+    K.beams(b, -hw, -hd, hw, hd, HH, 6, 'z', 0x7a808a, 0.5, 0.3); K.duct(b, 'x', -19.6, 19.6, 6.4, 11, 1.1, 0.7); K.pipe(b, 'x', -19.6, 19.6, 6.9, -7.4, 0.12, 0xc4232b); for (const x of [-18, -12, -6, 0, 6, 12]) for (const z of [-3.4, 5]) K.tube(b, x, HH - 0.6, z, 3.4, 'z', 0xf4f8ff); for (const x of [-15, -5, 5]) K.tube(b, x, HH - 0.6, -12, 3, 'x', 0xf4f8ff); for (const x of [-14, 0, 14]) K.tube(b, x, HH - 0.6, 12, 3, 'x', 0xf4f8ff);
+    for (let x = -15; x <= 15; x += 10) for (const z of [-11, -1, 9]) lv.lights.push(EV.ox + x, HH - 1.2, EV.oz + z);
   });
-  // shelf 14-C in cage 3 (the drives are their own mesh, they go when you take them)
-  box(lv, SHELF[0] - 2.2, -hd, SHELF[0] + 2.2, -hd + 0.7, 0, 2.2, 0x2a5a8a, F.METAL);
-  for (const y of [0.4, 1.1, 1.8]) box(lv, SHELF[0] - 2.25, -hd, SHELF[0] + 2.25, -hd + 0.78, y, y + 0.05, 0x8a929a, F.METAL);
-  col(SHELF[0] - 2.2, -hd, SHELF[0] + 2.2, -hd + 0.7, 2.2);
-  sign(lv, '14-C', SHELF[0], 2.35, -hd + 0.06, 'S', 1.2, 0xffffff, 0x1b2a44, 0.4);
-  // the agents' booth (north-east corner): low walls with glass on top, a desk, the camera monitors
-  const bx0 = 12, bz1 = -8;
-  for (const [x0, z0, x1, z1] of [[bx0 - 0.1, -hd, bx0 + 0.1, bz1], [bx0, bz1 - 0.1, 15.6, bz1 + 0.1], [17.6, bz1 - 0.1, hw, bz1 + 0.1]]) {
-    box(lv, x0, z0, x1, z1, 0, 1.1, 0x8a8f96); box(lv, x0 + 0.03, z0 + 0.03, x1 - 0.03, z1 - 0.03, 1.1, 2.6, 0x9fc4d8, F.GLASS); box(lv, x0, z0, x1, z1, 2.6, 2.7, 0x8a8f96);
-    col(x0, z0, x1, z1, 2.7);
-  }
-  box(lv, 14, -12.7, 18.6, -11.9, 0, 0.8, 0x3a2a1a); col(14, -12.7, 18.6, -11.9, 0.8);
-  for (let i = 0; i < 3; i++) { box(lv, 14.3 + i * 1.45, -12.6, 15.5 + i * 1.45, -12.5, 0.82, 1.6, 0x111111); box(lv, 14.38 + i * 1.45, -12.5, 15.42 + i * 1.45, -12.48, 0.9, 1.52, 0x2a6a9a, F.EMIT); }
-  sign(lv, 'SECURITY', 16.6, 2.9, bz1 + 0.12, 'S', 2.6, 0xffffff, 0x1b2a44, 0.5);
-  // the camera power: a grey box on the east wall, hazard stripe, a label
-  box(lv, 19.5, JBOX[1] - 0.6, 19.98, JBOX[1] + 0.6, 1.0, 2.3, 0x6a7078, F.METAL); box(lv, 19.46, JBOX[1] - 0.6, 19.5, JBOX[1] + 0.6, 2.05, 2.15, 0xffd23f);
-  sign(lv, 'CCTV POWER', 19.94, 2.5, JBOX[1], 'W', 1.6, 0xffd23f, 0x1a1a1a, 0.4);
-  // "a dog (probably)": a bed, a bowl, a name on the wall. No dog.
-  box(lv, BED[0] - 0.9, BED[1] - 0.7, BED[0] + 0.9, BED[1] + 0.7, 0, 0.25, 0x6a3a2a); box(lv, BED[0] - 0.7, BED[1] - 0.5, BED[0] + 0.7, BED[1] + 0.5, 0.25, 0.3, 0xb08a6a);
-  box(lv, BED[0] - 1.6, BED[1] + 1.0, BED[0] - 1.2, BED[1] + 1.4, 0, 0.12, 0xc0392b);
-  sign(lv, 'BISCUIT', 19.94, 1.5, BED[1], 'W', 1.6, 0xffffff, 0x7a2a1a, 0.4);
-  // ceiling lights
-  for (let x = -15; x <= 15; x += 10) for (const z of [-11, -1, 9]) { box(lv, x - 1, z - 0.15, x + 1, z + 0.15, HH - 0.12, HH - 0.02, 0xfff6e0, F.EMIT, { bottom: true }); lv.lights.push(EV.ox + x, HH - 0.5, EV.oz + z); }
-  lv.mesh = new THREE.Mesh(lv.b.build(), MAT.city); lv.mesh.matrixAutoUpdate = false; lv.mesh.updateMatrix(); lv.b = null;
-  lv.group = new THREE.Group(); lv.group.add(lv.mesh); lv.group.visible = false; scene.add(lv.group);
+  lv.group = new THREE.Group(); lv.group.visible = false; scene.add(lv.group); lv.mesh = K.finish(lv.group, lv.b, { show: true }); lv.b = null;
   // cage 3's gate (swings open) and its collider; the six gold drives; the cameras
   const gb = new GeoBuilder();
   for (let x = 0.05; x < 1.3; x += 0.25) gb.box(x, 0, 0, 0.05, 3.0, 0.05, 0x8a9098, F.METAL);

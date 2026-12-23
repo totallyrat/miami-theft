@@ -15,12 +15,15 @@ import { MAT } from './render.js';
 import { poiToWorld, AIRPORT as A, WHANGAR } from './map.js';
 import { Character } from './characters.js';
 import { frameOf, wbox, wtop, walls, box2, xz } from './buildings.js';
+import { local } from './venues.js';
 import { text, textPx } from './archi.js';
 import { initPlane } from './flight.js';
 import { IronBrain } from './aitakedown.js';
 import { box, wall, solid, shell } from './casinobh.js';
 import { MARGIN_CALL } from './hollow.js';
 import { COLD_STORAGE, INSIDER_TRADING } from './hollow2.js';
+import * as FN from './furniture.js';
+import * as K from './inkit.js';
 
 const GOLD = 0xd4af37, GOLDS = '#d4af37';
 export const EQX_PAY = 1500000;
@@ -318,67 +321,47 @@ export class Equalix {
 
   // ---------------------------------------------------------------- Jeffery's penthouse (a floor at the top of the tower)
   buildFloor(H, Y) {
-    const fr = frameOf(H), b = new GeoBuilder(), g = new GeoBuilder(), cols = [], spots = [];
+    const fr = frameOf(H), b = K.begin(new GeoBuilder()), g = new GeoBuilder(), cols = [], spots = [];
     const R = H.W / 2 - 0.65, Fz = H.D / 2 - 0.65, x0 = -R, x1 = R, z0 = -Fz, z1 = Fz, CH = 5.6;
-    const MARBLE = 0xefebe3, BLACK = 0x0c0c0e, LEATHER = 0xf2efe8, WALNUT = 0x3a2a20;
-    wtop(b, fr, x0, z0, x1, z1, Y + 0.01, MARBLE);
-    for (let lx = x0 + 4; lx < x1; lx += 4) wtop(b, fr, lx - 0.04, z0, lx + 0.04, z1, Y + 0.015, GOLD, F.METAL);  // gold inlay
-    wtop(b, fr, -3.2, -1.2, 3.2, 5.2, Y + 0.018, 0x14110c); wtop(b, fr, -2.8, -0.8, 2.8, 4.8, Y + 0.02, GOLD, F.METAL); wtop(b, fr, -2.4, -0.4, 2.4, 4.4, Y + 0.022, 0x14110c);
-    wbox(b, fr, x0, z0, x1, z1, Y + CH, Y + CH + 0.15, 0xf8f5ee, 255, { bottom: true, top: false });
-    // a gold light ring in the ceiling
-    for (const [ax, az, bx, bz] of [[x0 + 2, z0 + 2, x1 - 2, z0 + 2.3], [x0 + 2, z1 - 2.3, x1 - 2, z1 - 2], [x0 + 2, z0 + 2, x0 + 2.3, z1 - 2], [x1 - 2.3, z0 + 2, x1 - 2, z1 - 2]]) wbox(b, fr, ax, az, bx, bz, Y + CH - 0.06, Y + CH, 0xffe9b0, F.EMIT, { bottom: true });
-    const lights = [];
-    for (let lx = x0 + 5; lx < x1 - 2; lx += 9) for (let lz = z0 + 5; lz < z1 - 2; lz += 9) { const p = xz(fr, lx, lz); lights.push(p.x, Y + CH - 0.6, p.z); }
+    const MARBLE = 0xefebe3, BLACK = 0x24222a, LEATHER = 0xf2efe8, WALNUT = 0x6a4430, lights = [];
+    for (let lx = x0 + 5; lx < x1 - 2; lx += 9) for (let lz = z0 + 5; lz < z1 - 2; lz += 9) { const p = xz(fr, lx, lz); lights.push(p.x, Y + CH - 0.9, p.z); }
     walls(b, g, fr, cols, x0, z0, x1, z1, Y, CH, { front: 'window', back: 'window', left: 'window', right: 'window' }, 0x1a1712);
     // the elevator core at the back, a gold EQUALIX wall on its front face
     const zc = z0 + 3.2;
-    wbox(b, fr, -4.6, z0, -1.05, zc, Y, Y + CH, 0x17140f); wbox(b, fr, 1.05, z0, 4.6, zc, Y, Y + CH, 0x17140f); wbox(b, fr, -1.05, z0, 1.05, zc, Y + 3.0, Y + CH, 0x17140f);
-    for (const s of [-1, 1]) wbox(b, fr, s * 1.05 - 0.12, zc, s * 1.05 + 0.12, zc + 0.08, Y, Y + 3.2, GOLD, F.METAL);
-    wbox(b, fr, -1.25, zc, 1.25, zc + 0.08, Y + 3.0, Y + 3.2, GOLD, F.METAL);
-    wbox(b, fr, -0.95, z0 + 0.25, 0.95, z0 + 0.3, Y + 0.0, Y + 3.0, 0xc9b27a, F.METAL);
     cols.push(box2(fr, -4.6, z0, -1.05, zc + 0.1, Y - 0.6, Y + CH)); cols.push(box2(fr, 1.05, z0, 4.6, zc + 0.1, Y - 0.6, Y + CH)); cols.push(box2(fr, -1.05, z0, 1.05, z0 + 0.4, Y - 0.6, Y + CH));
     spots.push({ k: 'eqxelev', ...xz(fr, 0, zc + 0.9), r: 1.2 });
-    const lp = xz(fr, 0, zc + 0.1), px = textPx('EQUALIX', 7.6, 1.1);
-    b.push(new THREE.Matrix4().makeTranslation(lp.x, 0, lp.z).multiply(new THREE.Matrix4().makeRotationY(H.yaw)));
-    text(b, 'EQUALIX', 0, Y + 3.7, 0.02, px, 0xffd77a, F.EMIT);
-    b.pop();
-    // Jeffery's desk near the front windows: black glass on gold, a tall white chair, two guest chairs
-    const dz = z1 - 7;
-    wbox(b, fr, -2.8, dz - 0.9, 2.8, dz + 0.9, Y + 0.76, Y + 0.84, BLACK);
-    for (const s of [-1, 1]) wbox(b, fr, s * 2.5 - 0.12, dz - 0.8, s * 2.5 + 0.12, dz + 0.8, Y, Y + 0.76, GOLD, F.METAL);
-    wbox(b, fr, -0.6, dz + 1.3, 0.6, dz + 2.0, Y, Y + 0.55, LEATHER); wbox(b, fr, -0.6, dz + 1.85, 0.6, dz + 2.1, Y + 0.55, Y + 1.9, LEATHER);
-    wbox(b, fr, -0.5, dz - 0.3, 0.5, dz + 0.1, Y + 0.84, Y + 1.4, 0x111111); wbox(b, fr, -0.45, dz - 0.31, 0.45, dz - 0.3, Y + 0.89, Y + 1.35, 0xffd23f, F.EMIT);
-    for (const s of [-1, 1]) { wbox(b, fr, s * 1.4 - 0.4, dz - 2.4, s * 1.4 + 0.4, dz - 1.7, Y, Y + 0.48, 0x1a1712); wbox(b, fr, s * 1.4 - 0.4, dz - 2.5, s * 1.4 + 0.4, dz - 2.3, Y + 0.48, Y + 1.1, 0x1a1712); }
+    const dz = z1 - 7, ax = x0 + 1.2, lx = x1 - 6;
     cols.push(box2(fr, -2.8, dz - 0.9, 2.8, dz + 0.9, Y - 0.6, Y + 0.84));
     spots.push({ k: 'eqxjeff', ...xz(fr, 0, dz - 1.6), r: 2.2 });
-    // the left wall: a long aquarium (lit), with fish
-    const ax = x0 + 1.2;
-    wbox(b, fr, ax - 0.5, -9, ax + 0.5, 9, Y, Y + 0.6, BLACK); wbox(b, fr, ax - 0.45, -8.9, ax + 0.45, 8.9, Y + 0.6, Y + 3.6, 0x1f7fd0, F.EMIT); wbox(b, fr, ax - 0.5, -9, ax + 0.5, 9, Y + 3.6, Y + 3.8, GOLD, F.METAL);
-    for (let i = 0; i < 14; i++) { const fz = -8 + (i * 7.3) % 16, fy = Y + 1 + (i * 1.7) % 2.4; wbox(b, fr, ax + 0.46, fz, ax + 0.48, fz + 0.35, fy, fy + 0.16, i % 3 ? 0xff8a1a : 0xffe14a, F.EMIT); }
     cols.push(box2(fr, ax - 0.5, -9, ax + 0.5, 9, Y - 0.6, Y + 3.8));
-    // the right side: a lounge of white sofas, a black grand piano, a gold statue of guess who
-    const lx = x1 - 6;
-    wtop(b, fr, lx - 3.6, -6, lx + 3.6, 2, Y + 0.03, 0x1a1712);
-    wbox(b, fr, lx - 3, -5.4, lx - 2.1, 1.4, Y, Y + 0.45, LEATHER); wbox(b, fr, lx - 3, -5.4, lx - 2.7, 1.4, Y + 0.45, Y + 0.95, LEATHER);
-    wbox(b, fr, lx - 3, 1.4, lx + 2.6, 2.2, Y, Y + 0.45, LEATHER); wbox(b, fr, lx - 3, 1.9, lx + 2.6, 2.2, Y + 0.45, Y + 0.95, LEATHER);
-    wbox(b, fr, lx - 1.2, -3, lx + 1, -0.6, Y, Y + 0.38, GOLD, F.METAL); wbox(b, fr, lx - 1.25, -3.05, lx + 1.05, -0.55, Y + 0.38, Y + 0.42, BLACK);
     cols.push(box2(fr, lx - 3, -5.4, lx - 2.1, 2.2, Y - 0.6, Y + 0.95)); cols.push(box2(fr, lx - 3, 1.4, lx + 2.6, 2.2, Y - 0.6, Y + 0.95));
-    wbox(b, fr, lx - 1.5, -12, lx + 1.2, -9.6, Y + 0.6, Y + 1.0, BLACK); for (const [a, c2] of [[-1.3, -11.8], [1, -11.8], [-0.2, -9.8]]) wbox(b, fr, lx + a - 0.06, c2 - 0.06, lx + a + 0.06, c2 + 0.06, Y, Y + 0.6, BLACK);
     cols.push(box2(fr, lx - 1.5, -12, lx + 1.2, -9.6, Y - 0.6, Y + 1.0));
-    const st = xz(fr, x1 - 2.2, z1 - 2.2);
-    wbox(b, fr, x1 - 2.8, z1 - 2.8, x1 - 1.6, z1 - 1.6, Y, Y + 1.0, BLACK);
-    b.cyl(st.x, Y + 1.0, st.z, 0.32, 1.1, 10, GOLD, F.METAL, 'y', 0.42); b.cyl(st.x, Y + 2.15, st.z, 0.24, 0.42, 10, GOLD, F.METAL);
     cols.push(box2(fr, x1 - 2.8, z1 - 2.8, x1 - 1.6, z1 - 1.6, Y - 0.6, Y + 1.2));
-    // a gold bar along the back right, walnut shelves
-    wbox(b, fr, x1 - 9.5, z0 + 4.5, x1 - 3, z0 + 5.4, Y, Y + 1.1, BLACK); wbox(b, fr, x1 - 9.55, z0 + 4.45, x1 - 2.95, z0 + 5.45, Y + 1.1, Y + 1.18, GOLD, F.METAL);
-    wbox(b, fr, x1 - 9.5, z0 + 0.4, x1 - 3, z0 + 0.8, Y + 1.2, Y + 3.2, WALNUT); wbox(b, fr, x1 - 9.4, z0 + 0.8, x1 - 3.1, z0 + 0.82, Y + 1.6, Y + 1.65, 0xffe9b0, F.EMIT);
     cols.push(box2(fr, x1 - 9.55, z0 + 4.45, x1 - 2.95, z0 + 5.45, Y - 0.6, Y + 1.18));
     spots.push({ k: 'bar', ...xz(fr, x1 - 6.2, z0 + 6.6), r: 2.0 });
-    // tall plants in the corners
-    for (const [px2, pz2] of [[x0 + 1.2, z1 - 1.2], [x0 + 1.2, z0 + 1.2], [x1 - 1.2, z0 + 1.2]]) { wbox(b, fr, px2 - 0.4, pz2 - 0.4, px2 + 0.4, pz2 + 0.4, Y, Y + 0.7, GOLD, F.METAL); wbox(b, fr, px2 - 0.6, pz2 - 0.6, px2 + 0.6, pz2 + 0.6, Y + 0.7, Y + 2.8, 0x2f7d36); }
+    // everything you see, in the tower's own frame: marble laid in big squares with brass seams, a coffered ceiling, the
+    // desk on its dais, the aquarium wall, the lounge, the piano, the bar
+    local(b, fr, () => FN.at(b, 0, Y, 0, 0, () => {
+      const PI = Math.PI, W2 = x1 - x0, D2 = z1 - z0;
+      K.floor(b, x0, z0, x1, z1, 0.01, MARBLE, F.STONE); K.checker(b, x0, z0, x1, z1, 2, 0xf4f0e8, 0xe6dfd2, F.STONE, 0.014); for (let q = x0 + 4; q < x1; q += 4) K.floor(b, q - 0.025, z0, q + 0.025, z1, 0.02, GOLD, F.METAL); for (let q = z0 + 4; q < z1; q += 4) K.floor(b, x0, q - 0.025, x1, q + 0.025, 0.02, GOLD, F.METAL);
+      for (const [r, c, f] of [[4.0, GOLD, F.METAL], [3.9, 0x2a262e, F.STONE], [2.9, GOLD, F.METAL], [2.84, 0xf4f0e8, F.STONE], [1.5, GOLD, F.METAL], [1.45, 0x2a262e, F.STONE]]) K.disc(b, 0, 0.022 + (4 - r) * 0.002, 1.2, r, c, f, 64);
+      b.quad([x0, CH, z0], [x1, CH, z0], [x1, CH, z1], [x0, CH, z1], 0xf8f5ee, F.STUCCO); K.coffers(b, x0, z0, x1, z1, CH, Math.round(W2 / 5), Math.round(D2 / 5), 0xf0eadf, 0xffdfa0); for (const [r, y] of [[2.4, 0.9], [1.6, 1.4], [0.8, 1.9]]) for (let k = 0; k < 48; k++) { const a = k / 48 * PI * 2, e = (k + 1) / 48 * PI * 2, p = (q, R, h) => [Math.cos(q) * R, CH - y + h, 1.2 + Math.sin(q) * R]; b.quad(p(a, r, 0), p(a, r + 0.1, 0), p(e, r + 0.1, 0), p(e, r, 0), 0xffe6b0, F.EMIT); b.quad(p(a, r + 0.1, 0.12), p(e, r + 0.1, 0.12), p(e, r + 0.1, 0), p(a, r + 0.1, 0), GOLD, F.METAL); b.quad(p(e, r, 0.12), p(a, r, 0.12), p(a, r, 0), p(e, r, 0), GOLD, F.METAL); }
+      // the elevator core: black stone fins, the name in gold light
+      for (const s of [-1, 1]) { b.boxMM(s > 0 ? 1.05 : -4.6, 0, z0, s > 0 ? 4.6 : -1.05, CH, zc, 0x3a3640, F.STONE); for (let k = 0; k < 8; k++) FN.rbox(b, s * (1.45 + k * 0.42) - 0.06, 0, zc, s * (1.45 + k * 0.42) + 0.06, CH, zc + 0.1, 0.02, k % 2 ? GOLD : 0x4a4450, F.METAL); } b.boxMM(-1.05, 3.0, z0, 1.05, CH, zc, 0x3a3640, F.STONE, { bottom: true }); K.onWall(b, 0, z0 + 0.26, 0, () => K.elevator(b, { w: 1.9, h: 2.5, at: 'UP', col: GOLD, frame: 0x2a262e, lit: 0xffd77a })); FN.rbox(b, -4.4, 3.35, zc + 0.02, 4.4, 5.05, zc + 0.2, 0.06, 0x24222a, F.METAL); K.onWall(b, 0, zc + 0.2, 0, () => { K.word(b, 'EQUALIX', 0, 3.7, 0.02, 7.8, 1.0, 0xffd77a, true, 2); b.boxMM(-4.2, 3.42, 0, 4.2, 3.46, 0.02, 0xffd77a, F.EMIT); });
+      // the desk on a low dais
+      FN.rbox(b, -4.4, 0, dz - 1.5, 4.4, 0.03, dz + 3.2, 0.012, 0x2a262e, F.STONE); K.border(b, -4.4, dz - 1.5, 4.4, dz + 3.2, 0.06, GOLD, F.METAL, 0.036); FN.rbox(b, -2.8, 0.76, dz - 0.9, 2.8, 0.85, dz + 0.9, 0.04, BLACK, F.STONE); FN.rbox(b, -2.84, 0.74, dz - 0.94, 2.84, 0.78, dz + 0.94, 0.02, GOLD, F.METAL); for (const s of [-1, 1]) for (const q of [-0.5, 0, 0.5]) FN.rbox(b, s * 2.1 - 0.4, 0, dz + q - 0.03, s * 2.1 + 0.4, 0.74, dz + q + 0.03, 0.02, GOLD, F.METAL);
+      FN.at(b, 0, 0, dz + 1.55, PI, () => { b.cyl(0, 0.02, 0, 0.32, 0.03, 24, GOLD, F.METAL); b.cyl(0, 0.04, 0, 0.04, 0.4, 12, GOLD, F.METAL); FN.rbox(b, -0.4, 0.42, -0.36, 0.4, 0.56, 0.34, 0.06, LEATHER, F.CLOTH); FN.rbox(b, -0.42, 0.5, -0.46, 0.42, 1.9, -0.3, 0.08, LEATHER, F.CLOTH); }); FN.at(b, 0.5, 0, dz + 0.1, 0, () => K.monitor(b, 0, 0.98, 0, 0.9, 0.5, 5)); FN.at(b, -0.5, 0, dz + 0.1, 0, () => K.monitor(b, 0, 0.98, 0, 0.9, 0.5, 8)); FN.tableLamp(b, -2.2, 0.85, dz); FN.at(b, 2.1, 0.85, dz, 0, () => { b.cyl(0, 0, 0, 0.12, 0.05, 20, BLACK, F.STONE); b.cyl(0, 0.05, 0, 0.02, 0.35, 8, GOLD, F.METAL); b.sphere(0, 0.45, 0, 0.12, 0.12, 0.12, 20, 14, GOLD, F.METAL); }); for (const s of [-1, 1]) FN.armchair(b, s * 1.4, 0, dz - 2.1, 0, { col: 0x4a4250 });
+      // the aquarium: a wall of water with a reef in it
+      FN.rbox(b, ax - 0.55, 0, -9.05, ax + 0.55, 0.62, 9.05, 0.05, BLACK, F.STONE); b.boxMM(ax - 0.5, 0.62, -8.95, ax + 0.4, 3.6, 8.95, 0x1a5f9a, F.EMIT); FN.rbox(b, ax - 0.55, 3.6, -9.05, ax + 0.55, 3.85, 9.05, 0.05, GOLD, F.METAL); K.onWall(b, ax + 0.4, 0, PI / 2, () => { b.boxMM(-8.9, 0.62, 0, 8.9, 0.8, 0.1, 0xd9c79a); for (let i = 0; i < 40; i++) { const x = -8.6 + i * 0.44, h = 0.3 + ((i * 7) % 9) * 0.13, c = [0xff6a8a, 0x35c6a4, 0xffb04a, 0x9a5ad8, 0x3dbf6a][i % 5]; if (i % 3) for (let k = 0; k < 3; k++) b.cyl(x + k * 0.07, 0.78, 0.05, 0.022, h * (1 - k * 0.2), 8, c, F.EMIT); else b.sphere(x, 0.84, 0.05, 0.2, 0.14 + h * 0.1, 0.05, 14, 8, c, F.EMIT); } for (let i = 0; i < 22; i++) { const x = -8.4 + (i * 5.3) % 16.6, y = 1.3 + (i * 1.7) % 2.1, c = [0xff8a1a, 0xffe14a, 0xe9f4ff, 0xff5a8a][i % 4]; b.sphere(x, y, 0.06, 0.16, 0.08, 0.03, 14, 8, c, F.EMIT); b.tri([x - 0.12, y, 0.06], [x - 0.26, y - 0.08, 0.06], [x - 0.26, y + 0.08, 0.06], c, F.EMIT); } for (const x of [-9, -4.5, 0, 4.5, 9]) b.boxMM(x - 0.05, 0.62, 0, x + 0.05, 3.6, 0.16, GOLD, F.METAL); });
+      // the lounge, the piano, a gold statue of guess who, the bar
+      FN.rug(b, lx, 0.026, -2, 0, 8, 8.6, GOLD, 0x5a5066); FN.sofa(b, lx - 2.55, 0, -2, PI / 2, { w: 6.6, d: 0.95, col: LEATHER, pillow: GOLD }); FN.sofa(b, lx + 0.2, 0, 1.78, PI, { w: 4.6, d: 0.95, col: LEATHER, pillow: 0x4a4250 }); FN.rbox(b, lx - 1.25, 0.32, -3.05, lx + 1.05, 0.42, -0.55, 0.04, BLACK, F.STONE); b.boxMM(lx - 0.9, 0, -2.7, lx + 0.7, 0.32, -0.9, GOLD, F.METAL); FN.floorLamp(b, lx + 2.9, 0, 1.4, 2.6); FN.piano(b, lx - 0.15, 0, -10.8, 0);
+      FN.rbox(b, x1 - 2.8, 0, z1 - 2.8, x1 - 1.6, 1.0, z1 - 1.6, 0.06, BLACK, F.STONE); FN.rbox(b, x1 - 2.84, 0.94, z1 - 2.84, x1 - 1.56, 1.02, z1 - 1.56, 0.02, GOLD, F.METAL); FN.at(b, x1 - 2.2, 1.02, z1 - 2.2, PI + PI / 4, () => { b.taper(0, 0, 0, 0.62, 0.4, 0.5, 0.72, 0.36, GOLD, F.METAL); b.sphere(0, 0.52, 0, 0.36, 0.14, 0.2, 24, 12, GOLD, F.METAL); b.cyl(0, 0.55, 0, 0.1, 0.18, 16, GOLD, F.METAL); b.sphere(0, 0.88, 0.02, 0.17, 0.22, 0.19, 28, 18, GOLD, F.METAL); b.sphere(0, 0.98, -0.03, 0.19, 0.16, 0.19, 22, 12, 0xc99a3a, F.METAL); b.sphere(0, 0.86, 0.2, 0.03, 0.05, 0.04, 10, 8, GOLD, F.METAL); });
+      const bm = x1 - 6.25; FN.rbox(b, x1 - 9.5, 0, z0 + 4.55, x1 - 3, 1.08, z0 + 5.35, 0.08, WALNUT, F.WOOD); for (let k = 0; k < 20; k++) b.cyl(x1 - 9.34 + k * 0.325, 0.1, z0 + 5.36, 0.05, 0.9, 10, k % 2 ? WALNUT : K.shade(WALNUT, 0.85), F.WOOD); FN.rbox(b, x1 - 9.6, 1.08, z0 + 4.4, x1 - 2.9, 1.18, z0 + 5.5, 0.04, 0xf4f0e8, F.STONE); b.boxMM(x1 - 9.5, 1.03, z0 + 5.4, x1 - 3, 1.06, z0 + 5.44, 0xffdf9e, F.EMIT); for (let k = 0; k < 5; k++) FN.stool(b, x1 - 8.7 + k * 1.2, 0, z0 + 6.0, 0.78, 0x4a4250, GOLD); K.onWall(b, bm, z0 + 0.45, 0, () => { FN.rbox(b, -3.3, 0, 0, 3.3, 0.95, 0.4, 0.03, WALNUT, F.WOOD); FN.rbox(b, -3.3, 1.1, 0, 3.3, 3.5, 0.08, 0.03, WALNUT, F.WOOD); for (let r = 0; r < 4; r++) { b.boxMM(-3.2, 1.25 + r * 0.54, 0.05, 3.2, 1.29 + r * 0.54, 0.34, GOLD, F.METAL); b.boxMM(-3.2, 1.21 + r * 0.54, 0.08, 3.2, 1.25 + r * 0.54, 0.11, 0xffdf9e, F.EMIT); for (let k = 0; k < 20; k++) { const h = 0.22 + ((k * 3 + r) % 4) * 0.04, x = -3.05 + k * 0.32; b.cyl(x, 1.29 + r * 0.54, 0.2, 0.05, h, 12, [0xb8621e, 0x2f6a4a, 0xd9b45a, 0x8a3a14, 0xe9e2d6][(k * 2 + r) % 5], F.GLASS); b.cyl(x, 1.29 + r * 0.54 + h, 0.2, 0.02, 0.07, 8, GOLD, F.METAL); } } });
+      for (const [px2, pz2] of [[x0 + 1.2, z1 - 1.2], [x0 + 1.2, z0 + 1.2], [x1 - 1.2, z0 + 1.2]]) K.planter(b, px2, pz2, 0.9, 0.7, GOLD, 2.8);
+    }));
     const [cx0, cz0] = poiToWorld(fr, x0, z0), [cx1, cz1] = poiToWorld(fr, x1, z1);
     const spawn = poiToWorld(fr, 0, zc + 1.6);
-    return { geo: b.build(), glassGeo: g.build(), cols, spots, lights, y: Y, spawn, spawnYaw: H.yaw, floorRef: { y: Y, x0: Math.min(cx0, cx1), x1: Math.max(cx0, cx1), z0: Math.min(cz0, cz1), z1: Math.max(cz0, cz1) } };
+    return { b, glassGeo: g.build(), cols, spots, lights, y: Y, spawn, spawnYaw: H.yaw, floorRef: { y: Y, x0: Math.min(cx0, cx1), x1: Math.max(cx0, cx1), z0: Math.min(cz0, cz1), z1: Math.max(cz0, cz1) } };
   }
   inPenthouse() { const at = G.homes && G.homes.at; return !!(at && at.H.eqx); }
   // the lobby elevator (and the one upstairs): the penthouse is by appointment only until you've met him
@@ -667,31 +650,31 @@ export class Equalix {
   // ---------------------------------------------------------------- the cabin (built far off the map, like the heist floors)
   ensureCabin() {
     if (this.cabin) return this.cabin;
-    const L = { id: 'WJET', label: 'Whright One', ox: 14000, oz: 600, W: 4.6, D: 15, H: 2.5, floor: 0x3a2c22, wall: 0xece4d4, camMax: 2.3 };
-    const lv = { L, b: new GeoBuilder(), pts: {}, lights: [], camMax: L.camMax, anchor: [-1300, -1300] };
+    const L = { id: 'WJET', label: 'Whright One', ox: 14000, oz: 600, W: 4.6, D: 15, H: 2.5, floor: 0x8a6a50, ff: F.CARPET, wall: 0xf4ede0, camMax: 2.3, ceil: 0xf8f3ea, mood: { sky: 0xeaf4ff, amb: 1.4, lamp: 0xffe6c0, pow: 1.1, tint: [1.02, 1.0, 0.97] } };
+    const lv = { L, b: K.begin(new GeoBuilder()), pts: {}, lights: [], camMax: L.camMax, mood: L.mood, anchor: [-1300, -1300] };
     shell(lv);
-    const hw = L.W / 2, hd = L.D / 2, CREAM = 0xf2ead8, WOOD = 0x5a3a22;
-    // carpet runner, wood trim, little oval windows (lit: it's bright up here) both sides
-    box(lv, -0.9, -hd, 0.9, hd, 0.02, 0.03, 0x6a1f2a);
-    for (const s of [-1, 1]) {
-      box(lv, s * hw - 0.06, -hd, s * hw + 0.06, hd, 0.85, 0.95, WOOD, F.METAL);
-      for (let z = -hd + 1.8; z < hd - 1.5; z += 1.35) box(lv, s * (hw - 0.03) - 0.02, z - 0.26, s * (hw - 0.03) + 0.02, z + 0.26, 1.15, 1.6, 0xd8ecff, F.EMIT);
-    }
-    // club seats at the back, a sofa and a table in the middle (open floor for the fight), two seats up front
-    for (const [x, z] of [[-1.55, -5.2], [1.55, -5.2], [-1.55, -3.4], [1.55, -3.4], [-1.55, 4.6], [1.55, 4.6]]) solid(lv, x - 0.42, z - 0.42, x + 0.42, z + 0.42, 0.5, CREAM);
-    for (const [x, z] of [[-1.55, -5.65], [1.55, -5.65], [-1.55, 4.15], [1.55, 4.15]]) box(lv, x - 0.42, z - 0.08, x + 0.42, z + 0.08, 0.5, 1.15, CREAM);
-    solid(lv, hw - 0.6, -1.4, hw - 0.05, 1.6, 0.5, CREAM); box(lv, hw - 0.2, -1.4, hw - 0.05, 1.6, 0.5, 1.0, CREAM);
-    solid(lv, -0.4, -4.6, 0.4, -4.0, 0.72, WOOD);
-    // the cockpit door (front) and the main door (back left), gold trim
-    box(lv, -0.55, hd - 0.08, 0.55, hd - 0.02, 0, 2.05, WOOD); box(lv, -0.62, hd - 0.1, 0.62, hd - 0.04, 2.05, 2.12, GOLD, F.METAL);
-    box(lv, -hw + 0.02, -hd + 1.0, -hw + 0.08, -hd + 2.0, 0, 2.0, 0xd0d4da, F.METAL);
+    const hw = L.W / 2, hd = L.D / 2, col = (x0, z0, x1, z1, h) => G.city.collider(L.ox + x0, L.oz + z0, L.ox + x1, L.oz + z1, h, 'wall', -1), SEATS = [[-1.55, -5.2, 0], [1.55, -5.2, 0], [-1.55, -3.4, Math.PI], [1.55, -3.4, Math.PI], [-1.55, 4.6, Math.PI], [1.55, 4.6, Math.PI]];
+    for (const [x, z] of SEATS) col(x - 0.42, z - 0.42, x + 0.42, z + 0.42, 0.5); col(hw - 0.6, -1.4, hw - 0.05, 1.6, 0.5); col(-0.4, -4.6, 0.4, -4.0, 0.72);
+    K.inLevel(lv, (b) => {
+      const CREAM = 0xf0e4d0, WAL = 0x6a4028, H = L.H, G2 = 0xd9b45a, PI = Math.PI;
+      // the fuselage: walls that curve into the roof, burled walnut below the windows, a gold line, light tucked in the curve
+      for (const s of [-1, 1]) { const arc = [[hw, 1.75], [hw - 0.12, 2.05], [hw - 0.4, 2.3], [hw - 0.85, 2.44], [hw - 1.35, 2.49]]; for (let k = 1; k < arc.length; k++) { const [x0, y0] = arc[k - 1], [x1, y1] = arc[k], p = [s * x0, y0, -hd], q = [s * x1, y1, -hd], r = [s * x1, y1, hd], u = [s * x0, y0, hd]; if (s > 0) b.quad(p, u, r, q, 0xf8f3ea); else b.quad(p, q, r, u, 0xf8f3ea); } b.boxMM(s * (hw - 0.9) - 0.03, 2.36, -hd, s * (hw - 0.9) + 0.03, 2.4, hd, 0xffdca8, F.EMIT, { bottom: true });
+        K.onWall(b, s * hw, 0, -s * PI / 2, () => { FN.rbox(b, -hd, 0, 0, hd, 0.86, 0.07, 0.02, WAL, F.WOOD); b.boxMM(-hd, 0.86, 0, hd, 0.94, 0.2, 0xe9dcc6, F.WOOD); b.boxMM(-hd, 0.84, 0.05, hd, 0.86, 0.205, G2, F.METAL); b.boxMM(-hd, 0.03, 0.07, hd, 0.06, 0.08, 0xffc890, F.EMIT); for (let z = -hd + 1.8; z < hd - 1.4; z += 1.35) { FN.rbox(b, z - 0.27, 1.06, 0, z + 0.27, 1.76, 0.05, 0.12, 0xe4dccb); FN.rbox(b, z - 0.2, 1.13, 0.03, z + 0.2, 1.69, 0.058, 0.1, 0xb8dcff, F.EMIT); b.sphere(z - 0.05, 1.26, 0.055, 0.13, 0.05, 0.006, 14, 8, 0xffffff, F.EMIT); b.boxMM(z - 0.24, 1.66 - ((z * 3) % 2 > 1 ? 0.2 : 0.06), 0.05, z + 0.24, 1.74, 0.066, 0xe9dcc6); } }); }
+      FN.rug(b, 0, 0.024, 0, 0, 1.7, 14.4, G2, 0x3a4a66); for (let z = -6; z < 6.5; z += 1.5) { b.cyl(0, H - 0.03, z, 0.09, 0.025, 20, G2, F.METAL); b.cyl(0, H - 0.035, z, 0.07, 0.006, 20, 0xfff1d8, F.EMIT); }
+      // club seats, a sofa, a table for deals, a galley and the drinks
+      for (const [x, z, a] of SEATS) FN.at(b, x, 0, z, a, () => { FN.rbox(b, -0.3, 0.05, -0.26, 0.3, 0.3, 0.26, 0.05, WAL, F.WOOD); FN.rbox(b, -0.4, 0.28, -0.34, 0.4, 0.5, 0.4, 0.08, CREAM, F.CLOTH); FN.rbox(b, -0.38, 0.42, -0.44, 0.38, 1.12, -0.24, 0.09, CREAM, F.CLOTH); FN.rbox(b, -0.24, 0.98, -0.4, 0.24, 1.24, -0.22, 0.07, 0xffffff, F.CLOTH); for (const s of [-1, 1]) FN.rbox(b, s * 0.4 - 0.06, 0.4, -0.3, s * 0.4 + 0.06, 0.66, 0.34, 0.04, K.shade(CREAM, 0.92), F.CLOTH); });
+      FN.sofa(b, hw - 0.42, 0, 0.1, -PI / 2, { w: 3, d: 0.75, col: CREAM, pillow: 0x3a4a66 }); FN.rbox(b, -0.42, 0.66, -4.62, 0.42, 0.72, -3.98, 0.03, WAL, F.WOOD); b.cyl(0, 0, -4.3, 0.05, 0.66, 14, G2, F.METAL); b.cyl(0, 0, -4.3, 0.24, 0.02, 20, G2, F.METAL); b.cyl(0.15, 0.72, -4.2, 0.03, 0.17, 10, 0xe9f2f4, F.GLASS); K.floor(b, -0.32, -4.5, -0.05, -4.15, 0.724, 0xf6f2ea);
+      K.onWall(b, -hw, 0.4, PI / 2, () => { FN.rbox(b, -0.9, 0, 0, 0.9, 0.98, 0.34, 0.03, WAL, F.WOOD); FN.rbox(b, -0.92, 0.98, 0, 0.92, 1.02, 0.36, 0.01, 0x2a2428, F.STONE); for (let k = 0; k < 5; k++) { b.cyl(-0.66 + k * 0.17, 1.02, 0.16, 0.04, 0.2 + (k % 2) * 0.05, 12, [0xb8621e, 0x3a7a5a, 0xd9b45a][k % 3], F.GLASS); } FN.rbox(b, 0.3, 1.02, 0.08, 0.7, 1.14, 0.3, 0.02, 0xc3c8ce, F.METAL); });
+      // the cockpit door up front, the main door at the back
+      K.onWall(b, 0, hd, PI, () => { b.boxMM(-hw, 0, 0, hw, H, 0.05, WAL, F.WOOD); K.doorSet(b, { w: 0.95, h: 2.0, n: 1, col: 0xe9dcc6, frame: 0xd9b45a }); K.plate(b, 'FLIGHT DECK', 2.12, 1.1, 0.18, 0xffd77a, 0x2a2428); for (const s of [-1, 1]) FN.art(b, s * 1.4, 1.2, 0.06, 0, 0.8, 0.6, s + 3); }); K.onWall(b, 0, -hd, 0, () => { b.boxMM(-hw, 0, 0, hw, H, 0.05, WAL, F.WOOD); K.word(b, 'WHRIGHT ONE', 0, 1.5, 0.06, 2.6, 0.26, G2, false, 2); for (const s of [-1, 1]) b.boxMM(s * 1.6 - 0.02, 0.3, 0.05, s * 1.6 + 0.02, 2.2, 0.08, 0xffdca8, F.EMIT); });
+      K.onWall(b, -hw, -hd + 1.5, PI / 2, () => { FN.rbox(b, -0.56, 0, 0.0, 0.56, 2.08, 0.09, 0.06, 0xd9dde2, F.METAL); FN.rbox(b, -0.46, 0.06, 0.07, 0.46, 2.0, 0.11, 0.05, 0xf4f1ea); FN.rbox(b, -0.2, 0.95, 0.11, 0.2, 1.05, 0.17, 0.02, 0xc4232b, F.METAL); K.word(b, 'EXIT', 0, 1.62, 0.12, 0.5, 0.13, 0xc4232b, false, 1); });
+    });
     lv.pts.door = { x: L.ox - hw + 0.6, z: L.oz - hd + 1.5 };
     lv.pts.cockpit = { x: L.ox, z: L.oz + hd - 0.7 };
     lv.pts.you = { x: L.ox - 0.8, z: L.oz - hd + 2.2 };
     lv.pts.whright = { x: L.ox + 0.3, z: L.oz + 1.6 };
-    lv.mesh = new THREE.Mesh(lv.b.build(), MAT.city);
-    lv.mesh.matrixAutoUpdate = false; lv.mesh.updateMatrix(); lv.mesh.visible = false;
-    this.scene.add(lv.mesh); lv.b = null;
+    for (let z = -5.5; z < 6; z += 3.6) lv.lights.push(L.ox, 2.2, L.oz + z);
+    lv.mesh = K.finish(this.scene, lv.b); lv.b = null;
     // the open door: a white slab of sky, only shown while it's open
     const dm = new THREE.Mesh(new THREE.PlaneGeometry(1.0, 2.0), new THREE.MeshBasicMaterial({ color: 0xeaf6ff }));
     dm.position.set(L.ox - hw + 0.1, 1.0, L.oz - hd + 1.5); dm.rotation.y = Math.PI / 2; dm.visible = false;

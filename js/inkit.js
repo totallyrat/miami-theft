@@ -8,7 +8,7 @@ import { F, GeoBuilder } from './models.js';
 import { MAT } from './render.js';
 import { SignBuilder } from './signs.js';
 import { shade, text, textPx } from './archi.js';
-import { at, rbox } from './furniture.js';
+import { at, rbox, plant } from './furniture.js';
 
 export const GOLD = 0xc9a75a, STEEL = 0x9aa0a6, DARK = 0x1c1a20, CREAM = 0xf0e8dc, PINK = 0xff2fa0, HAZ = 0xf2b51d;
 export const onWall = (b, x, z, yaw, fn) => at(b, x, 0, z, yaw, fn);
@@ -203,3 +203,20 @@ export function roundVault(b, r = 2.4) {
   for (let i = 0; i < 16; i++) { b.push(new THREE.Matrix4().makeRotationZ(i / 16 * Math.PI * 2)); b.cyl(0, r * 0.95, 0.5, 0.07, 0.09, 12, S1, F.METAL, 'z'); if (i % 2 === 0) { b.boxMM(-0.09, r * 0.52, 0.62, 0.09, r * 0.8, 0.72, S1, F.METAL); b.cyl(0, r * 0.52, 0.67, 0.05, r * 0.6, 10, S2, F.METAL, 'y'); } b.cyl(0, r * 0.98, -0.1, 0.1, 0.18, 12, S1, F.METAL, 'y'); b.pop(); }
   vaultWheel(b, 0, 0, 0.74, r * 0.4, 6); rbox(b, r * 0.56, -0.22, 0.62, r * 0.8, 0.22, 0.76, 0.03, 0x15161b, F.METAL); b.boxMM(r * 0.59, 0.02, 0.76, r * 0.77, 0.15, 0.765, 0x3dff8b, F.EMIT);
 }
+// smooth round work in the x-y plane: a ring with a square section, and a wall with a round hole in it
+export function ringZ(b, cx, cy, z0, z1, r0, r1, c, f = 255, n = 56) {
+  const p = (a, r, z) => [cx + Math.cos(a) * r, cy + Math.sin(a) * r, z];
+  for (let k = 0; k < n; k++) { const a = k / n * Math.PI * 2, e = (k + 1) / n * Math.PI * 2; b.quad(p(a, r0, z1), p(a, r1, z1), p(e, r1, z1), p(e, r0, z1), c, f); b.quad(p(e, r0, z0), p(e, r1, z0), p(a, r1, z0), p(a, r0, z0), c, f); b.quad(p(a, r1, z1), p(a, r1, z0), p(e, r1, z0), p(e, r1, z1), c, f); b.quad(p(e, r0, z1), p(e, r0, z0), p(a, r0, z0), p(a, r0, z1), c, f); }
+}
+export function holeWall(b, cx, cy, z0, z1, R, x0, x1, y0, y1, c, f = 255, rim = c) {
+  const T = Math.PI * 2, as = Array.from({ length: 64 }, (_, k) => k / 64 * T); for (const x of [x0, x1]) for (const y of [y0, y1]) as.push((Math.atan2(y - cy, x - cx) + T) % T); as.sort((p, q) => p - q);
+  const edge = (a) => { const u = Math.cos(a), v = Math.sin(a), tx = u > 1e-6 ? (x1 - cx) / u : u < -1e-6 ? (x0 - cx) / u : 1e9, ty = v > 1e-6 ? (y1 - cy) / v : v < -1e-6 ? (y0 - cy) / v : 1e9; return Math.max(R, Math.min(tx, ty)); }, p = (a, r, z) => [cx + Math.cos(a) * r, cy + Math.sin(a) * r, z];
+  as.forEach((a, i) => { const e = i + 1 < as.length ? as[i + 1] : T; if (e - a < 1e-6) return; const ra = edge(a + 1e-7), re = edge(e - 1e-7); b.quad(p(a, R, z1), p(a, ra, z1), p(e, re, z1), p(e, R, z1), c, f); b.quad(p(e, R, z0), p(e, re, z0), p(a, ra, z0), p(a, R, z0), c, f); b.quad(p(e, R, z1), p(e, R, z0), p(a, R, z0), p(a, R, z1), rim, 255); });
+}
+// a row of server cabinets along z, doors both sides: cheap enough for a whole hall of them
+export function rackRow(b, x, z0, z1, w = 1.2, h = 2.4, led = 0x3dff8b, led2 = 0x29a3ff, seed = 0) {
+  const n = Math.max(1, Math.round((z1 - z0) / 0.8)), d = (z1 - z0) / n; b.boxMM(x - w / 2 + 0.04, 0.06, z0, x + w / 2 - 0.04, h, z1, 0x1a1c22, F.METAL); b.boxMM(x - w / 2, 0, z0 - 0.03, x + w / 2, 0.08, z1 + 0.03, 0x2c2f38, F.METAL); b.boxMM(x - w / 2, h - 0.06, z0 - 0.03, x + w / 2, h + 0.02, z1 + 0.03, 0x2c2f38, F.METAL);
+  for (let i = 0; i < n; i++) for (const s of [-1, 1]) { const a = z0 + i * d, X = x + s * (w / 2 - 0.04), q = (p, r, y0, y1, o, c, f) => (s > 0 ? b.quad([X + o, y0, r], [X + o, y0, p], [X + o, y1, p], [X + o, y1, r], c, f) : b.quad([X - o, y0, p], [X - o, y0, r], [X - o, y1, r], [X - o, y1, p], c, f)); q(a + 0.03, a + d - 0.03, 0.12, h - 0.1, 0.02, 0x2a2e38, F.METAL); q(a + 0.09, a + d - 0.09, 0.2, h - 0.18, 0.026, 0x101218); for (let k = 0; k < 6; k++) { const y = 0.32 + k * (h - 0.6) / 6, r = (i * 7 + k * 13 + seed + (s > 0 ? 3 : 0)) % 11; q(a + 0.12, a + d - 0.12, y, y + 0.012, 0.03, 0x3a4050); if (r < 8) q(a + 0.14 + (r % 4) * 0.05, a + 0.17 + (r % 4) * 0.05, y + 0.08, y + 0.12, 0.032, r % 3 ? led : led2, F.EMIT); if (r % 4 === 0) q(a + d - 0.34, a + d - 0.16, y + 0.08, y + 0.105, 0.032, r % 8 ? led2 : led, F.EMIT); } }
+}
+export const barrel = (b, x, z, c = 0x2a5a8a, y = 0) => { b.cyl(x, y, z, 0.3, 0.92, 20, c, F.METAL); for (const k of [0, 0.3, 0.6, 0.9]) b.cyl(x, y + k, z, 0.315, 0.035, 20, shade(c, 0.8), F.METAL); b.cyl(x + 0.14, y + 0.93, z, 0.04, 0.02, 10, 0x1a1a1e); };
+export const planter = (b, x, z, w = 1.2, h = 0.6, c = 0x3a3440, ph = 2) => { rbox(b, x - w / 2, 0, z - w / 2, x + w / 2, h, z + w / 2, 0.06, c, F.STONE); b.boxMM(x - w / 2 + 0.06, h, z - w / 2 + 0.06, x + w / 2 - 0.06, h + 0.01, z + w / 2 - 0.06, 0x3a2a20, F.CARPET); for (const [p, q, k] of [[0, 0, 2], [-0.3, 0.25, 0], [0.3, -0.25, 1]]) plant(b, x + p * w, h - 0.05, z + q * w, { kind: k, h: k === 2 ? ph : ph * 0.5 }); };

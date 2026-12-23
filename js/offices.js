@@ -14,6 +14,8 @@ import { OFFICE_TIERS, AIRPORT, poiToWorld } from './map.js';
 import { Character } from './characters.js';
 import { frameOf, wbox, wtop, walls, box2, xz } from './buildings.js';
 import { placePassenger } from './crew.js';
+import * as FN from './furniture.js';
+import * as K from './inkit.js';
 
 const DROP_CD = 45, CAR_CD = 20;
 const ease = (k) => k * k * (3 - 2 * k);
@@ -284,7 +286,7 @@ export class Offices {
 
   // ------------------------------------------------------------ the office floor (built once per tower, on demand)
   buildFloor(H, Y) {
-    const fr = frameOf(H), b = new GeoBuilder(), g = new GeoBuilder(), cols = [], spots = [];
+    const fr = frameOf(H), b = K.begin(new GeoBuilder()), g = new GeoBuilder(), cols = [], spots = [];
     const R = H.W / 2 - 0.65, Fz = H.D / 2 - 0.65, x0 = -R, x1 = R, z0 = -Fz, z1 = Fz, CH = 3.4;
     const WOOD = 0x2e211a, WALNUT = 0x4a3326, GOLD = 0xc9a75a, LEATHER = 0x15161a, STONE = 0xe9e4da;
     // floor: dark walnut with a marble walkway from the elevator, the ceiling with light panels
@@ -363,7 +365,7 @@ export class Offices {
     for (const [ax, az] of [[x0 + 1, z1 - 1], [x1 - 1, z1 - 1], [x0 + 1, z0 + 1], [x1 - 1, z0 + 1]]) { wbox(b, fr, ax - 0.35, az - 0.35, ax + 0.35, az + 0.35, Y, Y + 0.55, 0x1c1c22); wbox(b, fr, ax - 0.5, az - 0.5, ax + 0.5, az + 0.5, Y + 0.55, Y + 1.9, 0x2f7d36); }
     const [cx0, cz0] = poiToWorld(fr, x0, z0), [cx1, cz1] = poiToWorld(fr, x1, z1);
     const spawn = poiToWorld(fr, 0, z0 + 5);
-    return { geo: b.build(), glassGeo: g.build(), cols, spots, lights, y: Y, spawn, spawnYaw: H.yaw, floorRef: { y: Y, x0: Math.min(cx0, cx1), x1: Math.max(cx0, cx1), z0: Math.min(cz0, cz1), z1: Math.max(cz0, cz1) } };
+    return { b, glassGeo: g.build(), cols, spots, lights, y: Y, spawn, spawnYaw: H.yaw, floorRef: { y: Y, x0: Math.min(cx0, cx1), x1: Math.max(cx0, cx1), z0: Math.min(cz0, cz1), z1: Math.max(cz0, cz1) } };
   }
   // the office's moving bits (elevator doors, the company wall, the planning screen): made once, shown with the floor
   showUp(H) {

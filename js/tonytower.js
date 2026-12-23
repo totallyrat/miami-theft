@@ -9,6 +9,9 @@ import { G, bus, rand, clamp } from './game.js';
 import { GeoBuilder, F } from './models.js';
 import { MAT } from './render.js';
 import { frameOf, wbox, wtop, walls, box2, xz } from './buildings.js';
+import { local } from './venues.js';
+import * as FN from './furniture.js';
+import * as K from './inkit.js';
 import { poiToWorld } from './map.js';
 
 const PINK = 0xff7ab0, HOT = 0xff2f8a, GOLD = 0xc9a75a, CREAM = 0xfff3e6, WOOD = 0x5a3a28, BLACK = 0x121214, TEAL = 0x2ec8c8;
@@ -92,91 +95,40 @@ export class TonyTower {
 
   // ---------------------------------------------------------------- the Flamingo Suite
   buildSuite(H, Y) {
-    const fr = frameOf(H), b = new GeoBuilder(), g = new GeoBuilder(), cols = [], spots = [], lights = [];
+    const fr = frameOf(H), b = K.begin(new GeoBuilder()), g = new GeoBuilder(), cols = [], spots = [], lights = [];
     const R = H.W / 2 - 0.65, Fz = H.D / 2 - 0.65, x1 = R, x0 = Math.max(-R, R - SW), z1 = Fz, z0 = Math.max(-Fz, Fz - SD);
     this.S = { x0, x1, z0, z1, Y };
     const col = (ax, az, bx, bz, h = 1.2) => cols.push(box2(fr, ax, az, bx, bz, Y - 0.6, Y + h));
-    // terrazzo floor, a pink rug, a white ceiling with a gold cove light
-    wtop(b, fr, x0, z0, x1, z1, Y + 0.01, 0xeee6dc);
-    for (let i = 0; i < 40; i++) { const px = x0 + 0.4 + ((i * 3.7) % (SW - 0.8)), pz = z0 + 0.4 + ((i * 2.3) % (SD - 0.8)); wtop(b, fr, px, pz, px + 0.08, pz + 0.08, Y + 0.012, [PINK, GOLD, 0x9ad8d8][i % 3]); }
-    wtop(b, fr, x0 + 2.6, z0 + 5.2, x0 + 7.4, z1 - 1.4, Y + 0.02, 0xffb3cf);
-    wbox(b, fr, x0, z0, x1, z1, Y + CH, Y + CH + 0.15, 0xfafafa, 255, { bottom: true, top: false });
-    wbox(b, fr, x0 + 1, z0 + 1, x1 - 1, z0 + 1.15, Y + CH - 0.05, Y + CH, 0xffe9c8, F.EMIT, { bottom: true });
-    wbox(b, fr, x0 + 1, z1 - 1.15, x1 - 1, z1 - 1, Y + CH - 0.05, Y + CH, 0xffe9c8, F.EMIT, { bottom: true });
     for (const [lx, lz] of [[x0 + 4, z0 + 4], [x1 - 4, z0 + 4], [x0 + 4, z1 - 3], [x1 - 4, z1 - 3]]) { const p = xz(fr, lx, lz); lights.push(p.x, Y + CH - 0.5, p.z); }
     walls(b, g, fr, cols, x0, z0, x1, z1, Y, CH, { front: 'window', right: 'window', back: 'solid', left: 'solid' }, 0xfbeff2);
-    // a pink wainscot on the solid walls
-    wbox(b, fr, x0 + 0.18, z0 + 0.18, x1, z0 + 0.22, Y, Y + 1.0, 0xffc6da); wbox(b, fr, x0 + 0.18, z0 + 0.18, x0 + 0.22, z1, Y, Y + 1.0, 0xffc6da);
-    // the elevator (back wall, left)
-    const ex = x0 + 2.2;
-    wbox(b, fr, ex - 0.9, z0 + 0.2, ex + 0.9, z0 + 0.26, Y, Y + 2.4, 0xd8c08a, F.METAL);
-    wbox(b, fr, ex - 0.03, z0 + 0.26, ex + 0.03, z0 + 0.27, Y, Y + 2.4, 0x6a5a3a);
-    wbox(b, fr, ex + 1.05, z0 + 0.22, ex + 1.25, z0 + 0.3, Y + 1.1, Y + 1.5, BLACK); wbox(b, fr, ex + 1.1, z0 + 0.3, ex + 1.2, z0 + 0.31, Y + 1.25, Y + 1.35, HOT, F.EMIT);
-    spots.push({ k: 'elev', ...xz(fr, ex, z0 + 1.3), r: 1.3 });
-    // the blinds switch by the door
-    wbox(b, fr, ex + 1.6, z0 + 0.22, ex + 1.85, z0 + 0.28, Y + 1.2, Y + 1.5, CREAM);
-    spots.push({ k: 'blinds', ...xz(fr, ex + 1.75, z0 + 1.0), r: 0.9 });
-    // the kitchenette along the back wall: a pink counter, the espresso machine, the fridge
-    const kx0 = x0 + 4.6, kx1 = x0 + 9.4;
-    wbox(b, fr, kx0, z0 + 0.2, kx1, z0 + 0.85, Y, Y + 0.9, 0xf7a8c6); wbox(b, fr, kx0 - 0.02, z0 + 0.18, kx1 + 0.02, z0 + 0.88, Y + 0.9, Y + 0.95, 0xf4f1ea);
-    wbox(b, fr, kx0, z0 + 0.2, kx1, z0 + 0.5, Y + 1.5, Y + 2.2, 0xf7a8c6);
-    wbox(b, fr, kx1 + 0.1, z0 + 0.2, kx1 + 1.0, z0 + 0.9, Y, Y + 2.0, 0xe8e8ea); wbox(b, fr, kx1 + 0.85, z0 + 0.9, kx1 + 0.9, z0 + 0.94, Y + 0.6, Y + 1.6, 0x8a8a90, F.METAL);
-    col(kx0, z0, kx1 + 1.0, z0 + 0.95, 2.0);
-    spots.push({ k: 'espresso', ...xz(fr, kx0 + 1.2, z0 + 1.5), r: 1.0 });
-    spots.push({ k: 'fridge', ...xz(fr, kx1 + 0.55, z0 + 1.6), r: 0.9 });
-    // the bed (back right) on a gold frame, a pink headboard, the wardrobe on the left wall
-    const bx = x1 - 2.2, bz = z0 + 1.6;
-    wbox(b, fr, bx - 1.1, z0 + 0.25, bx + 1.1, z0 + 2.9, Y, Y + 0.32, GOLD, F.METAL);
-    wbox(b, fr, bx - 1.05, z0 + 0.3, bx + 1.05, z0 + 2.85, Y + 0.32, Y + 0.55, 0xffffff);
-    wbox(b, fr, bx - 1.05, z0 + 1.7, bx + 1.05, z0 + 2.86, Y + 0.55, Y + 0.6, 0xff9ac0);
-    wbox(b, fr, bx - 1.2, z0 + 0.2, bx + 1.2, z0 + 0.35, Y, Y + 1.3, HOT);
-    col(bx - 1.1, z0 + 0.2, bx + 1.1, z0 + 2.9, 0.6);
-    spots.push({ k: 'bed', ...xz(fr, bx - 1.6, bz + 0.6), lie: xz(fr, bx, bz), yaw: H.yaw, r: 1.6 });
-    wbox(b, fr, x0 + 0.2, z0 + 2.6, x0 + 0.85, z0 + 4.6, Y, Y + 2.3, WOOD); wbox(b, fr, x0 + 0.85, z0 + 3.58, x0 + 0.87, z0 + 3.62, Y + 0.2, Y + 2.1, GOLD, F.METAL);
-    col(x0, z0 + 2.6, x0 + 0.9, z0 + 4.6, 2.3);
-    spots.push({ k: 'wardrobe', ...xz(fr, x0 + 1.5, z0 + 3.6), r: 1.0 });
-    // the living room: a curved pink sofa facing the TV on the left wall
-    const tz = z0 + 7.2;
-    wbox(b, fr, x0 + 0.2, tz - 1.4, x0 + 0.3, tz + 1.4, Y + 1.0, Y + 2.5, BLACK);
-    wbox(b, fr, x0 + 0.2, tz - 1.6, x0 + 0.7, tz + 1.6, Y, Y + 0.5, WOOD); col(x0, tz - 1.6, x0 + 0.7, tz + 1.6, 0.5);
-    const sx = x0 + 5.2;
-    wbox(b, fr, sx - 0.5, tz - 1.6, sx + 0.4, tz + 1.6, Y, Y + 0.45, 0xff8fb8); wbox(b, fr, sx + 0.2, tz - 1.6, sx + 0.5, tz + 1.6, Y + 0.45, Y + 0.95, 0xff8fb8);
-    for (const s of [-1, 1]) wbox(b, fr, sx - 0.5, tz + s * 1.6 - 0.25, sx + 0.5, tz + s * 1.6 + 0.25, Y, Y + 0.65, 0xff8fb8);
-    col(sx - 0.5, tz - 1.85, sx + 0.5, tz + 1.85, 0.95);
-    spots.push({ k: 'sofa', ...xz(fr, sx - 0.9, tz), seat: xz(fr, sx - 0.1, tz), yaw: H.yaw - Math.PI / 2, r: 1.1 });
-    wbox(b, fr, x0 + 2.6, tz - 0.6, x0 + 3.6, tz + 0.6, Y, Y + 0.38, GOLD, F.METAL); wbox(b, fr, x0 + 2.55, tz - 0.65, x0 + 3.65, tz + 0.65, Y + 0.38, Y + 0.42, 0xf4f1ea);
-    col(x0 + 2.6, tz - 0.6, x0 + 3.6, tz + 0.6, 0.42);
-    // the record cabinet in the front-left corner, two speakers
-    const rx = x0 + 1.0, rz = z1 - 1.2;
-    wbox(b, fr, rx - 0.6, rz - 0.45, rx + 0.6, rz + 0.45, Y, Y + 0.8, WOOD); col(rx - 0.6, rz - 0.45, rx + 0.6, rz + 0.45, 0.8);
-    for (const s of [-1, 1]) { wbox(b, fr, rx + s * 1.05 - 0.25, rz - 0.25, rx + s * 1.05 + 0.25, rz + 0.25, Y, Y + 1.1, BLACK); b.cyl(...(() => { const p = xz(fr, rx + s * 1.05, rz - 0.26); return [p.x, Y + 0.65, p.z]; })(), 0.16, 0.02, 12, 0x3a3a40, 255, 'z'); }
-    spots.push({ k: 'records', ...xz(fr, rx + 0.2, rz - 1.0), r: 1.0 });
-    // the recliner facing the front window
-    const cx = x0 + 9.0, cz = z1 - 2.6;
-    spots.push({ k: 'recliner', ...xz(fr, cx - 0.9, cz), seat: xz(fr, cx, cz), yaw: H.yaw, r: 1.0 });
-    col(cx - 0.45, cz - 0.55, cx + 0.45, cz + 0.3, 0.9);
-    // the fish tank on a cabinet: a room divider between the bed and the living room
-    const fx = x1 - 3.4, fz = z0 + 4.6;
-    wbox(b, fr, fx - 1.6, fz - 0.35, fx + 1.6, fz + 0.35, Y, Y + 0.75, WOOD);
-    wbox(b, fr, fx - 1.62, fz - 0.37, fx + 1.62, fz + 0.37, Y + 1.85, Y + 1.95, BLACK);
-    wtop(b, fr, fx - 1.55, fz - 0.3, fx + 1.55, fz + 0.3, Y + 0.8, 0xe8d8a8);
-    g.quad(...[[fx - 1.6, fz + 0.35], [fx + 1.6, fz + 0.35], [fx + 1.6, fz + 0.35], [fx - 1.6, fz + 0.35]].map(([a, c2], i) => { const p = xz(fr, a, c2); return [p.x, Y + (i < 2 ? 0.75 : 1.85), p.z]; }), 0xffffff);
-    col(fx - 1.6, fz - 0.4, fx + 1.6, fz + 0.4, 1.95);
-    spots.push({ k: 'fish', ...xz(fr, fx, fz + 1.0), r: 1.0 });
-    // the punching bag (front right corner) and the putting green along the front window
-    spots.push({ k: 'bag', ...xz(fr, x1 - 1.6, z1 - 3.3), yaw: H.yaw, r: 0.9 });
-    wtop(b, fr, x0 + 10.4, z1 - 1.4, x1 - 2.6, z1 - 0.5, Y + 0.03, 0x2fa04a);
-    spots.push({ k: 'putt', ...xz(fr, x0 + 10.9, z1 - 0.95), yaw: H.yaw + Math.PI / 2, r: 0.9 });
-    // the neon flamingo switch under the sign (back wall, over the counter)
-    spots.push({ k: 'neon', ...xz(fr, kx0 + 3.4, z0 + 1.5), r: 0.9 });
-    // a little bar cart by the window
-    wbox(b, fr, x0 + 7.6, z1 - 0.9, x0 + 8.6, z1 - 0.4, Y, Y + 0.85, GOLD, F.METAL); for (let i = 0; i < 4; i++) wbox(b, fr, x0 + 7.7 + i * 0.22, z1 - 0.75, x0 + 7.8 + i * 0.22, z1 - 0.65, Y + 0.85, Y + 1.15, [0x3dff8b, 0xffd23f, HOT, TEAL][i], F.EMIT);
-    col(x0 + 7.6, z1 - 0.9, x0 + 8.6, z1 - 0.4, 0.9);
-    spots.push({ k: 'bar', ...xz(fr, x0 + 8.1, z1 - 1.5), r: 0.8 });
+    // where things stand (the toys that move are in buildToys, at the same places)
+    const ex = x0 + 2.2, kx0 = x0 + 4.6, kx1 = x0 + 9.4, bx = x1 - 2.2, bz = z0 + 1.6, tz = z0 + 7.2, sx = x0 + 5.2, rx = x0 + 1.0, rz = z1 - 1.2, cx = x0 + 9.0, cz = z1 - 2.6, fx = x1 - 3.4, fz = z0 + 4.6;
+    col(kx0, z0, kx1 + 1.0, z0 + 0.95, 2.0); col(bx - 1.1, z0 + 0.2, bx + 1.1, z0 + 2.9, 0.6); col(x0, z0 + 2.6, x0 + 0.9, z0 + 4.6, 2.3); col(x0, tz - 1.6, x0 + 0.7, tz + 1.6, 0.5); col(sx - 0.5, tz - 1.85, sx + 0.5, tz + 1.85, 0.95); col(x0 + 2.6, tz - 0.6, x0 + 3.6, tz + 0.6, 0.42); col(rx - 0.6, rz - 0.45, rx + 0.6, rz + 0.45, 0.8); col(cx - 0.45, cz - 0.55, cx + 0.45, cz + 0.3, 0.9); col(fx - 1.6, fz - 0.4, fx + 1.6, fz + 0.4, 1.95); col(x0 + 7.6, z1 - 0.9, x0 + 8.6, z1 - 0.4, 0.9);
+    spots.push({ k: 'elev', ...xz(fr, ex, z0 + 1.3), r: 1.3 }, { k: 'blinds', ...xz(fr, ex + 1.75, z0 + 1.0), r: 0.9 }, { k: 'espresso', ...xz(fr, kx0 + 1.2, z0 + 1.5), r: 1.0 }, { k: 'fridge', ...xz(fr, kx1 + 0.55, z0 + 1.6), r: 0.9 }, { k: 'bed', ...xz(fr, bx - 1.6, bz + 0.6), lie: xz(fr, bx, bz), yaw: H.yaw, r: 1.6 }, { k: 'wardrobe', ...xz(fr, x0 + 1.5, z0 + 3.6), r: 1.0 }, { k: 'sofa', ...xz(fr, sx - 0.9, tz), seat: xz(fr, sx - 0.1, tz), yaw: H.yaw - Math.PI / 2, r: 1.1 }, { k: 'records', ...xz(fr, rx + 0.2, rz - 1.0), r: 1.0 }, { k: 'recliner', ...xz(fr, cx - 0.9, cz), seat: xz(fr, cx, cz), yaw: H.yaw, r: 1.0 }, { k: 'fish', ...xz(fr, fx, fz + 1.0), r: 1.0 }, { k: 'bag', ...xz(fr, x1 - 1.6, z1 - 3.3), yaw: H.yaw, r: 0.9 }, { k: 'putt', ...xz(fr, x0 + 10.9, z1 - 0.95), yaw: H.yaw + Math.PI / 2, r: 0.9 }, { k: 'neon', ...xz(fr, kx0 + 3.4, z0 + 1.5), r: 0.9 }, { k: 'bar', ...xz(fr, x0 + 8.1, z1 - 1.5), r: 0.8 });
+    local(b, fr, () => FN.at(b, 0, Y, 0, 0, () => {
+      const PI = Math.PI, W = x1 - x0, D = z1 - z0, BL = 0xffd9e4, RO = 0xe0688f;
+      // terrazzo with pink and teal chips, a coved ceiling, fluted pink wall panels with a gold line
+      K.floor(b, x0, z0, x1, z1, 0.01, 0xf4ece4, F.STONE); for (let i = 0; i < 150; i++) { const px = x0 + 0.3 + ((i * 3.713) % (W - 0.6)), pz = z0 + 0.3 + ((i * 2.317) % (D - 0.6)), s = 0.03 + (i % 4) * 0.018; b.quad([px - s, 0.014, pz + s * 0.7], [px + s * 1.2, 0.014, pz + s * 0.4], [px + s, 0.014, pz - s], [px - s * 0.6, 0.014, pz - s * 0.7], [PINK, GOLD, 0x7ac8c8, 0xc9a7b4][i % 4]); }
+      b.quad([x0, CH, z0], [x1, CH, z0], [x1, CH, z1], [x0, CH, z1], 0xfdf6f2); for (const [ax, az, bx2, bz2] of [[x0 + 0.9, z0 + 0.9, x1 - 0.9, z0 + 0.96], [x0 + 0.9, z1 - 0.96, x1 - 0.9, z1 - 0.9], [x0 + 0.9, z0 + 0.9, x0 + 0.96, z1 - 0.9], [x1 - 0.96, z0 + 0.9, x1 - 0.9, z1 - 0.9]]) b.boxMM(ax, CH - 0.04, az, bx2, CH, bz2, 0xffd9b0, F.EMIT, { bottom: true }); for (let i = 0; i < 4; i++) for (let k = 0; k < 3; k++) { b.cyl(x0 + 2 + i * (W - 4) / 3, CH - 0.03, z0 + 2 + k * (D - 4) / 2, 0.09, 0.025, 18, GOLD, F.METAL); b.cyl(x0 + 2 + i * (W - 4) / 3, CH - 0.034, z0 + 2 + k * (D - 4) / 2, 0.07, 0.006, 18, 0xfff1dc, F.EMIT); }
+      for (const [px, pz, a, w] of [[(x0 + x1) / 2, z0 + 0.18, 0, W], [x0 + 0.18, (z0 + z1) / 2, PI / 2, D]]) K.onWall(b, px, pz, a, () => { for (let q = -w / 2 + 0.06; q < w / 2; q += 0.12) b.cyl(q, 0.1, 0, 0.05, 0.98, 8, 0xf7b9cc, F.WOOD); b.boxMM(-w / 2, 1.08, 0, w / 2, 1.13, 0.07, GOLD, F.METAL); b.boxMM(-w / 2, 0, 0, w / 2, 0.1, 0.07, 0xfff6f2); });
+      K.onWall(b, ex, z0 + 0.2, 0, () => K.elevator(b, { w: 1.7, h: 2.35, at: 'TONY', col: GOLD, frame: 0xb8547a, lit: 0xffb6cc })); FN.rbox(b, ex + 1.58, 1.2, z0 + 0.24, ex + 1.86, 1.5, z0 + 0.31, 0.03, CREAM); b.boxMM(ex + 1.7, 1.28, z0 + 0.31, ex + 1.74, 1.42, z0 + 0.33, GOLD, F.METAL);
+      // the kitchenette: flamingo-pink fronts, a terrazzo top, brass (the espresso machine and the neon are toys)
+      FN.rbox(b, kx0, 0.1, z0 + 0.24, kx1, 0.88, z0 + 0.82, 0.02, RO); b.boxMM(kx0 + 0.04, 0, z0 + 0.24, kx1 - 0.04, 0.1, z0 + 0.74, 0x3a2a34); for (let k = 0; k < 8; k++) { const q = kx0 + k * 0.6; FN.rbox(b, q + 0.012, 0.12, z0 + 0.82, q + 0.588, 0.86, z0 + 0.845, 0.01, 0xf0819f); b.boxMM(q + 0.18, 0.78, z0 + 0.845, q + 0.42, 0.8, z0 + 0.87, GOLD, F.METAL); if (k < 4) { FN.rbox(b, q + 0.012, 1.6, z0 + 0.22, q + 0.588, 2.35, z0 + 0.55, 0.01, 0xf7b0c4); b.boxMM(q + 0.18, 1.63, z0 + 0.55, q + 0.42, 1.65, z0 + 0.57, GOLD, F.METAL); } } FN.rbox(b, kx0 - 0.03, 0.88, z0 + 0.2, kx1 + 0.03, 0.95, z0 + 0.88, 0.015, 0xfaf4ee, F.STONE); b.boxMM(kx0, 0.95, z0 + 0.2, kx1, 1.55, z0 + 0.215, 0xffe9ee, F.STONE); b.boxMM(kx0 + 0.05, 1.575, z0 + 0.3, kx0 + 2.35, 1.6, z0 + 0.34, 0xffe2b0, F.EMIT, { bottom: true }); b.boxMM(kx0 + 1.95, 0.945, z0 + 0.38, kx0 + 2.5, 0.955, z0 + 0.74, 0x8a9096, F.METAL); b.cyl(kx0 + 2.22, 0.95, z0 + 0.32, 0.014, 0.28, 8, GOLD, F.METAL); FN.rbox(b, kx1 + 0.1, 0.03, z0 + 0.22, kx1 + 1.0, 2.0, z0 + 0.88, 0.09, 0xf0819f); b.boxMM(kx1 + 0.11, 1.32, z0 + 0.88, kx1 + 0.99, 1.335, z0 + 0.885, 0xa8486a); for (const [p, q] of [[0.7, 1.2], [1.42, 1.75]]) b.cyl(kx1 + 0.86, p, z0 + 0.92, 0.014, q - p, 8, GOLD, F.METAL);
+      // the bed under a scalloped headboard, the wardrobe, the living room
+      FN.rug(b, bx, 0.02, z0 + 2.1, 0, 3.6, 3, 0xe0688f, 0xffe6ee); FN.bed(b, bx, 0, z0 + 1.55, 0, { w: 2.0, d: 2.3, col: RO, throw: 0xffd9a8, frame: GOLD, head: 0xc84a76 }); for (let k = 0; k < 7; k++) b.cyl(bx - 1.02 + k * 0.34, 1.02, z0 + 0.3, 0.17, 0.1, 20, 0xc84a76, F.CLOTH, 'z'); for (const s of [-1, 1]) { FN.nightstand(b, bx + s * 1.42, 0, z0 + 0.62, 0, 0xfaf4ee); FN.tableLamp(b, bx + s * 1.42, 0.5, z0 + 0.6); } FN.wardrobe(b, x0 + 0.54, 0, z0 + 3.6, PI / 2, 2.0, BL);
+      FN.rug(b, x0 + 4.2, 0.02, tz, 0, 4.6, 4.4, 0xffb3cf, 0xfff1f4, true); K.onWall(b, x0 + 0.2, tz, PI / 2, () => { FN.rbox(b, -1.42, 0.98, 0, 1.42, 2.52, 0.1, 0.03, 0x17131a, F.METAL); FN.rbox(b, -1.7, 0.18, 0, 1.7, 0.5, 0.48, 0.03, 0xfaf4ee, F.WOOD); for (let k = 0; k < 3; k++) { b.boxMM(-1.62 + k * 1.09, 0.22, 0.48, -0.57 + k * 1.09, 0.46, 0.495, RO, F.WOOD); b.cyl(-1.09 + k * 1.09, 0.34, 0.495, 0.02, 0.02, 12, GOLD, F.METAL, 'z'); } b.boxMM(-1.5, 0.0, 0.1, -1.42, 0.18, 0.4, GOLD, F.METAL); b.boxMM(1.42, 0.0, 0.1, 1.5, 0.18, 0.4, GOLD, F.METAL); b.boxMM(-1.42, 2.56, 0.02, 1.42, 2.58, 0.06, HOT, F.EMIT); });
+      FN.sofa(b, sx, 0, tz, -PI / 2, { w: 3.6, d: 1.0, col: 0xf08aac, pillow: 0xffd9a8 }); FN.table(b, x0 + 3.1, 0, tz, 0, { round: true, w: 1.1, h: 0.4, col: 0xfaf4ee, flag: F.STONE, leg: GOLD }); b.cyl(x0 + 3.0, 0.4, tz + 0.15, 0.06, 0.16, 14, TEAL, F.GLASS); FN.floorLamp(b, sx + 0.5, 0, tz - 2.2, -2.2, GOLD);
+      // the record cabinet and two speakers, the fish tank as a divider, the putting green, the bar cart, plants
+      FN.rbox(b, rx - 0.6, 0.14, rz - 0.45, rx + 0.6, 0.8, rz + 0.45, 0.03, WOOD, F.WOOD); for (let k = 0; k < 26; k++) b.boxMM(rx - 0.54 + k * 0.042, 0.2, rz - 0.47, rx - 0.51 + k * 0.042, 0.52, rz - 0.44, [HOT, TEAL, 0xffd23f, 0x3a3f5a, CREAM][(k * 7) % 5]); for (const s of [-1, 1]) { FN.rbox(b, rx + s * 1.0 - 0.24, 0, rz - 0.22, rx + s * 1.0 + 0.24, 1.1, rz + 0.25, 0.04, 0xfaf4ee, F.WOOD); for (const [y, r] of [[0.42, 0.17], [0.82, 0.1]]) { b.cyl(rx + s * 1.0, y, rz - 0.25, r, 0.03, 26, GOLD, F.METAL, 'z'); b.cyl(rx + s * 1.0, y, rz - 0.262, r * 0.85, 0.02, 26, 0x2a2430, 255, 'z'); } }
+      FN.rbox(b, fx - 1.6, 0, fz - 0.35, fx + 1.6, 0.75, fz + 0.35, 0.04, 0xfaf4ee, F.WOOD); for (let k = 0; k < 4; k++) for (const s of [-1, 1]) b.boxMM(fx - 1.52 + k * 0.78, 0.08, fz + s * 0.355 - 0.006, fx - 0.8 + k * 0.78, 0.68, fz + s * 0.355 + 0.006, RO, F.WOOD); FN.rbox(b, fx - 1.62, 1.85, fz - 0.37, fx + 1.62, 1.96, fz + 0.37, 0.03, GOLD, F.METAL); b.boxMM(fx - 1.5, 1.83, fz - 0.2, fx + 1.5, 1.85, fz + 0.2, 0xd9f6ff, F.EMIT, { bottom: true }); K.floor(b, fx - 1.55, fz - 0.3, fx + 1.55, fz + 0.3, 0.8, 0xe8d8a8); for (let k = 0; k < 14; k++) b.cyl(fx - 1.4 + k * 0.21, 0.8, fz - 0.2 + (k % 3) * 0.06, 0.02, 0.2 + ((k * 5) % 7) * 0.09, 8, [0x35c6a4, 0xff6a8a, 0x3dbf6a][k % 3]); for (const s of [-1, 1]) b.boxMM(fx + s * 1.6 - 0.02, 0.75, fz - 0.35, fx + s * 1.6 + 0.02, 1.85, fz - 0.31, GOLD, F.METAL);
+      K.floor(b, x0 + 10.4, z1 - 1.4, x1 - 2.6, z1 - 0.5, 0.03, 0x3fae5a, F.CARPET); K.border(b, x0 + 10.34, z1 - 1.46, x1 - 2.54, z1 - 0.44, 0.06, 0xfaf4ee, F.WOOD, 0.034); FN.barCart(b, x0 + 8.1, 0, z1 - 0.65, PI); FN.plant(b, x1 - 0.8, 0, z1 - 0.8, { kind: 2, h: 2.2, pot: RO }); FN.plant(b, x0 + 0.75, 0, z0 + 5.2, { kind: 0, h: 1.3, pot: 0xfaf4ee }); FN.plant(b, sx + 0.9, 0, tz + 1.9, { kind: 1, h: 1.1, pot: RO }); FN.art(b, x0 + 0.24, 1.35, z1 - 2.6, PI / 2, 1.0, 1.3, 2); FN.table(b, x0 + 9.6, 0, z0 + 4.2, 0, { round: true, w: 1.1, col: 0xfaf4ee, flag: F.STONE, leg: GOLD }); for (const [p, q, a] of [[-0.8, 0, PI / 2], [0.8, 0, -PI / 2]]) FN.chair(b, x0 + 9.6 + p, 0, z0 + 4.2 + q, a, RO, GOLD); FN.pendant(b, x0 + 9.6, CH, z0 + 4.2, 1.0, GOLD, 0.26);
+    }));
+    col(x0 + 9.1, z0 + 3.7, x0 + 10.1, z0 + 4.7, 0.76);
+    for (const s of [-1, 1]) g.quad(...[[fx - 1.6, 0], [fx + 1.6, 0], [fx + 1.6, 1], [fx - 1.6, 1]].map(([a, u]) => { const p = xz(fr, a, fz + s * 0.35); return [p.x, Y + (u ? 1.85 : 0.75), p.z]; }), 0xffffff);
     const [cx0, cz0] = poiToWorld(fr, x0, z0), [cx1, cz1] = poiToWorld(fr, x1, z1);
     const spawn = poiToWorld(fr, ex, z0 + 1.5);
     this.buildToys(H, Y);
-    return { geo: b.build(), glassGeo: g.build(), cols, spots, lights, y: Y, spawn, spawnYaw: H.yaw, floorRef: { y: Y, x0: Math.min(cx0, cx1), x1: Math.max(cx0, cx1), z0: Math.min(cz0, cz1), z1: Math.max(cz0, cz1) } };
+    return { b, glassGeo: g.build(), cols, spots, lights, y: Y, spawn, spawnYaw: H.yaw, floorRef: { y: Y, x0: Math.min(cx0, cx1), x1: Math.max(cx0, cx1), z0: Math.min(cz0, cz1), z1: Math.max(cz0, cz1) } };
   }
 
   // the moving parts, in the tower's frame (a group turned like the tower; children use suite-local coordinates)
@@ -200,23 +152,19 @@ export class TonyTower {
     T.steam = [];
     for (let i = 0; i < 5; i++) { const s = add(new THREE.Mesh(new THREE.SphereGeometry(0.05, 6, 5), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.5, depthWrite: false })), kx0 + 1.2, 1.2, S.z0 + 0.72); s.visible = false; T.steam.push(s); }
     // the neon flamingo over the counter: on / off versions
-    const flamingo = (lit) => mesh((b) => {
-      const c = lit ? HOT : 0x5a3040, f = lit ? F.EMIT : 255, seg = (x, y, w, h) => b.box(x, y, 0, w, h, 0.04, c, f);
-      seg(0, 0, 0.04, 0.55); seg(0.08, 0, 0.04, 0.45); seg(0.04, 0.5, 0.5, 0.26); seg(0.32, 0.62, 0.12, 0.12); seg(0.37, 0.72, 0.04, 0.5); seg(0.3, 1.2, 0.18, 0.08); seg(0.22, 1.14, 0.08, 0.05);
-      if (lit) b.box(0.6, 0.2, 0.01, 0.04, 1.1, 0.02, TEAL, F.EMIT);
-    });
+    const flamingo = (lit) => mesh((b) => { if (lit) K.flamingo(b, 0, 0, 0, 1.15, HOT); else { const m = new GeoBuilder(); K.flamingo(m, 0, 0, 0, 1.15, 0x7a4a5c); for (let k = 3; k < m.n * 4; k += 4) m.C[k] = 255; b.merge(m); } });
     T.neonOn = add(flamingo(true), kx0 + 3.0, 1.55, S.z0 + 0.25); T.neonOff = add(flamingo(false), kx0 + 3.0, 1.55, S.z0 + 0.25); T.neonOff.visible = false;
     // fish: little bright boxes that swim lengths of the tank; flakes that fall when you feed them
     const fx = S.x1 - 3.4, fz = S.z0 + 4.6;
     T.tank = { x: fx, z: fz }; T.fish = [];
-    for (let i = 0; i < 7; i++) { const f = add(mesh((b) => { b.box(0, 0, 0, 0.16, 0.08, 0.04, [0xff8a1a, 0xffe14a, TEAL, HOT][i % 4], F.EMIT); b.box(-0.1, 0.0, 0, 0.05, 0.08, 0.02, [0xff8a1a, 0xffe14a, TEAL, HOT][i % 4], F.EMIT); }), fx, 1.2, fz); f.userData = { ph: i * 1.7, sp: rand(0.35, 0.6), y: 1.0 + (i % 4) * 0.2, z: rand(-0.2, 0.2), feed: 0 }; T.fish.push(f); }
+    for (let i = 0; i < 7; i++) { const f = add(mesh((b) => { const c = [0xff8a1a, 0xffe14a, TEAL, HOT][i % 4]; b.sphere(0, 0.04, 0, 0.09, 0.05, 0.025, 16, 10, c, F.EMIT); for (const s of [0, 1]) { const T3 = [[-0.07, 0.04, 0], [-0.15, 0.0, 0], [-0.15, 0.085, 0]]; b.tri(...(s ? T3 : [T3[0], T3[2], T3[1]]), c, F.EMIT); } b.sphere(0.06, 0.05, 0.02, 0.01, 0.01, 0.01, 8, 6, 0x111111); }), fx, 1.2, fz); f.userData = { ph: i * 1.7, sp: rand(0.35, 0.6), y: 1.0 + (i % 4) * 0.2, z: rand(-0.2, 0.2), feed: 0 }; T.fish.push(f); }
     T.flakes = [];
     for (let i = 0; i < 8; i++) { const f = add(mesh((b) => b.box(0, 0, 0, 0.03, 0.01, 0.03, 0xffd27a)), fx, 1.8, fz); f.visible = false; T.flakes.push(f); }
     // recliner: a seat, a back that tips, a footrest that swings up
     const cx = S.x0 + 9.0, cz = S.z1 - 2.6;
-    add(mesh((b) => { b.box(0, 0, 0, 0.85, 0.45, 0.75, 0x7a2a4a); b.box(-0.47, 0, 0, 0.12, 0.65, 0.75, 0x7a2a4a); b.box(0.47, 0, 0, 0.12, 0.65, 0.75, 0x7a2a4a); }), cx, 0, cz);
-    T.back = add(mesh((b) => b.box(0, 0, -0.06, 0.82, 0.75, 0.14, 0x7a2a4a)), cx, 0.45, cz - 0.33);
-    T.foot = add(mesh((b) => b.box(0, -0.06, 0.25, 0.7, 0.1, 0.5, 0x7a2a4a)), cx, 0.38, cz + 0.36);
+    add(mesh((b) => { FN.rbox(b, -0.42, 0.12, -0.38, 0.42, 0.46, 0.38, 0.07, 0xb8486e, F.CLOTH); for (const s of [-1, 1]) FN.rbox(b, s * 0.48 - 0.09, 0.1, -0.4, s * 0.48 + 0.09, 0.66, 0.38, 0.07, 0xa83e64, F.CLOTH); b.cyl(0, 0, 0, 0.34, 0.05, 24, GOLD, F.METAL); b.cyl(0, 0.04, 0, 0.06, 0.1, 12, GOLD, F.METAL); }), cx, 0, cz);
+    T.back = add(mesh((b) => { FN.rbox(b, -0.4, 0, -0.14, 0.4, 0.8, 0.02, 0.07, 0xb8486e, F.CLOTH); FN.rbox(b, -0.26, 0.6, -0.04, 0.26, 0.82, 0.07, 0.05, 0xc9628a, F.CLOTH); }), cx, 0.45, cz - 0.33);
+    T.foot = add(mesh((b) => FN.rbox(b, -0.36, -0.07, 0, 0.36, 0.05, 0.5, 0.05, 0xb8486e, F.CLOTH)), cx, 0.38, cz + 0.36);
     // punching bag on a chain
     T.bag = add(mesh((b) => { b.box(0, -1.4, 0, 0.02, 1.4, 0.02, 0x888888, F.METAL); b.cyl(0, -2.35, 0, 0.2, 0.95, 12, 0xb0101f); b.cyl(0, -1.46, 0, 0.21, 0.06, 12, 0x1a1a1a); }), S.x1 - 1.6, CH - 0.05, S.z1 - 2.6);
     // putting green: a cup, a flag, the ball
