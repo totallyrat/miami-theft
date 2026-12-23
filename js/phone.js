@@ -86,7 +86,7 @@ export class Phone {
     this.root.classList.toggle('open', this.open);
     G.uiOpen = this.open || (G.minimap && G.minimap.isOpen);
     if (this.open) { G.input.unlock(); if (this.app === 'zama') this.zIntro = 1; this.endNav(); this.render(); this.wake(); bus.emit('sound', 'ui'); }
-    else G.input.blockKeys = false;
+    else { G.input.blockKeys = false; document.body.classList.remove('vcall'); }
     if (G.player) G.player.char.phoneOut = this.open;
     G.ui.buildInv();
   }
@@ -338,6 +338,7 @@ export class Phone {
     const cls = `screen app-${app}${app === 'home' ? ' w-' + sky : ''}${wx}${nav ? ' nav' : ''}${ALWAYS.has(app) ? ' ttl' : ''}`;
     if (page === this._page && this.screen.className.replace(/ (slidein|scr)\b/g, '') === cls) return; // nothing changed: leave it alone
     this._page = page;
+    document.body.classList.toggle('vcall', app === 'facetime' && this.open);
     this.screen.className = cls;
     this.screen.innerHTML = page;
     for (const id in keep) { const el = this.screen.querySelector('#' + id); if (el && !el.value) el.value = keep[id]; }

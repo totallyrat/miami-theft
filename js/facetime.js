@@ -78,17 +78,38 @@ function mat() {
   });
 }
 
+// where they're calling from, about a metre behind them
+function backdrop(b, kind) {
+  const Z = -1.15, E = F.EMIT, wall = { mansion: 0xe7a8bd, garage: 0x2f4a50, bikes: 0x1c1a26, club: 0x12081f, office: 0x4a3324, warehouse: 0x4d4440, street: 0x6b5040, docks: 0x26384a }[kind] || 0x4d4440;
+  b.box(0, -1.2, Z - 0.05, 4, 3, 0.1, wall);
+  if (kind === 'mansion') { // a tall window over the bay, a palm, a gold frame
+    b.box(0.5, -0.45, Z, 0.5, 1.0, 0.02, 0xffa07a, E); b.box(0.5, -0.45, Z + 0.01, 0.5, 0.3, 0.02, 0x3a78b0, E); for (const x of [0.25, 0.5, 0.75]) b.box(x, -0.45, Z + 0.03, 0.02, 1.0, 0.02, 0xfff4ee); b.box(0.5, 0.1, Z + 0.03, 0.5, 0.02, 0.02, 0xfff4ee);
+    b.box(-0.52, 0.02, Z + 0.01, 0.4, 0.4, 0.02, 0xd9a441, F.METAL); b.box(-0.52, 0.05, Z + 0.02, 0.33, 0.33, 0.02, 0xff5fa2); b.sphere(-0.5, 0.24, Z + 0.03, 0.06, 0.1, 0.01, 8, 6, 0xfff0f6);
+  } else if (kind === 'garage') { // pegboard with tools, a red tool chest, a strip light
+    b.box(-0.35, -0.12, Z, 0.95, 0.62, 0.02, 0xc98a3a); for (let i = 0; i < 7; i++) { b.box(-0.72 + i * 0.125, 0.0 - (i % 3) * 0.05, Z + 0.02, 0.022, 0.26 + (i % 2) * 0.08, 0.015, 0xc9ced4, F.METAL); b.box(-0.72 + i * 0.125, -0.06 - (i % 3) * 0.05, Z + 0.025, 0.034, 0.1, 0.02, [0xd62828, 0x1a1a1a, 0x2f6fde][i % 3]); }
+    b.box(0.52, -0.7, Z + 0.1, 0.52, 0.62, 0.2, 0xc4232b); for (let i = 0; i < 4; i++) b.box(0.52, -0.62 + i * 0.13, Z + 0.21, 0.44, 0.015, 0.01, 0xe9e9e9, F.METAL); b.box(0, 0.62, Z + 0.1, 1.6, 0.03, 0.05, 0xfff1d6, E);
+  } else if (kind === 'bikes') { // neon and a wheel on the wall
+    for (let i = 0; i < 26; i++) { const a = (i / 26) * Math.PI * 2; b.box(-0.42 + Math.cos(a) * 0.26, 0.12 + Math.sin(a) * 0.26, Z, 0.07, 0.07, 0.04, 0x0b0b0f); } for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI; b.push(new THREE.Matrix4().makeRotationZ(a).setPosition(-0.42, 0.12, Z)); b.box(0, -0.22, 0, 0.012, 0.44, 0.012, 0xb9b9c4, F.METAL); b.pop(); }
+    b.box(0.45, 0.3, Z, 0.62, 0.035, 0.03, 0x3dff8b, E); b.box(0.45, 0.2, Z, 0.44, 0.03, 0.03, 0xff2fa0, E); b.box(0.45, -0.5, Z + 0.05, 0.7, 0.5, 0.12, 0x33303f); for (let i = 0; i < 5; i++) b.cyl(0.2 + i * 0.125, 0.0, Z + 0.06, 0.03, 0.14, 8, [0xee3344, 0xf5c542, 0x3a78b0, 0x88aa44, 0xd62828][i]);
+  } else if (kind === 'club') {
+    const cs = [0xff2fa0, 0x29f0ff, 0xb05cff, 0xffe14d]; for (let i = 0; i < 14; i++) b.sphere(-0.95 + i * 0.15, 0.12 + Math.sin(i * 2.1) * 0.36, Z, 0.035 + (i % 3) * 0.014, 0.035 + (i % 3) * 0.014, 0.01, 8, 5, cs[i % 4], E); for (const x of [-0.6, 0.6]) { b.box(x, -0.9, Z + 0.05, 0.34, 0.8, 0.1, 0x09070d); b.cyl(x, -0.38, Z + 0.11, 0.12, 0.02, 14, 0x2a2436, 255, 'z'); }
+  } else if (kind === 'office') { // a wall of books and a window with blinds
+    for (let r = 0; r < 4; r++) { b.box(-0.46, -0.52 + r * 0.29, Z + 0.06, 0.78, 0.02, 0.12, 0x2c1d13, F.WOOD); let x = -0.82; for (let i = 0; x < -0.12; i++) { const w = 0.028 + ((i * 7 + r * 3) % 4) * 0.007, h = 0.17 + ((i * 5 + r) % 4) * 0.02; b.box(x + w / 2, -0.5 + r * 0.29, Z + 0.06, w - 0.004, h, 0.08, [0x7d2a2a, 0x2a4a6a, 0xc9a75a, 0x33513a, 0xd9cdb8, 0x5a3a6a][(i * 5 + r * 2) % 6]); x += w; } }
+    b.box(0.5, -0.4, Z, 0.52, 0.98, 0.02, 0xffd9a8, E); for (let i = 0; i < 16; i++) b.box(0.5, -0.39 + i * 0.062, Z + 0.02, 0.54, 0.034, 0.012, 0xb8a48a);
+  } else if (kind === 'warehouse') {
+    for (let r = 0; r < 3; r++) { b.box(0, -0.6 + r * 0.42, Z + 0.08, 1.9, 0.03, 0.2, 0xd87a1d, F.METAL); for (let i = 0; i < 6; i++) if ((i * 3 + r) % 5) { const h = 0.2 + ((i + r) % 3) * 0.06; b.box(-0.8 + i * 0.31, -0.57 + r * 0.42, Z + 0.08, 0.26, h, 0.18, [0xc49a6c, 0xb0834f, 0xd9b483][(i + r) % 3]); b.box(-0.8 + i * 0.31, -0.57 + r * 0.42, Z + 0.175, 0.05, h, 0.004, 0xe8d9b8); } } for (const x of [-0.97, 0.97]) b.box(x, -1.2, Z + 0.08, 0.04, 2.2, 0.2, 0x2f5fa8, F.METAL);
+  } else if (kind === 'street') { // a painted wall
+    const cs = [0xff2fa0, 0x3dff8b, 0xffe14d, 0x29f0ff, 0xff7b3a]; for (let i = 0; i < 9; i++) b.sphere(-0.8 + i * 0.2, 0.02 + (i % 2) * 0.12, Z, 0.17, 0.2, 0.012, 10, 6, cs[i % 5]); for (let i = 0; i < 9; i++) b.sphere(-0.8 + i * 0.2, 0.02 + (i % 2) * 0.12, Z + 0.012, 0.1, 0.13, 0.01, 10, 6, 0x1c1220); b.box(0, 0.5, Z, 2.4, 0.03, 0.03, 0x8a8a8a, F.METAL); b.box(0, -0.62, Z, 4, 0.02, 0.03, 0x3a2b22);
+  } else { // docks: stacked containers under a lamp
+    for (let r = 0; r < 3; r++) for (let i = 0; i < 3; i++) { const c = [0xb5342b, 0x24639a, 0xc79a1e, 0x23854c, 0x6a4a8a][(i * 2 + r * 3) % 5], x = -0.75 + i * 0.75 + (r % 2) * 0.2; b.box(x, -0.75 + r * 0.42, Z + 0.05, 0.72, 0.4, 0.1, c); for (let k = 0; k < 9; k++) b.box(x - 0.32 + k * 0.08, -0.73 + r * 0.42, Z + 0.105, 0.02, 0.36, 0.012, c); } b.box(0.62, 0.56, Z + 0.1, 0.2, 0.05, 0.05, 0xffe9c0, E);
+  }
+}
+
 function buildRig(id) {
   const realM = REAL[id] && MODELS[REAL[id]];
   if (realM) {
     const bg = new GeoBuilder();
-    const kind = BG[id] || 'warehouse';
-    const wall = { mansion: 0xffc2d6, garage: 0x6a6f74, bikes: 0x1b1b24, club: 0x0c0614, office: 0xd9d4c7, warehouse: 0x8a7a66, street: 0x5a4a3a, docks: 0x2b3a4a }[kind];
-    bg.box(0, -1.2, -1.2, 4, 3, 0.1, wall);
-    if (kind === 'street') { for (let i = 0; i < 5; i++) bg.box(-0.9 + i * 0.45, -0.2 + (i % 2) * 0.3, -1.1, 0.35, 0.18, 0.02, [0xff2fa0, 0x3dff8b, 0xffe14d, 0x29f0ff, 0xff7b3a][i], F.EMIT); bg.box(0, 0.55, -1.1, 2.4, 0.03, 0.02, 0x999999, F.METAL); }
-    if (kind === 'docks') { for (let i = 0; i < 4; i++) bg.box(-0.8 + i * 0.55, -0.5, -1.05, 0.5, 0.45, 0.3, [0xc0392b, 0x2471a3, 0xd4ac0d, 0x239b56][i]); bg.box(0.6, 0.3, -1.1, 0.6, 0.4, 0.02, 0xf5f0e4); }
-    if (kind === 'mansion') { bg.box(0.7, -0.2, -1.1, 0.7, 0.9, 0.05, 0x8fd8ff, F.EMIT); bg.box(0.7, 0.25, -1.08, 0.7, 0.04, 0.05, 0xffffff); }
-    if (kind === 'club') { const cs = [0xff2fa0, 0x29f0ff, 0xb05cff, 0xffe14d]; for (let i = 0; i < 7; i++) bg.sphere(-1 + i * 0.33, 0.1 + Math.sin(i * 2.1) * 0.4, -1.1, 0.05, 0.05, 0.02, 6, 3, cs[i % 4], F.EMIT); }
+    backdrop(bg, BG[id] || 'warehouse');
     const g = new THREE.Group(), headG = new THREE.Group();
     const bgm = new THREE.Mesh(bg.build(), mat()); bgm.frustumCulled = false;
     headG.add(bust(realM));
@@ -136,15 +157,7 @@ function buildRig(id) {
   jaw.box(0, -0.04, 0.094, 0.056, 0.011, 0.018, 0x8a443a); // lower lip
   jaw.sphere(0, -0.06, 0.035, 0.08, 0.05, 0.065, 12, 4, skin, 255, 0.35, 1);
   if (L.beard) { jaw.taper(0, -0.13, 0.03, 0.14, 0.1, 0.1, 0.18, 0.12, L.beard); jaw.box(0, -0.055, 0.085, 0.075, 0.03, 0.02, L.beard); head.box(0, hy - 0.02, 0.104, 0.09, 0.02, 0.02, L.beard); for (const s2 of [1, -1]) head.box(s2 * 0.1, hy - 0.02, 0.03, 0.02, 0.09, 0.06, L.beard); }
-  // ---- backgrounds
-  const wall = { mansion: 0xffc2d6, garage: 0x6a6f74, bikes: 0x1b1b24, club: 0x0c0614, office: 0xd9d4c7, warehouse: 0x8a7a66 }[L.bg];
-  bg.box(0, -1.2, -1.2, 4, 3, 0.1, wall);
-  if (L.bg === 'mansion') { bg.box(0.7, -0.2, -1.1, 0.7, 0.9, 0.05, 0x8fd8ff, F.EMIT); bg.box(0.7, 0.25, -1.08, 0.7, 0.04, 0.05, 0xffffff); bg.cyl(-0.8, -1.2, -0.9, 0.05, 1.6, 6, 0x8a6a48); bg.sphere(-0.8, 0.45, -0.9, 0.35, 0.12, 0.35, 8, 3, 0x2f8a3a); }
-  if (L.bg === 'garage') { for (let i = 0; i < 5; i++) bg.box(-0.9 + i * 0.22, 0.2 - (i % 2) * 0.1, -1.1, 0.04, 0.3, 0.02, 0xb0b0b0, F.METAL); bg.box(0.8, -0.6, -1.0, 0.5, 0.05, 0.2, 0xff8a00); }
-  if (L.bg === 'bikes') { bg.box(0, 0.45, -1.1, 1.6, 0.08, 0.03, 0x3dff8b, F.EMIT); bg.box(0, 0.6, -1.1, 1.2, 0.05, 0.03, 0xff2fa0, F.EMIT); }
-  if (L.bg === 'club') { const cs = [0xff2fa0, 0x29f0ff, 0xb05cff, 0xffe14d]; for (let i = 0; i < 7; i++) bg.sphere(-1 + i * 0.33, 0.1 + Math.sin(i * 2.1) * 0.4, -1.1, 0.05, 0.05, 0.02, 6, 3, cs[i % 4], F.EMIT); }
-  if (L.bg === 'office') { for (let i = 0; i < 8; i++) bg.box(0.75, -0.4 + i * 0.1, -1.1, 0.7, 0.04, 0.02, 0xf5f0e4); bg.box(-0.8, -0.3, -1.1, 0.25, 0.5, 0.02, 0x2f6fde); }
-  if (L.bg === 'warehouse') for (let i = 0; i < 6; i++) bg.box(-0.9 + (i % 3) * 0.32, -0.6 + Math.floor(i / 3) * 0.3, -1.0, 0.28, 0.26, 0.2, 0xc49a6c);
+  backdrop(bg, L.bg);
   const m = mat();
   const g = new THREE.Group();
   const mk = (b) => { const me = new THREE.Mesh(b.build(), m); me.frustumCulled = false; return me; };

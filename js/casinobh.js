@@ -32,6 +32,7 @@ function box(lv, x0, z0, x1, z1, y0, y1, col, flag = 255, o) { const L = lv.L; l
 function wall(lv, x0, z0, x1, z1, col, h) {
   const L = lv.L;
   box(lv, x0, z0, x1, z1, 0, h || L.H, col || L.wall);
+  (lv.plan || (lv.plan = [])).push([Math.min(x0, x1), Math.min(z0, z1), Math.max(x0, x1), Math.max(z0, z1)]); // (the blueprint in the planning room)
   G.city.collider(wx(L, Math.min(x0, x1)), wz(L, Math.min(z0, z1)), wx(L, Math.max(x0, x1)), wz(L, Math.max(z0, z1)), h || L.H, 'wall', -1);
 }
 function solid(lv, x0, z0, x1, z1, h, col, flag) { box(lv, x0, z0, x1, z1, 0, h, col, flag); G.city.collider(wx(lv.L, Math.min(x0, x1)), wz(lv.L, Math.min(z0, z1)), wx(lv.L, Math.max(x0, x1)), wz(lv.L, Math.max(z0, z1)), h, 'wall', -1); }

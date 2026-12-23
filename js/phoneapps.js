@@ -49,8 +49,8 @@ export const SCREENS = {
     const w2 = m ? `<button class="wg job" data-a="app" data-v="missions"><small>${m.def.story ? 'Main story' : 'On a job'}</small><b>${E(m.def.title)}</b><p>${E(m.def.steps[m.step] ? m.def.steps[m.step].text : '')}</p></button>`
       : o ? `<button class="wg dlv" data-a="track"><small>Zamazama</small><b>${E(o.label)}</b><p>${o.t >= o.eta ? 'Delivered' : `Here in ${Math.ceil(o.eta - o.t)} s`}</p><span class="bar"><i style="width:${clamp(o.t / o.eta, 0, 1) * 100}%"></i></span></button>`
         : `<button class="wg cash" data-a="app" data-v="stats"><small>QuickBuck</small><b class="${String(D.money | 0).length > 7 ? 'lng' : ''}">${fmtMoney(D.money)}</b><p>${E(D.name || '')}</p></button>`;
-    return `<div class="hw">${w1}${w2}</div>${m && o ? `<button class="wstrip" data-a="track">${PI.drone}<b>${E(o.label)}</b><span>${o.t >= o.eta ? 'Delivered' : Math.ceil(o.eta - o.t) + ' s'}</span></button>` : ''}
-      <div class="apps">${APPS.filter((a) => !DOCK.includes(a.id)).map(icon).join('')}</div>
+    return `<div class="hwrap"><div class="hw">${w1}${w2}</div>${m && o ? `<button class="wstrip" data-a="track">${PI.drone}<b>${E(o.label)}</b><span>${o.t >= o.eta ? 'Delivered' : Math.ceil(o.eta - o.t) + ' s'}</span></button>` : ''}
+      <div class="apps">${APPS.filter((a) => !DOCK.includes(a.id)).map(icon).join('')}</div></div>
       <div class="dock">${DOCK.map((id) => icon(APPS.find((a) => a.id === id))).join('')}</div>`;
   },
 

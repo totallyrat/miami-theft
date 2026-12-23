@@ -157,24 +157,6 @@ body.godmode #hud::after { content: '🛡️ GOD'; position: absolute; left: 50%
 
 /* ---------- the pre-heist lobby (online crews) */
 body.inlobby #hud, body.inlobby #phone, body.inlobby #touch { visibility: hidden; }
-#lobbypanel { position: fixed; left: calc(24px + var(--sal)); top: calc(24px + var(--sat)); bottom: calc(24px + var(--sab)); width: min(390px, 46vw); overflow-y: auto; z-index: 45; background: var(--p1); color: var(--tx); font-size: 17px; pointer-events: auto; touch-action: pan-y; user-select: none; animation: dlgin 0.35s var(--ease); }
-#lobbypanel .lp-h { background: linear-gradient(100deg, rgba(150, 30, 110, 0.75), rgba(70, 26, 120, 0.55)); padding: 16px 18px 14px; border-top: 3px solid; border-image: var(--dusk) 1; }
-#lobbypanel .lp-h small { display: block; font-size: 14px; color: #ffb3d6; }
-#lobbypanel .lp-h b { display: block; font-family: var(--head); font-weight: 600; font-size: 28px; line-height: 1.08; margin-top: 2px; }
-#lobbypanel .lp-h span { display: block; margin-top: 4px; font-weight: 600; opacity: 0.9; }
-#lobbypanel .lp-rows > div { display: flex; justify-content: space-between; gap: 10px; padding: 8px 18px; border-bottom: 1px solid rgba(255, 220, 245, 0.08); }
-#lobbypanel .lp-rows span { color: var(--dm); } #lobbypanel .lp-rows b { text-align: right; font-weight: 600; }
-#lobbypanel .lp-sec { padding: 14px 18px 6px; font-weight: 600; color: #ff9ccb; }
-#lobbypanel .lp-crew > div, #lobbypanel .lp-inv > div { display: flex; align-items: center; gap: 10px; padding: 8px 18px; background: var(--soft); margin: 0 0 2px; }
-#lobbypanel .lp-crew i { font-style: normal; width: 24px; height: 24px; display: grid; place-items: center; background: var(--dusk); color: #fff; font-family: var(--head); font-weight: 600; font-size: 14px; }
-#lobbypanel .lp-crew b, #lobbypanel .lp-inv b { flex: 1; font-weight: 600; }
-#lobbypanel .lp-crew span { font-size: 14px; color: var(--ok); font-weight: 600; } #lobbypanel .lp-inv span { font-size: 14px; color: var(--dm); }
-#lobbypanel .lp-inv button, #lobbypanel .lp-wide { border: 0; background: rgba(255, 220, 245, 0.15); color: #fff; padding: 7px 14px; cursor: pointer; font: inherit; font-weight: 600; }
-#lobbypanel .lp-inv p, #lobbypanel .lp-wait { padding: 8px 18px; color: var(--dm); margin: 0; }
-#lobbypanel .lp-go { display: block; width: calc(100% - 36px); margin: 16px 18px 8px; padding: 13px; border: 0; background: var(--dusk); color: #fff; font-family: var(--head); font-weight: 600; font-size: 20px; cursor: pointer; }
-#lobbypanel .lp-wide { display: block; width: calc(100% - 36px); margin: 6px 18px; padding: 10px; }
-#lobbypanel .lp-open { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 12px 18px 0; font-weight: 600; }
-#lobbypanel .lp-open small { display: block; font-weight: 500; font-size: 14px; color: var(--dm); }
 /* touch: hold-to-use prompts (vault consoles, loot, vents, locks) turn the Use button into a big HOLD button */
 #touch.ctx-hold .tbtn[data-act=use] { display: grid; width: 92px; height: 92px; right: 140px; bottom: 80px; background: var(--dusk); box-shadow: inset 0 0 0 3px #fff; }
 #touch.ctx-hold .tbtn[data-act=use] .ico { display: none; }

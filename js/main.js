@@ -457,6 +457,7 @@ function frame(now) {
   // interior lighting: fade to steady warm indoor light when you're inside anything
   const zone = indoorZone();
   R.indoorZone = zone;
+  if (zone) { const m = zone.mood && zone.mood.tint; U.uInTint.value.set(m ? m[0] : 1, m ? m[1] : 1, m ? m[2] : 1); }
   U.uIndoor.value += ((zone ? 1 : 0) - U.uIndoor.value) * Math.min(1, dt * 3 + (paused ? 0.1 : 0));
   // render lists
   G.city.update(G.camera.position);

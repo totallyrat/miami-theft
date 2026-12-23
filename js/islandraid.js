@@ -127,7 +127,7 @@ export class IslandRaid {
     return `Andresk's vault, under his house on Cayo Negro, his private island in the bay. Stealthy or loud, up to 4 crew. In by submarine (Cutler Point Port), on his supply boat, or by helicopter. ${this.first() ? 'Pays $2,000,000 each the first time.' : 'Pays $600k – $1.5M each this time (he restocks).'}`;
   }
   lobbyInfo(plan) {
-    const entry = { sub: '🌊 The Moray (submarine)', boat: '🛥️ The supply boat', heli: '🚁 Helicopter' }[plan.entry] || 'The supply boat';
+    const entry = { sub: 'The Moray (submarine)', boat: 'The supply boat', heli: 'Helicopter' }[plan.entry] || 'The supply boat';
     return { title: 'The Island Raid', sub: `${plan.approach === 'loud' ? 'Loud' : 'Stealthy'} · ${entry}`, target: "Andresk's vault, Cayo Negro",
       approach: plan.approach === 'loud' ? 'Loud: gear up, it\'s a war from the beach' : 'Stealthy: vision cones, takedowns, the code', take: this.first() ? '$2,000,000 each (first time)' : '$600k – $1.5M each',
       theme: { board: 0x0f2a3a, line: 0x29f0ff, title: 'The Island Raid' } };

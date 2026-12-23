@@ -1,154 +1,142 @@
-// The pre-heist lobby for online crews. Your info on the left (the job, the take, the crew, invites, Start),
-// and on the right everybody standing in a line in the planning room: people walk in and take their place
-// as they join. The host invites anyone in the session (they get it in their Jobs app, no property needed)
-// and starts the heist from here.
+// The heist lobby for online crews. You see the room the job gets planned in (planroom.js): the plan on the wall, a model
+// of the target on the table, and everybody who has joined, standing, leaning and sitting around it. People walk in
+// through the door as they join. The panel has the job, the crew and the invites; the host starts the heist from here.
 import * as THREE from './three.js';
 import { G, bus, rand, fmtMoney, escapeHtml } from './game.js';
-import { GeoBuilder, F } from './models.js';
-import { MAT } from './render.js';
 import { Character } from './characters.js';
-import { text, textPx } from './archi.js';
+import { buildRoom, SPOTS, DOOR, OX, OZ } from './planroom.js';
+import { ico } from './icons.js';
 
-const OX = 9700, OZ = 0;                                   // the stage, far outside the map like the other interiors
-const SLOTS = [0, 1.7, -1.7, 3.4, -3.4, 5.1, -5.1, 6.8];
-const DOOR = [OX - 9.5, OZ - 1.5];
-
-function buildStage(scene, theme) {
-  const b = new GeoBuilder(), W = 26, D = 14, H = 6;
-  const box = (x0, z0, x1, z1, y0, y1, col, flag = 255, o) => b.boxMM(OX + x0, y0, OZ + z0, OX + x1, y1, OZ + z1, col, flag, o);
-  box(-W / 2, -D / 2, W / 2, D / 2, -0.1, 0.02, 0x2a2c30);
-  box(-W / 2, -D / 2, W / 2, D / 2, H, H + 0.2, 0x111215, 255, { top: false, bottom: true });
-  box(-W / 2, -D / 2 - 0.3, W / 2, -D / 2, 0, H, 0x3a3d42);
-  box(-W / 2 - 0.3, -D / 2, -W / 2, D / 2, 0, H, 0x34373c); box(W / 2, -D / 2, W / 2 + 0.3, D / 2, 0, H, 0x34373c);
-  // the big board behind the crew: the target's colour, blueprint lines, the job's name
-  box(-9, -D / 2, 9, -D / 2 + 0.12, 1.3, 5.2, 0x0f1012);
-  box(-8.7, -D / 2 + 0.12, 8.7, -D / 2 + 0.14, 1.5, 5.0, theme.board, F.EMIT);
-  for (let i = 0; i < 9; i++) box(-8.5 + i * 2.1, -D / 2 + 0.14, -8.45 + i * 2.1, -D / 2 + 0.16, 1.6, 4.9, theme.line, F.EMIT);
-  for (let j = 0; j < 4; j++) box(-8.6, -D / 2 + 0.14, 8.6, -D / 2 + 0.16, 1.9 + j * 0.95, 1.95 + j * 0.95, theme.line, F.EMIT);
-  const nm = theme.title.toUpperCase(), px = textPx(nm, 15, 1.1);
-  b.push(new THREE.Matrix4().makeTranslation(OX, 0, OZ - D / 2 + 0.18)); text(b, nm, 0, 3.3, 0, px, 0xffffff, F.EMIT); b.pop();
-  // floor marks for the line-up, a side door they walk in through, overhead light bars
-  for (const s of SLOTS) box(s - 0.45, -0.45, s + 0.45, 0.45, 0.02, 0.03, 0xffffff, F.EMIT, { bottom: false });
-  box(DOOR[0] - OX - 0.9, -D / 2 + 3.2, DOOR[0] - OX + 0.9, -D / 2 + 3.25, 0, 2.4, 0x1c1d21);
-  for (const x of [-8, 0, 8]) box(x - 2.5, 1, x + 2.5, 1.3, H - 0.15, H - 0.05, 0xfff6e0, F.EMIT, { bottom: true });
-  const mesh = new THREE.Mesh(b.build(), MAT.city);
-  mesh.matrixAutoUpdate = false; mesh.updateMatrix();
-  scene.add(mesh);
-  return { mesh, lights: [OX - 8, H - 0.4, OZ + 1, OX, H - 0.4, OZ + 1, OX + 8, H - 0.4, OZ + 1], camMax: 9, name: 'Lobby' };
-}
+const plain = (s) => String(s || '').replace(/\p{Extended_Pictographic}\uFE0F?\s?/gu, '').trim();
 
 export class HeistLobby {
   constructor(mgr, scene) {
     this.mgr = mgr; this.scene = scene;
     this.open = false; this.stage = null; this.puppets = new Map();
     this.panel = document.createElement('div'); this.panel.id = 'lobbypanel'; this.panel.style.display = 'none';
-    document.body.appendChild(this.panel);
+    this.tags = document.createElement('div'); this.tags.id = 'lobbytags';
+    document.body.append(this.tags, this.panel);
     this.panel.addEventListener('click', (e) => this.onClick(e));
     this.panel.addEventListener('touchstart', (e) => e.stopPropagation(), { passive: true });
-    this.cam = { t: 0 };
+    this.cam = { t: 0 }; this.v = new THREE.Vector3();
   }
   // state: { host: bool, leaderId, leaderName, plan, title, sub, take, whName, members: [{id, name, look}] }
   show(state) {
-    if (!this.open && !this.eotr && G.police.stars) { G.police.clear(); G.ui.toast('🚔 Wanted level cleared: you\'re in a heist lobby', 2600); }
+    if (!this.open && !this.eotr && G.police.stars) { G.police.clear(); G.ui.toast('Wanted level cleared: you\'re in a heist lobby', 2600); }
     if (state.plan && state.plan.kind === 'eotr' && G.endRoad) { this.eotr = true; G.endRoad.lobbyShow(state); return; } // drawn on Tony's screen
-    const first = !this.open;
+    const first = !this.open, was = this.state;
     this.state = state;
     if (first) {
       this.open = true;
-      if (this.stage) this.scene.remove(this.stage.mesh);
-      this.stage = buildStage(this.scene, state.theme);
+      if (this.stage) this.stage.dispose();
+      this.stage = buildRoom(this.scene, state);
       const P = G.player;
       this.prevInterior = P.interior; P.interior = this.stage;
       G.uiOpen = true; G.input.unlock && G.input.unlock();
-      this.fov = G.camera.fov;
-      this.panel.style.display = 'block';
+      this.fov = G.camera.fov; this.cam.t = 0;
+      G.ui.fade && G.ui.fade();
+      this.panel.style.display = 'flex';
       document.body.classList.add('inlobby');
       bus.emit('sound', 'ui');
-    }
-    this.syncPuppets();
+    } else if (was && JSON.stringify(was.plan) !== JSON.stringify(state.plan)) this.stage.redraw(state);
+    this.syncPuppets(first);
     this.renderPanel();
   }
   close() {
     if (this.eotr) { this.eotr = false; if (G.endRoad) G.endRoad.lobbyClose(); }
     if (!this.open) return;
     this.open = false;
-    for (const p of this.puppets.values()) G.npc.remove(p.c);
+    for (const p of this.puppets.values()) { G.npc.remove(p.c); p.tag.remove(); }
     this.puppets.clear();
-    if (this.stage) { this.scene.remove(this.stage.mesh); this.stage.mesh.geometry.dispose(); this.stage = null; }
     const P = G.player;
     if (P.interior && P.interior.name === 'Lobby') P.interior = this.prevInterior || null;
+    if (this.stage) { this.stage.dispose(); this.stage = null; }
     G.uiOpen = false;
     if (this.fov) { G.camera.fov = this.fov; G.camera.updateProjectionMatrix(); }
     this.panel.style.display = 'none';
     document.body.classList.remove('inlobby');
   }
-  // people walk in through the side door and take the next free mark
-  syncPuppets() {
+  // people walk in through the door and find their spot around the table (whoever is there when you arrive already has one)
+  syncPuppets(first) {
     const want = this.state.members;
-    for (const [id, p] of this.puppets) if (!want.some((m) => m.id === id)) { G.npc.remove(p.c); this.puppets.delete(id); }
+    for (const [id, p] of this.puppets) if (!want.some((m) => m.id === id)) { G.npc.remove(p.c); p.tag.remove(); this.puppets.delete(id); }
     want.forEach((m, i) => {
       let p = this.puppets.get(m.id);
+      const S = SPOTS[i % SPOTS.length];
       if (!p) {
-        const L = m.look || {};
-        const c = new Character(L.model || 'male', DOOR[0], DOOR[1] + rand(-0.3, 0.3), Math.PI / 2);
+        const L = m.look || {}, there = first && (i === 0 || i < want.length - 1);
+        const c = new Character(L.model || 'male', OX + (there ? S[0] : DOOR[0]), OZ + (there ? S[1] : DOOR[1] + rand(-0.2, 0.2)), there ? S[2] : -Math.PI / 2);
         c.paint = L.shirt || [0.9, 0.9, 0.9]; c.paint2 = L.pants || [0.2, 0.2, 0.25]; c.skin = L.skin || [0.93, 0.74, 0.58];
         Object.assign(c, { keep: true, noCash: true, invulnerable: true, lobby: true });
-        p = { c, slot: i, waved: 0 };
+        const tag = document.createElement('span'); this.tags.appendChild(tag);
+        p = { c, slot: i, waved: there ? 9 : 0, way: there ? [] : S[5].slice(), tag };
         c.brain = { update: (dt) => this.walk(p, dt) };
         G.npc.add(c);
         this.puppets.set(m.id, p);
-      }
+        if (!first) bus.emit('sound', 'door');
+      } else if (p.slot !== i) p.way = [];
       p.slot = i;
+      const html = `${m.id === this.state.leaderId ? '<i>Host</i>' : ''}${escapeHtml(m.name)}`;
+      if (p.tag.innerHTML !== html) p.tag.innerHTML = html;
     });
   }
   walk(p, dt) {
-    const c = p.c, tx = OX + SLOTS[p.slot % SLOTS.length], tz = OZ + (p.slot >= SLOTS.length ? 1.2 : 0);
+    const c = p.c, S = SPOTS[p.slot % SPOTS.length], next = p.way[0], tx = OX + (next ? next[0] : S[0]), tz = OZ + (next ? next[1] : S[1]);
     const dx = tx - c.x, dz = tz - c.z, d = Math.hypot(dx, dz);
-    if (d > 0.15) {
-      const v = Math.min(2.2, d * 2);
+    const turn = (to, k) => { let a = to - c.yaw; while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI; c.yaw += a * Math.min(1, dt * k); };
+    if (next && d < 0.35) { p.way.shift(); return; }
+    if (d > 0.12) {
+      const v = next ? 1.7 : Math.min(1.7, d * 2.4 + 0.2);
       c.physics(dt, dx / d * v, dz / d * v, 8);
-      c.yaw += (Math.atan2(dx, dz) - c.yaw) * Math.min(1, dt * 8);
-      c.pose.activity = null;
+      turn(Math.atan2(dx, dz), 8); c.pose.activity = null; p.there = false;
     } else {
-      c.physics(dt, 0, 0);
-      let a = 0 - c.yaw; while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI;
-      c.yaw += a * Math.min(1, dt * 5);
-      p.waved += dt;
-      c.pose.activity = p.waved < 1.6 ? 'wave' : null;
+      c.physics(dt, 0, 0); c.vx = c.vz = 0;
+      if (!p.there) { p.there = true; c.x = tx; c.z = tz; }
+      const cam = G.camera, hello = p.waved < 1.7; p.waved += dt;
+      turn(hello ? Math.atan2(cam.position.x - c.x, cam.position.z - c.z) : S[2], 5);
+      // everyone does their own thing; now and then somebody else does the talking
+      const beat = Math.floor(this.cam.t / 6.5), n = Math.max(1, this.puppets.size), talker = beat % n, sits = S[3] === 'sit' || S[3] === 'sittalk';
+      c.pose.style = S[4]; c.pose.activity = hello ? (sits ? 'sittalk' : 'wave') : sits ? (talker === p.slot ? 'sittalk' : 'sit') : talker === p.slot ? 'talk' : S[3] === 'talk' ? 'listen' : S[3];
     }
   }
-  // the camera holds a wide shot of the line-up (runs after the player camera)
+  // the camera: a slow drift, framed so the crew stands in the part of the screen the panel leaves free (runs after the player camera)
   camera(dt) {
     if (!this.open) return;
     this.cam.t += dt;
-    const cam = G.camera, t = this.cam.t;
-    cam.position.set(OX + 1.6 + Math.sin(t * 0.25) * 0.6, 1.75, OZ + 8.2);
-    cam.lookAt(OX + 1.6 + Math.sin(t * 0.25) * 0.3, 1.25, OZ);
-    if (cam.fov !== 48) { cam.fov = 48; cam.updateProjectionMatrix(); }
+    const cam = G.camera, t = this.cam.t, asp = innerWidth / Math.max(1, innerHeight), up = asp < 0.8, sw = Math.sin(t * 0.21), sw2 = Math.sin(t * 0.13 + 1);
+    const fov = up ? 60 : asp < 1.5 ? 56 : 50;
+    if (cam.fov !== fov) { cam.fov = fov; cam.updateProjectionMatrix(); }
+    if (up) { cam.position.set(OX + 0.9 + sw * 0.25, 2.2, OZ + 6.4); cam.lookAt(OX + 0.9 + sw * 0.1, -1.7, OZ - 1.6); }
+    else {
+      const D = 6.7, half = Math.tan(fov * Math.PI / 360) * asp * D, f = (this.panelW || 0) / innerWidth, x = -1.95 + (1 - 2 * f) * half;
+      cam.position.set(OX + x + sw * 0.28, 1.72 + sw2 * 0.05, OZ + 5.5 - Math.min(1, t / 5) * 0.35); cam.lookAt(OX + x + 0.12 + sw * 0.1, 1.28, OZ - 1.4);
+    }
     cam.updateMatrixWorld();
+    if ((this.tagT = (this.tagT || 0) - dt) <= 0) { this.tagT = 1.5; this.panelW = this.panel.offsetLeft + this.panel.offsetWidth; const n = this.others().length; if (n !== this.lastOthers) this.renderPanel(); }
+    for (const p of this.puppets.values()) {
+      const S = SPOTS[p.slot % SPOTS.length], sits = p.there && (S[3] === 'sit' || S[3] === 'sittalk'), v = this.v.set(p.c.x, sits ? 1.42 : 1.98, p.c.z).project(cam);
+      const x = (v.x + 1) / 2 * innerWidth, y = (1 - v.y) / 2 * innerHeight, off = v.z > 1 || (!up && x < (this.panelW || 0) + 10);
+      p.tag.style.opacity = off ? 0 : 1; p.tag.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -100%)`;
+    }
   }
 
+  others() { const net = G.net && G.net.connected, inside = new Set(this.state.members.map((m) => m.id)); return net ? G.net.remoteList().filter((p) => !inside.has(p.id)) : []; }
   renderPanel() {
-    const S = this.state, net = G.net && G.net.connected;
-    const inLobby = new Set(S.members.map((m) => m.id));
-    const others = net ? G.net.remoteList().filter((p) => !inLobby.has(p.id)) : [];
-    const invited = this.mgr.invitedOut || new Set();
-    this.panel.innerHTML = `<div class="lp-h"><small>${S.host ? 'Heist lobby, you are hosting' : 'Heist lobby'}</small><b>${escapeHtml(S.title)}</b><span>${escapeHtml(S.sub)}</span></div>
-      <div class="lp-rows">
-        <div><span>Target</span><b>${escapeHtml(S.target)}</b></div>
-        <div><span>Approach</span><b>${escapeHtml(S.approach)}</b></div>
-        <div><span>Potential take</span><b>${escapeHtml(S.take)}</b></div>
-        <div><span>Planned at</span><b>${escapeHtml(S.whName)}</b></div>
-        <div><span>Host</span><b>${escapeHtml(S.leaderName)}</b></div>
+    const S = this.state, others = this.others(), invited = this.mgr.invitedOut || new Set(), max = S.max || 8, E = escapeHtml;
+    this.lastOthers = others.length;
+    const spots = []; for (let i = 0; i < max; i++) { const m = S.members[i]; spots.push(m ? `<div class="in"><i>${i + 1}</i><b>${E(m.name)}</b>${m.id === S.leaderId ? `<span>Host</span>` : ico('check')}</div>` : `<div><i>${i + 1}</i><b>Open</b></div>`); }
+    const old = this.panel.querySelector('.lb-body'), top = old ? old.scrollTop : 0;
+    this.panel.innerHTML = `<div class="lb-top"><small>${S.host ? 'Your heist lobby' : `${E(S.leaderName)}'s heist lobby`}</small><h2>${E(S.title)}</h2><p>${E(plain(S.sub))}</p></div>
+      <div class="lb-body">
+        <div class="lb-take">${ico('cash')}<span>The take<b>${E(plain(S.take).replace(/~/g, ''))}</b></span></div>
+        <dl class="lb-facts"><dt>Target</dt><dd>${E(plain(S.target))}</dd><dt>Approach</dt><dd>${E(plain(S.approach))}</dd><dt>Planned at</dt><dd>${E(S.whName)}</dd></dl>
+        <h3>Crew<em>${S.members.length} of ${max}</em></h3><div class="lb-crew">${spots.join('')}</div>
+        ${S.host ? `<h3>On this server${others.some((p) => !invited.has(p.id)) ? '<button data-l="inviteall">Invite all</button>' : ''}</h3>
+        <div class="lb-inv">${others.length ? others.map((p) => `<div><b>${E(p.name)}</b>${invited.has(p.id) ? '<span>Invited</span>' : `<button data-l="invite" data-v="${p.id}">Invite</button>`}</div>`).join('') : '<p>Nobody else is here right now. Friends join with your server code from the map.</p>'}</div>
+        <button class="lb-open" data-l="open"><span>Open lobby<small>Anyone on this server can join from Online</small></span><b class="sw3${G.coop && G.coop.open ? ' on' : ''}"></b></button>` : ''}
       </div>
-      <div class="lp-sec">Crew ${S.members.length}/${S.max || 8}</div>
-      <div class="lp-crew">${S.members.map((m, i) => `<div><i>${i + 1}</i><b>${escapeHtml(m.name)}</b><span>${m.id === S.leaderId ? 'Host' : 'Ready'}</span></div>`).join('')}</div>
-      ${S.host ? `<div class="lp-sec">Invite people on this server</div>
-        <div class="lp-inv">${others.length ? others.map((p) => `<div><b>${escapeHtml(p.name)}</b>${invited.has(p.id) ? '<span>Invited</span>' : `<button data-l="invite" data-v="${p.id}">Invite</button>`}</div>`).join('') : '<p>Nobody else is in your session right now.</p>'}</div>
-        ${others.some((p) => !invited.has(p.id)) ? '<button class="lp-wide" data-l="inviteall">Invite everyone</button>' : ''}
-        <label class="lp-open" data-l="open"><span>Open to everyone here<small>People on this server can join from the Online tab</small></span><b class="sw3${G.coop && G.coop.open ? ' on' : ''}"></b></label>
-        <button class="lp-go" data-l="start">Start the heist</button><button class="lp-wide" data-l="cancel">Cancel</button>`
-      : `<p class="lp-wait">Waiting for ${escapeHtml(S.leaderName)} to start the heist…</p><button class="lp-wide" data-l="leave">Leave the lobby</button>`}`;
+      <div class="lb-foot">${S.host ? '<button class="lb-go" data-l="start">Start the heist</button><button data-l="cancel">Cancel</button>' : `<p><u></u>Waiting for ${E(S.leaderName)} to start</p><button data-l="leave">Leave</button>`}</div>`;
+    const b = this.panel.querySelector('.lb-body'); if (b) b.scrollTop = top;
   }
   onClick(e) {
     const b = e.target.closest('[data-l]');

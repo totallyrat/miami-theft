@@ -57,6 +57,7 @@ export const U = {
   uSunV: { value: new THREE.Vector3(0, 1, 0) },   // where the sun really is (uSunDir never dips under the horizon)
   uCloud: { value: 0.1 }, uWet: { value: 0 }, uRain: { value: 0 }, uFlash: { value: 0 }, uWind: { value: new THREE.Vector2() },
   uHaze: { value: 0.0002 }, uFogOwn: { value: 0 },
+  uInTint: { value: new THREE.Vector3(1, 1, 1) }, // the colour of the light in the room you're in (heist floors, lobbies)
   uIndoor: { value: 0 },   // 0 outside .. 1 inside a building (steady warm interior light, any time of day)
   // holes in the sea: the base lift shafts go below sea level, and the sea plane under the map showed through them
   // (from above, the shaft looked flooded). x, z, radius (0 = unused)
@@ -101,7 +102,7 @@ vec2 shore(vec2 p) {
 //   6 windows (city) / skin (people) · 7 glass · 8 plain
 const VERT_COMMON = /* glsl */`
 attribute vec4 col;
-uniform vec3 uSunDir; uniform vec3 uSunCol; uniform vec3 uAmb; uniform float uNight; uniform float uIndoor; uniform float uFlash;
+uniform vec3 uSunDir; uniform vec3 uSunCol; uniform vec3 uAmb; uniform float uNight; uniform float uIndoor; uniform vec3 uInTint; uniform float uFlash;
 uniform float uFogNear; uniform float uFogFar;
 varying vec3 vColor; varying float vFog;
 vec3 shade(vec3 base, vec3 wn, float emissive) {
@@ -109,7 +110,7 @@ vec3 shade(vec3 base, vec3 wn, float emissive) {
   vec3 light = uAmb * (0.66 + 0.16 * wn.y) + uSunCol * diff * 0.62;
   // indoors: ceiling lights from above + warm bounce off the floor, the same at noon and at 3am
   vec3 inl = vec3(1.02, 0.95, 0.84) * (0.8 + 0.22 * wn.y) + vec3(0.16, 0.12, 0.09) * (1.0 - abs(wn.y));
-  light = mix(light, inl, uIndoor);
+  light = mix(light, inl * uInTint, uIndoor);
   light += vec3(0.5, 0.52, 0.6) * uFlash * (1.0 - uIndoor);
   vec3 c = base * light;
   if (emissive > 0.5) c = mix(c, base * 1.35, max(uNight, uIndoor) * 0.85 + 0.15);

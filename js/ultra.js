@@ -6,7 +6,7 @@ import { G, clamp, lerp, smooth } from './game.js';
 import { U, MAT, WATER_HOLES, WATER_SHORE } from './render.js';
 
 const toLin = (c) => c.clone().convertSRGBToLinear();
-const _warm = new THREE.Color(1.0, 0.86, 0.68), _warmG = new THREE.Color(0.42, 0.33, 0.25);
+const _warm = new THREE.Color(1.0, 0.86, 0.68), _warmG = new THREE.Color(0.42, 0.33, 0.25), _mood = new THREE.Color(), _moodG = new THREE.Color();
 
 // ---------------------------------------------------------------- shared GLSL
 const ULTRA_VERT_PARS = /* glsl */`
@@ -549,7 +549,7 @@ export function ultraSkyMaterial() {
         if (uNight > 0.01 && d.y > 0.0) {
           float open = smoothstep(0.4, 0.95, uNight) * (1.0 - cov) * clear;
           vec2 sp = d.xz / (d.y + 1.0) * 240.0; vec2 si = floor(sp); float sh = h(si);
-          float st = step(0.9945, sh) * smoothstep(0.5, 0.1, length(fract(sp) - 0.5)) * (0.45 + 0.55 * sin(uTime * (1.0 + sh * 3.0) + sh * 400.0)) * (0.4 + 3.0 * fract(sh * 517.0));
+          float st = step(0.9945, sh) * (1.0 - smoothstep(0.1, 0.5, length(fract(sp) - 0.5))) * (0.6 + 0.4 * sin(uTime * (1.0 + sh * 3.0) + sh * 400.0)) * (0.4 + 3.0 * fract(sh * 517.0));
           c += mix(vec3(1.0, 0.85, 0.7), vec3(0.7, 0.85, 1.0), fract(sh * 91.0)) * st * open * 0.9 * smoothstep(0.03, 0.3, d.y);
           float m = max(dot(d, uMoon), 0.0);
           float disc = smoothstep(0.99915, 0.9993, m);
@@ -941,8 +941,10 @@ export class UltraFX {
     // indoors: warm, even light from the ceiling no matter the time of day
     const ind = U.uIndoor.value;
     if (ind > 0.001) {
-      this.hemi.color.lerp(_warm, ind); this.hemi.groundColor.lerp(_warmG, ind);
-      this.hemi.intensity = lerp(this.hemi.intensity, 1.25, ind);
+      const mz = R.indoorZone && R.indoorZone.mood; // a room can bring its own light: { sky, amb, lamp, pow }
+      if (mz && mz.sky !== undefined) { _mood.set(mz.sky); _moodG.copy(_mood).multiply(_warmG).multiplyScalar(1.25); this.hemi.color.lerp(_mood, ind); this.hemi.groundColor.lerp(_moodG, ind); }
+      else { this.hemi.color.lerp(_warm, ind); this.hemi.groundColor.lerp(_warmG, ind); }
+      this.hemi.intensity = lerp(this.hemi.intensity, mz && mz.amb ? mz.amb : 1.25, ind);
       this.sun.intensity *= 1 - ind * 0.45;
     }
     // fog (three's own uniforms still carry the distances; the colour comes from the sky in the shader)
@@ -971,7 +973,9 @@ export class UltraFX {
     }
     // lights that aren't needed are removed from the shaders entirely (programs for both setups get cached)
     for (const l of this.lamps) l.visible = lampsOn;
-    for (const l of this.lamps) { l.intensity = lampsOn && l.userData.on ? (inside ? 34 : 66 * clamp((night - 0.25) * 2, 0, 1)) : 0; l.distance = inside ? 20 : 27; }
+    const mood = inside && inside.mood, lampC = mood && mood.lamp !== undefined ? mood.lamp : 0xffb768;
+    if (this.lampC !== lampC) { this.lampC = lampC; for (const l of this.lamps) l.color.set(lampC); }
+    for (const l of this.lamps) { l.intensity = lampsOn && l.userData.on ? (inside ? 34 * (mood && mood.pow || 1) : 66 * clamp((night - 0.25) * 2, 0, 1)) : 0; l.distance = inside ? 20 : 27; }
     // headlights of the player's car
     const v = G.player && G.player.vehicle;
     if (v && (night > 0.3 || cloud > 0.75) && v.kind !== 'heli') {
