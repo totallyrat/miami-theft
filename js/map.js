@@ -165,6 +165,9 @@ export const HOMES = [
     units: [{ id: 'loft-2', name: 'Loft 2', size: 'M', floor: 0.5, price: 65000 }] },
   { id: 'havanawalk', name: 'Calle Ocho Walk-up', x: -820, z: 250, kind: 'house', tier: 'low', minH: 9,
     units: [{ id: 'walkup-2', name: 'Studio 2', size: 'S', floor: 0.55, price: 28000 }] },
+  // the tutorial's first home (tutorial.js): one tiny studio round the corner from the first shop you rob
+  { id: 'mango', starter: true, name: 'Casa Mango', x: -262, z: 66, kind: 'block', tier: 'low', minH: 11,
+    units: [{ id: 'mango-3', name: 'Studio 3', size: 'S', floor: 0.6, price: 1500 }] },
   // Equalix Tower (equalix.js): Jeffery Equalix's gold tower, the tallest in Miami. No units: his penthouse is on top
   { id: 'equalix', eqx: true, name: 'Equalix Tower', x: -22, z: 184, kind: 'tower', tier: 'high', minH: 262, color: 0xc9a043, units: [] },
   // Tores Tower (bunkerraid.js): Rian Tores's black tower on the bay. No units, no way in: his bunker is far underneath

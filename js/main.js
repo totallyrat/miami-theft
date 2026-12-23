@@ -26,6 +26,7 @@ import { Minimap } from './minimap.js';
 import { Phone } from './phone.js';
 import { Net } from './net.js';
 import { Coop } from './coop.js';
+import { Tutorial } from './tutorial.js';
 import { FaceTime } from './facetime.js';
 import { Garages } from './garage.js';
 import { Cutscenes } from './cutscene.js';
@@ -152,6 +153,7 @@ async function boot() {
   G.phone = new Phone();
   G.net = new Net();
   G.coop = new Coop(R.scene);
+  G.tutorial = new Tutorial(R.scene);
   G.facetime = new FaceTime();
   G.cutscene = new Cutscenes();
   G.scenes = new Scenes();
@@ -284,17 +286,15 @@ function startGame() {
   if (rs && rs.join) setTimeout(() => G.netStart({ mode: 'join', code: rs.join }), 1500);
   // first time: the phone pops up and asks who you are
   if (!d.named) setTimeout(() => { G.phone.app = 'welcome'; G.phone.toggle(true); }, 700);
+  else if (d.tut !== undefined) G.tutorial.begin(d.tut); // left in the middle of it last time
 }
 
 // called by the phone's welcome screen
 G.finishWelcome = () => {
   const d = G.save.data;
   d.named = true; d.tutorial = false; G.save.dirty();
-  const g = G.places.myGarage();
   G.phone.toggle(false);
-  G.ui.toast(G.isTouch ? 'Left thumb moves, right thumb looks. Tap the minimap for the full map.' : 'WASD move · mouse look (click) · F car · E use · Tab phone · M map · Esc pause', 7000);
-  setTimeout(() => G.phone.message('zz', `Welcome to Miami, ${d.name}! You've got ${fmtMoney(d.money)}, a pistol and two rides in your garage. Zamazama Car brings them to you. 📦`, { x: g.doorX, z: g.doorZ, label: 'Your garage' }), 2500);
-  setTimeout(() => G.story && G.story.introCall(), 9000);
+  setTimeout(() => G.tutorial.begin(0), 600); // (its end, or skipping it, sets off Tony's first call)
 };
 
 G.netStart = async (opts) => {
@@ -444,6 +444,7 @@ function frame(now) {
     G.weapons.update(dt);
     G.net.update(dt);
     G.coop.update(dt);
+    G.tutorial.update(dt);
     G.weather.update(dt);
     R.updateTime(dt);
     if (G._lastHour !== undefined && R.hour < G._lastHour) { G.save.data.day = (G.save.data.day || 0) + 1; G.save.dirty(); } // a new day

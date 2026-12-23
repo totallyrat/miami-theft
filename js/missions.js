@@ -2,8 +2,7 @@
 import * as THREE from './three.js';
 import { G, rand, pick, chance, dist, angDiff, bus, fmtMoney, clamp } from './game.js';
 import { Character } from './characters.js';
-import { GeoBuilder, F } from './models.js';
-import { MAT } from './render.js';
+import { makeMarker } from './marker.js';
 import { poiToWorld } from './map.js';
 import { VEH } from './vehicles.js';
 import { LeaderBrain, routePath } from './crew.js';
@@ -129,13 +128,8 @@ export class HostileBrain {
 export class Missions {
   constructor(scene) {
     this.active = null;
-    // marker: glowing ring + beam (emissive, visible from far away)
-    const b = new GeoBuilder();
-    b.cyl(0, 0, 0, 1, 0.25, 20, 0xffd23f, F.EMIT, 'y', 1, false);
-    b.cyl(0, 0, 0, 0.12, 40, 6, 0xffd23f, F.EMIT, 'y', 0.12, false);
-    this.marker = new THREE.Mesh(b.build(), MAT.liteDouble);
-    this.marker.visible = false;
-    scene.add(this.marker);
+    // marker: a soft ring of light and a beam (visible from far away)
+    this.marker = makeMarker(scene);
     bus.on('robbed', (s) => this.event('robbed', s));
     bus.on('vaultOpened', (s) => this.event('vault', s));
     bus.on('lostCops', () => this.event('lost'));

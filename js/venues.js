@@ -597,3 +597,80 @@ export function tellerGlass(city, p, x0, x1, z, y0, y1) {
   local(d, p, () => { d.boxMM(x0, y1, z - 0.05, x1, y1 + 0.07, z + 0.05, GOLD, F.METAL); for (let x = x0 + 1.5; x < x1; x += 3) { d.boxMM(x - 0.35, y0, z - 0.02, x - 0.32, y1, z + 0.02, GOLD, F.METAL); d.boxMM(x + 0.32, y0, z - 0.02, x + 0.35, y1, z + 0.02, GOLD, F.METAL); } });
 }
 export function chandelierAt(city, p, x, y, z, r) { const d = city.D(p.cx, p.cz); local(d, p, () => chandelier(d, x, y, z, r)); }
+
+// ---------------------------------------------------------------- the front and lobby of an apartment building (buildings.js)
+// real windows you can look through, the name over the door, and a lobby that looks like somebody lives there.
+export function homeLobby(city, H, W, D, lz0, LH) {
+  const b = city.B(H.cx, H.cz), d = city.D(H.cx, H.cz), high = H.tier === 'high', mid = H.tier === 'mid', r = h01(H.id), L = -W / 2, R = W / 2, f = D / 2, dx = L + 4;
+  const accent = high ? GOLD : [0xff7ab8, 0x35c6b4, 0xffa94d, 0x6ab4ff][Math.floor(r * 4)];
+  const wall = high ? [0x2b2430, 0x20303a, 0x35302a][Math.floor(r * 3)] : mid ? 0xe6ddd0 : shade(accent, 0.95), wf = high ? F.STONE : F.STUCCO;
+  glassFront(city, H, W, D, LH, { doorW: 4.2, wall, wallFlag: wf, base: high ? 0x17141b : shade(wall, 0.6), frame: high ? 0x8a6f3c : 0x2a2a30 });
+  const nm = H.name.toUpperCase(), wide = Math.min(W - 3, high ? 8.4 : 9), px = textPx(nm, wide, high ? 0.5 : 0.72);
+  local(b, H, () => {
+    if (high) b.boxMM(-4.4, 4.42, f, 4.4, 5.04, f + 4.5, 0x17141b, 255, { bottom: true });                                        // canopy
+    else { b.boxMM(-3.4, 3.5, f, 3.4, 3.72, f + 1.9, shade(wall, 0.5), 255, { bottom: true }); }
+    // ---- the room
+    const wl = high ? 0xe6dccb : mid ? 0xefe7da : 0xf3e3cf, y1 = LH - 0.02;
+    up(b, L + 0.3, lz0, R - 0.3, f - 0.3, Y0 + 0.02, high ? 0xe4dccf : 0xd8c9b2, F.STONE);
+    down(b, L + 0.3, lz0, R - 0.3, f - 0.3, y1, 0xf6f1e8);
+    for (const s of [-1, 1]) { const x = s > 0 ? R : L; b.boxMM(s > 0 ? x - 0.3 : x, Y0, lz0, s > 0 ? x : x + 0.3, LH, f - 0.05, wl, F.STUCCO); d.boxMM(s > 0 ? x - 0.34 : x + 0.3, Y0, lz0, s > 0 ? x - 0.3 : x + 0.34, 1.0, f - 0.4, high ? 0x4a3226 : shade(accent, 0.7), high ? F.WOOD : 255); }
+    if (!H.office) {
+      b.boxMM(L + 0.3, Y0, lz0 - 0.4, R - 0.3, LH, lz0, high ? 0x4a3226 : wl, high ? F.WOOD : F.STUCCO);
+      if (!high) b.boxMM(L + 0.3, Y0, lz0, R - 0.3, 1.0, lz0 + 0.03, shade(accent, 0.7));
+    }
+  });
+  local(d, H, () => {
+    if (high) {
+      for (const s of [-1, 1]) d.cyl(s * 4.0, Y0, f + 4.1, 0.13, 4.3, 12, GOLD, F.METAL);
+      d.boxMM(-4.45, 5.0, f, 4.45, 5.07, f + 4.55, GOLD, F.METAL); d.boxMM(-4.45, 4.38, f, 4.45, 4.44, f + 4.55, GOLD, F.METAL);
+      text(d, nm, 0, 4.72 - px * 2.5, f + 4.53, px, 0xffe2a8, F.EMIT, 2);
+      for (let x = -3.4; x <= 3.5; x += 1.7) for (const z of [f + 1.1, f + 3.2]) d.boxMM(x - 0.14, 4.39, z - 0.14, x + 0.14, 4.42, z + 0.14, 0xfff0cc, F.EMIT, { bottom: true });
+      up(d, -1.5, f + 0.1, 1.5, f + 5.6, Y0 + 0.04, 0x6a1a36, F.CARPET); for (const s of [-1, 1]) up(d, s * 1.56 - 0.06, f + 0.1, s * 1.56 + 0.06, f + 5.6, Y0 + 0.041, GOLD);
+      for (const s of [-1, 1]) potPalm(d, s * 5.6, f + 1.5, 3);
+    } else {
+      d.boxMM(-3.45, 3.68, f, 3.45, 3.76, f + 1.95, accent); for (const x of [-2, 0, 2]) d.boxMM(x - 0.16, 3.47, f + 0.8, x + 0.16, 3.5, f + 1.1, 0xfff0cc, F.EMIT, { bottom: true });
+      text(d, nm, 0, 4.42 - px * 2.5 + 0.06, f + 0.06, px, high ? 0xffe2a8 : 0xffffff, F.EMIT, [2, 3, 0, 2][Math.floor(r * 4)]);
+      for (const s of [-1, 1]) { d.boxMM(s * 3.2 - 0.5, Y0, f + 0.3, s * 3.2 + 0.5, 0.75, f + 1.0, shade(wall, 0.7), F.STONE); for (let i = 0; i < 5; i++) d.cyl(s * 3.2 - 0.36 + i * 0.18, 0.75, f + 0.65 + (i % 2 ? 0.12 : -0.12), 0.16, 0.5 + (i % 3) * 0.14, 6, [0x2f7d36, 0x3f8f3c][i % 2], F.LEAF, 'y', 0.05); }
+      // buzzer panel by the door
+      d.boxMM(2.62, 1.15, f + 0.04, 2.92, 1.75, f + 0.08, 0xb9c0c7, F.METAL); for (let i = 0; i < 4; i++) d.boxMM(2.68, 1.24 + i * 0.12, f + 0.08, 2.86, 1.3 + i * 0.12, f + 0.09, 0xffe9b0, F.EMIT);
+    }
+    // ---- inside: elevators
+    if (!H.office) {
+      for (const ex of [-1.6, 1.6]) {
+        d.boxMM(ex - 1.08, Y0, lz0, ex + 1.08, 3.12, lz0 + 0.07, high ? GOLD : 0x6b625c, high ? F.METAL : F.STONE);
+        for (const s of [-1, 1]) d.boxMM(ex + (s < 0 ? -0.9 : 0.015), Y0, lz0 + 0.05, ex + (s < 0 ? -0.015 : 0.9), 2.9, lz0 + 0.1, 0xc3c9ce, F.METAL);
+        d.boxMM(ex - 0.34, 3.2, lz0 + 0.02, ex + 0.34, 3.46, lz0 + 0.08, 0x0b0b0d); text(d, ex < 0 ? '1' : '>', ex, 3.25, lz0 + 0.09, 0.032, 0xffa24a, F.EMIT);
+      }
+      d.boxMM(-0.12, 1.1, lz0 + 0.02, 0.12, 1.6, lz0 + 0.07, 0x1c1c22); d.boxMM(-0.05, 1.3, lz0 + 0.07, 0.05, 1.4, lz0 + 0.09, 0xffd23f, F.EMIT);
+      if (high) for (let x = L + 1.2; x < R - 0.8; x += 1.5) if (Math.abs(x) > 3) d.boxMM(x - 0.03, 0.3, lz0, x + 0.03, LH - 0.4, lz0 + 0.04, GOLD, F.METAL);
+    }
+    // the desk, with a screen, a lamp and a key rack behind it
+    d.boxMM(dx - 1.8, Y0, lz0 + 3, dx + 1.8, 1.08, lz0 + 3.9, high ? 0x1f1a22 : 0x8a5a3a, high ? F.STONE : F.WOOD); d.boxMM(dx - 1.92, 1.08, lz0 + 2.92, dx + 1.92, 1.16, lz0 + 4.0, high ? 0xf2ece2 : 0xe9e2d6, F.STONE);
+    d.boxMM(dx - 1.7, 0.3, lz0 + 3.9, dx + 1.7, 0.36, lz0 + 3.93, accent, F.EMIT);
+    d.boxMM(dx - 0.9, 1.16, lz0 + 3.3, dx - 0.4, 1.52, lz0 + 3.34, 0x111113); d.boxMM(dx - 0.86, 1.2, lz0 + 3.28, dx - 0.44, 1.49, lz0 + 3.3, 0x6ab4ff, F.EMIT);
+    d.cyl(dx + 1.2, 1.16, lz0 + 3.4, 0.05, 0.4, 8, GOLD, F.METAL); d.cyl(dx + 1.2, 1.5, lz0 + 3.4, 0.2, 0.26, 12, 0xffe2b0, F.EMIT, 'y', 0.12);
+    d.boxMM(dx - 1.3, 1.4, lz0, dx + 1.3, 2.7, lz0 + 0.08, 0x3a281e, F.WOOD); for (let i = 0; i < 8; i++) for (let j = 0; j < 3; j++) d.boxMM(dx - 1.14 + i * 0.29, 1.52 + j * 0.38, lz0 + 0.08, dx - 0.94 + i * 0.29, 1.78 + j * 0.38, lz0 + 0.1, (i * 3 + j * 5) % 4 ? 0x1c1410 : GOLD, F.METAL);
+    // the sitting corner: rug, sofa, armchair, table with a plant
+    const sx = R - 3.4, sz = lz0 + (f - lz0) * 0.45, sofa = high ? 0x274a4a : [0xb5562f, 0x2f6f78, 0xc79a3a, 0x7a3a5a][Math.floor(r * 40) % 4];
+    if (W > 15) {
+      up(d, sx - 2.3, sz - 1.9, sx + 2.3, sz + 1.9, Y0 + 0.035, high ? 0x3a2a3a : shade(sofa, 0.6), F.CARPET); up(d, sx - 2.0, sz - 1.6, sx + 2.0, sz + 1.6, Y0 + 0.04, high ? 0xcdbfa8 : 0xe6d6bd, F.CARPET);
+      const S = (x0, z0, x1, z1, bz) => { d.boxMM(x0, 0.28, z0, x1, 0.6, z1, sofa, F.CLOTH); d.boxMM(x0, 0.6, bz ? z1 - 0.26 : z0, x1, 1.05, bz ? z1 : z0 + 0.26, sofa, F.CLOTH); };
+      S(sx - 1.25, sz - 1.75, sx + 1.25, sz - 0.85, false); for (const s of [-1, 1]) d.boxMM(sx + s * 1.36 - 0.13, Y0, sz - 1.75, sx + s * 1.36 + 0.13, 0.82, sz - 0.85, shade(sofa, 0.9), F.CLOTH);
+      for (const s of [-0.6, 0.6]) d.boxMM(sx + s - 0.24, 0.6, sz - 1.5, sx + s + 0.24, 0.95, sz - 1.36, accent, F.CLOTH);
+      S(sx - 0.5, sz + 0.9, sx + 0.5, sz + 1.7, true);
+      d.cyl(sx, Y0, sz + 0.05, 0.1, 0.36, 8, GOLD, F.METAL); d.cyl(sx, 0.5, sz + 0.05, 0.62, 0.05, 20, high ? 0xf2ece2 : 0x8a5a3a, high ? F.STONE : F.WOOD); d.cyl(sx + 0.15, 0.55, sz + 0.1, 0.09, 0.2, 8, 0xf4f1ea); for (let i = 0; i < 5; i++) d.boxMM(sx + 0.05 + i * 0.05, 0.75, sz + 0.02 + (i % 2) * 0.12, sx + 0.09 + i * 0.05, 1.02 + (i % 3) * 0.08, sz + 0.06 + (i % 2) * 0.12, 0x3f8f3c, F.LEAF);
+    }
+    // a picture on the back wall, mailboxes, palms
+    const ax = R - 3.6; d.boxMM(ax - 1.5, 1.5, lz0 + 0.02, ax + 1.5, 3.5, lz0 + 0.07, high ? GOLD : 0x2a2a30, high ? F.METAL : 255);
+    const sun = [[0x3a1a5e, 0xff5fa2, 0xffb35a], [0x0f3a5a, 0x35c6b4, 0xfff0b0], [0x5a1a3a, 0xff8a4a, 0xffe08a]][Math.floor(r * 30) % 3];
+    for (let i = 0; i < 6; i++) fq(d, ax - 1.4, 1.6 + i * 0.3, ax + 1.4, 1.9 + i * 0.3, lz0 + 0.075, [sun[0], shade(sun[0], 1.5), sun[1], sun[1], sun[2], sun[1]][5 - i]);
+    d.cyl(ax + 0.3, 2.55, lz0 + 0.075, 0.42, 0.012, 20, 0xfff3c8, 255, 'z'); d.boxMM(ax - 0.9, 1.6, lz0 + 0.09, ax - 0.84, 2.7, lz0 + 0.1, 0x120a18); for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2; d.tri([ax - 0.87, 2.7, lz0 + 0.1], [ax - 0.87 + Math.cos(a) * 0.55, 2.62 + Math.sin(a) * 0.25, lz0 + 0.1], [ax - 0.87 + Math.cos(a + 0.4) * 0.4, 2.66 + Math.sin(a + 0.4) * 0.3, lz0 + 0.1], 0x120a18); }
+    if (!high) for (let i = 0; i < 6; i++) for (let j = 0; j < 4; j++) d.boxMM(L + 0.34, 0.95 + j * 0.34, lz0 + 5.4 + i * 0.5, L + 0.4, 1.25 + j * 0.34, lz0 + 5.86 + i * 0.5, [0xb9c0c7, 0xa9b0b7][(i + j) % 2], F.METAL);
+    for (const [x, z] of [[L + 1.1, f - 1.2], [R - 1.1, f - 1.2]]) potPalm(d, x, z, high ? 2.9 : 2.2);
+    // lamps
+    const cz = (lz0 + f) / 2;
+    if (high) { chandelier(d, 0, 3.7, cz, 1.3); for (const x of [L + W * 0.2, R - W * 0.2]) chandelier(d, x, 3.8, cz, 0.8); }
+    else for (const x of [-W * 0.28, 0, W * 0.28]) { d.boxMM(x - 0.02, 3.4, cz - 0.02, x + 0.02, LH, cz + 0.02, 0x1c1c1e); d.cyl(x, 3.02, cz, 0.34, 0.36, 16, 0xffe2b0, F.EMIT, 'y', 0.12); d.cyl(x, 3.36, cz, 0.13, 0.08, 12, accent); }
+    for (const s of [-1, 1]) d.boxMM(s > 0 ? R - 0.5 : L + 0.32, LH - 0.16, lz0 + 0.2, s > 0 ? R - 0.32 : L + 0.5, LH - 0.08, f - 0.6, 0xffe2b0, F.EMIT, { bottom: true });
+  });
+}

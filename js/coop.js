@@ -3,8 +3,8 @@
 //  * An open heist lobby lets you straight in (heists.js: 'askin').
 //  * Co-op missions: whoever started the mission runs it, enemies and all. Helpers get its objective, marker and
 //    timer on their own mission card, see the same enemies, send their hits back, and take half the pay at the end.
-import * as THREE from './three.js';
 import { G, bus, dist, clamp, escapeHtml } from './game.js';
+import { makeMarker } from './marker.js';
 import { Character } from './characters.js';
 import { MISSIONS } from './missions.js';
 
@@ -22,7 +22,7 @@ export class Coop {
     this.asked = null;       // { id, t }: waiting for an answer
     this.actT = 0; this.stT = 0; this.foeT = 0;
     this.list = [];          // the leader's enemies, as characters in my world
-    this.mark = new THREE.Mesh(G.missions.marker.geometry, G.missions.marker.material); this.mark.visible = false; scene.add(this.mark);
+    this.mark = makeMarker(scene);
     bus.on('missionComplete', (def) => this.finish(true, def));
     bus.on('missionFailed', (def, why) => this.finish(false, def, why));
     bus.on('missionStart', () => { if (this.lead) this.leave(); this.actT = 0; });

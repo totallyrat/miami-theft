@@ -6,9 +6,11 @@ import { GeoBuilder, F } from './models.js';
 import { MAT } from './render.js';
 import { UNIT_SIZE, poiToWorld } from './map.js';
 import { Character, randomPedLook } from './characters.js';
-import { text, textPx } from './archi.js';
+import { text, textPx, shade } from './archi.js';
+import { homeLobby, local } from './venues.js';
+import * as FN from './furniture.js';
 
-const LOBBY_H = 5, FLOOR_H = 3.5;
+const LOBBY_H = 5, FLOOR_H = 3.5, GOLDC = 0xc9a75a;
 export const LOOKS = [
   { id: 'male', name: 'Dude', model: 'male' },
   { id: 'female', name: 'Chica', model: 'female' },
@@ -61,7 +63,7 @@ export function buildHomeExterior(city, bd) {
   const high = H.tier === 'high';
   const b = city.B(H.cx, H.cz), d = city.D(H.cx, H.cz);
   const facade = high ? H.color : bd.col;
-  const wf = bd.kind === 'house' ? 255 : F.WIN;
+  const hk = H.id.length + H.id.charCodeAt(0) + H.id.charCodeAt(1), wf = bd.kind === 'house' ? 255 : high ? [F.CURTAIN, F.CURTAIN + 2, F.WIN + 5, F.CURTAIN + 1][hk % 4] : F.WIN + [6, 1, 3, 5][hk % 4];
   // shell: outward quads only, so the inside is see-through from the apartments
   const front = D / 2, back = -D / 2, L = -W / 2, R = W / 2;
   wquad(b, fr, R, back, L, back, y0, h, facade, wf);      // back
@@ -69,18 +71,10 @@ export function buildHomeExterior(city, bd) {
   wquad(b, fr, R, front, R, back, y0, h, facade, wf);     // right
   wquad(b, fr, L, front, R, front, LOBBY_H + y0, h, facade, wf); // front above the lobby
   wtop(b, fr, L, back, R, front, h, high ? 0x5d6168 : 0x6b6e73);
-  // lobby front: glass both sides of the door, lintel, canopy
+  // the front at street level and the lobby behind it
   const LD = H.LD = Math.min(14, D - 4);
-  wbox(b, fr, L + 0.3, front - 0.15, -2.4, front, y0, LOBBY_H + y0, 0x2a3b4d, F.EMIT);
-  wbox(b, fr, 2.4, front - 0.15, R - 0.3, front, y0, LOBBY_H + y0, 0x2a3b4d, F.EMIT);
-  wbox(b, fr, -2.4, front - 0.15, 2.4, front, 4.2, LOBBY_H + y0, high ? 0xc9a75a : 0xdedad2, high ? F.METAL : 255);
-  for (const lx of [L + 0.15, -2.5, 2.5, R - 0.15]) wbox(b, fr, lx - 0.15, front - 0.25, lx + 0.15, front + 0.05, y0, LOBBY_H + y0, high ? 0xc9a75a : 0x8d9096, F.METAL);
+  homeLobby(city, H, W, D, front - LD, LOBBY_H + y0);
   if (high) {
-    // entrance canopy on gold posts, planters, crown lights
-    wbox(b, fr, -4, front, 4, front + 4.5, 4.4, 4.7, 0x1c1c22);
-    wbox(b, fr, -4, front + 4.3, 4, front + 4.5, 4.2, 4.4, 0xffd27a, F.EMIT);
-    for (const lx of [-3.7, 3.7]) wbox(b, fr, lx - 0.12, front + 4.2, lx + 0.12, front + 4.45, y0, 4.4, 0xc9a75a, F.METAL);
-    for (const lx of [-6, 6]) { wbox(d, fr, lx - 0.8, front + 0.6, lx + 0.8, front + 2.2, y0, 0.8, 0x3a3f46); wbox(d, fr, lx - 0.6, front + 0.8, lx + 0.6, front + 2.0, 0.8, 1.6, 0x2f7d36); }
     const crown = [0x29f0ff, 0xff2fa0, 0xffd27a, 0xb05cff][H.id.length % 4];
     wbox(b, fr, L - 0.05, back - 0.05, R + 0.05, front + 0.05, h - 1.4, h - 0.9, crown, F.EMIT, { top: false, bottom: false });
     // glass balconies on the front for some swagger
@@ -99,19 +93,12 @@ export function buildHomeExterior(city, bd) {
   // garage portal
   if (H.garage) {
     const gx = R - 5;
-    wbox(b, fr, gx - 4.4, front - 0.05, gx + 4.4, front + 0.06, y0, 4.3, 0x111111);
-    for (let i = 0; i < 6; i++) wbox(b, fr, gx - 4.4 + i * 1.5, front + 0.06, gx - 3.65 + i * 1.5, front + 0.08, 4.3, 4.6, i % 2 ? 0x111111 : 0xffc107);
-    wbox(b, fr, gx + 2.8, front + 0.08, gx + 4.2, front + 0.15, 4.7, 6.1, 0x8f5cff, F.EMIT);
-    wbox(b, fr, gx + 3.2, front + 0.16, gx + 3.45, front + 0.18, 4.9, 5.9, 0xffffff, F.EMIT);
-    wbox(b, fr, gx + 3.2, front + 0.16, gx + 3.9, front + 0.18, 5.6, 5.9, 0xffffff, F.EMIT);
-    wbox(b, fr, gx + 3.65, front + 0.16, gx + 3.9, front + 0.18, 5.25, 5.9, 0xffffff, F.EMIT);
-    wbox(b, fr, gx + 3.2, front + 0.16, gx + 3.9, front + 0.18, 5.25, 5.45, 0xffffff, F.EMIT);
+    wbox(b, fr, gx - 4.4, front - 0.4, gx + 4.4, front + 0.06, y0, 4.3, 0x0d0d10);
+    for (let i = 0; i < 13; i++) wbox(d, fr, gx - 4.1, front + 0.06, gx + 4.1, front + 0.09, 0.3 + i * 0.3, 0.36 + i * 0.3, 0x2a2c33, F.METAL);
+    for (let i = 0; i < 16; i++) wbox(b, fr, gx - 4.4 + i * 0.55, front + 0.02, gx - 3.85 + i * 0.55, front + 0.12, 4.05, 4.3, i % 2 ? 0x111111 : 0xffc107);
+    local(d, fr, () => { d.boxMM(gx - 2.6, 4.4, front, gx + 2.6, 5.05, front + 0.1, 0x14101c); d.boxMM(gx - 2.5, 4.48, front + 0.1, gx - 1.95, 4.97, front + 0.13, 0x8f5cff, F.EMIT); text(d, 'P', gx - 2.22, 4.53, front + 0.14, 0.075, 0xffffff, F.EMIT); text(d, 'PARKING', gx + 0.35, 4.55, front + 0.12, 0.07, 0xffffff, F.EMIT); });
   }
-  // ----- the lobby inside (inward geometry)
   const lz0 = front - LD;
-  wtop(b, fr, L + 0.3, lz0, R - 0.3, front - 0.2, y0 + 0.02, high ? 0xe9e4da : 0xcfc8bb);
-  if (high) for (let lx = L + 1; lx < R - 1; lx += 4) for (let lz = lz0 + 1; lz < front - 1; lz += 4) if (((lx + lz) | 0) % 8 === 0) wtop(d, fr, lx, lz, lx + 2, lz + 2, y0 + 0.03, 0x2a2a30);
-  wbox(b, fr, L + 0.3, lz0, R - 0.3, front - 0.2, LOBBY_H + y0, LOBBY_H + y0 + 0.2, high ? 0xf4efe6 : 0xe6e2da, 255, { bottom: true, top: false });
   if (H.office) { // one big elevator with a real opening: the doors slide (offices.js), the cab is behind
     wbox(b, fr, L + 0.3, lz0 - 0.4, -1.05, lz0, y0, LOBBY_H + y0, 0x2b2f36); wbox(b, fr, 1.05, lz0 - 0.4, R - 0.3, lz0, y0, LOBBY_H + y0, 0x2b2f36);
     wbox(b, fr, -1.05, lz0 - 0.4, 1.05, lz0, 2.95 + y0, LOBBY_H + y0, 0x2b2f36);
@@ -120,27 +107,8 @@ export function buildHomeExterior(city, bd) {
     for (const s of [-1, 1]) wbox(b, fr, s * 1.05 - 0.1, lz0, s * 1.05 + 0.1, lz0 + 0.06, y0, 3.15 + y0, 0xc9a75a, F.METAL);
     wbox(b, fr, 1.4, lz0, 1.62, lz0 + 0.07, 1.15, 1.6, 0x1c1c22); wbox(b, fr, 1.46, lz0 + 0.07, 1.56, lz0 + 0.09, 1.3, 1.42, 0xffd23f, F.EMIT); // call button
     wbox(b, fr, -0.45, lz0, 0.45, lz0 + 0.06, 3.3 + y0, 3.65 + y0, 0x050505); wbox(b, fr, -0.35, lz0 + 0.06, 0.35, lz0 + 0.07, 3.36 + y0, 3.58 + y0, 0xff5a2a, F.EMIT);
-  } else wbox(b, fr, L + 0.3, lz0 - 0.4, R - 0.3, lz0, y0, LOBBY_H + y0, high ? 0x3a3f46 : 0xb8b2a6);       // back wall
-  wbox(b, fr, L, lz0, L + 0.3, front, y0, LOBBY_H + y0, high ? 0xd9d2c4 : 0xc9c4b8);                   // side walls
-  wbox(b, fr, R - 0.3, lz0, R, front, y0, LOBBY_H + y0, high ? 0xd9d2c4 : 0xc9c4b8);
-  // elevators on the back wall
-  for (const ex of H.office ? [] : [-1.6, 1.6]) {
-    wbox(b, fr, ex - 0.9, lz0, ex + 0.9, lz0 + 0.08, y0, 2.9, 0xb9c0c7, F.METAL);
-    wbox(b, fr, ex - 0.03, lz0 + 0.08, ex + 0.03, lz0 + 0.1, y0, 2.9, 0x6a6f74);
-    wbox(b, fr, ex - 0.3, lz0 + 0.08, ex + 0.3, lz0 + 0.1, 3.1, 3.4, 0xff5a2a, F.EMIT);
   }
-  if (!H.office) wbox(b, fr, 3.0, lz0 + 0.08, 3.3, lz0 + 0.1, 1.2, 1.6, 0xffd23f, F.EMIT);
-  // concierge desk + art + seating + chandelier + mailboxes
-  const dx = L + 4;
-  wbox(b, fr, dx - 1.8, lz0 + 3, dx + 1.8, lz0 + 3.9, y0, 1.1, high ? 0x1c1c22 : 0x8a5a3a);
-  wbox(b, fr, dx - 1.9, lz0 + 2.95, dx + 1.9, lz0 + 3.95, 1.1, 1.18, high ? 0xc9a75a : 0xeeeeee, high ? F.METAL : 255);
-  wbox(d, fr, dx - 0.4, lz0 + 3.3, dx + 0.1, lz0 + 3.6, 1.18, 1.5, 0x111111); wbox(d, fr, dx - 0.35, lz0 + 3.31, dx + 0.05, lz0 + 3.32, 1.22, 1.46, 0x3aa0ff, F.EMIT);
-  wbox(d, fr, R - 6, lz0 + 0.42, R - 2, lz0 + 0.45, 1.4, 3.6, [0xff5fa2, 0x29f0ff, 0xffd23f][H.id.length % 3], F.EMIT);
-  for (const lz of [front - 6, front - 3.2]) { wbox(d, fr, R - 4.5, lz, R - 1.2, lz + 1.1, y0, 0.55, high ? 0x2b2b33 : 0x6a4a3a); wbox(d, fr, R - 4.5, lz + 0.9, R - 1.2, lz + 1.1, 0.55, 1.0, high ? 0x2b2b33 : 0x6a4a3a); }
-  wbox(d, fr, R - 3.6, front - 4.6, R - 2.1, front - 3.8, y0, 0.45, 0xffffff);
-  for (const lx of [L + 1, R - 1]) { wbox(d, fr, lx - 0.45, front - 1.4, lx + 0.45, front - 0.5, y0, 0.7, 0x3a3f46); wbox(d, fr, lx - 0.5, front - 1.45, lx + 0.5, front - 0.45, 0.7, 2.2, 0x2f7d36); }
-  wbox(d, fr, -1.2, (lz0 + front) / 2 - 1.2, 1.2, (lz0 + front) / 2 + 1.2, LOBBY_H - 1.2, LOBBY_H - 0.2, 0xfff2cc, F.EMIT);
-  if (!high) for (let i = 0; i < 4; i++) for (let j = 0; j < 3; j++) wbox(d, fr, L + 0.3, lz0 + 6 + i * 0.7, L + 0.36, lz0 + 6.6 + i * 0.7, 1 + j * 0.5, 1.4 + j * 0.5, 0x9aa0a6, F.METAL);
+  const dx = L + 4; // the desk (homeLobby)
   // ----- colliders: hollow shell (so you can walk into the lobby; at height they're the outer walls)
   const hh = h + 3;
   wcol(city, fr, L, back, R, back + 0.6, -5, hh);
@@ -240,7 +208,6 @@ export class Homes {
     this.at = null;            // { home, key, floor }  where we are above street level
     this.club = null;
     this.dj = null;            // youtube id playing in UNDR
-    this.signs();
     const yb = document.getElementById('ytclose');
     if (yb) yb.addEventListener('click', () => this.stopDJ(true));
     bus.on('playerWasted', () => this.leaveAll());
@@ -250,22 +217,6 @@ export class Homes {
   owned(unitId) { return G.save.data.homes.owned.includes(unitId); }
   ownsIn(H) { return H.office ? !!(G.save.data.office && G.save.data.office.id === H.id) : H.units.some((u) => this.owned(u.id)); }
   member(H) { return G.save.data.homes.gyms.includes(H.id); }
-
-  // building name signs on the canopies (canvas textures)
-  signs() {
-    for (const H of this.homes) {
-      if (H.tier !== 'high') continue;
-      const c = document.createElement('canvas'); c.width = 512; c.height = 64;
-      const x = c.getContext('2d');
-      x.fillStyle = '#111'; x.fillRect(0, 0, 512, 64);
-      x.fillStyle = '#ffd27a'; x.font = 'bold 34px Georgia, serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
-      x.fillText(H.name.toUpperCase(), 256, 34);
-      const m = new THREE.Mesh(new THREE.PlaneGeometry(7.6, 0.95), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c) }));
-      const [wx, wz] = poiToWorld(frameOf(H), 0, H.D / 2 + 4.52);
-      m.position.set(wx, 4.55, wz); m.rotation.y = H.yaw;
-      this.scene.add(m);
-    }
-  }
 
   // ------------------------------------------------------------ per frame
   update(dt) {
@@ -615,87 +566,82 @@ function buildApartment(H, u, Y) {
   const rr = new Rng(u.id.length * 131 + Y);
   const lux = H.tier === 'high' || u.size === 'XL';
   const wallCol = lux ? 0xf2efe9 : 0xe6dccb, wood = lux ? 0x6b4a33 : 0x9a7a55;
-  // floor, rug, ceiling + lights
-  wtop(b, fr, x0, z0, x1, z1, Y + 0.01, wood);
+  const PI = Math.PI, sofaC = lux ? rr.pick([0xd9cfc0, 0x274a4a, 0x7a3a4a, 0x3a3f4a]) : rr.pick([0x2f6f78, 0xb5562f, 0xc79a3a, 0x4a5a78]), acc = rr.pick([0xff7ab8, 0xffb35a, 0x35c6b4, 0xf2c14e]), trim = lux ? GOLDC : 0x2a2a30;
+  // floor, ceiling + lights
+  wtop(b, fr, x0, z0, x1, z1, Y + 0.01, wood, F.WOOD);
   wbox(b, fr, x0, z0, x1, z1, Y + CH, Y + CH + 0.15, 0xfafafa, 255, { bottom: true, top: false });
   const lights = [];
-  for (let lx = x0 + 3; lx < x1 - 1; lx += 5) for (let lz = z0 + 3; lz < z1 - 1; lz += 5) { wbox(b, fr, lx - 0.4, lz - 0.4, lx + 0.4, lz + 0.4, Y + CH - 0.04, Y + CH, 0xfff6dd, F.EMIT, { bottom: true }); const [wx, wz] = W2(fr, lx, lz); lights.push(wx, Y + CH - 0.4, wz); }
+  for (let lx = x0 + 3; lx < x1 - 1; lx += 5) for (let lz = z0 + 3; lz < z1 - 1; lz += 5) { const [wx, wz] = W2(fr, lx, lz); for (const s of [-0.7, 0.7]) { const [qx, qz] = W2(fr, lx + s, lz); b.cyl(qx, Y + CH - 0.03, qz, 0.17, 0.03, 16, 0xffffff, F.METAL); b.cyl(qx, Y + CH - 0.035, qz, 0.13, 0.01, 14, 0xfff0d0, F.EMIT); } lights.push(wx, Y + CH - 0.4, wz); }
   // walls: right + front are always outside glass; penthouses are glass all round
   walls(b, g, fr, cols, x0, z0, x1, z1, Y, CH, { front: 'window', right: 'window', back: u.size === 'XL' ? 'window' : 'solid', left: u.size === 'XL' ? 'window' : 'solid' }, wallCol);
-  // private elevator in the back-left corner
   const ex = x0 + 1.6, ez = z0 + 0.2;
-  wbox(b, fr, ex - 0.9, ez, ex + 0.9, ez + 0.1, Y, Y + 2.6, 0xb9c0c7, F.METAL);
-  wbox(b, fr, ex - 0.05, ez + 0.1, ex + 0.05, ez + 0.12, Y, Y + 2.6, 0x6a6f74);
+  const kx0 = x0 + 3.2, kx1 = Math.min(x1 - 0.5, kx0 + Math.max(3.5, w * 0.35)), kw = kx1 - kx0;
+  const lz = z0 + d * 0.62, lx = x0 + Math.min(4.5, w * 0.35), bx = x1 - 2.4, bz = z1 - 3.0, wx = x1 - 0.5, bwx0 = x1 - 3.2, bwz1 = z0 + 3.0, XL = u.size === 'XL';
+  const bedC = rr.pick([0x2b4a6a, 0x8a3a4a, 0x3a6a5a, 0xc79a6a]), kc = lux ? { col: 0x23252c, upper: 0xe9e2d6, top: 0xf2ece2, splash: 0xe9e4dc } : { col: rr.pick([0x2f6f78, 0xe9e2d6, 0x6a8a6a]), upper: 0xf4f1ea, top: 0x8a6a48, splash: 0xffffff };
+  local(b, fr, () => {
+    // private elevator in the back-left corner
+    b.boxMM(ex - 1.08, Y, z0 + 0.2, ex + 1.08, Y + 2.78, z0 + 0.27, trim, F.METAL);
+    for (const s of [-1, 1]) b.boxMM(ex + (s < 0 ? -0.92 : 0.012), Y, z0 + 0.25, ex + (s < 0 ? -0.012 : 0.92), Y + 2.6, z0 + 0.31, 0xc3c9ce, F.METAL);
+    b.boxMM(ex + 1.2, Y + 1.1, z0 + 0.2, ex + 1.38, Y + 1.45, z0 + 0.24, 0x1c1c22); b.boxMM(ex + 1.26, Y + 1.24, z0 + 0.24, ex + 1.32, Y + 1.31, z0 + 0.25, 0xffd23f, F.EMIT);
+    // skirting + curtains in the window corners
+    if (!XL) { b.boxMM(x0, Y, z0 + 0.12, x1, Y + 0.12, z0 + 0.22, 0xffffff); b.boxMM(x0 + 0.12, Y, z0, x0 + 0.22, Y + 0.12, z1, 0xffffff); }
+    for (const [cx, cz, al] of [[x0 + 0.4, z1 - 0.32, 0], [x1 - 0.35, z1 - 0.32, 0], [x1 - 0.32, z1 - 0.5, 1]]) for (let i = 0; i < 7; i++) { const q = i * 0.1 * (cx > (x0 + x1) / 2 && !al ? -1 : 1) * (al ? -1 : 1); b.cyl(al ? cx + (i % 2) * 0.04 : cx + q, Y + 0.03, al ? cz + q : cz + (i % 2) * 0.04, 0.06, CH - 0.12, 7, i % 2 ? shade(lux ? 0xe9e2d6 : acc, 0.92) : lux ? 0xe9e2d6 : acc, F.CLOTH); }
+    // kitchen along the back wall
+    FN.kitchen(b, (kx0 + kx1) / 2, Y, z0 + 0.5, 0, kw, kc);
+    if (w >= 14) { // island + stools
+      const ix = (kx0 + kx1) / 2;
+      FN.rbox(b, ix - 1.35, Y, z0 + 2.36, ix + 1.35, Y + 0.9, z0 + 3.04, 0.02, kc.col, 255); FN.rbox(b, ix - 1.45, Y + 0.89, z0 + 2.25, ix + 1.45, Y + 0.95, z0 + 3.3, 0.015, kc.top, F.STONE);
+      for (let i = -1; i <= 1; i++) { FN.stool(b, ix + i * 0.85, Y, z0 + 3.6, 0.7, sofaC, trim); FN.pendant(b, ix + i * 0.85, Y + CH, z0 + 2.75, 1.0, trim, 0.17); }
+      b.cyl(ix - 0.9, Y + 0.95, z0 + 2.7, 0.17, 0.07, 16, 0xf4f1ea, 255, 'y', 0.22); for (let i = 0; i < 5; i++) b.sphere(ix - 0.9 + Math.cos(i * 1.3) * 0.09, Y + 1.03, z0 + 2.7 + Math.sin(i * 1.3) * 0.09, 0.05, 0.05, 0.05, 8, 6, [0xff8a2a, 0xffd23f][i % 2]);
+    }
+    // living room
+    FN.rug(b, (x0 + lx) / 2 + 0.6, Y + 0.012, lz + 0.2, 0, Math.max(3, lx - x0 - 0.4), 3.9, shade(acc, 0.55), lux ? 0xe0d5c4 : 0xe9dcc4);
+    FN.tvUnit(b, x0 + 0.32, Y, lz, PI / 2, { col: lux ? 0x3a281e : 0x8a6a48, tv: 2.0 });
+    FN.sofa(b, lx + 0.42, Y, lz + 0.05, -PI / 2, { w: 3.1, col: sofaC, pillow: acc, chaise: 1 });
+    FN.table(b, lx - 1.25, Y, lz - 0.2, 0, { round: true, w: 0.95, h: 0.36, col: lux ? 0xf2ece2 : 0x8a6a48, flag: lux ? F.STONE : F.WOOD, leg: trim });
+    b.boxMM(lx - 1.4, Y + 0.36, lz - 0.35, lx - 1.12, Y + 0.39, lz - 0.14, 0x3a5a8a); b.boxMM(lx - 1.38, Y + 0.39, lz - 0.33, lx - 1.14, Y + 0.41, lz - 0.16, acc); b.cyl(lx - 1.05, Y + 0.36, lz - 0.02, 0.05, 0.09, 10, 0xf4f1ea);
+    FN.armchair(b, lx - 1.35, Y, lz - 1.75, 0.25, { col: shade(acc, 0.85) }); FN.floorLamp(b, lx + 0.6, Y, lz - 1.85, PI * 0.75, trim);
+    if (!XL) { FN.shelf(b, x0 + 0.36, Y, z1 - 2.3, PI / 2, { w: 1.5, h: 2.1, col: lux ? 0x3a281e : 0x8a6a48, seed: rr.int(0, 9) }); FN.art(b, x0 + 0.21, Y + 1.25, z0 + d * 0.3, PI / 2, 1.3, 1.0, Math.floor(rr.range(0, 4))); }
+    FN.plant(b, x0 + 0.8, Y, z1 - 0.95, { kind: 2, h: 2.1 }); FN.plant(b, x1 - 0.75, Y, z1 - 1.0, { kind: 1, h: 1.2, pot: acc }); FN.plant(b, lx + 0.8, Y, lz + 1.95, { kind: 0, h: 1.4, pot: lux ? 0x23252c : 0xc9774a });
+    // dining table
+    if (w >= 12) {
+      const dx = x0 + w * 0.55, dz = z0 + Math.min(d * 0.35, 4.5) + (w >= 14 ? 1.1 : 0);
+      FN.table(b, dx, Y, dz, 0, { w: 2.2, d: 1.05, col: lux ? 0x3a281e : 0x9a7a55 });
+      for (const [cx, a] of [[-0.6, 0], [0.6, 0]]) { FN.chair(b, dx + cx, Y, dz - 0.72, a, sofaC); FN.chair(b, dx + cx, Y, dz + 0.72, a + PI, sofaC); }
+      FN.pendant(b, dx, Y + CH, dz, 1.15, acc, 0.32); b.cyl(dx, Y + 0.75, dz, 0.07, 0.2, 12, 0xf4f1ea, 255, 'y', 0.04); for (let i = 0; i < 5; i++) b.sphere(dx + Math.cos(i * 1.26) * 0.07, Y + 1.03 + (i % 2) * 0.05, dz + Math.sin(i * 1.26) * 0.07, 0.045, 0.045, 0.045, 7, 5, [0xff7ab8, 0xffffff][i % 2]);
+    }
+    // bedroom corner: a slatted screen behind the headboard
+    FN.rug(b, bx, Y + 0.012, bz + 0.3, 0, 3.4, 2.4, shade(bedC, 0.8), 0xe9e2d6);
+    FN.bed(b, bx, Y, bz - 0.1, 0, { col: bedC, throw: acc, frame: lux ? 0x3a281e : 0x8a6a48 });
+    for (const s of d > 10 ? [-1, 1] : [-1]) FN.nightstand(b, bx + s * 1.36, Y, bz - 0.95, 0, lux ? 0x3a281e : 0x8a6a48);
+    for (let i = 0; i < 22; i++) { const q = bx - 1.75 + i * 0.185; if (q < x1 - 1.2) b.boxMM(q, Y, bz - 1.52, q + 0.06, Y + 2.3, bz - 1.44, lux ? 0x3a281e : 0x9a7a55, F.WOOD); } b.boxMM(bx - 1.75, Y + 2.3, bz - 1.54, x1 - 1.2, Y + 2.36, bz - 1.42, lux ? 0x3a281e : 0x9a7a55, F.WOOD);
+    FN.wardrobe(b, wx, Y, z0 + 4.5, -PI / 2, 2.2, lux ? 0x3a3f4a : 0xe9e2d6);
+    // bathroom
+    b.boxMM(bwx0, Y, z0, bwx0 + 0.15, Y + CH, bwz1, wallCol, F.STUCCO); b.boxMM(bwx0, Y, bwz1 - 0.15, x1 - 1.4, Y + CH, bwz1, wallCol, F.STUCCO); b.boxMM(x1 - 1.4, Y + 2.2, bwz1 - 0.15, x1, Y + CH, bwz1, wallCol, F.STUCCO);
+    b.boxMM(x1 - 1.46, Y, bwz1 - 0.18, x1 - 1.38, Y + 2.24, bwz1 + 0.03, 0xffffff); b.boxMM(x1 - 1.4, Y + 2.16, bwz1 - 0.18, x1, Y + 2.24, bwz1 + 0.03, 0xffffff);
+    b.boxMM(bwx0 + 0.15, Y + 0.012, z0, x1, Y + 0.02, bwz1 - 0.15, 0xdfe4e2, F.STONE); FN.bathroom(b, bwx0 + 1.62, Y, z0 + 1.62, 0);
+    if (!XL && bwx0 - kx1 > 2.4) FN.art(b, (kx1 + bwx0) / 2, Y + 1.2, z0 + 0.21, 0, Math.min(1.6, bwx0 - kx1 - 0.8), 1.1, Math.floor(rr.range(0, 4)));
+    // penthouse extras: piano, pool table, bar cart
+    if (XL) {
+      const px = (x0 + x1) / 2, pz = (z0 + z1) / 2;
+      FN.piano(b, px - 2.4, Y, pz - 0.6, PI); FN.rug(b, px - 2.4, Y + 0.012, pz - 0.6, 0, 4.2, 4.2, 0x3a2a3a, 0xcdbfa8, true);
+      FN.poolTable(b, px + 2.4, Y, pz - 0.4, 0); FN.pendant(b, px + 1.9, Y + CH, pz - 0.4, 1.1, trim, 0.24); FN.pendant(b, px + 2.9, Y + CH, pz - 0.4, 1.1, trim, 0.24);
+      FN.barCart(b, x0 + 3, Y, z1 - 1.5, PI); FN.stool(b, x0 + 2.2, Y, z1 - 2.4, 0.72, sofaC, trim);
+    }
+  });
   spots.push({ k: 'elev', ...xz(fr, ex, ez + 1.3) });
-  // kitchen along the back wall
-  const kx0 = x0 + 3.2, kx1 = Math.min(x1 - 0.5, kx0 + Math.max(3.5, w * 0.35));
-  wbox(b, fr, kx0, z0 + 0.2, kx1, z0 + 0.85, Y, Y + 0.9, lux ? 0x1c1c22 : 0xf2f2f2);
-  wbox(b, fr, kx0, z0 + 0.15, kx1, z0 + 0.9, Y + 0.9, Y + 0.95, lux ? 0xe8e4dc : 0x5a5f66);
-  wbox(b, fr, kx0, z0 + 0.2, kx1, z0 + 0.6, Y + 1.7, Y + 2.4, lux ? 0x1c1c22 : 0xf2f2f2);
-  wbox(b, fr, kx0 + 0.6, z0 + 0.4, kx0 + 1.4, z0 + 0.8, Y + 0.95, Y + 0.97, 0x111111);
-  wbox(b, fr, kx1 - 0.9, z0 + 0.2, kx1, z0 + 0.9, Y, Y + 2.1, 0xc8ced6, F.METAL);
   spots.push({ k: 'fridge', ...xz(fr, kx1 - 0.45, z0 + 1.6) });
   cols.push(box2(fr, kx0, z0, kx1, z0 + 0.95, Y - 0.5, Y + 1));
-  if (w >= 14) { // island + stools
-    const ix = (kx0 + kx1) / 2;
-    wbox(b, fr, ix - 1.4, z0 + 2.3, ix + 1.4, z0 + 3.1, Y, Y + 0.95, lux ? 0xe8e4dc : 0x8a6a48);
-    for (let i = -1; i <= 1; i++) wbox(b, fr, ix + i * 0.9 - 0.2, z0 + 3.4, ix + i * 0.9 + 0.2, z0 + 3.8, Y, Y + 0.7, 0x222222);
-    cols.push(box2(fr, ix - 1.4, z0 + 2.3, ix + 1.4, z0 + 3.1, Y - 0.5, Y + 1));
-  }
-  // living room: sofa, coffee table, TV wall, rug, plants, art
-  const lz = z0 + d * 0.62, lx = x0 + Math.min(4.5, w * 0.35);
-  wtop(b, fr, x0 + 1, lz - 2.2, lx + 1.8, lz + 2.2, Y + 0.02, rr.pick([0x8a2b3a, 0x2b4a6a, 0xd9cbb0, 0x3a5a3a]));
-  wbox(b, fr, x0 + 0.25, lz - 1.6, x0 + 0.45, lz + 1.6, Y + 0.5, Y + 0.65, 0x111111);
-  wbox(b, fr, x0 + 0.3, lz - 1.3, x0 + 0.4, lz + 1.3, Y + 1.1, Y + 2.3, 0x101418);
-  wbox(b, fr, x0 + 0.4, lz - 1.25, x0 + 0.42, lz + 1.25, Y + 1.15, Y + 2.25, 0x2a5aa0, F.EMIT);
+  if (w >= 14) { const ix = (kx0 + kx1) / 2; cols.push(box2(fr, ix - 1.4, z0 + 2.3, ix + 1.4, z0 + 3.1, Y - 0.5, Y + 1)); }
   spots.push({ k: 'tv', ...xz(fr, x0 + 2, lz) });
-  const sc = lux ? 0xe9e4da : rr.pick([0x5a5f66, 0x7a4a3a, 0x2b4a6a]);
-  wbox(b, fr, lx, lz - 1.6, lx + 0.9, lz + 1.6, Y, Y + 0.45, sc); wbox(b, fr, lx + 0.6, lz - 1.6, lx + 0.9, lz + 1.6, Y + 0.45, Y + 0.95, sc);
-  wbox(b, fr, lx - 1.6, lz + 1.6, lx + 0.9, lz + 2.3, Y, Y + 0.45, sc);
-  wbox(b, fr, lx - 1.7, lz - 0.6, lx - 0.7, lz + 0.6, Y, Y + 0.4, lux ? 0xc9a75a : 0x6b4a33, lux ? F.METAL : 255);
-  cols.push(box2(fr, lx, lz - 1.6, lx + 0.9, lz + 2.3, Y - 0.5, Y + 0.9));
-  for (const [px, pz] of [[x0 + 0.8, z1 - 0.8], [x1 - 0.8, z1 - 0.8]]) { wbox(b, fr, px - 0.3, pz - 0.3, px + 0.3, pz + 0.3, Y, Y + 0.5, 0x3a3f46); wbox(b, fr, px - 0.45, pz - 0.45, px + 0.45, pz + 0.45, Y + 0.5, Y + 1.6, 0x2f7d36); }
-  // dining table
-  if (w >= 12) {
-    const dx = x0 + w * 0.55, dz = z0 + Math.min(d * 0.35, 4.5);
-    wbox(b, fr, dx - 1.1, dz - 0.6, dx + 1.1, dz + 0.6, Y + 0.72, Y + 0.78, lux ? 0x2b2b33 : 0x8a6a48);
-    wbox(b, fr, dx - 0.1, dz - 0.1, dx + 0.1, dz + 0.1, Y, Y + 0.72, 0x222222);
-    for (const [cx, cz] of [[-0.6, -0.9], [0.6, -0.9], [-0.6, 0.9], [0.6, 0.9]]) wbox(b, fr, dx + cx - 0.22, dz + cz - 0.22, dx + cx + 0.22, dz + cz + 0.22, Y, Y + 0.48, 0x333333);
-    cols.push(box2(fr, dx - 1.1, dz - 0.6, dx + 1.1, dz + 0.6, Y - 0.5, Y + 0.8));
-  }
-  // bedroom corner (front-right) + wardrobe + bathroom box (back-right)
-  const bx = x1 - 2.4, bz = z1 - 3.0;
-  const bed = rr.pick([0x2b4a6a, 0x8a2b3a, 0xf2f2f2, 0x3a5a3a]);
-  wbox(b, fr, bx - 1.1, bz - 1.2, bx + 1.1, bz + 1.0, Y, Y + 0.45, 0x2b2b33);
-  wbox(b, fr, bx - 1.05, bz - 1.15, bx + 1.05, bz + 0.95, Y + 0.45, Y + 0.65, 0xf4f4f4);
-  wbox(b, fr, bx - 1.06, bz - 0.4, bx + 1.06, bz + 0.96, Y + 0.6, Y + 0.7, bed);
-  wbox(b, fr, bx - 1.1, bz - 1.35, bx + 1.1, bz - 1.2, Y, Y + 1.2, 0x2b2b33);
-  wbox(b, fr, bx - 1.8, bz - 1.25, bx - 1.2, bz - 0.7, Y, Y + 0.55, 0x6b4a33); wbox(b, fr, bx - 1.62, bz - 1.1, bx - 1.38, bz - 0.9, Y + 0.55, Y + 0.85, 0xfff2cc, F.EMIT);
+  cols.push(box2(fr, lx, lz - 1.5, lx + 0.9, lz + 1.6, Y - 0.5, Y + 0.9)); cols.push(box2(fr, lx - 0.85, lz + 0.65, lx, lz + 1.6, Y - 0.5, Y + 0.5));
+  if (w >= 12) { const dx = x0 + w * 0.55, dz = z0 + Math.min(d * 0.35, 4.5) + (w >= 14 ? 1.1 : 0); cols.push(box2(fr, dx - 1.1, dz - 0.55, dx + 1.1, dz + 0.55, Y - 0.5, Y + 0.8)); }
   spots.push({ k: 'bed', ...xz(fr, bx - 1.7, bz + 0.4), lie: xz(fr, bx, bz + 0.85), yaw: H.yaw, r: 2.2 });
-  cols.push(box2(fr, bx - 1.1, bz - 1.35, bx + 1.1, bz + 1.0, Y - 0.5, Y + 0.7));
-  const wx = x1 - 0.5;
-  wbox(b, fr, wx - 0.45, z0 + 3.4, wx + 0.25, z0 + 5.6, Y, Y + 2.3, lux ? 0x1c1c22 : 0xd9cbb0);
-  wbox(b, fr, wx - 0.47, z0 + 4.48, wx - 0.45, z0 + 4.52, Y + 0.4, Y + 2.1, 0xc9a75a, F.METAL);
+  cols.push(box2(fr, bx - 1.1, bz - 1.35, bx + 1.1, bz + 1.0, Y - 0.5, Y + 0.7)); cols.push(box2(fr, bx - 1.75, bz - 1.55, x1 - 1.2, bz - 1.4, Y - 0.5, Y + 2.3));
   spots.push({ k: 'wardrobe', ...xz(fr, wx - 1.4, z0 + 4.5) });
   cols.push(box2(fr, wx - 0.45, z0 + 3.4, wx + 0.25, z0 + 5.6, Y - 0.5, Y + 2.3));
-  // bathroom
-  const bwx0 = x1 - 3.2, bwz1 = z0 + 3.0;
-  wbox(b, fr, bwx0, z0, bwx0 + 0.15, bwz1, Y, Y + CH, wallCol); wbox(b, fr, bwx0, bwz1 - 0.15, x1 - 1.4, bwz1, Y, Y + CH, wallCol);
-  wbox(b, fr, bwx0 + 0.3, z0 + 0.3, bwx0 + 1.1, z0 + 2.4, Y, Y + 0.55, 0xffffff);
-  wbox(b, fr, x1 - 0.8, z0 + 0.3, x1 - 0.3, z0 + 0.9, Y, Y + 0.45, 0xffffff);
-  wbox(b, fr, x1 - 0.35, z0 + 1.4, x1 - 0.25, z0 + 2.4, Y + 1.0, Y + 2.0, 0xd8dde3, F.METAL);
   cols.push(box2(fr, bwx0, z0, bwx0 + 0.15, bwz1, Y - 0.5, Y + CH)); cols.push(box2(fr, bwx0, bwz1 - 0.15, x1 - 1.4, bwz1, Y - 0.5, Y + CH));
-  // penthouse extras: piano, bar cart, pool table, art
-  if (u.size === 'XL') {
-    const px = (x0 + x1) / 2, pz = (z0 + z1) / 2;
-    wbox(b, fr, px - 3.4, pz - 1.3, px - 1.4, pz + 0.3, Y, Y + 1.0, 0x0a0a0c);
-    wbox(b, fr, px + 1.2, pz - 1.1, px + 3.6, pz + 0.3, Y + 0.75, Y + 0.85, 0x1f6b3a);
-    wbox(b, fr, px + 1.25, pz - 1.05, px + 3.55, pz + 0.25, Y, Y + 0.75, 0x4a2a1a);
-    cols.push(box2(fr, px - 3.4, pz - 1.3, px + 3.6, pz + 0.3, Y - 0.5, Y + 1));
-    for (let i = 0; i < 3; i++) wbox(b, fr, x0 + 4 + i * 3, z0 + 0.22, x0 + 6 + i * 3, z0 + 0.25, Y + 1.0, Y + 2.2, rr.pick([0xff5fa2, 0x29f0ff, 0xffd23f, 0xb05cff]), F.EMIT);
-    spots.push({ k: 'bar', ...xz(fr, x0 + 3, z1 - 2.5) });
-    wbox(b, fr, x0 + 2.4, z1 - 1.8, x0 + 3.6, z1 - 1.2, Y, Y + 0.9, 0xc9a75a, F.METAL);
-  }
+  if (XL) { const px = (x0 + x1) / 2, pz = (z0 + z1) / 2; cols.push(box2(fr, px - 3.2, pz - 1.5, px - 1.6, pz + 0.4, Y - 0.5, Y + 1)); cols.push(box2(fr, px + 1.1, pz - 1.15, px + 3.7, pz + 0.35, Y - 0.5, Y + 1)); spots.push({ k: 'bar', ...xz(fr, x0 + 3, z1 - 2.5) }); }
   const [cx0, cz0] = poiToWorld(fr, x0, z0), [cx1, cz1] = poiToWorld(fr, x1, z1);
   const spawn = poiToWorld(fr, ex, ez + 1.4);
   return { geo: b.build(), glassGeo: g.build(), cols, spots, lights, y: Y, spawn, spawnYaw: H.yaw, floorRef: { y: Y, x0: Math.min(cx0, cx1), x1: Math.max(cx0, cx1), z0: Math.min(cz0, cz1), z1: Math.max(cz0, cz1) } };

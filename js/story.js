@@ -2,8 +2,7 @@
 // Walk (or drive) up to it and Tony either FaceTimes you or meets you in person (a short cutscene), then the job starts.
 import * as THREE from './three.js';
 import { G, bus, dist, fmtMoney } from './game.js';
-import { GeoBuilder, F } from './models.js';
-import { MAT } from './render.js';
+import { makeMarker } from './marker.js';
 import { poiToWorld } from './map.js';
 import { GANG, REBA } from './stories.js';
 import { EQX } from './equalix.js';
@@ -36,12 +35,7 @@ class Storyline {
   constructor(cfg, scene) {
     Object.assign(this, cfg);
     this.armed = true; this.waitT = 0;
-    const b = new GeoBuilder();
-    b.cyl(0, 0, 0, 1.4, 0.3, 22, cfg.hex, F.EMIT, 'y', 1.4, false);
-    b.cyl(0, 0, 0, 0.16, 50, 6, cfg.hex, F.EMIT, 'y', 0.16, false);
-    this.marker = new THREE.Mesh(b.build(), MAT.liteDouble);
-    this.marker.visible = false;
-    scene.add(this.marker);
+    this.marker = makeMarker(scene, cfg.hex, cfg.hex);
     const c = document.createElement('canvas'); c.width = c.height = 128;
     const x = c.getContext('2d');
     x.fillStyle = cfg.color; x.beginPath(); x.arc(64, 64, 58, 0, Math.PI * 2); x.fill();
@@ -70,7 +64,7 @@ class Storyline {
     this.marker.visible = this.sprite.visible = show;
     if (!show) return;
     const y = Math.max(0, G.map.groundY(p.x, p.z));
-    const k = 1 + Math.sin(G.t * 3) * 0.08;
+    const k = 1.4 + Math.sin(G.t * 3) * 0.08;
     this.marker.position.set(p.x, y + 0.05, p.z); this.marker.scale.set(k, 1, k);
     this.sprite.position.set(p.x, y + 3.2 + Math.sin(G.t * 2) * 0.25, p.z);
     const P = G.player, pc = P.char;
