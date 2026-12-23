@@ -13,6 +13,7 @@ import { dressHome, dressRoof, FACE } from './towers.js';
 import * as FN from './furniture.js';
 import * as K from './inkit.js';
 import { gymRoom } from './gymkit.js';
+import { dressFlat, flatStyle } from './flats.js';
 
 const LOBBY_H = 5, FLOOR_H = 3.5, GOLDC = 0xc9a75a;
 export const LOOKS = [
@@ -221,7 +222,7 @@ export class Homes {
   openRealty(H) {
     const d = G.save.data;
     const units = H.units.map((u) => {
-      const sz = UNIT_SIZE[u.size] || [H.W - 1.2, H.D - 1.2];
+      const sz = UNIT_SIZE[u.size] || [Math.min(28, H.W - 1.2), Math.min(22, H.D - 1.2)];
       const area = Math.round(sz[0] * sz[1] * (u.size === 'XL' ? 1 : 1));
       const own = this.owned(u.id);
       return `<div class="vcard"><div class="vhead"><b>${escapeHtml(u.name)}</b><span class="cls">${SIZE_NAME[u.size]}</span></div>
@@ -530,30 +531,32 @@ function buildApartment(H, u, Y) {
   const fr = frameOf(H), b = K.begin(new GeoBuilder()), g = new GeoBuilder(), cols = [], spots = [];
   const R = H.W / 2 - 0.65, Fz = H.D / 2 - 0.65;
   let x0, x1, z0, z1;
-  if (u.size === 'XL') { x0 = -R; x1 = R; z0 = -Fz; z1 = Fz; }
+  if (u.size === 'XL') { x1 = R; z1 = Fz; x0 = Math.max(-R, R - 28); z0 = Math.max(-Fz, Fz - 22); }
   else { const [w, d] = UNIT_SIZE[u.size]; x1 = R; x0 = Math.max(-R, R - w); z1 = Fz; z0 = Math.max(-Fz, Fz - d); }
   const w = x1 - x0, d = z1 - z0, CH = 3.1;
   const rr = new Rng(u.id.length * 131 + Y);
   const lux = H.tier === 'high' || u.size === 'XL';
-  const wallCol = lux ? 0xf2efe9 : 0xe6dccb, wood = lux ? 0x6b4a33 : 0x9a7a55;
-  const PI = Math.PI, sofaC = lux ? rr.pick([0xd9cfc0, 0x274a4a, 0x7a3a4a, 0x3a3f4a]) : rr.pick([0x2f6f78, 0xb5562f, 0xc79a3a, 0x4a5a78]), acc = rr.pick([0xff7ab8, 0xffb35a, 0x35c6b4, 0xf2c14e]), trim = lux ? GOLDC : 0x2a2a30;
+  const st = flatStyle(H), wallCol = st.wall, WD = st.wood, backWin = u.size === 'XL' && z0 === -Fz, leftWin = u.size === 'XL' && x0 === -R; // (flats.js)
+  const PI = Math.PI, sofaC = st.sofa, acc = st.acc, trim = st.trim;
   // floor, ceiling + lights
-  wtop(b, fr, x0, z0, x1, z1, Y + 0.01, wood, F.WOOD);
+  wtop(b, fr, x0, z0, x1, z1, Y + 0.006, st.floor, st.floorF || F.WOOD);
   wbox(b, fr, x0, z0, x1, z1, Y + CH, Y + CH + 0.15, 0xfafafa, 255, { bottom: true, top: false });
   const lights = [];
   for (let lx = x0 + 3; lx < x1 - 1; lx += 5) for (let lz = z0 + 3; lz < z1 - 1; lz += 5) { const [wx, wz] = W2(fr, lx, lz); for (const s of [-0.7, 0.7]) { const [qx, qz] = W2(fr, lx + s, lz); b.cyl(qx, Y + CH - 0.03, qz, 0.17, 0.03, 16, 0xffffff, F.METAL); b.cyl(qx, Y + CH - 0.035, qz, 0.13, 0.01, 14, 0xfff0d0, F.EMIT); } lights.push(wx, Y + CH - 0.4, wz); }
   // walls: right + front are always outside glass; penthouses are glass all round
-  walls(b, g, fr, cols, x0, z0, x1, z1, Y, CH, { front: 'window', right: 'window', back: u.size === 'XL' ? 'window' : 'solid', left: u.size === 'XL' ? 'window' : 'solid' }, wallCol);
+  walls(b, g, fr, cols, x0, z0, x1, z1, Y, CH, { front: 'window', right: 'window', back: backWin ? 'window' : 'solid', left: leftWin ? 'window' : 'solid' }, wallCol);
   const ex = x0 + 1.6, ez = z0 + 0.2;
   const kx0 = x0 + 3.2, kx1 = Math.min(x1 - 0.5, kx0 + Math.max(3.5, w * 0.35)), kw = kx1 - kx0;
   const lz = z0 + d * 0.62, lx = x0 + Math.min(4.5, w * 0.35), bx = x1 - 2.4, bz = z1 - 3.0, wx = x1 - 0.5, bwx0 = x1 - 3.2, bwz1 = z0 + 3.0, XL = u.size === 'XL';
-  const bedC = rr.pick([0x2b4a6a, 0x8a3a4a, 0x3a6a5a, 0xc79a6a]), kc = lux ? { col: 0x23252c, upper: 0xe9e2d6, top: 0xf2ece2, splash: 0xe9e4dc } : { col: rr.pick([0x2f6f78, 0xe9e2d6, 0x6a8a6a]), upper: 0xf4f1ea, top: 0x8a6a48, splash: 0xffffff };
+  const bedC = rr.pick([K.shade(acc, 0.7), K.shade(sofaC, 0.75), 0x3a4a5a]), kc = st.kit;
+  let hit = [];
   local(b, fr, () => {
     // private elevator in the back-left corner
-    FN.at(b, ex, Y, z0 + 0.2, 0, () => K.elevator(b, { w: 1.84, h: 2.4, at: 'HOME', col: lux ? 0xd9b45a : 0xc3c9ce, frame: lux ? 0x2f2a2c : 0x8a8d92, lit: 0xffd23f }));
+    FN.at(b, ex, Y, z0 + 0.2, 0, () => K.elevator(b, { w: 1.84, h: 2.4, at: 'HOME', col: lux ? 0xd9b45a : 0xc3c9ce, frame: lux ? 0x2f2a2c : 0x8a8d92, lit: st.glow }));
+    FN.at(b, 0, Y, 0, 0, () => { hit = dressFlat(b, st, { x0, x1, z0, z1, CH, XL, lx, lz, kx0, kx1, bx, bz, bwx0, bwz1, solidBack: !backWin }); });
     // skirting + curtains in the window corners
     if (!XL) { b.boxMM(x0, Y, z0 + 0.12, x1, Y + 0.12, z0 + 0.22, 0xffffff); b.boxMM(x0 + 0.12, Y, z0, x0 + 0.22, Y + 0.12, z1, 0xffffff); }
-    for (const [cx, cz, al] of [[x0 + 0.4, z1 - 0.32, 0], [x1 - 0.35, z1 - 0.32, 0], [x1 - 0.32, z1 - 0.5, 1]]) for (let i = 0; i < 7; i++) { const q = i * 0.1 * (cx > (x0 + x1) / 2 && !al ? -1 : 1) * (al ? -1 : 1); b.cyl(al ? cx + (i % 2) * 0.04 : cx + q, Y + 0.03, al ? cz + q : cz + (i % 2) * 0.04, 0.06, CH - 0.12, 7, i % 2 ? shade(lux ? 0xe9e2d6 : acc, 0.92) : lux ? 0xe9e2d6 : acc, F.CLOTH); }
+    for (const [cx, cz, al] of [[x0 + 0.4, z1 - 0.32, 0], [x1 - 0.35, z1 - 0.32, 0], [x1 - 0.32, z1 - 0.5, 1]]) for (let i = 0; i < 7; i++) { const q = i * 0.1 * (cx > (x0 + x1) / 2 && !al ? -1 : 1) * (al ? -1 : 1); b.cyl(al ? cx + (i % 2) * 0.04 : cx + q, Y + 0.03, al ? cz + q : cz + (i % 2) * 0.04, 0.06, CH - 0.12, 7, i % 2 ? shade(st.curtain, 0.92) : st.curtain, F.CLOTH); }
     // kitchen along the back wall
     FN.kitchen(b, (kx0 + kx1) / 2, Y, z0 + 0.5, 0, kw, kc);
     if (w >= 14) { // island + stools
@@ -563,27 +566,27 @@ function buildApartment(H, u, Y) {
       b.cyl(ix - 0.9, Y + 0.95, z0 + 2.7, 0.17, 0.07, 16, 0xf4f1ea, 255, 'y', 0.22); for (let i = 0; i < 5; i++) b.sphere(ix - 0.9 + Math.cos(i * 1.3) * 0.09, Y + 1.03, z0 + 2.7 + Math.sin(i * 1.3) * 0.09, 0.05, 0.05, 0.05, 8, 6, [0xff8a2a, 0xffd23f][i % 2]);
     }
     // living room
-    FN.rug(b, (x0 + lx) / 2 + 0.6, Y + 0.012, lz + 0.2, 0, Math.max(3, lx - x0 - 0.4), 3.9, shade(acc, 0.55), lux ? 0xe0d5c4 : 0xe9dcc4);
-    FN.tvUnit(b, x0 + 0.32, Y, lz, PI / 2, { col: lux ? 0x3a281e : 0x8a6a48, tv: 2.0 });
+    FN.rug(b, (x0 + lx) / 2 + 0.6, Y + 0.012, lz + 0.2, 0, Math.max(3, lx - x0 - 0.4), 3.9, shade(acc, 0.55), shade(wallCol, 0.92));
+    FN.tvUnit(b, x0 + 0.47, Y, lz, PI / 2, { col: WD, tv: 2.0 });
     FN.sofa(b, lx + 0.42, Y, lz + 0.05, -PI / 2, { w: 3.1, col: sofaC, pillow: acc, chaise: 1 });
-    FN.table(b, lx - 1.25, Y, lz - 0.2, 0, { round: true, w: 0.95, h: 0.36, col: lux ? 0xf2ece2 : 0x8a6a48, flag: lux ? F.STONE : F.WOOD, leg: trim });
+    FN.table(b, lx - 1.25, Y, lz - 0.2, 0, { round: true, w: 0.95, h: 0.36, col: lux ? st.stone[0] : WD, flag: lux ? F.STONE : F.WOOD, leg: trim });
     b.boxMM(lx - 1.4, Y + 0.36, lz - 0.35, lx - 1.12, Y + 0.39, lz - 0.14, 0x3a5a8a); b.boxMM(lx - 1.38, Y + 0.39, lz - 0.33, lx - 1.14, Y + 0.41, lz - 0.16, acc); b.cyl(lx - 1.05, Y + 0.36, lz - 0.02, 0.05, 0.09, 10, 0xf4f1ea);
     FN.armchair(b, lx - 1.35, Y, lz - 1.75, 0.25, { col: shade(acc, 0.85) }); FN.floorLamp(b, lx + 0.6, Y, lz - 1.85, PI * 0.75, trim);
-    if (!XL) { FN.shelf(b, x0 + 0.36, Y, z1 - 2.3, PI / 2, { w: 1.5, h: 2.1, col: lux ? 0x3a281e : 0x8a6a48, seed: rr.int(0, 9) }); FN.art(b, x0 + 0.21, Y + 1.25, z0 + d * 0.3, PI / 2, 1.3, 1.0, Math.floor(rr.range(0, 4))); }
+    if (!XL) { FN.shelf(b, x0 + 0.36, Y, z1 - 2.3, PI / 2, { w: 1.5, h: 2.1, col: WD, seed: rr.int(0, 9) }); FN.art(b, x0 + 0.21, Y + 1.25, z0 + d * 0.3, PI / 2, 1.3, 1.0, Math.floor(rr.range(0, 4))); }
     FN.plant(b, x0 + 0.8, Y, z1 - 0.95, { kind: 2, h: 2.1 }); FN.plant(b, x1 - 0.75, Y, z1 - 1.0, { kind: 1, h: 1.2, pot: acc }); FN.plant(b, lx + 0.8, Y, lz + 1.95, { kind: 0, h: 1.4, pot: lux ? 0x23252c : 0xc9774a });
     // dining table
     if (w >= 12) {
       const dx = x0 + w * 0.55, dz = z0 + Math.min(d * 0.35, 4.5) + (w >= 14 ? 1.1 : 0);
-      FN.table(b, dx, Y, dz, 0, { w: 2.2, d: 1.05, col: lux ? 0x3a281e : 0x9a7a55 });
+      FN.table(b, dx, Y, dz, 0, { w: 2.2, d: 1.05, col: WD });
       for (const [cx, a] of [[-0.6, 0], [0.6, 0]]) { FN.chair(b, dx + cx, Y, dz - 0.72, a, sofaC); FN.chair(b, dx + cx, Y, dz + 0.72, a + PI, sofaC); }
       FN.pendant(b, dx, Y + CH, dz, 1.15, acc, 0.32); b.cyl(dx, Y + 0.75, dz, 0.07, 0.2, 12, 0xf4f1ea, 255, 'y', 0.04); for (let i = 0; i < 5; i++) b.sphere(dx + Math.cos(i * 1.26) * 0.07, Y + 1.03 + (i % 2) * 0.05, dz + Math.sin(i * 1.26) * 0.07, 0.045, 0.045, 0.045, 7, 5, [0xff7ab8, 0xffffff][i % 2]);
     }
     // bedroom corner: a slatted screen behind the headboard
     FN.rug(b, bx, Y + 0.012, bz + 0.3, 0, 3.4, 2.4, shade(bedC, 0.8), 0xe9e2d6);
-    FN.bed(b, bx, Y, bz - 0.1, 0, { col: bedC, throw: acc, frame: lux ? 0x3a281e : 0x8a6a48 });
-    for (const s of d > 10 ? [-1, 1] : [-1]) FN.nightstand(b, bx + s * 1.36, Y, bz - 0.95, 0, lux ? 0x3a281e : 0x8a6a48);
-    for (let i = 0; i < 22; i++) { const q = bx - 1.75 + i * 0.185; if (q < x1 - 1.2) b.boxMM(q, Y, bz - 1.52, q + 0.06, Y + 2.3, bz - 1.44, lux ? 0x3a281e : 0x9a7a55, F.WOOD); } b.boxMM(bx - 1.75, Y + 2.3, bz - 1.54, x1 - 1.2, Y + 2.36, bz - 1.42, lux ? 0x3a281e : 0x9a7a55, F.WOOD);
-    FN.wardrobe(b, wx, Y, z0 + 4.5, -PI / 2, 2.2, lux ? 0x3a3f4a : 0xe9e2d6);
+    FN.bed(b, bx, Y, bz - 0.1, 0, { col: bedC, throw: acc, frame: WD });
+    for (const s of d > 10 ? [-1, 1] : [-1]) FN.nightstand(b, bx + s * 1.36, Y, bz - 0.95, 0, WD);
+    for (let i = 0; i < 22; i++) { const q = bx - 1.75 + i * 0.185; if (q < x1 - 1.2) b.boxMM(q, Y, bz - 1.52, q + 0.06, Y + 2.3, bz - 1.44, WD, F.WOOD); } b.boxMM(bx - 1.75, Y + 2.3, bz - 1.54, x1 - 1.2, Y + 2.36, bz - 1.42, WD, F.WOOD);
+    FN.wardrobe(b, wx, Y, z0 + 4.5, -PI / 2, 2.2, shade(st.kit.col, 1.05));
     // bathroom
     b.boxMM(bwx0, Y, z0, bwx0 + 0.15, Y + CH, bwz1, wallCol, F.STUCCO); b.boxMM(bwx0, Y, bwz1 - 0.15, x1 - 1.4, Y + CH, bwz1, wallCol, F.STUCCO); b.boxMM(x1 - 1.4, Y + 2.2, bwz1 - 0.15, x1, Y + CH, bwz1, wallCol, F.STUCCO);
     b.boxMM(x1 - 1.46, Y, bwz1 - 0.18, x1 - 1.38, Y + 2.24, bwz1 + 0.03, 0xffffff); b.boxMM(x1 - 1.4, Y + 2.16, bwz1 - 0.18, x1, Y + 2.24, bwz1 + 0.03, 0xffffff);
@@ -610,6 +613,7 @@ function buildApartment(H, u, Y) {
   cols.push(box2(fr, wx - 0.45, z0 + 3.4, wx + 0.25, z0 + 5.6, Y - 0.5, Y + 2.3));
   cols.push(box2(fr, bwx0, z0, bwx0 + 0.15, bwz1, Y - 0.5, Y + CH)); cols.push(box2(fr, bwx0, bwz1 - 0.15, x1 - 1.4, bwz1, Y - 0.5, Y + CH));
   if (XL) { const px = (x0 + x1) / 2, pz = (z0 + z1) / 2; cols.push(box2(fr, px - 3.2, pz - 1.5, px - 1.6, pz + 0.4, Y - 0.5, Y + 1)); cols.push(box2(fr, px + 1.1, pz - 1.15, px + 3.7, pz + 0.35, Y - 0.5, Y + 1)); spots.push({ k: 'bar', ...xz(fr, x0 + 3, z1 - 2.5) }); }
+  for (const [a0, b0, a1, b1, h] of hit) cols.push(box2(fr, a0, b0, a1, b1, Y - 0.5, Y + h));
   const [cx0, cz0] = poiToWorld(fr, x0, z0), [cx1, cz1] = poiToWorld(fr, x1, z1);
   const spawn = poiToWorld(fr, ex, ez + 1.4);
   return { b, glassGeo: g.build(), cols, spots, lights, y: Y, spawn, spawnYaw: H.yaw, floorRef: { y: Y, x0: Math.min(cx0, cx1), x1: Math.max(cx0, cx1), z0: Math.min(cz0, cz1), z1: Math.max(cz0, cz1) } };
