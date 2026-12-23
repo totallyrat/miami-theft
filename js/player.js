@@ -773,6 +773,8 @@ export class Player {
     const g = lh ? lh.floor : fl ? fl.y : G.map.groundY(cx, cz);
     if (cy < g + 0.4) cy = g + 0.4;
     if (fl && !fl.open && cy > fl.y + 2.75) cy = fl.y + 2.75; // under the ceiling
+    const iz = this.interior;
+    if (iz && iz.ceil && !lh) { const top = iz.ceil(cx, cz) - 0.25; if (cy > top) cy = Math.max(top, g + 0.4); } // under the room's own ceiling
     if (lh && lh.ceil !== undefined && cy > lh.ceil) cy = Math.max(lh.ceil, g + 0.4); // under a base lift's blast doors
     // shake
     const sh = G.weapons.shake;

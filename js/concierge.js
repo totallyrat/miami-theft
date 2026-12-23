@@ -15,7 +15,7 @@ export class Concierge {
     const r = AIRPORT.runways[0];
     out.push({ id: 'mia', name: 'Miami International', x: r.x1 - 70, z: r.z, yaw: -Math.PI / 2 });
     const Bs = G.bases;
-    if (Bs) for (const B of Bs.list) if (B.strip && Bs.owned(B) && Bs.ups(B.id).includes('hangar')) out.push({ id: B.id, name: `${B.name} airstrip`, x: B.strip.pad[0] - 45, z: B.strip.pad[1], yaw: -Math.PI / 2 });
+    if (Bs) for (const B of Bs.list) if (B.strip && Bs.owned(B) && Bs.ups(B.id).includes('hangar')) out.push({ id: B.id, name: `${B.name} airstrip`, x: B.strip.pad[0] - 62, z: B.strip.pad[1], yaw: -Math.PI / 2 });
     return out;
   }
   nearestField() {

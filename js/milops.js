@@ -14,7 +14,7 @@ import { MAT } from './render.js';
 
 const NAME = 'Colonel Hayes';
 const OLIVE = 0x4b5a2c;
-const UP = 11, DROP = 4.6;                   // where the van starts in the lift shaft, how long the lift takes
+const UP = 15, DROP = 4.6;                   // where the van starts in the lift shaft, how long the lift takes
 const SUIT = [[0.32, 0.33, 0.36], [0.07, 0.07, 0.09]];   // the Colonel's grey suit, the aides' black ones
 const ss = (t) => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); };
 // a point on the nearest road (open ground, room for a car), or the spot itself out in the wild
@@ -299,7 +299,7 @@ export class MilOps {
       CS.cut(ps.x + 7.5, 1.4, ps.z - 4.5, ps.x, 1.3, ps.z);
       CS.glide(ps.x + 8.5, 1.6, ps.z - 3.5, ps.x + 2, 1.4, ps.z, 0.5);
       yield 0.5;
-      CS.walkTo(men[0], ox + 14, oz + 1.2, 1.5); CS.walkTo(men[1], ox + 13.2, oz - 0.6, 1.5); CS.walkTo(men[2], ox + 12.4, oz + 0.4, 1.5);
+      CS.walkTo(men[0], lx + 33, lz + 1.0, 1.5); CS.walkTo(men[1], lx + 32.2, lz - 0.6, 1.5); CS.walkTo(men[2], lx + 31.4, lz + 0.4, 1.5);
       men[0].pose.reach = 0.3;
       yield 2.6;
       // shot 4 (cut): the planning room, the Colonel puts the case on the table

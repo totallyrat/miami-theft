@@ -95,7 +95,7 @@ export class Minimap {
     x.fillStyle = '#0d5f7a'; x.fillRect(0, 0, W, H);
     for (const L of m.wild || []) rect(L, '#3f6b3a');
     for (const L of m.land) rect(L, '#2b2e35');
-    for (const B of m.bases || []) { x.fillStyle = '#5c5a4e'; x.fillRect(X(B.x - 34), Z(B.z - 34), 68 * S, 68 * S); }
+    for (const B of m.bases || []) { x.fillStyle = '#5c5a4e'; x.fillRect(X(B.x - 42), Z(B.z - 42), 84 * S, 84 * S); }
     // Cutler Point Port + Cayo Negro (Andresk's island)
     if (m.port) { const P = m.port; rect({ x0: P.x0, z0: P.z0, x1: 140, z1: P.z1 }, '#5d6068'); for (const r of P.piers) rect(r, '#8f96a1'); }
     if (m.island) {

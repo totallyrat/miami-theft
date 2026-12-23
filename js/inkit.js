@@ -177,3 +177,7 @@ export function gunWall(b, w = 2.2, y = 0.95) { // a pegboard with the toys on i
 }
 export function vaultWheel(b, x, y, z, r, n = 5, c = 0xd0d4da) { b.cyl(x, y, z, r * 0.22, 0.16, 18, c, F.METAL, 'z'); for (let i = 0; i < n; i++) { b.push(new THREE.Matrix4().makeTranslation(x, y, z + 0.1).multiply(new THREE.Matrix4().makeRotationZ(i / n * Math.PI * 2))); b.boxMM(-0.028, 0, -0.028, 0.028, r, 0.028, c, F.METAL); b.sphere(0, r, 0, 0.075, 0.075, 0.075, 10, 7, GOLD, F.METAL); b.pop(); } }
 export { text, textPx, shade };
+
+// clear glass you can really see through (F.GLASS is a mirror of the city, for windows from outside)
+let GM = null;
+export const glassMat = () => (GM = GM || new THREE.MeshBasicMaterial({ color: 0xbfe6ff, transparent: true, opacity: 0.15, depthWrite: false, side: THREE.DoubleSide }));

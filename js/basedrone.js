@@ -29,7 +29,7 @@ export class BaseDrone {
     this.mesh = new THREE.Mesh(droneGeo(), MAT.city);
     this.mesh.scale.setScalar(1.6);
     G.R.scene.add(this.mesh);
-    this.x = B.x; this.z = B.z; this.y = -5; this.vx = this.vz = this.vy = 0;
+    this.x = B.x; this.z = B.z; this.y = 0.6; this.vx = this.vz = this.vy = 0;
     this.yaw = G.player.camYaw || 0; this.pitch = 0.25; this.tilt = 0; this.roll = 0;
     this.battery = BATTERY; this.t = 0; this.out = false;
     this.hud = document.createElement('div'); this.hud.id = 'dronehud';

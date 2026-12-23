@@ -49,6 +49,7 @@ import { AirRaces } from './airrace.js';
 import { Heists } from './heists.js';
 import { Admin } from './admin.js';
 import { Bases } from './bases.js';
+import { Doors } from './doors.js';
 import { MilOps } from './milops.js';
 import { Ride } from './ride.js';
 import { QuickBuck } from './quickbuck.js';
@@ -170,6 +171,7 @@ async function boot() {
   G.races = new Races(R.scene);
   G.groups = new Groups();
   G.airRaces = new AirRaces(R.scene);
+  G.doors = new Doors(R.scene);
   G.bases = new Bases(R.scene);
   G.autoland = new AutoLand();
   G.elevator = new Elevator(R.scene);
@@ -406,6 +408,7 @@ function frame(now) {
     G.groups.update(dt);
     G.airRaces.update(dt);
     G.bases.update(dt);
+    G.doors.update(dt);
     G.autoland.update();
     G.elevator.update(dt);
     G.heists.update(dt);

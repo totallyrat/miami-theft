@@ -101,7 +101,7 @@ export class Groups {
     for (const m of g.members) go(m.uid);
     if (alsoUid) go(alsoUid);
   }
-  hello(netId, ask) { if (G.net && G.net.connected) G.net.send({ t: 'whoami', to: netId, uid: this.myUid(), name: this.myName(), ask: ask ? 1 : 0 }); }
+  hello(netId, ask) { if (G.net && G.net.connected) G.net.send({ t: 'whoami', to: netId, uid: this.myUid(), name: this.myName(), bs: G.save.data.bases || [], ask: ask ? 1 : 0 }); }
   syncTo(netId, g) { this.send(netId, g.id, 'sync', { g: this.meta(g), msgs: g.msgs.slice(-SYNC_MSGS) }); }
 
   onNet(m) {
@@ -136,6 +136,7 @@ export class Groups {
     const uid = clip(m.uid, 40), name = clip(m.name, 20);
     if (!uid || uid === this.myUid()) return; // (a second tab on the same save isn't somebody else)
     this.peers.set(from, { uid, name });
+    if (this.list.some((g) => this.has(g, uid))) { const d = G.save.data; d.gangBases = d.gangBases || {}; d.gangBases[uid] = Array.isArray(m.bs) ? m.bs.slice(0, 4).map((x) => clip(x, 12)) : []; } // (whose bunker gates open for us)
     if (m.ask) this.hello(from, false);
     for (const g of this.list) {
       if (!this.has(g, uid) || !this.isMember(g.id)) continue;

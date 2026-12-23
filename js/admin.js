@@ -250,7 +250,7 @@ export class Admin {
     if (what === 'gyms' || what === 'all') for (const h of G.map.homes) if (h.gym && !d.homes.gyms.includes(h.id)) { d.homes.gyms.push(h.id); n++; }
     if (what === 'hangars' || what === 'all') { d.hangars = d.hangars || []; for (const h of AIRPORT.hangars) if (!d.hangars.includes(h.id)) { d.hangars.push(h.id); n++; bus.emit('hangarBought', h.id); } }
     if (what === 'warehouses' || what === 'all') { d.warehouses = d.warehouses || []; for (const w of G.map.pois) if (w.type === 'warehouse' && !d.warehouses.includes(w.id)) { d.warehouses.push(w.id); n++; } }
-    if (what === 'bases' || what === 'all') { d.bases = d.bases || []; for (const B of G.map.bases || []) if (!d.bases.includes(B.id)) { d.bases.push(B.id); n++; } }
+    if (what === 'bases' || what === 'all') { d.bases = d.bases || []; for (const B of G.map.bases || []) if (!d.bases.includes(B.id)) { d.bases.push(B.id); n++; } bus.emit('basesChanged'); }
     if (what === 'baseups' || what === 'all') {
       d.baseUps = d.baseUps || {};
       for (const B of G.map.bases || []) {

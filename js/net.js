@@ -235,7 +235,7 @@ export class Net {
       case 'leave': { const r = this.remotes.get(m.id); if (r) G.ui.toast(`🌐 ${r.name} left`); if (G.groups) G.groups.onLeave(m.id); this.removeRemote(m.id); bus.emit('netChanged'); break; }
       case 'whoami': case 'grp': if (G.groups) G.groups.onNet(m); break;
       case 'st': this.onState(m); break;
-      case 'look': { const r = this.remotes.get(m.id); if (r && m.look) { const L = m.look; r.char.setModel(L.model || 'male'); r.char.paint = L.shirt; r.char.paint2 = L.pants; r.char.skin = L.skin; r.char.hat = L.hat || null; } break; }
+      case 'look': { const r = this.remotes.get(m.id); if (r && m.look) { const L = r.look = m.look; r.char.setModel(L.model || 'male'); r.char.paint = L.shirt; r.char.paint2 = L.pants; r.char.skin = L.skin; r.char.hat = L.hat || null; } break; }
       case 'name': { const r = this.remotes.get(m.id); if (r) { r.name = m.name; this.refreshGangColors(); } break; }
       case 'heist': if (G.heists) G.heists.onNet(m); break;
       case 'air': if (G.airRaces) G.airRaces.onNet(m); break;

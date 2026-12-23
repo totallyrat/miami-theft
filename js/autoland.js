@@ -34,7 +34,7 @@ export class AutoLand {
     const CS = G.cutscene, self = this;
     if (this.run || CS.active || !this.can(v) || G.player.char.vehicle !== v) return;
     const st = B.strip, d = [Math.sin(st.yaw), Math.cos(st.yaw)], L = [d[1], -d[0]], pad = st.pad;
-    const TD = [pad[0] + d[0] * 31, pad[1] + d[1] * 31];
+    const TD = [pad[0] + d[0] * 66, pad[1] + d[1] * 66];
     const runLen = Math.abs(d[0]) > Math.abs(d[1]) ? (d[0] < 0 ? TD[0] - st.x0 : st.x1 - TD[0]) : (d[1] < 0 ? TD[1] - st.z0 : st.z1 - TD[1]);
     const R = this.run = { B, v, st, d, L, TD, pad, runLen, gy: Math.max(0, G.map.groundY(TD[0], TD[1])) };
     v.frozen = true; v.auto = null;

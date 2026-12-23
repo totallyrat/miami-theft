@@ -1,64 +1,36 @@
 // Underground Bases: two compounds out in the Everglades and South Dade (Dark Estates → Bases).
-// Drive or walk onto the round lift and ride it down: the platform sinks into the shaft with you on it, the camera
-// closes in and follows you all the way, the blast doors slide shut overhead, and you come down through the
-// ceiling of your own base. Everyone who owns the same base has their own copy of it: friends standing on the lift (or sitting in
-// your car) ride down with you and pick whose base they end up in. The lift takes you back up the same way.
-// Underneath: the lift bay, a garage for 5 cars, a workshop and the conference room with the planning board
-// (the Government Raid and the Military Ops storyline). Upgrades (Dark Estates) open the doors to more:
-// a Living Area, a Gym, the Drone Room, the Underground Hangar (with a plane lift up to the base's own
-// airstrip) and Tunnel Access (a rail cart into the old service tunnels: one-way rides to spots around Miami).
+// Drive, walk or taxi onto the one huge round lift and ride it down: the platform sinks into the shaft with you on it,
+// the blast doors slide shut overhead, and you come down through the ceiling of your own hangar (baseinside.js has the
+// rooms). Cars park up on the gallery behind the lift, aircraft around it. Everyone who owns the same base has their own
+// copy of it: friends standing on the lift (or sitting in your car) ride down with you and pick whose base they end up
+// in. The gates in the fence only open for owners and for people whose gang has an owner in it.
+// Upgrades (Dark Estates) open the rooms along the corridor (Living Area, Gym, Drone Room, Tunnel Access) or fill the
+// aircraft stands and unlock the taxiway to the base's own airstrip.
 import * as THREE from './three.js';
 import { G, bus, dist, clamp, fmtMoney, escapeHtml } from './game.js';
-import { GeoBuilder, F } from './models.js';
 import { MAT, U } from './render.js';
-import { BASES } from './map.js';
-import { text, textPx } from './archi.js';
+import { BASES, BASE_R } from './map.js';
 import { VEH } from './vehicles.js';
 import { BaseDrone } from './basedrone.js';
+import { Character } from './characters.js';
+import { buildInterior, liftDisc, hatchLeaf, LIFT_R, S, LT, LD, CAP, TUN } from './baseinside.js';
 
-const W = 72, D = 46, H = 7, LIFT = [-26, 0], LIFT_R = 7, SHAFT_R = LIFT_R + 1.2, BAYS = [-14.5, -7.75, -1, 5.75, 12.5], CAP = 5;
-const ORANGE = 0xff8a1f, TEAL = 0x29f0ff, STEEL = 0x5a5f66, CONC = 0x8a877f, YEL = 0xffd23f;
-const S = 7, RIDE_T = 6.2, UP_H = 12.6;          // the surface half of a lift ride travels S metres; the base's shaft above its ceiling
-// the main lift as one continuous drop: S metres down the surface shaft, then LT metres down the base's shaft (from
-// high up above its ceiling to the floor). The two shafts are identical where they meet, so the swap is invisible
-const LT = 12, LD = S + LT;
-const PS = 8, PLANE_T = 6.4;                     // the plane lift: travel per half, ride time
-const HG = { x0: -96.4, x1: -36.8, z0: -30, z1: 30, h: 12, lift: [-70, -10], half: 11 };
-const TUN = { x0: -36, x1: -14, z0: -36, z1: -23.4, track: -31, cart: [-26, -31], end: 70, T: 4.2 };
-const WING = { z0: D / 2 + 0.4, z1: D / 2 + 22.4 };
-// openings in the main hall's walls: shut (a steel panel with a sign) until that upgrade is installed
-const DOORS = {
-  living: { wall: 'S', a: -33, b: -29, label: 'LIVING AREA' }, gym: { wall: 'S', a: -5, b: -1, label: 'GYM' }, drone: { wall: 'S', a: 31, b: 35, label: 'DRONE ROOM' },
-  hangar: { wall: 'W', a: 11, b: 21, label: 'HANGAR' }, tunnel: { wall: 'N', a: -33, b: -29, label: 'TUNNELS' },
-};
+const RIDE_T = 6.4;                              // one lift ride: S metres down the surface shaft, LT metres down the base's
 export const UPGRADES = [
   { id: 'living', name: 'Living Area', icon: '🛋️', price: 180000, desc: 'Bed (sleep till morning, full health), wardrobe, kitchen, a lounge with a stereo.' },
   { id: 'gym', name: 'Gym', icon: '🏋️', price: 140000, desc: 'Treadmills, benches, bags and weights: train strength and stamina for free.' },
   { id: 'drone', name: 'Drone Room', icon: '🛸', price: 350000, desc: 'Fly recon drones out of the lift shaft and all over Miami from the consoles.' },
-  { id: 'hangar', name: 'Underground Hangar', icon: '🛩️', price: 900000, desc: 'Three planes and a plane lift up to the base\'s own private airstrip.' },
+  { id: 'hangar', name: 'Aircraft Stands', icon: '🛩️', price: 900000, desc: 'Three planes around the lift, three stands for your own, and the taxiway to the base\'s private airstrip.' },
   { id: 'tunnel', name: 'Tunnel Access', icon: '🚇', price: 500000, desc: 'A rail cart into the old service tunnels: fast travel to spots around Miami. One way only.' },
 ];
-const PLANES = [{ type: 'stunt', x: -88, z: 18 }, { type: 'cessna', x: -73, z: 18 }, { type: 'jet', x: -52, z: 18 }];
-// two more bays for planes of your own (anything you fly down the plane lift that isn't one of the three above)
 const HELI_BUY = 950000;
-const MYPARK = [{ x: -89, z: -14 }, { x: -48, z: -14 }];
+const MYPARK = 3; // stands for planes of your own
 // what a broker pays for one of yours (the Halcyon: half what it cost)
 const PLANE_SELL = { cessna: 60000, stunt: 90000, jet: 400000 };
 // where the tunnels come out (snapped to the nearest sidewalk; named after the district they're in)
 const STOPS = [[-160, 500], [110, 150], [1000, 60], [-325, -665], [-110, 720], [470, 410], [-640, -300], [-1000, -430], [790, 110]];
 
 const ss = (u) => { u = clamp(u, 0, 1); return u * u * (3 - 2 * u); };
-// where the two platforms are at time u of a ride (dir -1: down into the base, +1: up to the surface).
-// Every ride moves both, so everyone sees them: the surface one sinks with the riders and comes back up empty,
-// the base's one goes up its shaft to fetch them and brings them down (and the other way round going up).
-export function surfY(dir, u, s = S) {
-  if (dir < 0) return u <= 0.5 ? -2 * s * ss(u) : -s * (1 - ss((u - 0.75) / 0.5));
-  return u <= 0.5 ? -s * ss(u * 2) : -2 * s + 2 * s * ss(u);
-}
-export function innY(dir, u, s = S) {
-  if (dir < 0) return u <= 0.5 ? s * ss(u * 2) : 2 * s - 2 * s * ss(u);
-  return u <= 0.5 ? 2 * s * ss(u) : s * (1 - ss((u - 0.75) / 0.5));
-}
 // the main lift: riders follow one eased curve over the whole LD-metre drop and change shafts at the depth where
 // the two match (same speed either side). The empty platform at the other end fetches / goes home around them.
 const invSS = (y) => { let a = 0, b = 1; for (let i = 0; i < 30; i++) { const m = (a + b) / 2; if (ss(m) < y) a = m; else b = m; } return (a + b) / 2; };
@@ -71,40 +43,6 @@ export function liftInnY(dir, u) {
   if (dir < 0) return u <= SWAP_DN ? LT * ss(u / SWAP_DN) : LD - LD * ss(u);
   return u <= SWAP_UP ? LD * ss(u) : LT * (1 - ss((u - 0.75) / 0.5));
 }
-// [from, to] intervals of a0..a1 that aren't in any gap
-function segs(a0, a1, gaps) {
-  const out = [];
-  let at = a0;
-  for (const [g0, g1] of gaps.slice().sort((p, q) => p[0] - q[0])) { if (g0 > at) out.push([at, g0]); at = Math.max(at, g1); }
-  if (at < a1) out.push([at, a1]);
-  return out;
-}
-
-function liftDisc(r, col) {
-  const b = new GeoBuilder(), N = 28;
-  for (let k = 0; k < N; k++) {
-    const a0 = k / N * Math.PI * 2, a1 = (k + 1) / N * Math.PI * 2;
-    b.tri([0, 0.12, 0], [Math.cos(a1) * r, 0.12, Math.sin(a1) * r], [Math.cos(a0) * r, 0.12, Math.sin(a0) * r], col);
-    b.tri([0, 0.13, 0], [Math.cos(a1) * r * 0.25, 0.13, Math.sin(a1) * r * 0.25], [Math.cos(a0) * r * 0.25, 0.13, Math.sin(a0) * r * 0.25], k % 2 ? 0x111111 : YEL, F.EMIT);
-    b.quad([Math.cos(a0) * r, 0.12, Math.sin(a0) * r], [Math.cos(a1) * r, 0.12, Math.sin(a1) * r], [Math.cos(a1) * r, -2, Math.sin(a1) * r], [Math.cos(a0) * r, -2, Math.sin(a0) * r], 0x3a3d42);
-    // underside, so it reads as a platform when it's above you in the shaft
-    b.tri([0, -2, 0], [Math.cos(a0) * r, -2, Math.sin(a0) * r], [Math.cos(a1) * r, -2, Math.sin(a1) * r], 0x2a2c30);
-  }
-  for (let k = 0; k < 8; k++) { const a = k / 8 * Math.PI * 2; b.box(Math.cos(a) * r * 0.62, 0.12, Math.sin(a) * r * 0.62, 0.5, 0.03, 0.5, 0x2a2d33); }
-  return b.build();
-}
-// the blast doors over the lift shaft: two steel leaves that slide shut over the riders on the way down (and
-// open again on the way up). side: -1 / +1, the leaf's half. Hazard stripes along the seam on top, a lit seam below.
-function hatchLeaf(side) {
-  const b = new GeoBuilder(), L = 7.9, Z = 7.9;
-  const bx = (x0, y0, z0, x1, y1, z1, c, f = 255) => b.boxMM(Math.min(x0, x1), y0, Math.min(z0, z1), Math.max(x0, x1), y1, Math.max(z0, z1), c, f, { bottom: true });
-  bx(0, -0.36, -Z, side * L, -0.06, Z, 0x4a4e55, F.METAL);
-  for (let k = 0; k < 16; k++) { const z0 = -Z + k * (2 * Z / 16); bx(side * 0.02, -0.06, z0, side * 0.9, -0.03, z0 + 2 * Z / 16, k % 2 ? 0x111111 : YEL, F.EMIT); }
-  for (const x of [2.6, 5.2]) bx(side * (x - 0.08), -0.06, -Z + 0.4, side * (x + 0.08), -0.04, Z - 0.4, 0x3a3d42);
-  bx(side * 0.02, -0.39, -Z, side * 0.3, -0.36, Z, 0xff8a1f, F.EMIT); // the seam strip you see from under it
-  bx(side * 0.3, -0.38, -Z, side * L, -0.36, Z, 0x22252a);
-  return b.build();
-}
 // how shut the surface blast doors are at time u of a ride (0 open .. 1 shut). Down: they close over you once
 // the platform is deep enough, and open again for the empty platform coming back up. Up: they close behind the
 // platform going down to fetch you and open as you come up.
@@ -112,279 +50,22 @@ export function hatchShut(dir, u) {
   if (dir < 0) return u < 0.75 ? ss((u - (SWAP_DN - 0.15)) / 0.12) : 1 - ss((u - 0.78) / 0.14);
   return u < SWAP_UP ? ss((u - 0.3) / 0.2) : 1 - ss((u - (SWAP_UP + 0.03)) / 0.16);
 }
-// the plane lift: a big square platform with a hazard edge
-export function liftSquare(h) {
-  const b = new GeoBuilder();
-  b.boxMM(-h, -1.6, -h, h, 0.1, h, 0x7a7f86, F.METAL, { bottom: true });
-  for (let k = 0; k < 16; k++) {
-    const t0 = -h + k * (2 * h / 16), t1 = t0 + 2 * h / 16, c = k % 2 ? 0x111111 : YEL;
-    b.boxMM(t0, 0.1, -h, t1, 0.13, -h + 0.6, c, F.EMIT); b.boxMM(t0, 0.1, h - 0.6, t1, 0.13, h, c, F.EMIT);
-    b.boxMM(-h, 0.1, t0, -h + 0.6, 0.13, t1, c, F.EMIT); b.boxMM(h - 0.6, 0.1, t0, h, 0.13, t1, c, F.EMIT);
-  }
-  for (const s of [-1, 1]) b.boxMM(-0.15 + s * 4, 0.1, -h + 1, 0.15 + s * 4, 0.12, h - 1, 0xf2f2f2);
-  return b.build();
-}
-
-function buildInterior(scene, ox, oz, name) {
-  const b = new GeoBuilder();
-  const bx = (x0, z0, x1, z1, y0, y1, col, flag = 255, o, bb = b) => bb.boxMM(ox + Math.min(x0, x1), y0, oz + Math.min(z0, z1), ox + Math.max(x0, x1), y1, oz + Math.max(z0, z1), col, flag, o);
-  const col = (x0, z0, x1, z1, h, y0 = -1) => G.city.collider(ox + Math.min(x0, x1), oz + Math.min(z0, z1), ox + Math.max(x0, x1), oz + Math.max(z0, z1), h, 'wall', y0);
-  const wall = (x0, z0, x1, z1, c = CONC, h = H) => { bx(x0, z0, x1, z1, 0, h, c); col(x0, z0, x1, z1, h); };
-  const solid = (x0, z0, x1, z1, h, c, flag) => { bx(x0, z0, x1, z1, 0, h, c, flag); col(x0, z0, x1, z1, h); };
-  const lights = [], spots = [];
-  const lamp = (x, z, c = 0xfff0d8, y = H) => { bx(x - 1.6, z - 0.12, x + 1.6, z + 0.12, y - 0.25, y - 0.1, c, F.EMIT, { bottom: true }); lights.push(ox + x, y - 0.6, oz + z); };
-  const sign = (str, x, y, z, yaw, w, c = 0xffffff, plate = 0x1c1d21, h = 0.7, bb = b) => {
-    bb.push(new THREE.Matrix4().makeTranslation(ox + x, 0, oz + z).multiply(new THREE.Matrix4().makeRotationY(yaw)));
-    bb.box(0, y, -0.04, w, h, 0.06, plate); text(bb, str, 0, y + (h - textPx(str, w - 0.3, h - 0.2) * 5) / 2, 0, textPx(str, w - 0.3, h - 0.2), c, F.EMIT);
-    bb.pop();
-  };
-  const spot = (up, k, x, z, extra = {}) => spots.push(Object.assign({ up, k, x: ox + x, z: oz + z }, extra));
-  const gapsOf = (w) => Object.values(DOORS).filter((d) => d.wall === w).map((d) => [d.a, d.b]);
-  // ---------------------------------------------------------------- the main hall
-  bx(-W / 2, -D / 2, W / 2, D / 2, -0.1, 0.02, 0x4a4c50);
-  // the ceiling, with the lift shaft cut out of it (four slabs round a square, then a ring round the circle)
-  const [lx, lz] = LIFT, R = SHAFT_R, cl = { top: false, bottom: true };
-  bx(lx + R, -D / 2, W / 2, D / 2, H, H + 0.3, 0x2a2c30, 255, cl); bx(-W / 2, -D / 2, lx - R, D / 2, H, H + 0.3, 0x2a2c30, 255, cl);
-  bx(lx - R, -D / 2, lx + R, lz - R, H, H + 0.3, 0x2a2c30, 255, cl); bx(lx - R, lz + R, lx + R, D / 2, H, H + 0.3, 0x2a2c30, 255, cl);
-  const N = 24, P = (a, r, y) => [ox + lx + Math.cos(a) * r, y, oz + lz + Math.sin(a) * r];
-  for (let k = 0; k < N; k++) {
-    const a0 = k / N * Math.PI * 2, a1 = (k + 1) / N * Math.PI * 2, am = (a0 + a1) / 2;
-    b.quad(P(a0, R, H - 0.01), P(a0, R * 1.42, H - 0.01), P(a1, R * 1.42, H - 0.01), P(a1, R, H - 0.01), 0x2a2c30);
-    // the shaft above the ceiling the platform comes down from: closed tube, light rings, a cap
-    const [x0, , z0] = P(a0, R, 0), [x1, , z1] = P(a1, R, 0);
-    b.quad([x1, H, z1], [x0, H, z0], [x0, H + UP_H, z0], [x1, H + UP_H, z1], 0x5a5c60);
-    for (const ry of [H + 2.2, H + 5.2, H + 8.2]) { const [u0, , w0] = P(a0, R - 0.03, 0), [u1, , w1] = P(a1, R - 0.03, 0); b.quad([u1, ry, w1], [u0, ry, w0], [u0, ry + 0.14, w0], [u1, ry + 0.14, w1], k % 2 ? 0xfff0d8 : ORANGE, F.EMIT); }
-    b.tri([ox + lx, H + UP_H, oz + lz], P(a0, R, H + UP_H), P(a1, R, H + UP_H), 0x1c1d21);
-    // the lift bay below: a round wall open towards the garage (+x), hazard ring on the floor
-    b.quad(P(a0, R - 0.6, 0.04), P(a0, R, 0.04), P(a1, R, 0.04), P(a1, R - 0.6, 0.04), k % 2 ? 0x111111 : YEL, F.EMIT);
-    if (Math.cos(am) > 0.55) continue;
-    b.quad([x1, 0, z1], [x0, 0, z0], [x0, H, z0], [x1, H, z1], 0x6a6c70);
-    G.city.collider(Math.min(x0, x1) - 0.2, Math.min(z0, z1) - 0.2, Math.max(x0, x1) + 0.2, Math.max(z0, z1) + 0.2, H, 'wall', -1);
-  }
-  // the top of the shaft is a copy of the surface one: the same dark tube and light rings, and the same blast doors
-  // shut overhead (see hatchLeaf). The ride swaps from one shaft to the other just after the doors close, so
-  // nothing in view changes: no walls vanishing, no jump
-  {
-    const NS = 40, PR = 7.1, yt = LD, cx = ox + lx, cz = oz + lz, Q = (a, r, y) => [cx + Math.cos(a) * r, y, cz + Math.sin(a) * r];
-    for (let k = 0; k < NS; k++) {
-      const a0 = k / NS * Math.PI * 2, a1 = (k + 1) / NS * Math.PI * 2;
-      b.quad(Q(a0, PR, yt), Q(a0, PR, H), Q(a1, PR, H), Q(a1, PR, yt), 0x3a3d42);
-      for (const ry of [yt - 2.4, yt - 5.6, yt - 8.8]) b.quad(Q(a0, PR - 0.03, ry + 0.14), Q(a0, PR - 0.03, ry), Q(a1, PR - 0.03, ry), Q(a1, PR - 0.03, ry + 0.14), k % 2 ? 0xfff0d8 : 0xff8a1f, F.EMIT);
-      b.quad(Q(a0, PR, H - 0.01), Q(a0, R, H - 0.01), Q(a1, R, H - 0.01), Q(a1, PR, H - 0.01), 0x2a2c30);
-    }
-  }
-  lights.push(ox + lx, H + 4, oz + lz);
-  for (let x = -32; x <= 32; x += 8) if (x < lx - R - 0.3 || x > lx + R + 0.3) bx(x - 0.25, -D / 2, x + 0.25, D / 2, H - 0.7, H, STEEL, F.METAL, { bottom: true });
-  // walls, with door openings for the upgrades (a lintel over each)
-  for (const [a, c] of segs(-W / 2 - 0.4, W / 2 + 0.4, gapsOf('S'))) wall(a, D / 2, c, D / 2 + 0.4);
-  for (const [a, c] of segs(-W / 2 - 0.4, W / 2 + 0.4, gapsOf('N'))) wall(a, -D / 2 - 0.4, c, -D / 2);
-  for (const [a, c] of segs(-D / 2, D / 2, gapsOf('W'))) wall(-W / 2 - 0.4, a, -W / 2, c);
-  wall(W / 2, -D / 2, W / 2 + 0.4, D / 2);
-  for (const d of Object.values(DOORS)) {
-    const top = d.wall === 'W' ? 4.6 : 3.4;
-    if (d.wall === 'W') { bx(-W / 2 - 0.4, d.a, -W / 2, d.b, top, H, CONC); bx(-W / 2 + 0.02, d.a - 0.3, -W / 2 + 0.12, d.b + 0.3, top - 0.3, top, YEL, F.EMIT); }
-    else { const zw = d.wall === 'S' ? D / 2 : -D / 2 - 0.4; bx(d.a, zw, d.b, zw + 0.4, top, H, CONC); bx(d.a - 0.3, d.wall === 'S' ? D / 2 - 0.12 : -D / 2 + 0.02, d.b + 0.3, d.wall === 'S' ? D / 2 - 0.02 : -D / 2 + 0.12, top - 0.3, top, YEL, F.EMIT); }
-  }
-  for (const z of [-D / 2 + 0.05, D / 2 - 0.05]) for (const [a, c] of segs(-W / 2, W / 2, gapsOf(z < 0 ? 'N' : 'S').map(([p, q]) => [p - 0.3, q + 0.3]))) bx(a, z - 0.03, c, z + 0.03, 1.2, 1.35, ORANGE, F.EMIT);
-  sign('LIFT · SURFACE', lx, 5.2, lz - R + 0.2, 0, 4.2, 0xffffff, 0x1c1d21, 0.6);
-  // the garage: 5 bays on the north side, numbers, lane arrows, steel columns
-  for (let i = 0; i < CAP; i++) {
-    const x = BAYS[i];
-    for (const s of [-1, 1]) bx(x + s * 3.1 - 0.08, -D / 2 + 0.5, x + s * 3.1 + 0.08, -14, 0.02, 0.03, YEL, F.EMIT);
-    sign(`BAY ${i + 1}`, x, 4.0, -D / 2 + 0.45, 0, 2.2, 0x111111, YEL, 0.55);
-    bx(x - 1.2, -D / 2 + 0.3, x + 1.2, -D / 2 + 0.5, 0, 0.4, 0x3a3d42);
-  }
-  for (const x of [-18, -4.4, 9.1]) solid(x - 0.35, -12.6, x + 0.35, -11.9, H, STEEL, F.METAL);
-  for (let x = -16; x < 14; x += 6) bx(x, -0.2, x + 3, 0.2, 0.02, 0.03, 0xf2f2f2);
-  // the workshop (south): benches, a car lift, tyre stacks, tool walls
-  solid(-18, D / 2 - 2, -6, D / 2 - 0.4, 0.95, 0x5a5f66, F.METAL); bx(-18, D / 2 - 0.45, -6, D / 2 - 0.4, 1.2, 3.0, 0x8a8f96, F.METAL);
-  for (let i = 0; i < 6; i++) bx(-17.5 + i * 2, D / 2 - 0.5, -16.5 + i * 2, D / 2 - 0.42, 1.5 + (i % 3) * 0.4, 2.4, [ORANGE, 0xd62828, 0x1d4fd8][i % 3]);
-  for (const s of [-1, 1]) solid(2 + s * 2.8 - 0.25, 15, 2 + s * 2.8 + 0.25, 15.6, 3.2, 0xd62828);
-  for (let k = 0; k < 4; k++) b.cyl(ox + 10, 0.2 + k * 0.5, oz + 20, 0.4, 0.4, 10, 0x141414, 96);
-  // the conference room behind a steel frame: low wall + uprights, so the whole base is one space
-  wall(15.8, -D / 2, 16.2, -2.2, 0x3a3d42, 1.1); wall(15.8, 2.2, 16.2, D / 2, 0x3a3d42, 1.1);
-  for (let z = -D / 2 + 2; z < D / 2; z += 4) if (Math.abs(z) > 3) solid(15.75, z - 0.15, 16.25, z + 0.15, H, STEEL, F.METAL);
-  bx(15.8, -D / 2, 16.2, D / 2, H - 1.2, H - 0.9, STEEL, F.METAL);
-  bx(16.2, -D / 2, W / 2, D / 2, 0.02, 0.03, 0x1c1e22);
-  // the table with the holo map of Miami (the Government Tower glowing), chairs, wall screens
-  solid(21, -3.2, 33, 3.2, 0.85, 0x1c1d21); bx(21, -3.2, 33, 3.2, 0.85, 0.9, ORANGE, F.EMIT, { top: false });
-  bx(22, -2.4, 32, 2.4, 0.9, 0.92, 0x0c2a3a, F.EMIT);
-  for (let i = 0; i < 14; i++) bx(22.3 + (i % 7) * 1.4, -2 + Math.floor(i / 7) * 2.6, 23 + (i % 7) * 1.4, -1.2 + Math.floor(i / 7) * 2.6, 0.92, 0.92 + 0.1 + (i * 37 % 9) * 0.08, TEAL, F.EMIT);
-  bx(26.6, -0.4, 27.4, 0.4, 0.92, 2.2, 0x5fb0ff, F.EMIT);
-  for (let i = 0; i < 5; i++) for (const s of [-1, 1]) { bx(22.4 + i * 2.4, s * 4.2 - 0.3, 23 + i * 2.4, s * 4.2 + 0.3, 0, 0.5, 0x2a2d33); bx(22.4 + i * 2.4, s * 4.5 - 0.08, 23 + i * 2.4, s * 4.5 + 0.08, 0.5, 1.2, 0x2a2d33); }
-  bx(W / 2 - 0.3, -8, W / 2 - 0.1, 8, 1.5, 5.2, 0x111111);
-  for (let i = 0; i < 3; i++) bx(W / 2 - 0.32, -7.5 + i * 5.2, W / 2 - 0.3, -3 + i * 5.2, 1.8, 4.9, [0x3a8adf, 0x12305a, 0x3a8adf][i], F.EMIT);
-  // the planning board (north wall) and the gear lockers (south wall)
-  bx(20, -D / 2 + 0.4, 32, -D / 2 + 0.5, 1.2, 4.2, 0x30353c, F.METAL);
-  bx(20.2, -D / 2 + 0.5, 31.8, -D / 2 + 0.52, 1.35, 4.05, 0x12305a, F.EMIT);
-  for (let i = 0; i < 5; i++) bx(20.6 + i * 2.2, -D / 2 + 0.52, 21.8 + i * 2.2, -D / 2 + 0.54, 1.6 + (i % 2) * 1.1, 2.6 + (i % 2) * 1.1, [0xffffff, 0x5fb0ff][i % 2]);
-  sign('PLANNING', 26, 4.4, -D / 2 + 0.6, 0, 8, 0xffffff, 0x8a1a1a, 0.6);
-  for (let i = 0; i < 6; i++) solid(20 + i * 1.8, D / 2 - 1.1, 21.6 + i * 1.8, D / 2 - 0.4, 2.3, 0x3a4a3a, F.METAL);
-  sign(escapeHtml(name).toUpperCase(), 0, 5.6, D / 2 - 0.45, Math.PI, 12, ORANGE, 0x111214, 0.8);
-  for (let x = -12; x <= 10; x += 11) for (const z of [-17, -4, 9]) lamp(x, z);
-  for (const [x, z] of [[24, -14], [24, 0], [24, 14], [32, -8], [32, 8]]) lamp(x, z, 0xd8ecff);
-  lamp(-31, 15, 0xffe0b8); lamp(-31, -15, 0xffe0b8);
-
-  // ---------------------------------------------------------------- the south wing: Living Area, Gym, Drone Room
-  const z0 = WING.z0, z1 = WING.z1;
-  bx(-W / 2, z0, W / 2, z1, H, H + 0.3, 0x2a2c30, 255, cl);
-  wall(-W / 2 - 0.4, z0, -W / 2, z1 + 0.4); wall(W / 2, z0, W / 2 + 0.4, z1 + 0.4); wall(-W / 2 - 0.4, z1, W / 2 + 0.4, z1 + 0.4);
-  wall(-12.2, z0, -11.8, z1, 0x7a7670); wall(11.8, z0, 12.2, z1, 0x3a3d42);
-  // Living Area: warm floor, rug, couch facing a screen, kitchen + fridge, wardrobe, a big bed
-  bx(-36, z0, -12.2, z1, -0.1, 0.02, 0x6b4a32);
-  bx(-29, 27.2, -21, 32.4, 0.02, 0.035, 0x8a2d3a);
-  bx(-28.5, D / 2 + 0.42, -21.5, D / 2 + 0.52, 1.4, 3.6, 0x111111); bx(-28.2, D / 2 + 0.52, -21.8, D / 2 + 0.54, 1.55, 3.45, 0x2a5aa8, F.EMIT);
-  solid(-28, 30, -22, 31.2, 0.45, 0x3a3a44); bx(-28, 31.2, -22, 31.8, 0, 1.05, 0x3a3a44); col(-28, 31.2, -22, 31.8, 1.05);
-  for (const x of [-27.6, -25.2, -22.8]) bx(x, 30.1, x + 1.9, 31.1, 0.45, 0.62, 0x4a4a58);
-  solid(-26.5, 28.2, -23.5, 29.2, 0.4, 0x5a4030);
-  spot('living', 'tv', -25, 28.0);
-  solid(-13.6, 25, -12.2, 33.5, 0.95, 0xd8d4cc); bx(-13.62, 25, -12.2, 33.5, 0.95, 1.0, 0x2a2a2a);
-  solid(-13.9, 34.2, -12.2, 36.2, 2.1, 0xe6e8ea, F.METAL); bx(-13.92, 35.1, -13.9, 35.3, 0.9, 1.7, 0x9aa0a6, F.METAL);
-  spot('living', 'fridge', -14.9, 35.2);
-  solid(-36, 29.6, -35.1, 33.4, 2.4, 0x5a3a24); bx(-35.12, 31.45, -35.08, 31.55, 0.4, 2.2, 0x2a1a10);
-  spot('living', 'wardrobe', -34.2, 31.5);
-  solid(-35.8, 40.6, -31.2, 43.6, 0.55, 0x3a2a20); bx(-35.6, 40.8, -31.4, 43.4, 0.55, 0.7, 0xf2efe8); bx(-35.5, 41.1, -34.6, 43.1, 0.7, 0.85, 0xffffff);
-  bx(-36, 40.4, -35.8, 43.8, 0, 1.6, 0x3a2a20);
-  spot('living', 'bed', -30.4, 42.1, { lie: [ox - 33.6, oz + 42.1], yaw: -Math.PI / 2 });
-  sign('LIVING AREA', -24, 5.4, z1 - 0.05, Math.PI, 7, 0xffd8a8, 0x2a1a10, 0.7);
-  for (const [x, z] of [[-30, 30], [-18, 30], [-30, 40], [-18, 40]]) lamp(x, z, 0xffd8a8);
-  // Gym: rubber floor, mirror wall, treadmills, benches, bags, weights
-  bx(-11.8, z0, 11.8, z1, -0.1, 0.02, 0x26282c);
-  for (let x = -10; x <= 10; x += 4) bx(x - 0.04, z0, x + 0.04, z1, 0.02, 0.025, 0x3a3c40);
-  bx(-11.6, z1 - 0.12, 11.6, z1 - 0.02, 0.4, 3.2, 0x9fb8c8, F.EMIT);
-  for (let i = 0; i < 3; i++) {
-    const tx = -9 + i * 3, tz = 41.5;
-    solid(tx - 0.45, tz - 1, tx + 0.45, tz + 0.9, 0.2, 0x1a1a1a); bx(tx - 0.35, tz - 0.9, tx + 0.35, tz + 0.8, 0.2, 0.22, 0x333333);
-    for (const s2 of [-1, 1]) bx(tx + s2 * 0.42 - 0.04, tz + 0.7, tx + s2 * 0.42 + 0.04, tz + 0.8, 0, 1.3, 0x9aa0a6, F.METAL);
-    bx(tx - 0.4, tz + 0.75, tx + 0.4, tz + 0.95, 1.25, 1.5, 0x111111); bx(tx - 0.3, tz + 0.74, tx + 0.3, tz + 0.75, 1.3, 1.45, 0x3dff8b, F.EMIT);
-    spot('gym', 'gym', tx, tz - 0.2, { type: 'run', stat: 'sta', label: 'Run on the treadmill (stamina)', yaw: 0, lift: 0.22, r: 1 });
-  }
-  for (let i = 0; i < 2; i++) {
-    const bx0 = 3 + i * 4, bz = 33;
-    bx(bx0 - 0.25, bz - 0.9, bx0 + 0.25, bz + 0.9, 0, 0.45, 0x1a1a1a);
-    for (const s2 of [-1, 1]) bx(bx0 + s2 * 0.6 - 0.04, bz - 0.95, bx0 + s2 * 0.6 + 0.04, bz - 0.85, 0, 1.2, 0x9aa0a6, F.METAL);
-    bx(bx0 - 0.9, bz - 0.92, bx0 + 0.9, bz - 0.88, 1.15, 1.19, 0xc8ced6, F.METAL);
-    for (const s2 of [-1, 1]) bx(bx0 + s2 * 0.8 - 0.05, bz - 1.1, bx0 + s2 * 0.8 + 0.05, bz - 0.7, 0.95, 1.39, 0x111111);
-    spot('gym', 'gym', bx0 + 0.8, bz + 0.2, { type: 'bench', stat: 'str', label: 'Bench press (strength)', lie: [ox + bx0, oz + bz + 0.75], yaw: 0, lift: 0.5, r: 1.1 });
-  }
-  for (let i = 0; i < 2; i++) {
-    const px = -8 + i * 4, pz = 29;
-    bx(px - 0.05, pz - 0.05, px + 0.05, pz + 0.05, 2.3, H, 0x333333);
-    b.cyl(ox + px, 0.8, oz + pz, 0.3, 1.5, 10, 0x8a1a1a);
-    spot('gym', 'gym', px, pz + 0.8, { type: 'punch', stat: 'str', label: 'Hit the bag (strength)', yaw: Math.PI, r: 1 });
-  }
-  solid(6, 43.2, 10.5, 43.8, 0.9, 0x2b2b33);
-  for (let i = 0; i < 7; i++) b.cyl(ox + 6.3 + i * 0.6 - 0.18, 0.95, oz + 43.5, 0.08, 0.36, 6, 0x111111, 255, 'x');
-  spot('gym', 'gym', 8.2, 42.0, { type: 'curl', stat: 'str', label: 'Dumbbell curls (strength)', yaw: 0, r: 1.4 });
-  bx(8.4, 27, 9.6, 27.2, 0, 2.4, 0x9aa0a6, F.METAL);
-  spot('gym', 'gym', 9, 28.6, { type: 'squat', stat: 'sta', label: 'Squats (stamina)', yaw: Math.PI, r: 1.4 });
-  sign('GYM', 0, 5.4, z1 - 0.15, Math.PI, 4, 0xffffff, 0x1d4fd8, 0.8);
-  for (const [x, z] of [[-6, 30], [6, 30], [-6, 40], [6, 40]]) lamp(x, z, 0xf2f6ff);
-  // Drone Room: dark, consoles under a wall of screens, drones on racks
-  bx(12.2, z0, 36, z1, -0.1, 0.02, 0x1c1e24);
-  bx(14, z1 - 0.12, 34, z1 - 0.02, 2.0, 5.8, 0x0a1622, F.EMIT);
-  for (let i = 0; i < 9; i++) bx(14.5 + i * 2.2, z1 - 0.14, 14.56 + i * 2.2, z1 - 0.12, 2.1, 5.7, 0x1e4a6a, F.EMIT);
-  for (let j = 0; j < 4; j++) bx(14.2, z1 - 0.14, 33.8, z1 - 0.12, 2.4 + j * 0.9, 2.44 + j * 0.9, 0x1e4a6a, F.EMIT);
-  bx(23.5, z1 - 0.16, 24.5, z1 - 0.14, 3.6, 4.2, 0xff3b3b, F.EMIT);
-  [18, 24, 30].forEach((x, i) => {
-    solid(x - 2, 41.6, x + 2, 43, 0.8, 0x2a2d33, F.METAL);
-    bx(x - 1.6, 42.6, x + 1.6, 42.7, 0.85, 1.9, 0x111111); bx(x - 1.45, 42.58, x + 1.45, 42.6, 0.95, 1.8, [0x29f0ff, 0x3dff8b, 0x5fb0ff][i], F.EMIT);
-    bx(x - 0.3, 40, x + 0.3, 40.6, 0, 0.5, 0x2a2d33);
-  });
-  spot('drone', 'drone', 24, 40.9, { yaw: 0 });
-  for (let i = 0; i < 3; i++) {
-    solid(35, 27 + i * 4, 35.9, 29.5 + i * 4, 0.05, 0x3a3d42, F.METAL);
-    for (const y of [0.9, 1.8]) { bx(35, 27 + i * 4, 35.9, 29.5 + i * 4, y, y + 0.06, 0x5a5f66, F.METAL); bx(35.2, 27.8 + i * 4, 35.7, 28.7 + i * 4, y + 0.06, y + 0.2, 0x111111); }
-  }
-  sign('DRONE ROOM', 24, 6.1, z0 + 0.05, 0, 6, 0x29f0ff, 0x0a1622, 0.6);
-  for (const [x, z] of [[18, 32], [30, 32]]) lamp(x, z, 0x6fa8ff);
-
-  // ---------------------------------------------------------------- the Underground Hangar (west)
-  const hh = HG.h, [hlx, hlz] = HG.lift, hf = HG.half;
-  bx(HG.x0, HG.z0, HG.x1, HG.z1, -0.1, 0.02, 0x55585c);
-  bx(HG.x0, HG.z0, hlx - hf, HG.z1, hh, hh + 0.4, 0x2a2c30, 255, cl); bx(hlx + hf, HG.z0, HG.x1, HG.z1, hh, hh + 0.4, 0x2a2c30, 255, cl);
-  bx(hlx - hf, HG.z0, hlx + hf, hlz - hf, hh, hh + 0.4, 0x2a2c30, 255, cl); bx(hlx - hf, hlz + hf, hlx + hf, HG.z1, hh, hh + 0.4, 0x2a2c30, 255, cl);
-  // the shaft the plane lift rides up (walls face in), its cap
-  { const a = ox + hlx - hf, c = ox + hlx + hf, e = oz + hlz - hf, f = oz + hlz + hf, y0 = hh, y1 = hh + 10;
-    b.quad([a, y0, e], [c, y0, e], [c, y1, e], [a, y1, e], 0x5a5c60);
-    b.quad([c, y0, f], [a, y0, f], [a, y1, f], [c, y1, f], 0x5a5c60);
-    b.quad([a, y0, f], [a, y0, e], [a, y1, e], [a, y1, f], 0x5a5c60);
-    b.quad([c, y0, e], [c, y0, f], [c, y1, f], [c, y1, e], 0x5a5c60);
-    b.boxMM(a, y1, e, c, y1 + 0.2, f, 0x1c1d21, 255, { top: false, bottom: true }); }
-  for (let x = HG.x0 + 4; x < HG.x1; x += 10) if (x < hlx - hf - 0.4 || x > hlx + hf + 0.4) bx(x - 0.3, HG.z0, x + 0.3, HG.z1, hh - 1, hh, STEEL, F.METAL, { bottom: true });
-  wall(HG.x0 - 0.4, HG.z0 - 0.4, HG.x1 + 0.4, HG.z0, CONC, hh); wall(HG.x0 - 0.4, HG.z1, HG.x1 + 0.4, HG.z1 + 0.4, CONC, hh);
-  wall(HG.x0 - 0.4, HG.z0, HG.x0, HG.z1, CONC, hh);
-  for (const [a, c] of segs(HG.z0, HG.z1, [[DOORS.hangar.a, DOORS.hangar.b]])) wall(HG.x1, a, HG.x1 + 0.4, c, CONC, hh);
-  bx(HG.x1, DOORS.hangar.a, HG.x1 + 0.4, DOORS.hangar.b, 4.6, hh, CONC);
-  for (let k = 0; k < 4; k++) { const t = k * 2 * hf / 4; for (const [p, q] of [[hlx - hf + t, hlz - hf - 1.2], [hlx - hf + t, hlz + hf + 0.6]]) bx(p, q, p + hf / 4, q + 0.6, 0.02, 0.04, k % 2 ? 0x111111 : YEL, F.EMIT); }
-  for (const p of [...PLANES, ...MYPARK]) bx(p.x - 0.1, p.z - 9, p.x + 0.1, p.z + 9, 0.02, 0.03, YEL, F.EMIT);
-  for (const p of MYPARK) { bx(p.x - 7.5, p.z - 9.2, p.x + 7.5, p.z - 8.9, 0.02, 0.03, YEL, F.EMIT); sign('YOUR PLANE', p.x, 5.5, HG.z0 + 0.45, 0, 7, YEL, 0x1c1d21, 0.9); }
-  sign('UNDERGROUND HANGAR', hlx, 8.6, HG.z1 - 0.45, Math.PI, 14, 0xffffff, 0x1c1d21, 1.0);
-  for (let x = HG.x0 + 8; x < HG.x1; x += 14) for (const z of [-22, 22]) lamp(x, z, 0xfff6e0, hh);
-  lights.push(ox + hlx, hh + 5, oz + hlz);
-
-  // ---------------------------------------------------------------- Tunnel Access (north-west): a platform and a rail cart
-  bx(TUN.x0, TUN.z0, TUN.x1, TUN.z1, -0.1, 0.02, 0x3c3e42);
-  bx(TUN.x0, TUN.z0, TUN.x1, TUN.z1, H, H + 0.3, 0x2a2c30, 255, cl);
-  wall(TUN.x0 - 0.4, TUN.z0 - 0.4, TUN.x0, TUN.z1); wall(TUN.x0 - 0.4, TUN.z0 - 0.4, TUN.x1 + 0.4, TUN.z0);
-  wall(TUN.x1, TUN.z0, TUN.x1 + 0.4, -34); wall(TUN.x1, -28, TUN.x1 + 0.4, TUN.z1);
-  bx(TUN.x1, -34, TUN.x1 + 0.4, -28, 4.5, H, CONC);
-  // the tunnel itself (only the cart goes in: a barrier across the mouth)
-  bx(TUN.x1, -34, TUN.end, -28, -0.1, 0.02, 0x2a2b2e);
-  bx(TUN.x1, -34.4, TUN.end, -34, 0, 4.5, 0x45474b); bx(TUN.x1, -28, TUN.end, -27.6, 0, 4.5, 0x45474b);
-  bx(TUN.x1, -34.4, TUN.end, -27.6, 4.5, 4.8, 0x2a2c30, 255, { top: false, bottom: true }); bx(TUN.end, -34.4, TUN.end + 0.4, -27.6, 0, 4.8, 0x111111);
-  for (let x = TUN.x1 + 3; x < TUN.end; x += 6) { bx(x, -33.98, x + 1.4, -33.9, 3.2, 3.35, 0xfff0c8, F.EMIT); bx(x, -28.1, x + 1.4, -28.02, 3.2, 3.35, 0xfff0c8, F.EMIT); }
-  for (const s of [-0.7, 0.7]) bx(TUN.x0 + 2, TUN.track + s - 0.06, TUN.end, TUN.track + s + 0.06, 0.02, 0.1, 0x9aa0a6, F.METAL);
-  for (let x = TUN.x0 + 2; x < TUN.end; x += 1.2) bx(x, TUN.track - 1.1, x + 0.3, TUN.track + 1.1, 0.02, 0.05, 0x4a3a2a);
-  col(TUN.x1 - 0.3, -34, TUN.x1 + 0.3, -28, 4.5);
-  for (let k = 0; k < 6; k++) bx(TUN.x1 - 0.2, -34 + k, TUN.x1 - 0.1, -33 + k, 1.0, 1.2, k % 2 ? 0x111111 : YEL, F.EMIT);
-  bx(TUN.x0 + 1, -27.6, TUN.x1 - 1, -27.4, 0.02, 0.04, YEL, F.EMIT);
-  sign('SERVICE TUNNELS · ONE WAY', -25, 5.0, TUN.z0 + 0.05, 0, 10, 0xffffff, 0x2a2c30, 0.7);
-  lamp(-30, -29, 0xffe8c0); lamp(-20, -29, 0xffe8c0);
-
-  const mesh = new THREE.Mesh(b.build(), MAT.city);
-  mesh.matrixAutoUpdate = false; mesh.updateMatrix(); mesh.visible = false;
-  scene.add(mesh);
-  // the closed doors: one small mesh + one collider each, hidden/switched off when the upgrade is in
-  const blockers = {};
-  for (const [id, d] of Object.entries(DOORS)) {
-    const g = new GeoBuilder();
-    const top = d.wall === 'W' ? 4.6 : 3.4;
-    let c;
-    if (d.wall === 'W') {
-      bx(-W / 2 - 0.35, d.a, -W / 2 - 0.05, d.b, 0, top, 0x3a3d42, F.METAL, undefined, g);
-      for (let z = d.a + 0.5; z < d.b; z += 1.2) bx(-W / 2 - 0.06, z, -W / 2 - 0.02, z + 0.1, 0.2, top - 0.2, 0x2a2c30, 255, undefined, g);
-      sign(d.label, -W / 2 + 0.02, 2.4, (d.a + d.b) / 2, Math.PI / 2, 4.4, 0xffffff, 0x8a1a1a, 0.7, g);
-      sign('DARK ESTATES UPGRADE', -W / 2 + 0.02, 1.5, (d.a + d.b) / 2, Math.PI / 2, 5.6, 0xffd23f, 0x111111, 0.5, g);
-      c = col(-W / 2 - 0.4, d.a, -W / 2, d.b, top);
-    } else {
-      const zz = d.wall === 'S' ? D / 2 : -D / 2 - 0.4, face = d.wall === 'S' ? D / 2 - 0.02 : -D / 2 + 0.02, yaw = d.wall === 'S' ? Math.PI : 0;
-      bx(d.a, zz + 0.05, d.b, zz + 0.35, 0, top, 0x3a3d42, F.METAL, undefined, g);
-      sign(d.label, (d.a + d.b) / 2, 2.2, face, yaw, 3.6, 0xffffff, 0x8a1a1a, 0.6, g);
-      sign('DARK ESTATES UPGRADE', (d.a + d.b) / 2, 1.4, face, yaw, 3.8, 0xffd23f, 0x111111, 0.45, g);
-      c = col(d.a, zz, d.b, zz + 0.4, top);
-    }
-    const m = new THREE.Mesh(g.build(), MAT.city);
-    m.matrixAutoUpdate = false; m.updateMatrix(); m.visible = false; scene.add(m);
-    blockers[id] = { mesh: m, col: c };
-  }
-  // the rail cart (local +x is forward)
-  const cg = new GeoBuilder();
-  cg.boxMM(-1.3, 0.25, -0.8, 1.3, 0.75, 0.8, 0x2a4a3a, F.METAL); cg.boxMM(-1.3, 0.75, -0.8, 1.3, 1.1, -0.7, 0x2a4a3a); cg.boxMM(-1.3, 0.75, 0.7, 1.3, 1.1, 0.8, 0x2a4a3a);
-  cg.boxMM(1.2, 0.75, -0.8, 1.3, 1.3, 0.8, 0x2a4a3a); cg.boxMM(1.31, 0.85, -0.3, 1.33, 1.05, 0.3, 0xfff0c8, F.EMIT);
-  cg.boxMM(-0.9, 0.75, -0.6, 0.2, 0.95, 0.6, 0x7a2a2a);
-  for (const x of [-0.9, 0.9]) for (const z of [-0.7, 0.7]) cg.cyl(x, 0.22, z, 0.2, 0.12, 8, 0x111111, 255, 'z');
-  const cart = new THREE.Mesh(cg.build(), MAT.city);
-  cart.visible = false; scene.add(cart);
-  return {
-    mesh, lights, camMax: 6.5, name, spots, blockers, cart, cartHome: [ox + TUN.cart[0], oz + TUN.cart[1]],
-    lift: [ox + lx, oz + lz], board: [ox + 26, oz - D / 2 + 2], locker: [ox + 25, oz + D / 2 - 2.2],
-    bays: BAYS.map((x) => ({ x: ox + x, z: oz - D / 2 + 4.5, yaw: 0 })),
-    van: { x: ox - 8, z: oz + 2, yaw: -Math.PI / 2 },
-    table: [ox + 27, oz], parkSpot: { x: ox + 8, z: oz + 2, yaw: Math.PI / 2 },
-    hangar: { lift: [ox + hlx, oz + hlz], parks: PLANES.map((p) => ({ type: p.type, x: ox + p.x, z: oz + p.z, yaw: Math.PI })), mine: MYPARK.map((p) => ({ x: ox + p.x, z: oz + p.z, yaw: 0 })) },
-    tunnelEnd: ox + TUN.end,
-  };
+// the light in each part of the base
+const MOODS = {
+  hangar: { sky: 0xeae4f0, amb: 1.5, lamp: 0xffe3c0, pow: 2.6, tint: [1.0, 0.96, 0.94] },
+  sec: { sky: 0xcfd2ea, amb: 0.9, lamp: 0xeae4ff, pow: 0.8, tint: [0.9, 0.93, 1.02] },
+  lob: { sky: 0xf2d2c4, amb: 0.95, lamp: 0xffc48c, pow: 1.0, tint: [1.04, 0.92, 0.86] },
+  hall: { sky: 0xe4d4e4, amb: 0.9, lamp: 0xffd2a4, pow: 0.75, tint: [1.0, 0.92, 0.92] },
+  living: { sky: 0xffe6cc, amb: 1.05, lamp: 0xffd0a0, pow: 1.0, tint: [1.04, 0.96, 0.88] },
+  gym: { sky: 0xf0d4e6, amb: 1.35, lamp: 0xffd8ec, pow: 1.1, tint: [1.02, 0.93, 0.98] },
+  drone: { sky: 0xc4dcff, amb: 1.3, lamp: 0xbcd8ff, pow: 1.1, tint: [0.88, 0.96, 1.08] },
+  tunnel: { sky: 0xf0dcc4, amb: 1.05, lamp: 0xffd09a, pow: 1.1, tint: [1.02, 0.94, 0.86] },
+  plan: { sky: 0xecc6d2, amb: 1.05, lamp: 0xffb98c, pow: 0.95, tint: [1.02, 0.88, 0.9] },
+};
+// the openings in the compound's fence: where the service road comes in, and the taxiway to the strip
+export function gatesOf(B) {
+  const r = B.road, side = r.dir === 'NS' ? (r.to > B.z ? 'S' : 'N') : (r.to > B.x ? 'E' : 'W'), at = { S: [0, 1, 0], N: [0, -1, Math.PI], E: [1, 0, Math.PI / 2], W: [-1, 0, -Math.PI / 2] }, g = (s, w) => ({ side: s, x: B.x + at[s][0] * BASE_R, z: B.z + at[s][1] * BASE_R, yaw: at[s][2], w });
+  return B.strip ? [g(side, 11), g('W', 22)] : [g(side, 11)];
 }
 
 export class Bases {
@@ -398,26 +79,27 @@ export class Bases {
     this.spawned = [];                    // cars parked in the base right now
     this.planes = [];                     // planes parked in the hangar right now
     this.outPlanes = new Map();           // your kept planes that are out flying: rec -> vehicle
-    this.prid = null;                     // the plane lift in motion
     this.trip = null;                     // a tunnel ride
     this.drone = null;                    // a drone in the air
     this.camHint = null;                  // what the player camera should do while the lift moves
-    const geo = liftDisc(LIFT_R, 0x8a8f96), sq = liftSquare(HG.half - 0.3);
+    const geo = liftDisc();
     this.leafGeo = [hatchLeaf(-1), hatchLeaf(1)];
     // the shafts go below sea level: keep the sea plane out of them
     let hole = 0;
     const cut = (x, z, r) => { if (hole < U.uHoles.value.length) U.uHoles.value[hole++].set(x, z, r, 0); };
-    for (const B of this.list) { cut(B.x, B.z, 9.6); if (B.strip) cut(B.strip.pad[0], B.strip.pad[1], 16); }
+    for (const B of this.list) cut(B.x, B.z, 17);
     for (const B of this.list) {
       B.pad = new THREE.Mesh(geo, MAT.lite);
       B.pad.position.set(B.x, 0, B.z);
       scene.add(B.pad);
       B.hatch = this.makeHatch(B.x, 0, B.z, 0); scene.add(B.hatch);
-      if (B.strip) { B.hPad = new THREE.Mesh(sq, MAT.lite); B.hPad.position.set(B.strip.pad[0], 0, B.strip.pad[1]); scene.add(B.hPad); }
       // what the heist system needs to know about it (like a warehouse)
       B.site = { id: B.id, name: B.name, base: true, cx: B.x, cz: B.z, yaw: 0, price: B.price,
-        rect: { x0: B.x - 34, x1: B.x + 34, z0: B.z - 34, z1: B.z + 34 }, vanSpot: [B.x + 14, B.z + 12], walkDoor: [B.x, B.z], board: null, locker: null };
+        rect: { x0: B.x - BASE_R, x1: B.x + BASE_R, z0: B.z - BASE_R, z1: B.z + BASE_R }, vanSpot: [B.x + 20, B.z + 14], walkDoor: [B.x, B.z], board: null, locker: null };
     }
+    this.shareLook();
+    // the gates in the fence: owners, and anybody whose gang (or group) has an owner in it
+    for (const B of this.list) for (const g of gatesOf(B)) G.doors.add({ x: g.x, z: g.z, yaw: g.yaw, w: g.w, h: 2.6, kind: 'gate', one: g.w < 14, exit: true, allow: () => this.access(B), friend: () => this.friendAt(B, g), why: () => `${B.name} is private. The gate opens for its owners and their gang` });
     // the shaft goes dark for a moment as the doors seal over you, then the base's lights come up
     this.dim = document.createElement('div'); this.dim.id = 'liftdim';
     this.dim.style.cssText = 'position:fixed;inset:0;background:#000;opacity:0;pointer-events:none;z-index:4;display:none';
@@ -426,6 +108,7 @@ export class Bases {
     document.body.appendChild(this.pick);
     this.pick.addEventListener('click', (e) => { const b = e.target.closest('[data-o]'); if (b) this.choose(b.dataset.o); });
     this.pick.addEventListener('touchstart', (e) => e.stopPropagation(), { passive: true });
+    bus.on('basesChanged', () => this.shareLook());
     bus.on('baseUpgrade', (bid) => { if (this.at && this.at.id === bid && this.mineHere()) { this.inst.ups = this.ups(bid); this.applyUps(this.at, this.inst.ups); } });
   }
   // the two blast-door leaves over a shaft. shut: 0 open (slid away under the ground) .. 1 shut
@@ -437,11 +120,20 @@ export class Bases {
     return g;
   }
   setHatch(g, shut) {
-    const off = 8.0 * (1 - shut);
+    const off = (LIFT_R + 1.2) * (1 - shut);
     g.children[0].position.x = -off; g.children[1].position.x = off;
     g.visible = shut > 0.001 || !!g.userData.always;
   }
   owned(B) { return (G.save.data.bases || []).includes(B.id); }
+  access(B) {
+    if (this.owned(B)) return true;
+    if (G.net && G.net.connected) for (const r of G.net.remotes.values()) if (G.net.sameGang(r.id) && r.look && (r.look.bs || []).includes(B.id)) return true;
+    const kb = G.save.data.gangBases || {};
+    return !!(G.groups && G.groups.list.some((g) => g.members.some((m) => (kb[m.uid] || []).includes(B.id))));
+  }
+  friendAt(B, g) { if (G.net && G.net.connected) for (const r of G.net.remotes.values()) if (r.look && (r.look.bs || []).includes(B.id) && dist(r.char.x, r.char.z, g.x, g.z) < 16) return true; return false; }
+  // your friends' games need to know which gates you can open
+  shareLook() { const d = G.save.data; if (d.look) d.look.bs = (d.bases || []).slice(); if (G.net && G.net.connected) G.net.send({ t: 'look', look: d.look }); }
   sites() { return this.list.map((B) => B.site); }
   byId(id) { return this.list.find((B) => B.id === id) || null; }
   ups(bid) { const u = (G.save.data.baseUps || {})[bid]; return Array.isArray(u) ? u.slice() : []; }
@@ -450,15 +142,13 @@ export class Bases {
   mineHere() { return !!this.inst && (this.inst.owner === this.myId() || this.inst.owner === 'me'); }
   has(up) { return !!this.inst && this.inst.ups.includes(up); }
   instKey(B = this.at, inst = this.inst) { return B && inst ? `base:${B.id}:${inst.owner}` : ''; }
-  get riding() { return !!(this.ride && !this.ride.pass) || !!this.prid || !!this.trip || !!this.drone; }
+  get riding() { return !!(this.ride && !this.ride.pass) || !!this.trip || !!this.drone; }
   ensure(B) {
     if (!B.inside) {
       B.inside = buildInterior(this.scene, B.ox, B.oz, B.name);
       B.inPad = new THREE.Mesh(B.pad.geometry, MAT.lite); B.inPad.visible = false;
       B.inPad.position.set(B.inside.lift[0], 0, B.inside.lift[1]); this.scene.add(B.inPad);
       B.inHatch = this.makeHatch(B.inside.lift[0], LD, B.inside.lift[1], 1); B.inHatch.visible = false; this.scene.add(B.inHatch);
-      B.hInPad = new THREE.Mesh(liftSquare(HG.half - 0.3), MAT.lite); B.hInPad.visible = false;
-      B.hInPad.position.set(B.inside.hangar.lift[0], 0, B.inside.hangar.lift[1]); this.scene.add(B.hInPad);
       B.site.board = B.inside.board; B.site.locker = B.inside.locker;
     }
     return B.inside;
@@ -474,7 +164,6 @@ export class Bases {
     for (const [id, bl] of Object.entries(I.blockers)) { const open = ups.includes(id); bl.mesh.visible = !open && here; bl.col.on = !open; }
     I.cart.visible = here && ups.includes('tunnel');
     if (I.cart.visible && !this.trip) { I.cart.position.set(I.cartHome[0], 0, I.cartHome[1]); I.cart.rotation.y = 0; }
-    B.hInPad.visible = here && ups.includes('hangar');
     if (here && ups.includes('hangar')) this.spawnPlanes(B, this.arriving); else this.clearPlanes();
   }
 
@@ -486,26 +175,26 @@ export class Bases {
     if (!this.at) {
       if (v && (v.kind === 'plane' || v.kind === 'heli') && G.autoland && G.autoland.prompt(v)) return;
       for (const B of this.list) {
-        // the plane lift at the airstrip
-        if (B.strip && v && (v.kind === 'plane' || v.kind === 'heli') && dist(px, pz, B.strip.pad[0], B.strip.pad[1]) < HG.half - 1) {
-          if (!this.owned(B) || !this.ups(B.id).includes('hangar')) { G.places.setPrompt(`🛩️ ${B.name}'s plane lift (Underground Hangar owners)`, null); return; }
-          if (v.def.len > 20) { G.places.setPrompt(`🛩️ The ${v.def.name} is too big for the plane lift`, null); return; }
-          if (!slow || !v.grounded && v.y > 1) { G.places.setPrompt('🛩️ Stop on the plane lift', null); return; }
-          if (this.bayFull(B, v)) { G.places.setPrompt(`🛩️ Plane lift ↓ (hangar full: make room for the ${v.def.name})`, () => this.swapMenu(B, v)); return; }
-          G.places.setPrompt('🛩️ Plane lift ↓ Underground Hangar', () => this.planeRide(B, -1, v)); return;
+        if (dist(px, pz, B.x, B.z) > LIFT_R - 0.8 || (v ? v.y : pc.y) > 1.5 || (v ? v.y : pc.y) < -1.5) continue;
+        if (!this.owned(B)) { G.places.setPrompt(this.access(B) ? `⛁ ${B.name}: ride down with its owner` : `⛁ ${B.name}: for sale on Dark Estates (${fmtMoney(B.price)})`, null); return; }
+        if (v && (v.kind === 'plane' || v.kind === 'heli')) {
+          if (!this.ups(B.id).includes('hangar')) { G.places.setPrompt(`🛩️ ${B.name} needs Aircraft Stands first (Dark Estates)`, null); return; }
+          if (v.def.len > 20) { G.places.setPrompt(`🛩️ The ${v.def.name} is too big for the lift`, null); return; }
+          if (!slow || !v.grounded && v.y > 1) { G.places.setPrompt('🛩️ Stop on the lift', null); return; }
+          if (this.bayFull(B, v)) { G.places.setPrompt(`🛩️ Lift ↓ (stands full: make room for the ${v.def.name})`, () => this.swapMenu(B, v)); return; }
+          G.places.setPrompt(`🛩️ Lift ↓ ${B.name}`, () => this.planeRide(B, -1, v)); return;
         }
-        if (dist(px, pz, B.x, B.z) > LIFT_R - 0.5 || Math.abs(v ? v.y : pc.y) > 1.5) continue;
-        if (!this.owned(B)) { G.places.setPrompt(`⛁ ${B.name}: for sale on Dark Estates (${fmtMoney(B.price)})`, null); return; }
-        if (v && !this.canStore(B, v)) { G.places.setPrompt(this.stored(B).length >= CAP && !(v.ownedRec && v.ownedRec.loc === B.loc) ? `⛁ The ${B.name} garage is full (${CAP}/${CAP})` : `⛁ That doesn't fit in the base garage`, null); return; }
+        if (v && !this.canStore(B, v)) { G.places.setPrompt(this.stored(B).length >= CAP && !(v.ownedRec && v.ownedRec.loc === B.loc) ? `⛁ The ${B.name} car deck is full (${CAP}/${CAP})` : `⛁ That doesn't fit on the car deck`, null); return; }
         if (!slow) { G.places.setPrompt('⛁ Stop on the lift', null); return; }
         G.places.setPrompt(`⛁ Lift ↓ ${B.name}`, () => this.begin(B, -1, v || null, this.myInst(B))); return;
       }
       return;
     }
     const B = this.at, I = B.inside;
-    if (dist(px, pz, I.lift[0], I.lift[1]) < LIFT_R - 0.5) { if (slow) G.places.setPrompt('⛁ Lift ↑ the surface', () => this.begin(B, 1, v || null, this.inst)); else G.places.setPrompt('⛁ Stop on the lift', null); return; }
+    if (dist(px, pz, I.lift[0], I.lift[1]) < LIFT_R - 0.8) { if (slow) G.places.setPrompt('⛁ Lift ↑ the surface', () => this.begin(B, 1, v || null, this.inst)); else G.places.setPrompt('⛁ Stop on the lift', null); return; }
     if (v) return;
     const mine = this.mineHere();
+    if (dist(pc.x, pc.z, I.desk.x, I.desk.z + 2.6) < 1.9) { G.places.setPrompt('🛎️ Front desk', () => this.frontDesk(B)); return; }
     if (dist(pc.x, pc.z, I.board[0], I.board[1]) < 2.4) {
       const J = G.heists && G.heists.job, M = G.milops;
       if (!mine) G.places.setPrompt(`🗂️ ${this.inst.name}'s planning board`, null);
@@ -529,14 +218,14 @@ export class Bases {
       if (pv.removed || pv.driver || dist(pc.x, pc.z, pv.x, pv.z) > pv.def.len / 2 + 2.5) continue;
       // one of yours (in your own bays): fly it or sell it
       if (pv.planeRec && mine) { G.places.setPrompt(`🛩️ Your ${pv.def.name}: fly it or sell it`, () => this.bayMenu(B, pv)); return; }
-      G.places.setPrompt(`🛩️ Fly the ${pv.def.name}: plane lift ↑ the airstrip`, () => this.planeRide(B, 1, pv)); return;
+      G.places.setPrompt(`🛩️ Fly the ${pv.def.name}: lift ↑ the airstrip`, () => this.planeRide(B, 1, pv)); return;
     }
     // an empty bay of your own: a helicopter dealer's brochure is taped to the floor marking
-    if (this.has('hangar') && mine && this.myPlanes(B).length < MYPARK.length) {
+    if (this.has('hangar') && mine && this.myPlanes(B).length < MYPARK) {
       for (let i = 0; i < I.hangar.mine.length; i++) {
         const bay = I.hangar.mine[i];
         if (this.bayTaken(bay)) continue;
-        if (dist(pc.x, pc.z, bay.x, bay.z) < 5) { G.places.setPrompt(`🚁 Empty bay: buy a Halcyon helicopter (${fmtMoney(HELI_BUY)})`, () => this.heliShop(B)); return; }
+        if (dist(pc.x, pc.z, bay.x, bay.z) < 5) { G.places.setPrompt(`🚁 Empty stand: buy a Halcyon helicopter (${fmtMoney(HELI_BUY)})`, () => this.heliShop(B)); return; }
       }
     }
     if (this.has('tunnel') && dist(pc.x, pc.z, I.cartHome[0], I.cartHome[1]) < 2.8) G.places.setPrompt('🚇 Tunnel cart: pick a stop', () => this.tunnelMenu(B));
@@ -582,8 +271,7 @@ export class Bases {
     const B = this.byId(m.b);
     if (!B) return;
     const inst = { owner: String(m.o || ''), name: String(m.on || 'A friend').slice(0, 24), ups: Array.isArray(m.u) ? m.u.slice(0, 8) : [] };
-    if (m.p) { if (B.hPad) B.hAnim = { dir: m.d, t0: G.t }; return; } // the plane lift: just the platform
-    B.anim = { dir: m.d, t0: G.t };
+        B.anim = { dir: m.d, t0: G.t };
     if (this.at === B && this.instKey() === this.instKey(B, inst)) B.inAnim = { dir: m.d, t0: G.t };
     const P = G.player, pc = P.char;
     if (this.ride || this.riding || P.state !== 'alive' || (G.heists && G.heists.lobby.open)) return;
@@ -619,7 +307,7 @@ export class Bases {
   update(dt) {
     this.animatePads();
     if (this.drone) this.drone.update(dt, G.input);
-    if (this.prid) this.updatePlane();
+    if (this.at) this.live(dt);
     if (this.trip) this.updateTrip(dt);
     const R = this.ride;
     this.camHint = null;
@@ -652,7 +340,8 @@ export class Bases {
     // base's shaft, below the copy of them
     const hs = hatchShut(R.dir, u);
     const ceil = below ? LD - 0.75 : hs > 0.01 ? -0.75 + (1 - hs) * 6 : undefined;
-    this.camHint = { dist: far - (far - near) * close, pitch: cv ? 0.6 : 0.55, k: close, floor: y - 0.2, center: below && B.inside ? B.inside.lift : [B.x, B.z], r: 6.4, ceil };
+    const inRoom = below && y < 4.2, sky = !below && R.dir > 0 && y > -4;
+    this.camHint = { dist: far - (far - near) * close, pitch: cv ? 0.6 : 0.55, k: close, floor: y - 0.2, center: below && B.inside ? B.inside.lift : [B.x, B.z], r: inRoom || sky ? 40 : LIFT_R - 0.8, ceil: inRoom ? 12.4 : ceil };
     const us = R.dir < 0 ? SWAP_DN : SWAP_UP, dim = 0.45 * (u < us ? ss((u - (us - 0.035)) / 0.035) : 1 - ss((u - us) / 0.14));
     // look up and watch the doors: slide shut over you on the way down, open on the way up
     const watch = R.dir < 0 ? u > us - 0.22 && u < us - 0.01 : u > us + 0.005 && u < us + 0.22;
@@ -661,6 +350,7 @@ export class Bases {
     if (u >= 1) {
       this.ride = null; this.camHint = null; this.dim.style.display = 'none';
       if (v) { v.frozen = false; v.y = 0; }
+      if (v && (v.kind === 'plane' || v.kind === 'heli')) this.landed(B, R.dir, v);
       G.save.dirty();
     }
   }
@@ -669,8 +359,6 @@ export class Bases {
     for (const B of this.list) {
       if (B.anim) { const u = (G.t - B.anim.t0) / RIDE_T; if (u > 1.3) { B.anim = null; B.pad.position.y = 0; this.setHatch(B.hatch, 0); } else { B.pad.position.y = liftSurfY(B.anim.dir, u); this.setHatch(B.hatch, hatchShut(B.anim.dir, u)); } }
       if (B.inPad && B.inAnim) { const u = (G.t - B.inAnim.t0) / RIDE_T; if (u > 1.3) { B.inAnim = null; B.inPad.position.y = 0; } else B.inPad.position.y = liftInnY(B.inAnim.dir, u); }
-      if (B.hPad && B.hAnim) { const u = (G.t - B.hAnim.t0) / PLANE_T; if (u > 1.3) { B.hAnim = null; B.hPad.position.y = 0; } else B.hPad.position.y = surfY(B.hAnim.dir, u, PS); }
-      if (B.hInPad && B.hInAnim) { const u = (G.t - B.hInAnim.t0) / PLANE_T; if (u > 1.3) { B.hInAnim = null; B.hInPad.position.y = 0; } else B.hInPad.position.y = innY(B.hInAnim.dir, u, PS); }
     }
   }
   // into a copy of the base. rel: where on the platform you are (kept, so the switch is seamless); null = don't move you
@@ -685,18 +373,25 @@ export class Bases {
       if (v) {
         if (this.mineHere() && !v.heist && !v.mission && ['car', 'bike'].includes(v.kind)) { const rec = G.save.garageStore(v, B.loc); if (rec) { v.ownedRec = rec; v.owned = true; rec.out = true; } }
         v.x = x; v.z = z;
+        if (v.kind === 'plane' || v.kind === 'heli') {
+          if (this.mineHere()) this.keepPlane(B, v);
+          if (v.planeRec) this.outPlanes.delete(v.planeRec);
+          this.arriving = v; this.planes = [v]; v.basePlane = true; v.keep = true; v.owned = true;
+        }
       } else { pc.x = x; pc.z = z; pc.vx = pc.vz = 0; }
     }
     this.applyUps(B, this.inst.ups);
-    if (this.mineHere()) this.spawnParked(B, v); else this.clearParked(v);
-    G.ui.toast(this.mineHere() ? `⛁ ${B.name} · ${this.stored(B).length}/${CAP} cars in the garage` : `⛁ ${this.inst.name}'s ${B.name}`, 2500);
+    this.arriving = null; this.staff(B, true);
+    if (this.mineHere()) this.spawnParked(B, v && (v.kind === 'plane' || v.kind === 'heli') ? null : v); else this.clearParked(v);
+    G.ui.toast(this.mineHere() ? `⛁ ${B.name} · ${this.stored(B).length}/${CAP} cars on the deck` : `⛁ ${this.inst.name}'s ${B.name}`, 2500);
     bus.emit('enterBase', B);
   }
   leave(B, v, rel) {
     const P = G.player, pc = P.char, I = B.inside;
     I.mesh.visible = false; B.inPad.visible = false; B.inHatch.visible = false;
     for (const bl of Object.values(I.blockers)) bl.mesh.visible = false;
-    I.cart.visible = false; B.hInPad.visible = false;
+    I.cart.visible = false; this.staff(B, false);
+    if (v && (v.kind === 'plane' || v.kind === 'heli')) { this.planes = this.planes.filter((p) => p !== v); if (v.planeRec) this.outPlanes.set(v.planeRec, v); }
     this.at = null; this.inst = null; P.interior = null;
     this.clearParked(v); this.clearPlanes(v);
     if (rel) {
@@ -711,7 +406,7 @@ export class Bases {
     if (this.at) this.leave(this.at, null, null);
     this.enter(B, null, inst, null);
     const I = B.inside, P = G.player;
-    P.spawnAt(I.board[0] - 1.5 + Math.random() * 3, I.board[1] + 2.4 + Math.random(), Math.PI);
+    P.spawnAt(I.board[0] - 1.5 + Math.random() * 3, I.board[1] + 2.0 + Math.random(), Math.PI);
   }
   // out of the base without the lift (the tunnels, a lobby somewhere else)
   exitQuiet() { if (this.at) this.leave(this.at, null, null); }
@@ -724,7 +419,7 @@ export class Bases {
       if (arriving && arriving.ownedRec === rec) { rec.out = false; continue; }
       const bay = I.bays[rec.spot % CAP];
       if (!VEH[rec.type]) continue;
-      const v = G.vehicles.spawn(rec.type, bay.x, bay.z, Math.PI, rec.paint);
+      const v = G.vehicles.spawn(rec.type, bay.x, bay.z, bay.yaw, rec.paint);
       v.ownedRec = rec; v.owned = true; v.keep = true;
       if (rec.tune) v.tune = rec.tune;
       rec.out = false;
@@ -734,9 +429,9 @@ export class Bases {
     G.save.dirty();
   }
 
-  // ---------------------------------------------- the Underground Hangar
+  // ---------------------------------------------- the aircraft stands
   spawnPlanes(B, arriving) {
-    if (this.planes.some((p) => !p.removed)) return;
+    if (this.planes.some((p) => !p.removed && p !== arriving)) return;
     for (const p of B.inside.hangar.parks) {
       if (arriving && arriving.housePlane === p.type) continue;
       const v = G.vehicles.spawn(p.type, p.x, p.z, p.yaw);
@@ -763,15 +458,15 @@ export class Bases {
   keepPlane(B, v) {
     if (!this.needsBay(B, v)) return true;
     const list = this.myPlanes(B);
-    if (list.length >= MYPARK.length) return false;
+    if (list.length >= MYPARK) return false;
     if (v.planeRec && v.planeBase) { const old = this.myPlanes({ id: v.planeBase }); const i = old.indexOf(v.planeRec); if (i >= 0) old.splice(i, 1); }
     const rec = { type: v.type, paint: v.paint.getHex() };
     list.push(rec); v.planeRec = rec; v.planeBase = B.id;
     G.save.dirty();
-    G.ui.toast(`🛩️ The ${v.def.name} lives in the ${B.name} hangar now (${list.length}/${MYPARK.length} of your own)`, 3200);
+    G.ui.toast(`🛩️ The ${v.def.name} lives in the ${B.name} hangar now (${list.length}/${MYPARK} of your own)`, 3200);
     return true;
   }
-  bayFull(B, v) { return this.needsBay(B, v) && this.myPlanes(B).length >= MYPARK.length; }
+  bayFull(B, v) { return this.needsBay(B, v) && this.myPlanes(B).length >= MYPARK; }
   // ---------------------------------------------- helicopters in the hangar
   heliShop(B) {
     const d = G.save.data, cols = VEH.halcyon.cols;
@@ -853,52 +548,81 @@ export class Bases {
     }, true);
   }
   clearPlanes(keep) { for (const p of this.planes) if (p !== keep && !p.removed && p.driver !== G.player.char) G.vehicles.remove(p); this.planes = []; }
-  // up to the airstrip (dir +1, from the hangar) or down from it (-1)
+  // planes ride the same lift. From its stand (dir +1) a plane gets towed onto the platform first
   planeRide(B, dir, v) {
     const P = G.player, pc = P.char, I = this.ensure(B), st = B.strip;
-    if (!st || this.prid || !v) return;
+    if (this.ride || !v) return;
     if (dir > 0) {
-      if (pc.vehicle !== v) P.enterVehicle(v);
-      v.x = I.hangar.lift[0]; v.z = I.hangar.lift[1]; v.yaw = st.yaw;
-    } else { v.x = st.pad[0]; v.z = st.pad[1]; v.yaw = st.yaw + Math.PI; }
-    v.frozen = true; v.vx = v.vz = 0; v.speed = 0; if (v.vel) v.vel.set(0, 0, 0);
-    this.prid = { B, dir, v, t0: G.t, swapped: false };
-    if (dir > 0) B.hInAnim = { dir, t0: G.t }; else B.hAnim = { dir, t0: G.t };
-    P.cinematic = true;
-    bus.emit('sound', 'elevator');
-    if (G.net && G.net.connected) G.net.send({ t: 'blift', b: B.id, d: dir, o: this.myId(), p: 1 });
-  }
-  updatePlane() {
-    const R = this.prid, B = R.B, v = R.v, P = G.player, st = B.strip, I = B.inside, u = (G.t - R.t0) / PLANE_T;
-    if (!v || v.removed || P.state !== 'alive') { this.prid = null; P.cinematic = false; if (v) v.frozen = false; return; }
-    if (!R.swapped && u >= 0.5) {
-      R.swapped = true;
       G.ui.fade();
-      if (R.dir > 0) {
-        this.planes = this.planes.filter((p) => p !== v);
-        if (v.planeRec) this.outPlanes.set(v.planeRec, v);
-        this.leave(B, v, null);
-        B.hAnim = { dir: 1, t0: R.t0 };
-        v.x = st.pad[0]; v.z = st.pad[1]; v.yaw = st.yaw;
-      } else {
-        if (!this.keepPlane(B, v)) G.ui.toast('🛩️ No bay free: it\'ll sit on the lift', 2500);
-        if (v.planeRec) this.outPlanes.delete(v.planeRec);
-        this.arriving = v;
-        this.enter(B, null, this.myInst(B), null);
-        this.arriving = null;
-        B.hInAnim = { dir: -1, t0: R.t0 };
-        v.x = I.hangar.lift[0]; v.z = I.hangar.lift[1]; v.yaw = st.yaw + Math.PI;
-        this.planes.push(v); v.basePlane = true; v.keep = true; v.owned = true;
-      }
+      if (pc.vehicle !== v) P.enterVehicle(v);
+      v.x = I.lift[0]; v.z = I.lift[1]; v.yaw = st ? st.yaw : v.yaw;
+    } else { v.x = B.x; v.z = B.z; }
+    v.y = 0; v.vx = v.vz = v.vy = 0; v.speed = 0; v.pitch = v.roll = 0; v.thr = 0; if (v.vel) v.vel.set(0, 0, 0);
+    if (v.q) v.q.setFromEuler(new THREE.Euler(0, v.yaw, 0, 'YXZ'));
+    P.camYaw = v.yaw;
+    this.begin(B, dir, v, dir > 0 ? this.inst : this.myInst(B));
+  }
+  // the ride is over: up top the taxi gate opens, down below the ground crew tows her to her stand
+  landed(B, dir, v) {
+    const P = G.player, pc = P.char;
+    if (pc.vehicle !== v) return;
+    if (dir > 0) { P.camYaw = v.yaw; G.ui.toast(v.kind === 'heli' ? `🚁 ${B.name}. Hold ▲ UP to lift off` : `🛩️ Straight ahead through the gate, that's your runway`, 3500); return; }
+    const I = B.inside, bay = v.housePlane ? I.hangar.parks.find((p) => p.type === v.housePlane) : v.planeRec && v.planeBase === B.id ? I.hangar.mine[this.myPlanes(B).indexOf(v.planeRec)] : null;
+    P.exitVehicle(false);
+    if (!bay) return;
+    G.ui.fade();
+    v.x = bay.x; v.z = bay.z; v.y = 0; v.yaw = bay.yaw; v.vx = v.vz = 0; v.speed = 0; if (v.q) v.q.setFromEuler(new THREE.Euler(0, v.yaw, 0, 'YXZ'));
+    const k = v.def.len / 2 + 2.4, x = bay.x + Math.sin(bay.yaw) * k, z = bay.z + Math.cos(bay.yaw) * k;
+    P.spawnAt(x, z, bay.yaw + Math.PI); P.camYaw = bay.yaw + Math.PI;
+    G.ui.toast(`🛩️ The ${v.def.name} is on its stand`, 2200);
+  }
+
+  // ---------------------------------------------- the people who work here, the light in each part of it
+  staff(B, on) {
+    for (const c of this.crew || []) G.npc.remove(c);
+    this.crew = [];
+    if (!on) return;
+    const I = B.inside, put = (model, at, paint, paint2, hat, act) => {
+      const c = new Character(model, at.x, at.z, at.yaw || 0);
+      Object.assign(c, { paint, paint2, skin: [0.86, 0.64, 0.48], hat, keep: true, noCash: true, invulnerable: true, mission: true, friendly: true, y: Math.max(0, G.map.groundY(at.x, at.z)) });
+      c.home = at.yaw || 0; c.act = act; G.npc.add(c); this.crew.push(c);
+      return c;
+    };
+    put('cit02', I.desk, [0.95, 0.9, 0.86], [0.2, 0.16, 0.24], null, 'desk');
+    put('cit04', I.guard, [0.12, 0.13, 0.18], [0.1, 0.1, 0.12], 'capb', 'guard');
+    const m = I.bays[8], q = I.bays[9]; put('male', { x: (m.x + q.x) / 2, z: (m.z + q.z) / 2, yaw: m.yaw + Math.PI }, [0.9, 0.5, 0.15], [0.2, 0.24, 0.34], 'trucker', 'wrench');
+    this.hello = 0;
+  }
+  live(dt) {
+    const I = this.at.inside, pc = G.player.char, v = pc.vehicle, w = I.where(pc.x, pc.z), H = w === 'hangar';
+    if (w !== I.area) { I.area = w; I.mood = MOODS[w]; }
+    I.camMax = H ? (v ? (v.kind === 'plane' ? 17 : 11) : 7.5) : w === 'lob' ? 5 : w === 'plan' ? 5.2 : 3.6;
+    I.parts.hangar.visible = pc.x - I.ox < 11; I.parts.rooms.visible = pc.x - I.ox > -40;
+    for (const k of ['hangar', 'rooms']) for (const e of ['sign', 'glass']) if (I.parts[k][e]) I.parts[k][e].visible = I.parts[k].visible;
+    for (const c of this.crew || []) {
+      const d = dist(c.x, c.z, pc.x, pc.z), look = d < 6 ? Math.atan2(pc.x - c.x, pc.z - c.z) : c.home;
+      c.pose.activity = d > 6 && c.act === 'desk' ? 'type' : null;
+      c.yaw += Math.atan2(Math.sin(look - c.yaw), Math.cos(look - c.yaw)) * Math.min(1, dt * 4); c.vx = c.vz = 0; c.animate(dt);
+      if (c.act === 'desk' && d < 5.5 && !(this.hello & 1)) { this.hello |= 1; G.ui.speech(c, this.mineHere() ? ['Welcome back, boss.', 'Morning, boss. Everything\'s quiet.', 'Good to see you. The planning room is ready.'][(Math.random() * 3) | 0] : `Welcome. ${this.inst.name} is expecting you.`); }
+      if (c.act === 'guard' && d < 5 && !(this.hello & 2)) { this.hello |= 2; G.ui.speech(c, G.player.isGun() ? 'I\'ll pretend I didn\'t see that. Go on through.' : 'You\'re clean. Go on through.'); }
     }
-    const y = R.dir > 0 ? (R.swapped ? surfY(1, u, PS) : innY(1, u, PS)) : (R.swapped ? innY(-1, u, PS) : surfY(-1, u, PS));
-    v.y = u >= 1 ? 0 : y; v.vx = v.vz = 0; v.speed = 0;
-    if (u >= 1) {
-      this.prid = null; P.cinematic = false; v.frozen = false; v.y = 0;
-      P.camYaw = v.yaw;
-      if (R.dir > 0) G.ui.toast(v.kind === 'heli' ? `🚁 ${v.def.name} on the ${B.name} airstrip. Hold ▲ UP to lift off` : `🛩️ ${v.def.name} on the ${B.name} airstrip. Full throttle down the runway`, 3500);
-      else { P.exitVehicle(false); G.ui.toast('🛩️ Parked in the Underground Hangar', 2200); }
-    }
+  }
+  // the receptionist's book: what's in the base, and what you could add
+  frontDesk(B) {
+    const mine = this.mineHere(), have = this.inst.ups, d = G.save.data;
+    G.ui.dialog(`<h2>${escapeHtml(B.name)}</h2><p class="muted">${mine ? `Cars on the deck: ${this.stored(B).length} of ${CAP}.${have.includes('hangar') ? ` Your own aircraft: ${this.myPlanes(B).length} of ${MYPARK}.` : ''} You have ${fmtMoney(d.money)}.` : `You're ${escapeHtml(this.inst.name)}'s guest here.`}</p>
+      <div class="pick-g">${UPGRADES.map((u) => `<button class="pick-o${have.includes(u.id) ? ' on' : ''}" data-u="${u.id}"${mine && !have.includes(u.id) ? '' : ' disabled'}><b>${escapeHtml(u.name)}</b><small>${have.includes(u.id) ? 'Installed' : mine ? fmtMoney(u.price) + '. ' + escapeHtml(u.desc) : 'Not installed'}</small></button>`).join('')}</div>`, (root) => {
+      root.querySelectorAll('[data-u]').forEach((b) => b.addEventListener('click', () => { if (b.dataset.sure) { if (this.buyUp(B, b.dataset.u)) G.ui.closeDialog(); } else { b.dataset.sure = 1; b.querySelector('small').textContent = 'Click again to buy it'; } }));
+    }, true);
+  }
+  buyUp(B, id) {
+    const u = UPGRADES.find((x) => x.id === id), d = G.save.data; d.baseUps = d.baseUps || {}; const have = d.baseUps[B.id] || (d.baseUps[B.id] = []);
+    if (!u || have.includes(id)) return false;
+    if (!G.save.spend(u.price)) { G.ui.toast(`You need ${fmtMoney(u.price)}`); return false; }
+    have.push(id); G.save.dirty(); bus.emit('sound', 'cash'); bus.emit('baseUpgrade', B.id, id);
+    if (G.qb) G.qb.log(u.price, 'Dark Estates', `${u.name} · ${B.name}`, 'out');
+    G.ui.toast(`${u.name} installed`, 2600);
+    return true;
   }
 
   // ---------------------------------------------- Tunnel Access
@@ -961,23 +685,13 @@ export class Bases {
     this.drone = new BaseDrone(B, () => { this.drone = null; P.cinematic = false; pc.pose.activity = null; G.ui.fade(); P.camYaw = s.yaw || 0; });
   }
 
-  // the cameras that aren't the player's: the plane lift, the tunnel cart, the drone (runs after lateUpdate)
+  // the cameras that aren't the player's: the tunnel cart, the drone (runs after lateUpdate)
   camera(dt) {
     const cam = G.camera;
     if (this.drone) { this.drone.camera(dt); return; }
-    if (this.prid) {
-      const R = this.prid, v = R.v, B = R.B, st = B.strip, up = R.swapped === (R.dir > 0);
-      // on the surface: low by the runway; underground: from the hangar floor
-      if (up) cam.position.set(st.pad[0] - Math.sin(st.yaw) * 26, 5, st.pad[1] - Math.cos(st.yaw) * 26 + 24);
-      else cam.position.set(B.inside.hangar.lift[0] + 18, 5, B.inside.hangar.lift[1] - 14);
-      cam.lookAt(v.x, v.y + 2.5, v.z);
-      if (cam.fov !== 55) { cam.fov = 55; cam.updateProjectionMatrix(); }
-      cam.updateMatrixWorld();
-      return;
-    }
     if (this.trip) {
       const I = this.trip.B.inside, x = I.cart.position.x, z = I.cart.position.z, t = G.t - this.trip.t0;
-      if (t < 0.8) cam.position.set(x - 4.5, 2.6, z + 3.2); else cam.position.set(x - 4.2, 2.1, z + 1.0);
+      if (t < 0.8) cam.position.set(x - 4.5, 2.6, z - 3.2); else cam.position.set(x - 4.2, 2.1, z - 1.0);
       cam.lookAt(x + 3, 1.1, z);
       if (cam.fov !== 62) { cam.fov = 62; cam.updateProjectionMatrix(); }
       cam.updateMatrixWorld();

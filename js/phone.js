@@ -513,7 +513,7 @@ export class Phone {
         d.bases = d.bases || [];
         if (!B || d.bases.includes(v) || !this.estateConfirm('b:' + v)) break;
         if (!G.save.spend(B.price)) { G.ui.toast(`You need ${fmtMoney(B.price)}`); break; }
-        d.bases.push(v); G.save.dirty();
+        d.bases.push(v); G.save.dirty(); bus.emit('basesChanged');
         bus.emit('sound', 'cash');
         G.ui.toast(`⛁ ${B.name} is yours. Drive onto the round lift`);
         G.minimap.setRoute(B.x, B.z, B.name, true);

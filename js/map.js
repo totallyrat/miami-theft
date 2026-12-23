@@ -16,12 +16,13 @@ export const HIGHWAYS = [
   { id: 'tamiami', name: 'Tamiami Trail', dir: 'EW', at: 0, from: -2760, to: -1700, w: 22, end: [-2760, 0] },
   { id: 'dixie', name: 'Dixie Highway', dir: 'NS', at: -490, from: 880, to: 2200, w: 22 }, // (on into the Keys: KEYS_ROADS)
 ];
+export const BASE_R = 42; // half the side of a base's fenced compound
 export const BASES = [
-  // strip: the private airstrip of the Underground Hangar upgrade (its plane lift sits at the strip's base end)
+  // strip: the base's private airstrip; the taxiway runs from the lift (pad) through the west gate straight onto it
   { id: 'base1', name: 'Everglades Base', price: 1250000, x: -2480, z: -300, road: { dir: 'NS', at: -2480, from: -276, to: 0, w: 10, name: 'Glades Service Road' },
-    strip: { x0: -2870, x1: -2542, z0: -313, z1: -287, pad: [-2531, -300], yaw: -Math.PI / 2 } },
+    strip: { x0: -2870, x1: -2524, z0: -313, z1: -287, pad: [-2480, -300], yaw: -Math.PI / 2 } },
   { id: 'base2', name: 'South Dade Base', price: 1650000, x: -880, z: 1720, road: { dir: 'EW', at: 1720, from: -856, to: -490, w: 10, name: 'Homestead Service Road' },
-    strip: { x0: -1270, x1: -942, z0: 1707, z1: 1733, pad: [-931, 1720], yaw: -Math.PI / 2 } },
+    strip: { x0: -1270, x1: -924, z0: 1707, z1: 1733, pad: [-880, 1720], yaw: -Math.PI / 2 } },
 ];
 // The Hollow: Jeffery Equalix's Cold War bunker in the middle of the Everglades (Equalix Part 2, hollow.js). No road
 // leads there: a clearing in the cypress with a helicopter pad that sinks into the ground and a lift beside it.
@@ -747,7 +748,7 @@ export function buildMap() {
     return null;
   };
   map.groundY = (x, z) => {
-    if (x > 4500) return 0;
+    if (x > 4500) { const F = map.inFloors; if (F) for (const f of F) if (x > f.x0 && x < f.x1 && z > f.z0 && z < f.z1) return f.fn(x, z); return 0; } // (interiors: flat, unless a room brings its own floors)
     const rp = ramps.length ? map.rampAt(x, z) : null;
     if (rp) return rp.h;
     return map.onLand(x, z) ? 0 : -1.6;
