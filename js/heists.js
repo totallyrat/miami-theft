@@ -15,6 +15,7 @@ import { Character } from './characters.js';
 import { GeoBuilder, F } from './models.js';
 import { MAT } from './render.js';
 import { WAREHOUSES } from './map.js';
+import * as FN from './furniture.js';
 import { LEVELS, levelAt, buildBOH, showLevel } from './casinobh.js';
 import { HeistLobby } from './lobby.js';
 import { openHeistBoard } from './heistboard.js';
@@ -765,12 +766,16 @@ export class Heists {
     const mk = (kind) => {
       if (geo[kind]) return geo[kind];
       const b = new GeoBuilder();
-      if (kind === 'cash') { for (let i = 0; i < 12; i++) b.box(((i % 3) - 1) * 0.55, 0.35 + Math.floor(i / 6) * 0.3, ((Math.floor(i / 3) % 2) - 0.5) * 1.3, 0.5, 0.28, 1.2, 0x2f9e44); }
-      else if (kind === 'gold' && gov) { for (let i = 0; i < 24; i++) b.box(((i % 6) - 2.5) * 0.48, 0.3 + Math.floor(i / 12) * 0.18, (((i / 6) | 0) % 2 - 0.5) * 1.0, 0.42, 0.16, 0.9, 0xd4a017, F.METAL); }
-      else if (kind === 'gold') { for (let i = 0; i < 10; i++) b.box(((i % 5) - 2) * 0.5, 0.85 + Math.floor(i / 5) * 0.18, 0, 0.42, 0.16, 0.9, 0xd4a017, F.METAL); }
-      else if (kind === 'bonds') { for (let i = 0; i < 6; i++) b.box(((i % 3) - 1) * 0.7, 0.85 + Math.floor(i / 3) * 0.22, 0, 0.6, 0.2, 0.8, 0xe8dfc6); for (let i = 0; i < 3; i++) b.box((i - 1) * 0.7, 1.28, 0, 0.62, 0.03, 0.82, 0x3a6b3a); }
-      else if (kind === 'drives') { for (let i = 0; i < 6; i++) b.box(((i % 3) - 1) * 0.45, 1.02, ((i / 3) | 0) * 0.4 - 0.2, 0.3, 0.12, 0.2, 0x1c1d21); for (let i = 0; i < 6; i++) b.box(((i % 3) - 1) * 0.45, 1.14, ((i / 3) | 0) * 0.4 - 0.2, 0.08, 0.02, 0.08, 0x29f0ff, F.EMIT); }
-      else { for (let i = 0; i < 8; i++) b.box(((i % 4) - 1.5) * 0.4, 1.05, ((i >> 2) - 0.5) * 0.4, 0.14, 0.14, 0.14, 0xbfe6ff, F.EMIT); }
+      // money in banded bricks, bars with bevels, brilliants on cushions, bonds in ribbon, drives in foam
+      const brick = (x, y, z, a, c = 0x5f9a63) => FN.at(b, x, y, z, a, () => { FN.rbox(b, -0.24, 0, -0.55, 0.24, 0.24, 0.55, 0.015, c); for (let k = 0; k < 4; k++) b.boxMM(-0.243, 0.05 + k * 0.055, -0.553, 0.243, 0.058 + k * 0.055, 0.553, 0x3f6f45); for (const q of [-0.3, 0.25]) b.boxMM(-0.245, -0.002, q, 0.245, 0.245, q + 0.12, 0xf2ead6); });
+      const bar = (x, y, z, a) => FN.at(b, x, y, z, a, () => { const w = 0.2, l = 0.42, h = 0.14, t = 0.05, q = (p1, p2, p3, p4, c) => b.quad(p1, p2, p3, p4, c, F.METAL), A = [[-w, 0, -l], [w, 0, -l], [w, 0, l], [-w, 0, l]], T = [[-w + t, h, -l + t], [w - t, h, -l + t], [w - t, h, l - t], [-w + t, h, l - t]]; q(T[3], T[2], T[1], T[0], 0xffd75a); q(A[3], A[2], T[2], T[3], 0xe0a92a); q(A[1], A[0], T[0], T[1], 0xe0a92a); q(A[2], A[1], T[1], T[2], 0xc98f1c); q(A[0], A[3], T[3], T[0], 0xc98f1c); b.boxMM(-0.09, h, -0.2, 0.09, h + 0.004, 0.2, 0xd49a20, F.METAL); });
+      const gem = (x, y, z, r, c) => { const n = 8; for (let k = 0; k < n; k++) { const a0 = k / n * Math.PI * 2, a1 = (k + 1) / n * Math.PI * 2, p = (a, q, h) => [x + Math.cos(a) * r * q, y + h * r, z + Math.sin(a) * r * q]; b.tri(p(a0, 1, 0.9), p(a1, 1, 0.9), [x, y, z], k % 2 ? c : 0xffffff, F.EMIT); b.quad(p(a1, 1, 0.9), p(a0, 1, 0.9), p(a0, 0.6, 1.25), p(a1, 0.6, 1.25), k % 2 ? 0xffffff : c, F.EMIT); b.tri([x, y + 1.25 * r, z], p(a1, 0.6, 1.25), p(a0, 0.6, 1.25), c, F.EMIT); } };
+      if (kind === 'cash') { for (let l = 0; l < 3; l++) for (let i = 0; i < 6; i++) { if (l === 2 && (i === 0 || i === 5)) continue; brick(((i % 3) - 1) * 0.56 + l * 0.02, 0.35 + l * 0.25, (((i / 3) | 0) - 0.5) * 1.2, (i * 7 % 3 - 1) * 0.05, (i + l) % 4 ? 0x5f9a63 : 0x6fa873); } }
+      else if (kind === 'gold' && gov) { for (let l = 0; l < 4; l++) for (let i = 0; i < 12 - l * 2; i++) { const n = 6 - l; bar(((i % n) - (n - 1) / 2) * 0.46, 0.3 + l * 0.142, (((i / n) | 0) - 0.5) * 1.0, 0); } }
+      else if (kind === 'gold') { for (let l = 0; l < 3; l++) for (let i = 0; i < 5 - l; i++) for (const z of [-0.46, 0.46]) bar((i - (4 - l) / 2) * 0.46, 0.85 + l * 0.142, z, 0); }
+      else if (kind === 'bonds') { for (let i = 0; i < 6; i++) { const x = ((i % 3) - 1) * 0.72, z = ((i / 3) | 0) * 0.82 - 0.41, h = 0.14 + (i * 5 % 3) * 0.06; FN.at(b, x, 0.85, z, (i % 3 - 1) * 0.08, () => { FN.rbox(b, -0.28, 0, -0.34, 0.28, h, 0.34, 0.01, 0xf0e6cc); b.boxMM(-0.24, h, -0.3, 0.24, h + 0.004, 0.3, 0x3a6b4a); b.boxMM(-0.2, h + 0.004, -0.26, 0.2, h + 0.008, 0.26, 0xf4ecd8); b.cyl(0, h + 0.004, 0.12, 0.07, 0.01, 16, 0xc9a03a, F.METAL); b.boxMM(-0.285, 0, -0.04, 0.285, h + 0.01, 0.04, 0xa3202f, F.CLOTH); }); } }
+      else if (kind === 'drives') { FN.rbox(b, -0.8, 1.0, -0.5, 0.8, 1.1, 0.5, 0.02, 0x24262e); for (let i = 0; i < 8; i++) { const x = ((i % 4) - 1.5) * 0.36, z = ((i / 4) | 0) * 0.44 - 0.22; FN.rbox(b, x - 0.13, 1.1, z - 0.17, x + 0.13, 1.18, z + 0.17, 0.015, 0xb4b9c0, F.METAL); b.boxMM(x - 0.09, 1.18, z - 0.1, x + 0.09, 1.184, z + 0.04, 0x1f3a5a); b.boxMM(x - 0.09, 1.18, z + 0.08, x - 0.02, 1.186, z + 0.11, i % 3 ? 0x38e6ff : 0xff5a5a, F.EMIT); } }
+      else { FN.rbox(b, -0.86, 1.02, -0.46, 0.86, 1.08, 0.46, 0.03, 0x3a2438, F.CLOTH); for (let i = 0; i < 14; i++) gem(((i % 7) - 3) * 0.23, 1.09, ((i / 7) | 0) * 0.42 - 0.21, i === 3 ? 0.12 : 0.055 + (i % 3) * 0.014, [0xbfe6ff, 0xd8ecff, 0xffc8e6][i % 3]); }
       return (geo[kind] = b.build());
     };
     this.lootMeshes = pts.loot.map((t) => { const m = new THREE.Mesh(mk(t.kind), MAT.lite); m.position.set(t.x, 0, t.z); this.scene.add(m); m.visible = !this.job.looted.has(t.i); return m; });

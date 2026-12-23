@@ -3,7 +3,10 @@
 // (casinobh.js) and the Government Tower (govbh.js).
 // Wall pieces are drawn in a wall frame: use onWall(b, x, z, yaw, fn); inside it x runs along the wall and +z comes out of it.
 import * as THREE from './three.js';
-import { F } from './models.js';
+import { G } from './game.js';
+import { F, GeoBuilder } from './models.js';
+import { MAT } from './render.js';
+import { SignBuilder } from './signs.js';
 import { shade, text, textPx } from './archi.js';
 import { at, rbox } from './furniture.js';
 
@@ -161,7 +164,7 @@ export function wallColumn(b, x, z, h, w = 0.8, band = HAZ, tag) { // a concrete
 }
 export function safeBoxes(b, w, y0, y1, s = 0.42) { // wall of deposit boxes
   const nx = Math.round(w / (s * 1.35)), sx = w / nx, ny = Math.round((y1 - y0) / s), sy = (y1 - y0) / ny; b.boxMM(-w / 2, y0, 0, w / 2, y1, 0.05, 0x3a3f46, F.METAL);
-  for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) { const x = -w / 2 + i * sx, y = y0 + j * sy, open = (i * 7 + j * 13) % 41 === 5; b.boxMM(x + 0.015, y + 0.015, 0.05, x + sx - 0.015, y + sy - 0.015, open ? 0.055 : 0.085, open ? 0x0c0c10 : (i + j) % 3 ? 0xa9afb6 : 0x9aa0a8, F.METAL); if (!open) { b.cyl(x + sx * 0.3, y + sy * 0.5, 0.085, 0.028, 0.012, 8, GOLD, F.METAL, 'z'); b.boxMM(x + sx * 0.55, y + sy * 0.44, 0.085, x + sx * 0.85, y + sy * 0.56, 0.089, 0x24242a); } }
+  for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) { const x = -w / 2 + i * sx, y = y0 + j * sy, open = (i * 7 + j * 13) % 41 === 5; b.boxMM(x + 0.015, y + 0.015, 0.05, x + sx - 0.015, y + sy - 0.015, open ? 0.055 : 0.085, open ? 0x0c0c10 : (i + j) % 3 ? 0xb4b9c0 : 0xa2a8b0); if (!open) { b.cyl(x + sx * 0.3, y + sy * 0.5, 0.085, 0.028, 0.012, 8, GOLD, F.METAL, 'z'); b.boxMM(x + sx * 0.55, y + sy * 0.44, 0.085, x + sx * 0.85, y + sy * 0.56, 0.089, 0x24242a); } }
 }
 export function coverCar(b, x, z, a, c = 0xb9b2c4) { // a car asleep under its cover
   const S = [[-2.2, 0.42, 0.6], [-2.1, 0.78, 0.84], [-1.2, 0.95, 0.92], [-0.6, 1.36, 0.74], [0.5, 1.38, 0.74], [1.15, 0.98, 0.92], [2.05, 0.8, 0.84], [2.2, 0.4, 0.6]];
@@ -181,3 +184,22 @@ export { text, textPx, shade };
 // clear glass you can really see through (F.GLASS is a mirror of the city, for windows from outside)
 let GM = null;
 export const glassMat = () => (GM = GM || new THREE.MeshBasicMaterial({ color: 0xbfe6ff, transparent: true, opacity: 0.15, depthWrite: false, side: THREE.DoubleSide }));
+
+// a finished room: the builder's mesh, its lettering (b.sg) and its clear glass (b.gl) in one object, hidden until needed
+export function begin(g) { g.sg = new SignBuilder(); g.gl = new GeoBuilder(); return g; }
+export function finish(scene, b, o = {}) {
+  const m = new THREE.Mesh(b.build(), o.mat || MAT.city); m.matrixAutoUpdate = false; m.updateMatrix(); m.receiveShadow = true; m.visible = !!o.show;
+  const s = b.sg && b.sg.mesh(!!G.R.ultra); if (s) m.add(s);
+  if (b.gl && b.gl.n) { const q = new THREE.Mesh(b.gl.build(), glassMat()); q.matrixAutoUpdate = false; q.renderOrder = 3; m.add(q); }
+  scene.add(m); return m;
+}
+// a level's own coordinates (0,0 = its middle): everything drawn in fn lands in the right place, glass too
+export function inLevel(lv, fn) { const b = lv.b; b.push(new THREE.Matrix4().makeTranslation(lv.L.ox, 0, lv.L.oz)); fn(b); b.pop(); }
+export const glass = (b, x0, y0, z0, x1, y1, z1) => { const g = b.gl; if (!g) return; g.mat = b.mat; g.boxMM(Math.min(x0, x1), y0, Math.min(z0, z1), Math.max(x0, x1), y1, Math.max(z0, z1), 0xffffff); g.mat = null; };
+// a big round vault door, front +z, centre 0,0,0: stepped steel, bolts all round, a ship's wheel, gold trim
+export function roundVault(b, r = 2.4) {
+  const S1 = 0xd9dde2, S2 = 0xaab0b8, S3 = 0x7d848d;
+  b.cyl(0, 0, -0.35, r, 0.7, 64, S2, 255, 'z'); b.cyl(0, 0, 0.35, r * 1.04, 0.16, 64, S1, 255, 'z'); b.cyl(0, 0, 0.51, r * 0.9, 0.08, 64, S2, 255, 'z'); b.cyl(0, 0, 0.59, r * 0.86, 0.02, 64, GOLD, F.METAL, 'z'); b.cyl(0, 0, 0.6, r * 0.83, 0.03, 64, S3, 255, 'z'); b.cyl(0, 0, 0.62, r * 0.5, 0.07, 48, S1, 255, 'z'); b.cyl(0, 0, 0.69, r * 0.46, 0.015, 48, GOLD, F.METAL, 'z'); b.cyl(0, 0, 0.7, r * 0.43, 0.02, 48, S2, 255, 'z');
+  for (let i = 0; i < 16; i++) { b.push(new THREE.Matrix4().makeRotationZ(i / 16 * Math.PI * 2)); b.cyl(0, r * 0.95, 0.5, 0.07, 0.09, 12, S1, F.METAL, 'z'); if (i % 2 === 0) { b.boxMM(-0.09, r * 0.52, 0.62, 0.09, r * 0.8, 0.72, S1, F.METAL); b.cyl(0, r * 0.52, 0.67, 0.05, r * 0.6, 10, S2, F.METAL, 'y'); } b.cyl(0, r * 0.98, -0.1, 0.1, 0.18, 12, S1, F.METAL, 'y'); b.pop(); }
+  vaultWheel(b, 0, 0, 0.74, r * 0.4, 6); rbox(b, r * 0.56, -0.22, 0.62, r * 0.8, 0.22, 0.76, 0.03, 0x15161b, F.METAL); b.boxMM(r * 0.59, 0.02, 0.76, r * 0.77, 0.15, 0.765, 0x3dff8b, F.EMIT);
+}
