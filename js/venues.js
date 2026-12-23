@@ -5,6 +5,8 @@ import * as THREE from './three.js';
 import { F } from './models.js';
 import { poiToWorld } from './map.js';
 import { text, textPx, shade } from './archi.js';
+import * as FN from './furniture.js';
+import * as K from './inkit.js';
 
 const Y0 = 0.15, TILE = 0xb5562f, GOLD = 0xc9a75a;
 const mat = (cx, cz, yaw) => new THREE.Matrix4().makeTranslation(cx, 0, cz).multiply(new THREE.Matrix4().makeRotationY(yaw));
@@ -611,7 +613,7 @@ export function homeLobby(city, H, W, D, lz0, LH) {
     else { b.boxMM(-3.4, 3.5, f, 3.4, 3.72, f + 1.9, shade(wall, 0.5), 255, { bottom: true }); }
     // ---- the room
     const wl = high ? 0xe6dccb : mid ? 0xefe7da : 0xf3e3cf, y1 = LH - 0.02;
-    up(b, L + 0.3, lz0, R - 0.3, f - 0.3, Y0 + 0.02, high ? 0xe4dccf : 0xd8c9b2, F.STONE);
+    up(b, L + 0.3, lz0, R - 0.3, f - 0.3, Y0 + 0.02, high ? 0xe4dccf : 0xd8c9b2, F.STONE); K.checker(d, L + 0.3, lz0, R - 0.3, f - 0.3, high ? 1.6 : 0.8, high ? 0xf0e9dd : 0xeadcc4, high ? 0xdcd2c0 : shade(accent, 0.8), F.STONE, Y0 + 0.028); if (high) K.border(d, L + 0.8, lz0 + 0.5, R - 0.8, f - 0.8, 0.12, GOLD, F.METAL, Y0 + 0.032);
     down(b, L + 0.3, lz0, R - 0.3, f - 0.3, y1, 0xf6f1e8);
     for (const s of [-1, 1]) { const x = s > 0 ? R : L; b.boxMM(s > 0 ? x - 0.3 : x, Y0, lz0, s > 0 ? x : x + 0.3, LH, f - 0.05, wl, F.STUCCO); d.boxMM(s > 0 ? x - 0.34 : x + 0.3, Y0, lz0, s > 0 ? x - 0.3 : x + 0.34, 1.0, f - 0.4, high ? 0x4a3226 : shade(accent, 0.7), high ? F.WOOD : 255); }
     if (!H.office) {
@@ -636,13 +638,8 @@ export function homeLobby(city, H, W, D, lz0, LH) {
     }
     // ---- inside: elevators
     if (!H.office) {
-      for (const ex of [-1.6, 1.6]) {
-        d.boxMM(ex - 1.08, Y0, lz0, ex + 1.08, 3.12, lz0 + 0.07, high ? GOLD : 0x6b625c, high ? F.METAL : F.STONE);
-        for (const s of [-1, 1]) d.boxMM(ex + (s < 0 ? -0.9 : 0.015), Y0, lz0 + 0.05, ex + (s < 0 ? -0.015 : 0.9), 2.9, lz0 + 0.1, 0xc3c9ce, F.METAL);
-        d.boxMM(ex - 0.34, 3.2, lz0 + 0.02, ex + 0.34, 3.46, lz0 + 0.08, 0x0b0b0d); text(d, ex < 0 ? '1' : '>', ex, 3.25, lz0 + 0.09, 0.032, 0xffa24a, F.EMIT);
-      }
-      d.boxMM(-0.12, 1.1, lz0 + 0.02, 0.12, 1.6, lz0 + 0.07, 0x1c1c22); d.boxMM(-0.05, 1.3, lz0 + 0.07, 0.05, 1.4, lz0 + 0.09, 0xffd23f, F.EMIT);
-      if (high) for (let x = L + 1.2; x < R - 0.8; x += 1.5) if (Math.abs(x) > 3) d.boxMM(x - 0.03, 0.3, lz0, x + 0.03, LH - 0.4, lz0 + 0.04, GOLD, F.METAL);
+      for (const ex of [-1.75, 1.75]) FN.at(d, ex, Y0, lz0, 0, () => K.elevator(d, { w: 1.8, h: 2.55, at: ex < 0 ? '1' : 'UP', col: high ? 0xd0a850 : 0xc3c9ce, frame: high ? 0x2a2428 : 0x6b625c, lit: accent }));
+      if (high) for (let x = L + 1.2; x < R - 0.8; x += 1.5) if (Math.abs(x) > 3.4) d.boxMM(x - 0.03, 0.3, lz0, x + 0.03, LH - 0.4, lz0 + 0.04, GOLD, F.METAL);
     }
     // the desk, with a screen, a lamp and a key rack behind it
     d.boxMM(dx - 1.8, Y0, lz0 + 3, dx + 1.8, 1.08, lz0 + 3.9, high ? 0x1f1a22 : 0x8a5a3a, high ? F.STONE : F.WOOD); d.boxMM(dx - 1.92, 1.08, lz0 + 2.92, dx + 1.92, 1.16, lz0 + 4.0, high ? 0xf2ece2 : 0xe9e2d6, F.STONE);
@@ -653,12 +650,7 @@ export function homeLobby(city, H, W, D, lz0, LH) {
     // the sitting corner: rug, sofa, armchair, table with a plant
     const sx = R - 3.4, sz = lz0 + (f - lz0) * 0.45, sofa = high ? 0x274a4a : [0xb5562f, 0x2f6f78, 0xc79a3a, 0x7a3a5a][Math.floor(r * 40) % 4];
     if (W > 15) {
-      up(d, sx - 2.3, sz - 1.9, sx + 2.3, sz + 1.9, Y0 + 0.035, high ? 0x3a2a3a : shade(sofa, 0.6), F.CARPET); up(d, sx - 2.0, sz - 1.6, sx + 2.0, sz + 1.6, Y0 + 0.04, high ? 0xcdbfa8 : 0xe6d6bd, F.CARPET);
-      const S = (x0, z0, x1, z1, bz) => { d.boxMM(x0, 0.28, z0, x1, 0.6, z1, sofa, F.CLOTH); d.boxMM(x0, 0.6, bz ? z1 - 0.26 : z0, x1, 1.05, bz ? z1 : z0 + 0.26, sofa, F.CLOTH); };
-      S(sx - 1.25, sz - 1.75, sx + 1.25, sz - 0.85, false); for (const s of [-1, 1]) d.boxMM(sx + s * 1.36 - 0.13, Y0, sz - 1.75, sx + s * 1.36 + 0.13, 0.82, sz - 0.85, shade(sofa, 0.9), F.CLOTH);
-      for (const s of [-0.6, 0.6]) d.boxMM(sx + s - 0.24, 0.6, sz - 1.5, sx + s + 0.24, 0.95, sz - 1.36, accent, F.CLOTH);
-      S(sx - 0.5, sz + 0.9, sx + 0.5, sz + 1.7, true);
-      d.cyl(sx, Y0, sz + 0.05, 0.1, 0.36, 8, GOLD, F.METAL); d.cyl(sx, 0.5, sz + 0.05, 0.62, 0.05, 20, high ? 0xf2ece2 : 0x8a5a3a, high ? F.STONE : F.WOOD); d.cyl(sx + 0.15, 0.55, sz + 0.1, 0.09, 0.2, 8, 0xf4f1ea); for (let i = 0; i < 5; i++) d.boxMM(sx + 0.05 + i * 0.05, 0.75, sz + 0.02 + (i % 2) * 0.12, sx + 0.09 + i * 0.05, 1.02 + (i % 3) * 0.08, sz + 0.06 + (i % 2) * 0.12, 0x3f8f3c, F.LEAF);
+      FN.rug(d, sx, Y0 + 0.035, sz, 0, 4.8, 4.0, high ? GOLD : accent, high ? 0x3a2a3a : shade(sofa, 0.6)); FN.at(d, 0, Y0, 0, 0, () => { FN.sofa(d, sx, 0, sz - 1.35, 0, { w: 2.8, col: sofa, pillow: accent }); for (const s of [-0.75, 0.75]) FN.armchair(d, sx + s, 0, sz + 1.35, Math.PI - s * 0.3, { col: high ? 0xcdbfa8 : shade(accent, 0.85) }); FN.table(d, sx, 0, sz + 0.05, 0, { round: true, w: 1.1, h: 0.4, col: high ? 0xf2ece2 : 0x8a5a3a, flag: high ? F.STONE : F.WOOD, leg: GOLD }); d.cyl(sx + 0.15, 0.4, sz + 0.1, 0.08, 0.2, 14, 0xf4f1ea, 255, 'y', 0.05); for (let i = 0; i < 6; i++) d.sphere(sx + 0.15 + Math.cos(i * 1.05) * 0.09, 0.68 + (i % 2) * 0.06, sz + 0.1 + Math.sin(i * 1.05) * 0.09, 0.055, 0.055, 0.055, 8, 6, [0xff7ab8, 0xffffff, 0xffc23f][i % 3]); FN.floorLamp(d, sx + 2.0, 0, sz - 1.5, 0.8, GOLD); });
     }
     // a picture on the back wall, mailboxes, palms
     const ax = R - 3.6; d.boxMM(ax - 1.5, 1.5, lz0 + 0.02, ax + 1.5, 3.5, lz0 + 0.07, high ? GOLD : 0x2a2a30, high ? F.METAL : 255);

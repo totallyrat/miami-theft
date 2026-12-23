@@ -214,11 +214,11 @@ export class UI {
   }
 
   openElevator(cur, floors, cb) {
-    const recs = G.save.data.garage;
-    // the in-world panel (elevator.js); this garage's own cabin does the ride once you've picked
+    const recs = G.save.data.garage.filter((r) => !r.loc);
+    // the in-world elevator (elevator.js)
     if (G.elevator) {
       const opts = Array.from({ length: floors }, (_, f) => ({ f, label: `Floor ${f + 1}`, sub: f === cur ? 'you are here' : `${recs.filter((r) => r.floor === f).length}/10 cars`, ok: f !== cur, down: f < cur }));
-      G.elevator.open({ title: 'Garage', opts, ride: false, onPick: (o) => cb(o.f) });
+      G.elevator.open({ title: 'Garage', opts, onPick: (o) => cb(o.f) });
       return;
     }
     const html = `<h2>🛗 Elevator</h2><div class="floors">${Array.from({ length: floors }, (_, f) => {

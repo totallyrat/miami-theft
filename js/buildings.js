@@ -9,8 +9,10 @@ import { UNIT_SIZE, poiToWorld } from './map.js';
 import { Character, randomPedLook } from './characters.js';
 import { text, textPx, shade } from './archi.js';
 import { homeLobby, local } from './venues.js';
+import { dressHome, dressRoof, FACE } from './towers.js';
 import * as FN from './furniture.js';
 import * as K from './inkit.js';
+import { gymRoom } from './gymkit.js';
 
 const LOBBY_H = 5, FLOOR_H = 3.5, GOLDC = 0xc9a75a;
 export const LOOKS = [
@@ -65,7 +67,7 @@ export function buildHomeExterior(city, bd) {
   const high = H.tier === 'high';
   const b = city.B(H.cx, H.cz), d = city.D(H.cx, H.cz);
   const facade = high ? H.color : bd.col;
-  const hk = H.id.length + H.id.charCodeAt(0) + H.id.charCodeAt(1), wf = bd.kind === 'house' ? 255 : high ? [F.CURTAIN, F.CURTAIN + 2, F.WIN + 5, F.CURTAIN + 1][hk % 4] : F.WIN + [6, 1, 3, 5][hk % 4];
+  const hk = H.id.length + H.id.charCodeAt(0) + H.id.charCodeAt(1), wf = FACE[H.id] ? FACE[H.id] : bd.kind === 'house' ? 255 : high ? [F.CURTAIN, F.CURTAIN + 2, F.WIN + 5, F.CURTAIN + 1][hk % 4] : F.WIN + [6, 1, 3, 5][hk % 4];
   // shell: outward quads only, so the inside is see-through from the apartments
   const front = D / 2, back = -D / 2, L = -W / 2, R = W / 2;
   wquad(b, fr, R, back, L, back, y0, h, facade, wf);      // back
@@ -76,17 +78,7 @@ export function buildHomeExterior(city, bd) {
   // the front at street level and the lobby behind it
   const LD = H.LD = Math.min(14, D - 4);
   homeLobby(city, H, W, D, front - LD, LOBBY_H + y0);
-  if (high) {
-    const crown = [0x29f0ff, 0xff2fa0, 0xffd27a, 0xb05cff][H.id.length % 4];
-    wbox(b, fr, L - 0.05, back - 0.05, R + 0.05, front + 0.05, h - 1.4, h - 0.9, crown, F.EMIT, { top: false, bottom: false });
-    // glass balconies on the front for some swagger
-    for (let y = LOBBY_H + 4; y < h - 4; y += FLOOR_H * 2) {
-      wbox(d, fr, L + 2, front, R - 2, front + 1.3, y, y + 0.18, 0xf2f2f2);
-      wbox(d, fr, L + 2, front + 1.22, R - 2, front + 1.3, y + 0.18, y + 1.1, 0xbfe6ff, F.GLASS);
-    }
-    // vertical light fins on the corners
-    for (const lx of [L + 0.2, R - 0.2]) wbox(b, fr, lx - 0.2, front - 0.2, lx + 0.2, front + 0.2, LOBBY_H + y0, h - 1.4, crown, F.EMIT);
-  }
+  dressHome(city, H); // its own architecture (towers.js)
   // roof parapet (+ glass rail on the fancy towers)
   wbox(b, fr, L, back, R, back + 0.3, h, h + 1.1, high ? 0xbfe6ff : 0x8d9096, high ? F.GLASS : 255);
   wbox(b, fr, L, front - 0.3, R, front, h, h + 1.1, high ? 0xbfe6ff : 0x8d9096, high ? F.GLASS : 255);
@@ -132,28 +124,13 @@ export function buildHomeExterior(city, bd) {
 function buildRooftop(city, H, d, fr) {
   const W = H.W, D = H.D, y = H.h, L = -W / 2, R = W / 2, back = -D / 2, front = D / 2;
   if (H.roof === 'helipad') return buildHelipad(city, H, d, fr);
-  // decking, elevator kiosk, string lights
-  wtop(d, fr, L + 1, back + 1, R - 1, front - 1, y + 0.03, 0x8a6a48);
-  wbox(d, fr, -2.4, back + 0.5, 2.4, back + 4.2, y, y + 3.2, 0x2b2f36);
-  wbox(d, fr, -1, back + 4.2, 1, back + 4.25, y, y + 2.5, 0xb9c0c7, F.METAL);
-  wbox(d, fr, -2.6, back + 0.3, 2.6, back + 4.4, y + 3.2, y + 3.4, 0xffffff);
+  dressRoof(city, H); // (towers.js)
   wcol(city, fr, -2.4, back + 0.5, 2.4, back + 4.2, y - 0.5, y + 3.3);
-  for (let lx = L + 2; lx < R - 1; lx += 2.2) for (const lz of [back + 0.6, front - 0.6]) wbox(d, fr, lx - 0.1, lz - 0.1, lx + 0.1, lz + 0.1, y + 2.6, y + 2.8, 0xffe7a8, F.EMIT);
   if (H.roof === 'pool') {
-    const px0 = L + 3, px1 = R - 3, pz0 = back + 7, pz1 = Math.min(front - 7, back + 7 + 14);
-    wbox(d, fr, px0 - 0.4, pz0 - 0.4, px1 + 0.4, pz1 + 0.4, y, y + 0.35, 0xf2f2f2);
-    wbox(d, fr, px0, pz0, px1, pz1, y + 0.05, y + 0.3, 0x2ec8e8, F.EMIT, { bottom: false });
-    for (let lx = px0 + 1; lx < px1 - 1; lx += 3) { wbox(d, fr, lx, pz1 + 1.2, lx + 1, pz1 + 3.2, y, y + 0.4, 0xffffff); wbox(d, fr, lx, pz1 + 2.7, lx + 1, pz1 + 3.2, y + 0.4, y + 0.8, 0xffffff); }
-    const [a, b2] = poiToWorld(fr, px0, pz0), [c, e] = poiToWorld(fr, px1, pz1);
+    const [a, b2] = poiToWorld(fr, L + 3, back + 7), [c, e] = poiToWorld(fr, R - 3, Math.min(front - 7, back + 7 + 14));
     H.pool = { x0: Math.min(a, c), x1: Math.max(a, c), z0: Math.min(b2, e), z1: Math.max(b2, e), y: y - 1.1 };
   }
-  // the bar (every rooftop has one)
   const bz = front - 4;
-  wbox(d, fr, L + 2, bz, L + 9, bz + 1, y, y + 1.1, 0x1c1c22);
-  wbox(d, fr, L + 1.95, bz - 0.05, L + 9.05, bz + 1.05, y + 1.1, y + 1.18, 0xc9a75a, F.METAL);
-  wbox(d, fr, L + 2, bz + 2.6, L + 9, bz + 3, y, y + 2.4, 0x2b2b33);
-  for (let i = 0; i < 10; i++) wbox(d, fr, L + 2.3 + i * 0.65, bz + 2.5, L + 2.5 + i * 0.65, bz + 2.6, y + 1.3 + (i % 3) * 0.35, y + 1.6 + (i % 3) * 0.35, [0x3dff8b, 0xffd23f, 0xff5fa2, 0x29f0ff][i % 4], F.EMIT);
-  for (let i = 0; i < 4; i++) wbox(d, fr, L + 2.6 + i * 1.7, bz - 1.0, L + 3.1 + i * 1.7, bz - 0.5, y, y + 0.8, 0xc9a75a, F.METAL);
   wcol(city, fr, L + 2, bz, L + 9, bz + 1, y - 0.5, y + 1.15);
   H.bar = poiToWorld(fr, L + 5.5, bz - 1.2);
   H.roofElev = poiToWorld(fr, 0, back + 5.2);
@@ -640,51 +617,23 @@ function buildApartment(H, u, Y) {
 export const xz = (fr, lx, lz) => { const [x, z] = poiToWorld(fr, lx, lz); return { x, z }; };
 export function box2(fr, lx0, lz0, lx1, lz1, y0, y1) { const [a, b] = poiToWorld(fr, lx0, lz0), [c, d] = poiToWorld(fr, lx1, lz1); return [Math.min(a, c), Math.min(b, d), Math.max(a, c), Math.max(b, d), y0, y1]; }
 
+const GYM_COL = [0xff4f9a, 0x2fd0e8, 0xff8a3c, 0x9a7bff, 0x4fe08a, 0xffd23f];
 function buildGym(H, Y) {
-  const fr = frameOf(H), b = K.begin(new GeoBuilder()), g = new GeoBuilder(), cols = [], spots = [];
-  const R = H.W / 2 - 0.65, Fz = H.D / 2 - 0.65, x0 = -R, x1 = R, z0 = -Fz, z1 = Fz, CH = 3.1;
-  wtop(b, fr, x0, z0, x1, z1, Y + 0.01, 0x24262b);
-  wbox(b, fr, x0, z0, x1, z1, Y + CH, Y + CH + 0.15, 0x3a3f46, 255, { bottom: true, top: false });
-  const lights = [];
-  for (let lx = x0 + 3; lx < x1; lx += 6) { wbox(b, fr, lx - 0.15, z0 + 1, lx + 0.15, z1 - 1, Y + CH - 0.05, Y + CH, 0xffffff, F.EMIT, { bottom: true }); const [wx, wz] = W2(fr, lx, (z0 + z1) / 2); lights.push(wx, Y + CH - 0.4, wz); }
-  walls(b, g, fr, cols, x0, z0, x1, z1, Y, CH, { front: 'window', right: 'window', left: 'window', back: 'solid' }, 0xd9d4c7);
-  wbox(b, fr, x0 + 2, z0 + 0.2, x1 - 2, z0 + 0.25, Y + 0.3, Y + 2.6, 0xd8dde3, F.METAL); // mirror wall
-  wbox(b, fr, -3, z0 + 0.26, 3, z0 + 0.3, Y + 2.65, Y + 3.0, 0xff2fa0, F.EMIT);              // neon sign strip
-  const ex = 0, ez = z0 + 0.6;
-  wbox(b, fr, ex - 0.9, z0 + 0.25, ex + 0.9, z0 + 0.35, Y, Y + 2.6, 0xb9c0c7, F.METAL);
-  spots.push({ k: 'elev', ...xz(fr, ex, ez + 1.2) });
-  // treadmills facing the front windows
-  for (let i = 0; i < 4; i++) {
-    const tx = x0 + 3 + i * 2.6, tz = z1 - 3;
-    if (tx > x1 - 2) break;
-    wbox(b, fr, tx - 0.45, tz - 1, tx + 0.45, tz + 0.9, Y, Y + 0.2, 0x1a1a1a); wbox(b, fr, tx - 0.35, tz - 0.9, tx + 0.35, tz + 0.8, Y + 0.2, Y + 0.22, 0x333333);
-    for (const s2 of [-1, 1]) wbox(b, fr, tx + s2 * 0.42 - 0.04, tz + 0.7, tx + s2 * 0.42 + 0.04, tz + 0.8, Y, Y + 1.3, 0x9aa0a6, F.METAL);
-    wbox(b, fr, tx - 0.4, tz + 0.75, tx + 0.4, tz + 0.95, Y + 1.25, Y + 1.5, 0x111111); wbox(b, fr, tx - 0.3, tz + 0.74, tx + 0.3, tz + 0.75, Y + 1.3, Y + 1.45, 0x3dff8b, F.EMIT);
-    spots.push({ k: 'gym', type: 'run', stat: 'sta', label: 'Run on the treadmill (stamina)', ...xz(fr, tx, tz - 0.2), yaw: H.yaw, r: 1, lift: 0.22 });
-  }
-  // benches, rack, bags, dumbbells
-  for (let i = 0; i < 2; i++) {
-    const bx = x1 - 3 - i * 3, bz = 0;
-    wbox(b, fr, bx - 0.25, bz - 0.9, bx + 0.25, bz + 0.9, Y, Y + 0.45, 0x1a1a1a);
-    for (const s2 of [-1, 1]) wbox(b, fr, bx + s2 * 0.6 - 0.04, bz - 0.95, bx + s2 * 0.6 + 0.04, bz - 0.85, Y, Y + 1.2, 0x9aa0a6, F.METAL);
-    wbox(b, fr, bx - 0.9, bz - 0.92, bx + 0.9, bz - 0.88, Y + 1.15, Y + 1.19, 0xc8ced6, F.METAL);
-    for (const s2 of [-1, 1]) wbox(b, fr, bx + s2 * 0.8 - 0.05, bz - 1.1, bx + s2 * 0.8 + 0.05, bz - 0.7, Y + 0.95, Y + 1.39, 0x111111);
-    spots.push({ k: 'gym', type: 'bench', stat: 'str', label: 'Bench press (strength)', ...xz(fr, bx + 0.8, bz + 0.2), lie: xz(fr, bx, bz + 0.75), yaw: H.yaw, r: 1.1, lift: 0.5 });
-  }
-  for (let i = 0; i < 2; i++) {
-    const px = x0 + 2.5 + i * 2.4, pz = 0;
-    wbox(b, fr, px - 0.05, pz - 0.05, px + 0.05, pz + 0.05, Y + 2.3, Y + CH, 0x333333);
-    { const [qx, qz] = W2(fr, px, pz); b.cyl(qx, Y + 0.8, qz, 0.3, 1.5, 10, 0x8a1a1a); }
-    spots.push({ k: 'gym', type: 'punch', stat: 'str', label: 'Hit the bag (strength)', ...xz(fr, px, pz + 0.8), yaw: H.yaw + Math.PI, r: 1 });
-  }
-  wbox(b, fr, -3, z0 + 1.2, 3, z0 + 1.8, Y, Y + 0.9, 0x2b2b33);
-  for (let i = 0; i < 10; i++) { const [cx, cz] = W2(fr, -2.7 + i * 0.6, z0 + 1.5); b.cyl(cx - 0.18, Y + 0.95, cz, 0.08, 0.36, 6, 0x111111, 255, 'x'); }
-  spots.push({ k: 'gym', type: 'curl', stat: 'str', label: 'Dumbbell curls (strength)', ...xz(fr, 0, z0 + 2.6), yaw: H.yaw + Math.PI, r: 1.4 });
-  spots.push({ k: 'gym', type: 'squat', stat: 'sta', label: 'Squats (stamina)', ...xz(fr, x0 + 3, z0 + 3), yaw: H.yaw + Math.PI, r: 1.4 });
-  wbox(b, fr, x0 + 2.2, z0 + 2.2, x0 + 3.8, z0 + 2.3, Y, Y + 2.4, 0x9aa0a6, F.METAL);
-  cols.push(box2(fr, -3, z0 + 1.2, 3, z0 + 1.8, Y - 0.5, Y + 1));
+  const fr = frameOf(H), b = K.begin(new GeoBuilder()), g = new GeoBuilder(), cols = [], spots = [], lights = [], CH = 3.1, c = GYM_COL[(H.id.charCodeAt(0) + H.id.length) % GYM_COL.length];
+  const R = Math.min(12, H.W / 2 - 0.65), Fz = H.D / 2 - 0.65, x0 = -R, x1 = R, z1 = Fz, z0 = Math.max(-Fz, Fz - 16), ex = 1.1;
+  wtop(b, fr, x0, z0, x1, z1, Y + 0.01, 0x26272c, F.RUBBER); wbox(b, fr, x0, z0, x1, z1, Y + CH, Y + CH + 0.15, 0x2c2e36, 255, { bottom: true, top: false });
+  for (let lx = x0 + 3; lx < x1; lx += 6) for (const lz of [z0 + 3, z1 - 3]) { const [wx, wz] = W2(fr, lx, lz); lights.push(wx, Y + CH - 0.4, wz); }
+  walls(b, g, fr, cols, x0, z0, x1, z1, Y, CH, { front: 'window', right: 'solid', left: 'solid', back: 'solid' }, 0x363841);
+  let room = null;
+  local(b, fr, () => FN.at(b, 0, Y, 0, 0, () => {
+    room = gymRoom(b, x0 + 0.2, z0 + 0.2, x1 - 0.2, z1 - 0.2, CH, { col: c, word: ['NO DAYS OFF', 'ONE MORE REP', 'STRONGER', 'KEEP MOVING'][H.id.length % 4] });
+    K.onWall(b, 0, z0 + 0.19, 0, () => { FN.at(b, ex, 0, 0, 0, () => K.elevator(b, { w: 1.84, h: 2.4, at: 'GYM', col: 0xc3c9ce, frame: 0x24252b, lit: c })); b.boxMM(x0, 0, 0, ex - 1.45, 0.9, 0.03, K.shade(c, 0.45)); b.boxMM(ex + 1.45, 0, 0, x1, 0.9, 0.03, K.shade(c, 0.45)); K.clock(b, ex + 2.1, 2.3, 0.2); FN.rbox(b, ex + 2.7, 1.5, 0, ex + 4.6, 2.6, 0.06, 0.03, 0x15161b, F.METAL); K.monitor(b, ex + 3.65, 2.05, 0.06, 1.75, 0.98, 3); });
+  }));
+  for (const s of room.spots) { const q = Object.assign({}, s, xz(fr, s.x, s.z), { yaw: H.yaw + s.yaw }); if (s.lie) q.lie = xz(fr, s.lie[0], s.lie[1]); spots.push(q); }
+  for (const [a0, b0, a1, b1, h] of room.solids) cols.push(box2(fr, a0, b0, a1, b1, Y - 0.5, Y + h));
+  spots.push({ k: 'elev', ...xz(fr, ex, z0 + 1.8) });
   const [cx0, cz0] = poiToWorld(fr, x0, z0), [cx1, cz1] = poiToWorld(fr, x1, z1);
-  return { b, glassGeo: g.build(), cols, spots, lights, y: Y, spawn: poiToWorld(fr, ex, ez + 1.6), spawnYaw: H.yaw, floorRef: { y: Y, x0: Math.min(cx0, cx1), x1: Math.max(cx0, cx1), z0: Math.min(cz0, cz1), z1: Math.max(cz0, cz1) } };
+  return { b, glassGeo: g.build(), cols, spots, lights, y: Y, spawn: poiToWorld(fr, ex, z0 + 2.2), spawnYaw: H.yaw, floorRef: { y: Y, x0: Math.min(cx0, cx1), x1: Math.max(cx0, cx1), z0: Math.min(cz0, cz1), z1: Math.max(cz0, cz1) } };
 }
 
 function roofFloor(H) {
@@ -702,42 +651,34 @@ function roofFloor(H) {
 // ================================================================= UNDR (lives in the "interior dimension")
 function buildClub(scene) {
   const ox = 7200, oz = 0, W = 44, D = 32, HH = 7;
-  const fr = { cx: ox, cz: oz, yaw: 0 };
-  const b = new GeoBuilder();
-  const city = G.city;
-  wtop(b, fr, -W / 2, -D / 2, W / 2, D / 2, 0.01, 0x0c0b10);
-  wbox(b, fr, -W / 2, -D / 2, W / 2, D / 2, HH, HH + 0.3, 0x08070b, 255, { bottom: true, top: false });
-  const wall = (x0, z0, x1, z1, col = 0x15121c) => { wbox(b, fr, x0, z0, x1, z1, 0, HH, col); city.collider(ox + x0, oz + z0, ox + x1, oz + z1, HH, 'wall', -1); };
-  wall(-W / 2, -D / 2, W / 2, -D / 2 + 0.4); wall(-W / 2, D / 2 - 0.4, W / 2, D / 2); wall(-W / 2, -D / 2, -W / 2 + 0.4, D / 2); wall(W / 2 - 0.4, -D / 2, W / 2, D / 2);
-  // neon bands on all walls
-  for (const y of [1.0, 4.5]) for (const [x0, z0, x1, z1] of [[-W / 2 + 0.4, -D / 2 + 0.4, W / 2 - 0.4, -D / 2 + 0.45], [-W / 2 + 0.4, D / 2 - 0.45, W / 2 - 0.4, D / 2 - 0.4], [-W / 2 + 0.4, -D / 2, -W / 2 + 0.45, D / 2], [W / 2 - 0.45, -D / 2, W / 2 - 0.4, D / 2]]) wbox(b, fr, x0, z0, x1, z1, y, y + 0.12, y < 2 ? 0xff2fa0 : 0x29f0ff, F.EMIT);
-  // stage + DJ booth
-  wbox(b, fr, -9, -D / 2 + 0.4, 9, -D / 2 + 6, 0, 0.9, 0x1a1720);
-  wbox(b, fr, -3, -D / 2 + 3.2, 3, -D / 2 + 4.2, 0.9, 2.0, 0x111111);
-  wbox(b, fr, -2.6, -D / 2 + 3.3, 2.6, -D / 2 + 4.1, 2.0, 2.05, 0x29f0ff, F.EMIT);
-  for (const s of [-1, 1]) { wbox(b, fr, s * 1.4 - 0.5, -D / 2 + 3.4, s * 1.4 + 0.5, -D / 2 + 4.0, 2.05, 2.12, 0x333333); wbox(b, fr, s * 7 - 1, -D / 2 + 1, s * 7 + 1, -D / 2 + 3, 0.9, 5.5, 0x0a0a0a); wbox(b, fr, s * 7 - 0.6, -D / 2 + 3.01, s * 7 + 0.6, -D / 2 + 3.05, 1.5, 5, 0x222233); }
-  city.collider(ox - 9, oz - D / 2, ox + 9, oz - D / 2 + 6, 0.9, 'wall', -1);
-  // bar on the left
-  wbox(b, fr, -W / 2 + 1.5, -8, -W / 2 + 2.6, 8, 0, 1.15, 0x1c1c22);
-  wbox(b, fr, -W / 2 + 1.45, -8.05, -W / 2 + 2.65, 8.05, 1.15, 1.22, 0x29f0ff, F.EMIT);
-  wbox(b, fr, -W / 2 + 0.4, -8, -W / 2 + 0.9, 8, 0, 3.2, 0x111111);
-  for (let i = 0; i < 24; i++) wbox(b, fr, -W / 2 + 0.9, -7.6 + i * 0.65, -W / 2 + 1.0, -7.4 + i * 0.65, 1.4 + (i % 3) * 0.55, 1.75 + (i % 3) * 0.55, [0x3dff8b, 0xffd23f, 0xff5fa2, 0x29f0ff, 0xb05cff][i % 5], F.EMIT);
-  for (let i = 0; i < 8; i++) wbox(b, fr, -W / 2 + 3.0, -7 + i * 2, -W / 2 + 3.5, -6.5 + i * 2, 0, 0.8, 0xc9a75a, F.METAL);
-  city.collider(ox - W / 2 + 1.5, oz - 8, ox - W / 2 + 2.6, oz + 8, 1.2, 'wall', -1);
-  // VIP booths on the right
-  for (let i = 0; i < 3; i++) {
-    const z = -8 + i * 6;
-    wbox(b, fr, W / 2 - 3.4, z - 2, W / 2 - 0.5, z - 1.4, 0, 1.2, 0x5a1030); wbox(b, fr, W / 2 - 1.2, z - 2, W / 2 - 0.5, z + 2, 0, 1.2, 0x5a1030); wbox(b, fr, W / 2 - 3.4, z + 1.4, W / 2 - 0.5, z + 2, 0, 1.2, 0x5a1030);
-    wbox(b, fr, W / 2 - 2.8, z - 0.6, W / 2 - 1.8, z + 0.6, 0, 0.75, 0xc9a75a, F.METAL);
-    wbox(b, fr, W / 2 - 2.5, z - 0.2, W / 2 - 2.3, z + 0.2, 0.75, 1.1, 0xfff2cc, F.EMIT);
-  }
-  // elevator (front wall) + rope + truss
-  wbox(b, fr, -1, D / 2 - 0.45, 1, D / 2 - 0.4, 0, 2.8, 0xb9c0c7, F.METAL);
-  wbox(b, fr, -1.3, D / 2 - 0.46, 1.3, D / 2 - 0.44, 3.0, 3.6, 0x29f0ff, F.EMIT);
-  for (const x of [-12, -4, 4, 12]) wbox(b, fr, x - 0.15, -D / 2 + 1, x + 0.15, D / 2 - 1, HH - 0.6, HH - 0.3, 0x2a2a30, 160);
-  const mesh = new THREE.Mesh(b.build(), MAT.city);
-  mesh.matrixAutoUpdate = false; mesh.updateMatrix(); mesh.receiveShadow = true;
-  scene.add(mesh);
+  const b = K.begin(new GeoBuilder()), city = G.city, PI = Math.PI, hw = W / 2, hd = D / 2, PK = 0xff2fa0, CY = 0x29f0ff, VI = 0x8a4bff, BLK = 0x17151d, CON = 0x3a3842;
+  const solidBox = (x0, z0, x1, z1, h) => city.collider(ox + x0, oz + z0, ox + x1, oz + z1, h, 'wall', -1);
+  for (const r of [[-hw, -hd, hw, -hd + 0.4], [-hw, hd - 0.4, hw, hd], [-hw, -hd, -hw + 0.4, hd], [hw - 0.4, -hd, hw, hd]]) solidBox(...r, HH);
+  b.push(new THREE.Matrix4().makeTranslation(ox, 0, oz));
+  const wall = (x, z, a, fn) => K.onWall(b, x, z, a, fn);
+  // ---- raw concrete, a black ceiling full of light, polished floor with glowing seams
+  b.boxMM(-hw, -0.2, -hd, hw, 0, hd, 0x1c1a22); K.checker(b, -hw + 0.4, -hd + 0.4, hw - 0.4, hd - 0.4, 2, 0x26232d, 0x211f28, F.STONE, 0.008); b.boxMM(-hw, HH, -hd, hw, HH + 0.3, hd, 0x131118, 255, { bottom: true });
+  for (const [x, z, a, w] of [[0, -hd + 0.4, 0, W], [0, hd - 0.4, PI, W], [-hw + 0.4, 0, PI / 2, D], [hw - 0.4, 0, -PI / 2, D]]) wall(x, z, a, () => { b.boxMM(-w / 2, 0, -0.4, w / 2, HH, 0, CON, F.STUCCO); for (let q = -w / 2 + 1; q < w / 2; q += 2) { FN.rbox(b, q - 0.94, 0.1, 0, q + 0.94, 2.9, 0.08, 0.03, 0x2b2832, F.CLOTH); FN.rbox(b, q - 0.94, 3.05, 0, q + 0.94, HH - 0.5, 0.08, 0.03, 0x24212b, F.CLOTH); } b.boxMM(-w / 2, 2.94, 0, w / 2, 3.0, 0.1, PK, F.EMIT); b.boxMM(-w / 2, 0, 0, w / 2, 0.06, 0.1, VI, F.EMIT); });
+  // five arches of light over the dance floor, pink running into cyan
+  [[-9.4, PK], [-6.2, 0xe03fc0], [-3, 0xb05cf0], [0.2, 0x5c9cff], [3.4, CY]].forEach(([z, c]) => { const X = 9.2, pts = [[-X, 0], [-X, 4.6], [-X + 1.8, 6.3], [X - 1.8, 6.3], [X, 4.6], [X, 0]]; for (let k = 1; k < pts.length; k++) { const [ax, ay] = pts[k - 1], [cx, cy] = pts[k], L = Math.hypot(cx - ax, cy - ay); b.push(new THREE.Matrix4().makeTranslation(ax + 1, ay, z).multiply(new THREE.Matrix4().makeRotationZ(-Math.atan2(cx - ax, cy - ay)))); b.boxMM(-0.16, 0, -0.16, 0.16, L, 0.16, BLK, F.METAL); for (const s of [-1, 1]) { b.boxMM(-0.05, 0, s > 0 ? 0.16 : -0.18, 0.05, L, s > 0 ? 0.18 : -0.16, c, F.EMIT); b.boxMM(s > 0 ? 0.16 : -0.18, 0, -0.05, s > 0 ? 0.18 : -0.16, L, 0.05, c, F.EMIT); } b.pop(); } for (const s of [-X, X]) { FN.rbox(b, s + 1 - 0.35, 0, z - 0.35, s + 1 + 0.35, 0.3, z + 0.35, 0.05, BLK, F.METAL); solidBox(s + 1 - 0.3, z - 0.3, s + 1 + 0.3, z + 0.3, 4); } });
+  // the mirror ball, trusses with moving heads
+  b.cyl(1, HH - 0.9, -3, 0.02, 0.9, 6, 0x8a8f96, F.METAL); for (let i = 0; i < 14; i++) for (let k = 0; k < 24; k++) { const th = (i + 0.5) / 14 * PI, a = k / 24 * PI * 2, y = HH - 1.55 + Math.cos(th) * 0.66, r = Math.sin(th) * 0.66; b.push(new THREE.Matrix4().makeTranslation(1 + Math.cos(a) * r, y, -3 + Math.sin(a) * r).multiply(new THREE.Matrix4().makeRotationY(-a)).multiply(new THREE.Matrix4().makeRotationZ(PI / 2 - th))); b.boxMM(-0.03, -0.07, -0.08 * Math.max(0.3, Math.sin(th)), 0.03, 0.07, 0.08 * Math.max(0.3, Math.sin(th)), [0xe9f2ff, 0xb9c8dc, 0xffffff, 0xcdb8f0][(i * 5 + k * 3) % 4], (i + k) % 5 ? F.GLASS : F.EMIT); b.pop() }
+  for (const x of [-13.5, 14.5]) { for (const [dx, dy] of [[-0.2, 0], [0.2, 0], [0, 0.34]]) b.cyl(x + dx, HH - 0.8 + dy, -hd + 1, 0.04, D - 2, 8, 0x8a8f96, F.METAL, 'z'); for (let z = -hd + 1.5, k = 0; z < hd - 1.5; z += 0.8, k++) { b.push(new THREE.Matrix4().makeTranslation(x, HH - 0.8, z).multiply(new THREE.Matrix4().makeRotationX(k % 2 ? 0.8 : -0.8))); b.boxMM(-0.2, -0.02, -0.02, 0.2, 0.02, 0.02, 0x8a8f96, F.METAL); b.pop(); } for (const z of [-11, -6, -1, 4, 9]) { FN.rbox(b, x - 0.16, HH - 1.12, z - 0.12, x + 0.16, HH - 0.84, z + 0.12, 0.04, BLK); b.sphere(x, HH - 1.24, z, 0.17, 0.2, 0.17, 16, 10, BLK, F.METAL); b.cyl(x, HH - 1.46, z, 0.12, 0.03, 16, [PK, CY, VI][Math.abs(z) % 3], F.EMIT); } }
+  // ---- the stage: black steps edged in light, an angular booth with a lit front, stacks of speakers either side of the wall
+  FN.rbox(b, -9, 0, -hd + 0.4, 9, 0.9, -hd + 6, 0.05, BLK, 255); b.boxMM(-9.02, 0.78, -hd + 6, 9.02, 0.84, -hd + 6.03, PK, F.EMIT); b.boxMM(-9.02, 0.1, -hd + 6, 9.02, 0.13, -hd + 6.03, VI, F.EMIT); K.floor(b, -8.8, -hd + 0.6, 8.8, -hd + 5.8, 0.91, 0x2a2733, F.RUBBER); solidBox(-9, -hd, 9, -hd + 6, 0.9); for (let k = 0; k < 3; k++) FN.rbox(b, 9, 0, -hd + 3.4, 10.4 - k * 0.45, 0.3 + k * 0.3, -hd + 5.4, 0.02, 0x2b2832);
+  b.hexa([[-3.2, 0.9, -hd + 3.3], [3.2, 0.9, -hd + 3.3], [2.6, 0.9, -hd + 4.5], [-2.6, 0.9, -hd + 4.5], [-3.2, 2.0, -hd + 3.3], [3.2, 2.0, -hd + 3.3], [2.8, 2.0, -hd + 4.7], [-2.8, 2.0, -hd + 4.7]], BLK); for (let k = 0; k < 9; k++) { const y = 1.0 + k * 0.105, w = 2.45 + k * 0.02; b.boxMM(-w, y, -hd + 4.55 + k * 0.022, w, y + 0.035, -hd + 4.58 + k * 0.022, [PK, 0xe03fc0, 0xb05cf0, 0x5c9cff, CY][Math.min(4, (k / 2) | 0)], F.EMIT); } K.onWall(b, 0, -hd + 4.74, 0, () => { FN.rbox(b, -1.05, 1.2, -0.05, 1.05, 1.8, 0.02, 0.03, BLK); K.word(b, 'UNDR', 0, 1.3, 0.03, 1.7, 0.4, 0xffffff, true); });
+  for (const s of [-1, 1]) { FN.rbox(b, s * 1.35 - 0.5, 2.0, -hd + 3.6, s * 1.35 + 0.5, 2.1, -hd + 4.4, 0.02, 0x2a2c33, F.METAL); b.cyl(s * 1.35, 2.1, -hd + 4.0, 0.3, 0.03, 32, 0x15161b, F.METAL); b.cyl(s * 1.35, 2.13, -hd + 4.0, 0.1, 0.006, 20, s < 0 ? PK : CY, F.EMIT); b.boxMM(s * 1.35 + 0.36, 2.1, -hd + 3.7, s * 1.35 + 0.42, 2.12, -hd + 4.3, 0x3dff8b, F.EMIT); for (let k = 0; k < 3; k++) { FN.rbox(b, s * 8.4 - 0.85, 0.9 + k * 1.35, -hd + 0.9, s * 8.4 + 0.85, 2.2 + k * 1.35, -hd + 2.2, 0.05, 0x1b1a20); for (const q of [-0.4, 0.4]) { b.cyl(s * 8.4 + q, 1.55 + k * 1.35, -hd + 2.2, 0.34, 0.04, 28, 0x34333c, F.RUBBER, 'z'); b.cyl(s * 8.4 + q, 1.55 + k * 1.35, -hd + 2.23, 0.12, 0.05, 18, 0x55545e, F.METAL, 'z'); } } } FN.rbox(b, -0.55, 2.0, -hd + 3.55, 0.55, 2.14, -hd + 4.45, 0.02, 0x2a2c33, F.METAL); for (let k = 0; k < 12; k++) b.boxMM(-0.45 + (k % 6) * 0.16, 2.14, -hd + 3.7 + ((k / 6) | 0) * 0.35, -0.38 + (k % 6) * 0.16, 2.17, -hd + 3.78 + ((k / 6) | 0) * 0.35, [PK, CY, 0xffd23f][k % 3], F.EMIT);
+  // ---- the bar: ribbed glowing front, marble top, shelves of bottles with light behind them, stools
+  FN.rbox(b, -hw + 1.5, 0, -8, -hw + 2.55, 1.08, 8, 0.06, 0x2a2434); for (let k = 0; k < 53; k++) b.cyl(-hw + 2.56, 0.12, -7.85 + k * 0.302, 0.07, 0.86, 10, k % 2 ? 0x5a2f8a : 0x6a35a0); b.boxMM(-hw + 2.5, 0.04, -7.95, -hw + 2.62, 0.1, 7.95, CY, F.EMIT); FN.rbox(b, -hw + 1.4, 1.08, -8.1, -hw + 2.75, 1.18, 8.1, 0.03, 0xe9e2ee, F.STONE); b.boxMM(-hw + 2.66, 1.03, -8, -hw + 2.7, 1.07, 8, PK, F.EMIT, { bottom: true }); for (let i = 0; i < 9; i++) FN.stool(b, -hw + 3.35, 0, -7.2 + i * 1.8, 0.8, i % 2 ? 0x8a2a6a : 0x3a2a6a, 0xc9a75a); solidBox(-hw + 1.5, -8, -hw + 2.7, 8, 1.2);
+  wall(-hw + 0.48, 0, PI / 2, () => { FN.rbox(b, -8.2, 0, 0, 8.2, 0.95, 0.42, 0.03, BLK); b.boxMM(-8.2, 1.0, 0, 8.2, 4.3, 0.05, 0x3a2050, 255); for (let c = 0; c < 6; c++) { const x0 = -8.0 + c * 2.7, col2 = [PK, 0xd048d0, VI, 0x5c7cff, 0x3fb8ff, CY][c]; b.boxMM(x0, 1.15, 0.05, x0 + 2.5, 4.15, 0.07, K.shade(col2, 0.55), F.EMIT); for (let r = 0; r < 4; r++) { b.boxMM(x0, 1.2 + r * 0.74, 0.06, x0 + 2.5, 1.24 + r * 0.74, 0.34, 0xe9e2ee, F.GLASS); for (let k = 0; k < 8; k++) { const h = 0.26 + ((k * 3 + r + c) % 4) * 0.05, x = x0 + 0.2 + k * 0.3; b.cyl(x, 1.24 + r * 0.74, 0.2, 0.052, h, 10, [0x1f5a3a, 0x8a3a14, 0xd9b45a, 0x2a3a6a, 0x9a1f3a, 0xe9e9f2][(k * 5 + r * 3 + c) % 6], F.GLASS); b.cyl(x, 1.24 + r * 0.74 + h, 0.2, 0.02, 0.09, 8, 0xc9a75a, F.METAL); } } } });
+  for (let i = 0; i < 6; i++) { const z = -7 + i * 2.8; b.cyl(-hw + 2.1, 2.6, z, 0.012, HH - 2.6, 5, BLK); b.sphere(-hw + 2.1, 2.5, z, 0.18, 0.2, 0.18, 16, 10, i % 2 ? 0xffb0dc : 0xb8f2ff, F.EMIT); }
+  // ---- VIP: three curved velvet booths on a step, gold tables, bottles in ice, a rope in front
+  b.boxMM(hw - 6.6, 0, -11, hw - 0.4, 0.02, 7, 0x3a1838, F.CARPET); for (let i = 0; i < 3; i++) { const z = -8 + i * 6, cx = hw - 2.6, R = 2.0; for (let k = 0; k < 13; k++) { const a = -PI * 0.62 + k / 12 * PI * 1.24, x = cx + Math.cos(a) * R, zz = z + Math.sin(a) * R; FN.at(b, x, 0, zz, PI / 2 - a, () => { FN.rbox(b, -0.27, 0.1, -0.4, 0.27, 0.48, 0.28, 0.07, 0x7a1f58, F.CLOTH); FN.rbox(b, -0.27, 0.4, 0.16, 0.27, 1.25, 0.42, 0.09, k % 2 ? 0x8a2464 : 0x952a6e, F.CLOTH); }); } b.cyl(cx - 0.2, 0, z, 0.32, 0.05, 28, 0xc9a75a, F.METAL); b.cyl(cx - 0.2, 0.05, z, 0.06, 0.6, 14, 0xc9a75a, F.METAL); b.cyl(cx - 0.2, 0.65, z, 0.62, 0.05, 36, 0x1b1a22, F.STONE); b.cyl(cx - 0.2, 0.69, z, 0.64, 0.02, 36, 0xc9a75a, F.METAL); b.cyl(cx - 0.35, 0.71, z + 0.1, 0.12, 0.2, 20, 0xc3c8ce, F.METAL, 'y', 0.16); b.cyl(cx - 0.35, 0.78, z + 0.1, 0.045, 0.32, 10, 0x1f5a3a, F.GLASS); b.cyl(cx + 0.1, 0.71, z - 0.2, 0.05, 0.12, 12, 0xffd8a0, F.EMIT); solidBox(cx + 0.9, z - 1.4, hw - 0.4, z + 1.4, 1.2); solidBox(cx - 0.7, z - 2.4, hw - 0.4, z - 1.5, 1.2); solidBox(cx - 0.7, z + 1.5, hw - 0.4, z + 2.4, 1.2); solidBox(cx - 0.75, z - 0.5, cx + 0.35, z + 0.5, 0.8); wall(hw - 0.48, z, -PI / 2, () => { K.flamingo(b, 0, 3.5, 0.1, 1.5, [PK, CY, VI][i]); }); }
+  K.rope(b, [[hw - 6.4, -10.8], [hw - 6.4, -7.4]], 0x8a2464); K.rope(b, [[hw - 6.4, -5], [hw - 6.4, -1.4]], 0x8a2464); K.rope(b, [[hw - 6.4, 1], [hw - 6.4, 4.6]], 0x8a2464);
+  // ---- the way in: the elevator at the end of a short tunnel of light, high tables, the name in neon
+  wall(0, hd - 0.4, PI, () => { K.elevator(b, { w: 2.0, h: 2.6, at: 'UP', col: 0x8a8f9a, frame: BLK, lit: CY }); K.word(b, 'UNDR', 0, 4.1, 0.12, 6.5, 1.5, PK, true); b.boxMM(-3.6, 3.86, 0.1, 3.6, 3.9, 0.14, CY, F.EMIT); }); for (const s of [-1, 1]) for (let k = 0; k < 3; k++) { const x = s * (6 + k * 2.6), z = hd - 3.2 + (k % 2) * 1.2; b.cyl(x, 0, z, 0.28, 0.04, 24, 0xc9a75a, F.METAL); b.cyl(x, 0.04, z, 0.045, 1.02, 12, 0xc9a75a, F.METAL); b.cyl(x, 1.06, z, 0.4, 0.05, 30, 0x2a2434, F.STONE); b.cyl(x + 0.12, 1.11, z, 0.03, 0.13, 10, k % 2 ? 0xff9ad0 : 0x9af0ff, F.EMIT, 'y', 0.05); solidBox(x - 0.3, z - 0.3, x + 0.3, z + 0.3, 1.1); } for (const s of [-1, 1]) { FN.sofa(b, s * 15.5, 0, hd - 1.3, PI, { w: 4, d: 1.0, col: 0x3a2a6a, pillow: PK }); solidBox(s * 15.5 - 2.1, hd - 1.9, s * 15.5 + 2.1, hd - 0.4, 0.6); }
+  b.pop();
+  const mesh = K.finish(scene, b, { show: true });
   // dance floor tiles (instanced, recoloured to the beat)
   const tiles = new THREE.InstancedMesh(new THREE.BoxGeometry(1.9, 0.04, 1.9), new THREE.MeshBasicMaterial({ color: 0xffffff }), 8 * 6);
   const m4 = new THREE.Matrix4(), col = new THREE.Color();
@@ -755,7 +696,7 @@ function buildClub(scene) {
         float dots = step(0.25, fract(p.x * 3.0)) * step(0.25, fract(p.y * 3.0));
         gl_FragColor = vec4(col * (0.55 + uBeat * 0.6) * dots, 1.0); }`,
   }));
-  led.position.set(ox, 3.5, oz - D / 2 + 0.45);
+  led.position.set(ox, 3.9, oz - D / 2 + 0.52);
   scene.add(led);
   // lasers
   const lasers = [];
@@ -765,7 +706,7 @@ function buildClub(scene) {
     scene.add(L); lasers.push(L);
   }
   const cl = {
-    name: 'UNDR', mesh, tiles, led, lasers, t: 0,
+    name: 'UNDR', mesh, tiles, led, lasers, t: 0, mood: { sky: 0xb9a0ff, amb: 0.75, lamp: 0xff8ad8, pow: 1.2, tint: [0.98, 0.9, 1.1] },
     spawn: [ox, oz + D / 2 - 2.2], booth: [ox, oz - D / 2 + 5.2], bar: [ox - W / 2 + 3.6, oz],
     floor: { x0: ox - 7, x1: ox + 9, z0: oz - 9, z1: oz + 3 },
     staff: [[ox, oz - D / 2 + 2.6, 0, 'dj'], [ox - W / 2 + 1.0, oz - 2, Math.PI / 2, 'bar'], [ox - 2.2, oz + D / 2 - 1.6, Math.PI, 'bouncer']],
