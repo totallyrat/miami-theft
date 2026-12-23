@@ -1,4 +1,5 @@
 import * as THREE from './three.js';
+import { PIPE } from './three.js';
 import { G, clamp, lerp } from './game.js';
 import { ultraLite, ultraChar, ultraSkyMaterial, ultraWaterMaterial, UltraFX } from './ultra.js';
 
@@ -51,6 +52,11 @@ export const U = {
   uFogNear: { value: 150 },
   uFogFar: { value: 360 },
   uTime: { value: 0 },
+  // the sky (linear light, Ultra) and the weather (weather.js writes these, both pipelines read them)
+  uSkyZ: { value: new THREE.Color() }, uSkyH: { value: new THREE.Color() }, uSkyS: { value: new THREE.Color() }, uSunL: { value: new THREE.Color(1, 1, 1) },
+  uSunV: { value: new THREE.Vector3(0, 1, 0) },   // where the sun really is (uSunDir never dips under the horizon)
+  uCloud: { value: 0.1 }, uWet: { value: 0 }, uRain: { value: 0 }, uFlash: { value: 0 }, uWind: { value: new THREE.Vector2() },
+  uHaze: { value: 0.0002 }, uFogOwn: { value: 0 },
   uIndoor: { value: 0 },   // 0 outside .. 1 inside a building (steady warm interior light, any time of day)
   // holes in the sea: the base lift shafts go below sea level, and the sea plane under the map showed through them
   // (from above, the shaft looked flooded). x, z, radius (0 = unused)
@@ -95,7 +101,7 @@ vec2 shore(vec2 p) {
 //   6 windows (city) / skin (people) · 7 glass · 8 plain
 const VERT_COMMON = /* glsl */`
 attribute vec4 col;
-uniform vec3 uSunDir; uniform vec3 uSunCol; uniform vec3 uAmb; uniform float uNight; uniform float uIndoor;
+uniform vec3 uSunDir; uniform vec3 uSunCol; uniform vec3 uAmb; uniform float uNight; uniform float uIndoor; uniform float uFlash;
 uniform float uFogNear; uniform float uFogFar;
 varying vec3 vColor; varying float vFog;
 vec3 shade(vec3 base, vec3 wn, float emissive) {
@@ -104,6 +110,7 @@ vec3 shade(vec3 base, vec3 wn, float emissive) {
   // indoors: ceiling lights from above + warm bounce off the floor, the same at noon and at 3am
   vec3 inl = vec3(1.02, 0.95, 0.84) * (0.8 + 0.22 * wn.y) + vec3(0.16, 0.12, 0.09) * (1.0 - abs(wn.y));
   light = mix(light, inl, uIndoor);
+  light += vec3(0.5, 0.52, 0.6) * uFlash * (1.0 - uIndoor);
   vec3 c = base * light;
   if (emissive > 0.5) c = mix(c, base * 1.35, max(uNight, uIndoor) * 0.85 + 0.15);
   return c;
@@ -131,7 +138,7 @@ function makeLite({ windows = false, paint = null, instPaint = false, side = THR
       attribute vec3 aPaint;
       #endif
       #ifdef WINDOWS
-      varying vec3 vWPos; varying vec3 vWN; varying float vFlag;
+      varying vec3 vWPos; varying vec3 vWN; varying float vFlag; varying float vSub;
       #endif
       #ifdef GLASS_CUT
       varying float vGlass;
@@ -161,7 +168,7 @@ function makeLite({ windows = false, paint = null, instPaint = false, side = THR
           vGlass = flag > 6.5 && flag < 7.5 ? 1.0 : 0.0;
         #endif
         #ifdef WINDOWS
-          vWPos = wp.xyz; vWN = wn; vFlag = flag;
+          vWPos = wp.xyz; vWN = wn; vFlag = flag; vSub = floor(col.a * 255.0 + 0.5);
         #endif
         vec4 mv = viewMatrix * wp;
         gl_Position = projectionMatrix * mv;
@@ -169,8 +176,9 @@ function makeLite({ windows = false, paint = null, instPaint = false, side = THR
       }`,
     fragmentShader: FRAG_COMMON + /* glsl */`
       #ifdef WINDOWS
-      varying vec3 vWPos; varying vec3 vWN; varying float vFlag;
+      varying vec3 vWPos; varying vec3 vWN; varying float vFlag; varying float vSub; uniform float uWet;
       float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+      float bx(float v, float a, float b) { return step(a, v) * step(v, b); }
       #endif
       #ifdef GLASS_CUT
       varying float vGlass;
@@ -183,26 +191,53 @@ function makeLite({ windows = false, paint = null, instPaint = false, side = THR
         #endif
         #ifdef WINDOWS
         if (vFlag > 5.5 && vFlag < 6.5 && abs(vWN.y) < 0.5) {
-          // procedural windows: no textures, no extra triangles
-          float u = abs(vWN.x) > 0.5 ? vWPos.z : vWPos.x;
+          // procedural windows: no textures, no extra triangles. The same eight styles Ultra draws (ultra.js FACADE)
+          float u = abs(vWN.x) > 0.5 ? vWPos.z * -sign(vWN.x) : vWPos.x * sign(vWN.z);
+          float st = floor(vSub + 0.5) - 192.0;
           vec2 cell = vec2(u / 3.2, (vWPos.y - 0.6) / 3.5);
           vec2 f = fract(cell);
-          float win = step(0.16, f.x) * step(f.x, 0.84) * step(0.28, f.y) * step(f.y, 0.88) * step(1.0, cell.y);
+          vec4 o = vec4(0.17, 0.83, 0.27, 0.86); float mx = 0.5, dk = 0.0;
+          if (st > 0.5) {
+            if (st < 1.5) { o = f.x < 0.5 ? vec4(0.14, 0.42, 0.24, 0.84) : vec4(0.58, 0.86, 0.24, 0.84); mx = f.x < 0.5 ? 0.28 : 0.72; }
+            else if (st < 2.5) { o = vec4(-0.2, 1.2, 0.3, 0.8); dk = 1.0; }
+            else if (st < 3.5) o = vec4(0.3, 0.7, 0.1, 0.8);
+            else if (st < 4.5) { o = vec4(0.09, 0.91, 0.2, 0.92); dk = 1.0; }
+            else if (st < 5.5) { o = vec4(0.05, 0.95, 0.1, 0.9); mx = 0.36; dk = 1.0; }
+            else if (st < 6.5) { o = vec4(0.24, 0.76, 0.22, 0.88); float ax = clamp((f.x - 0.5) / 0.26, -1.0, 1.0); o.w -= 0.16 * (1.0 - sqrt(1.0 - ax * ax)); }
+            else { o = vec4(0.16, 0.84, 0.16, 0.9); dk = 1.0; }
+          }
+          float win = bx(f.x, o.x, o.y) * bx(f.y, o.z, o.w) * step(1.0, cell.y);
+          float pane = bx(f.x, o.x + 0.035, o.y - 0.035) * bx(f.y, o.z + 0.03, o.w - 0.03) * (1.0 - bx(f.x, mx - 0.014, mx + 0.014));
+          if (st > 3.5 && st < 4.5) { vec2 q = abs(fract((f - o.xz) / vec2(0.205, 0.18)) - 0.5); pane *= step(max(q.x, q.y), 0.44); }
+          if (st > 2.5 && st < 3.5) c = mix(c, vec3(0.16, 0.42, 0.44) * (0.55 + 0.6 * (1.0 - uNight)), (bx(f.x, 0.12, 0.285) + bx(f.x, 0.715, 0.88)) * bx(f.y, 0.1, 0.8) * step(1.0, cell.y));
           float r = hash(floor(cell) + floor(vWPos.xz * 0.05) * 7.0);
-          vec3 glass = mix(vec3(0.16, 0.22, 0.3), vec3(0.45, 0.62, 0.75), (1.0 - uNight) * (0.4 + 0.4 * f.y));
-          vec3 lit = vec3(1.0, 0.82, 0.5) * (0.8 + 0.4 * r);
-          c = mix(c, mix(glass, lit, step(0.5, r) * uNight), win);
+          vec3 glass = mix(vec3(0.1, 0.15, 0.24), vec3(0.42, 0.6, 0.76), (1.0 - uNight) * (0.25 + 0.5 * f.y + 0.2 * r));
+          vec3 lit = mix(vec3(1.0, 0.76, 0.42), vec3(0.8, 0.9, 1.0), step(0.85, fract(r * 3.3))) * (0.75 + 0.35 * r);
+          vec3 fr = mix(vec3(0.9, 0.88, 0.84), vec3(0.16, 0.17, 0.2), dk) * (0.35 + 0.6 * (1.0 - uNight));
+          c = mix(c * (0.95 + 0.07 * hash(floor(cell * 3.0))), mix(fr, mix(glass, lit, step(0.5, r) * uNight), pane), win);
         }
         else if (vFlag > 0.5 && vFlag < 1.5 && abs(vWN.y) < 0.5) {
-          // curtain wall: full-height glass panels, thin mullions and a spandrel at every floor slab
+          // curtain walls (the five styles of ultra.js CURTAIN)
           float u = dot(vWPos.xz, normalize(vec2(-vWN.z, vWN.x)));
-          vec2 cell = vec2(u / 1.6, (vWPos.y - 0.6) / 3.5);
+          float st = floor(vSub + 0.5) - 32.0;
+          vec2 cell = vec2(u / (st < 0.5 ? 1.6 : st < 1.5 ? 1.07 : st < 2.5 ? 1.6 : 3.2), (vWPos.y - 0.6) / 3.5);
           vec2 f = fract(cell);
-          float frame = clamp(step(f.x, 0.05) + step(0.95, f.x) + step(f.y, 0.2) * step(1.0, cell.y), 0.0, 1.0);
+          float mu = st < 0.5 ? 0.04 : st < 1.5 ? 0.11 : 0.02, sp = st < 0.5 ? 0.17 : st < 1.5 ? 0.05 : st < 2.5 ? 0.34 : 0.07;
+          float frame = clamp(step(f.x, mu) + step(1.0 - mu, f.x) + step(f.y, sp) * step(1.0, cell.y), 0.0, 1.0);
+          if (st > 3.5) { vec2 d = abs(fract(vec2(u + vWPos.y * 0.55, u - vWPos.y * 0.55) / 9.6) - 0.5); frame = max(frame, step(0.46, max(d.x, d.y))); }
           float r = hash(vec2(floor(cell.y), floor(u / 9.6)) + floor(vWPos.xz * 0.02) * 3.0);
-          vec3 sky = mix(c * 0.5, vec3(0.6, 0.76, 0.9) * (0.45 + 0.55 * c), 0.35 + 0.45 * f.y) * (1.0 - uNight * 0.8);
-          vec3 office = vec3(0.98, 0.92, 0.78) * (0.75 + 0.3 * f.y);
-          c = mix(mix(sky, office, step(0.55, r) * uNight), c * 0.55, frame);
+          vec3 sky = mix(c * 0.5, mix(uFogColor, vec3(0.5, 0.7, 0.92), 0.55) * (0.45 + 0.55 * c), 0.35 + 0.45 * f.y) * (1.0 - uNight * 0.8);
+          vec3 office = vec3(0.98, 0.9, 0.74) * (0.7 + 0.3 * f.y);
+          c = mix(mix(sky, office, step(0.55, r) * uNight), st > 1.5 && st < 2.5 ? c * 0.8 + 0.12 * (1.0 - uNight) : c * 0.55, frame);
+        }
+        else if (vFlag > 7.5) {
+          float k = 255.0 - floor(vSub + 0.5); // surface kind (F.ASPH, F.WALK, ...): cheap grain and joints
+          if (k > 0.5 && k < 1.5) c *= 0.93 + 0.12 * hash(floor(vWPos.xz * 0.45));
+          else if (k > 1.5 && k < 2.5 && vWN.y > 0.5) { vec2 sf = fract(vWPos.xz / 1.5); c *= 0.97 + 0.05 * hash(floor(vWPos.xz / 1.5)) - 0.1 * step(vFog, 0.02) * clamp(step(sf.x, 0.025) + step(sf.y, 0.025), 0.0, 1.0); }
+          else if (k > 2.5 && k < 4.5) c *= 0.94 + 0.1 * hash(floor(vWPos.xz * 0.8));
+          else if (k > 5.5 && k < 6.5 && vWN.y > 0.25 && vWN.y < 0.97) { vec2 hd = normalize(vWN.xz + 1e-5), tv = vec2(dot(vWPos.xz, vec2(-hd.y, hd.x)) / 0.3, dot(vWPos.xz, hd) / 0.42); c *= 0.9 + 0.2 * hash(floor(tv)) - 0.22 * step(vFog, 0.02) * step(0.78, fract(tv.x)); }
+          else if (k > 4.5 && k < 6.5) { float yy = abs(vWN.y) > 0.5 ? vWPos.x * 5.0 : vWPos.y * 6.0; c *= 0.86 + 0.2 * hash(vec2(floor(yy), 3.0)); }
+          if (vWN.y > 0.6 && k > 0.5 && k < 9.5 && (k < 4.5 || k > 8.5)) c = mix(c, c * 0.55 + uFogColor * 0.16, uWet);
         }
         #endif
         gl_FragColor = vec4(mix(c, uFogColor, vFog), 1.0);
@@ -271,7 +306,7 @@ function makeWater() {
         vFog = smoothstep(uFogNear, uFogFar, -mv.z);
       }`,
     fragmentShader: /* glsl */`
-      uniform vec3 uFogColor; uniform float uNight; uniform float uTime; uniform vec3 uSunCol; uniform vec3 uAmb;
+      uniform vec3 uFogColor; uniform float uNight; uniform float uTime; uniform vec3 uSunCol; uniform vec3 uAmb; uniform float uCloud;
       varying vec3 vW; varying float vFog;
       ${WATER_HOLES}
       ${WATER_SHORE}
@@ -283,7 +318,8 @@ function makeWater() {
         vec2 sh = shore(vW.xz);
         c = mix(c, vec3(0.2, 0.78, 0.74), sh.x * 0.6);
         c *= (uAmb + uSunCol * 0.6);
-        c += vec3(0.9, 0.85, 0.7) * smoothstep(2.4, 2.9, w) * 0.25 * (1.0 - uNight);
+        c = mix(c, uFogColor * 0.7, uCloud * 0.45);
+        c += vec3(0.9, 0.85, 0.7) * smoothstep(2.4, 2.9, w) * 0.25 * (1.0 - uNight) * (1.0 - uCloud);
         c = mix(c, vec3(0.95, 0.97, 1.0) * (uAmb + uSunCol * 0.7), sh.y * 0.8);
         gl_FragColor = vec4(mix(c, uFogColor, vFog), 1.0);
       }`,
@@ -306,6 +342,23 @@ const SKY_KEYS = [
   [22, 0x0e1236, 0x34225a, 0x263060, 0x2a2e50, 1],
   [24, 0x0b0f2a, 0x2a1d4a, 0x223355, 0x262c48, 1],
 ];
+// Ultra's sky, in linear light: hour, zenith, horizon, sun glow, sun light, brightness of the sky, of the glow
+const SKY_HDR = [
+  [0, 0x14204e, 0x432a68, 0x000000, 0x8fa8e8, 0.7, 0],
+  [5, 0x16204e, 0x46306a, 0x000000, 0x8fa0e0, 0.6, 0],
+  [6.2, 0x3e4c9c, 0xe8806c, 0xff7a4a, 0xff9a68, 0.75, 1.5],
+  [7.2, 0x4a78cc, 0xffb48a, 0xffa868, 0xffb884, 0.95, 1.7],
+  [9, 0x3f86dc, 0xbfd8f2, 0xffdcae, 0xffe6c8, 1.05, 1.1],
+  [13, 0x2f7ade, 0xa8d2f4, 0xfff0d8, 0xfff2e0, 1.1, 1.0],
+  [16.5, 0x3a7ad4, 0xe6cdb0, 0xffd6a0, 0xffdfb4, 1.05, 1.3],
+  [18, 0x4a6cc0, 0xffae78, 0xff9c50, 0xffa65c, 1.0, 1.9],
+  [19, 0x4a4aa2, 0xff8066, 0xff7038, 0xff8044, 0.88, 2.1],
+  [19.7, 0x32347e, 0xe0587a, 0xff4a50, 0xb06a80, 0.7, 1.0],
+  [20.6, 0x1a1e5c, 0x84347c, 0x601838, 0x7a80c8, 0.6, 0.2],
+  [22, 0x142050, 0x4a2c6c, 0x000000, 0x8fa8e8, 0.7, 0],
+  [24, 0x14204e, 0x432a68, 0x000000, 0x8fa8e8, 0.7, 0],
+];
+const _gray = new THREE.Color(), _tmpC = new THREE.Color();
 const ca = new THREE.Color(), cb = new THREE.Color();
 function lerpHex(out, h1, h2, t) { ca.setHex(h1); cb.setHex(h2); out.copy(ca).lerp(cb, t); return out; }
 
@@ -316,7 +369,7 @@ export class Renderer {
     this.setQuality(qualityKey, true);
     const r = new THREE.WebGLRenderer({ canvas, antialias: this.q.aa, powerPreference: 'high-performance', stencil: false, alpha: false });
     if (this.q.ultra && !r.capabilities.isWebGL2) { this.setQuality(this.q.perf ? 'medium' : 'high', true); this.ultraUnsupported = true; } // Ultra needs WebGL2
-    this.ultra = !!this.q.ultra;
+    this.ultra = PIPE.linear = !!this.q.ultra;
     r.outputColorSpace = THREE.LinearSRGBColorSpace;
     r.sortObjects = true; // front-to-back for early-z; sky + water drawn last
     this.r = r;
@@ -362,7 +415,13 @@ export class Renderer {
     this.q = QUALITY[key] || QUALITY.medium;
     G.quality = this.q;
     this.altH = 0;
+    if (!initial && this.fx && (this.fx.perf !== !!this.q.perf || this.fx.extra !== !!this.q.extra)) { // another Ultra level: new shadow maps, lamps and buffers, no restart
+      this.fx.dispose();
+      this.fx = new UltraFX(this);
+      this.scene.traverse((o) => { const m = o.material; if (m) for (const x of Array.isArray(m) ? m : [m]) x.needsUpdate = true; });
+    }
     if (!initial) {
+      if (this.water) this.water.scale.set(this.q.draw * 2.6, 1, this.q.draw * 2.6);
       this.camera.far = this.q.draw;
       this.camera.updateProjectionMatrix();
       this.dyn = 1;
@@ -396,13 +455,19 @@ export class Renderer {
   buildSky() {
     const geo = new THREE.SphereGeometry(1, this.ultra ? 32 : 16, this.ultra ? 20 : 10);
     this.skyMat = this.ultra ? ultraSkyMaterial() : new THREE.ShaderMaterial({
-      uniforms: { uZen: { value: new THREE.Color() }, uHor: { value: new THREE.Color() }, uSun: { value: new THREE.Vector3() }, uSunC: { value: new THREE.Color() } },
+      uniforms: { uZen: { value: new THREE.Color() }, uHor: { value: new THREE.Color() }, uSun: { value: new THREE.Vector3() }, uSunC: { value: new THREE.Color() }, uCloud: U.uCloud, uNight: U.uNight, uFlash: U.uFlash, uWind: U.uWind },
       vertexShader: `varying vec3 vD; void main(){ vD = position; vec4 p = projectionMatrix * modelViewMatrix * vec4(position,1.0); gl_Position = p.xyww; }`,
-      fragmentShader: `uniform vec3 uZen; uniform vec3 uHor; uniform vec3 uSun; uniform vec3 uSunC; varying vec3 vD;
+      fragmentShader: `uniform vec3 uZen; uniform vec3 uHor; uniform vec3 uSun; uniform vec3 uSunC; uniform float uCloud; uniform float uNight; uniform float uFlash; uniform vec2 uWind; varying vec3 vD;
+        float hh(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+        float n(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hh(i), hh(i + vec2(1.0, 0.0)), f.x), mix(hh(i + vec2(0.0, 1.0)), hh(i + vec2(1.0, 1.0)), f.x), f.y); }
         void main(){ vec3 d = normalize(vD); float h = max(d.y, 0.0);
           vec3 c = mix(uHor, uZen, pow(h, 0.55));
           float s = max(dot(d, uSun), 0.0);
-          c += uSunC * (pow(s, 600.0) * 1.5 + pow(s, 12.0) * 0.25);
+          c += uSunC * (pow(s, 600.0) * 1.5 + pow(s, 12.0) * 0.25) * (1.0 - uCloud * 0.9);
+          if (d.y > 0.02) { vec2 u = d.xz / (d.y + 0.14) * 1.3 + uWind; float cl = n(u) * 0.6 + n(u * 2.3 + 4.0) * 0.4;
+            cl = smoothstep(mix(0.6, 0.12, uCloud), mix(0.86, 0.6, uCloud), cl) * smoothstep(0.02, 0.2, d.y);
+            c = mix(c, mix(uHor, vec3(1.0), 0.45 * (1.0 - uNight) * (1.0 - uCloud * 0.7)) * mix(1.0, 0.8, uCloud), cl * 0.75); }
+          c += vec3(0.5, 0.55, 0.7) * uFlash;
           if (d.y < 0.0) c = uHor * 0.9;
           gl_FragColor = vec4(c, 1.0); }`,
       side: THREE.BackSide, depthWrite: false,
@@ -438,14 +503,47 @@ export class Renderer {
     lerpHex(U.uSunCol.value, a[3], b[3], t);
     lerpHex(U.uAmb.value, a[4], b[4], t);
     U.uNight.value = lerp(a[5], b[5], t);
+    // clouds: the blue goes grey, the sun goes flat
+    const cloud = U.uCloud.value, day = 1 - U.uNight.value;
+    if (!this.ultra && cloud > 0.01) {
+      const k = cloud * 0.8;
+      su.uZen.value.lerp(_gray.setRGB(0.10 + 0.36 * day, 0.11 + 0.39 * day, 0.16 + 0.42 * day), k);
+      su.uHor.value.lerp(_gray.setRGB(0.15 + 0.50 * day, 0.14 + 0.54 * day, 0.20 + 0.56 * day), k);
+      U.uSunCol.value.multiplyScalar(1 - cloud * 0.72);
+      U.uAmb.value.lerp(_gray.setRGB(0.16 + 0.36 * day, 0.17 + 0.38 * day, 0.25 + 0.38 * day), k * 0.7);
+    }
     U.uFogColor.value.copy(su.uHor.value).lerp(su.uZen.value, 0.25);
+    U.uFogOwn.value = this.fogOverride ? 1 : 0;
     if (this.fogOverride) U.uFogColor.value.copy(this.fogOverride); // e.g. 40 m under the bay
     // sun arc: rises east (+x), sets west
-    const ang = ((h - 6) / 12) * Math.PI;
+    const ang = ((h - 6) / 12.9) * Math.PI;
     const sd = U.uSunDir.value.set(Math.cos(ang), Math.max(Math.sin(ang), 0.15), 0.35).normalize();
-    if (h < 5.5 || h > 20.5) sd.set(-0.3, 0.7, 0.4).normalize(); // moonlight
-    su.uSun.value.set(Math.cos(ang), Math.sin(ang), 0.35).normalize();
+    if (h < 5.5 || h > 20) sd.set(-0.3, 0.7, 0.4).normalize(); // moonlight
+    U.uSunV.value.set(Math.cos(ang), Math.sin(ang), 0.35).normalize();
+    su.uSun.value.copy(U.uSunV.value);
     su.uSunC.value.copy(U.uSunCol.value).multiplyScalar(h > 6 && h < 19.8 ? 1 : 0);
+    if (this.ultra) this.skyHDR(h, cloud);
+  }
+
+  // the same clock for Ultra, in linear light
+  skyHDR(h, cloud) {
+    let i = 0;
+    while (i < SKY_HDR.length - 2 && SKY_HDR[i + 1][0] <= h) i++;
+    const a = SKY_HDR[i], b = SKY_HDR[i + 1], t = clamp((h - a[0]) / (b[0] - a[0]), 0, 1);
+    const mix = (c, k) => { c.setHex(a[k]).convertSRGBToLinear(); _tmpC.setHex(b[k]).convertSRGBToLinear(); return c.lerp(_tmpC, t); };
+    const sb = lerp(a[5], b[5], t), day = 1 - U.uNight.value;
+    const Z = mix(U.uSkyZ.value, 1).multiplyScalar(sb), H = mix(U.uSkyH.value, 2).multiplyScalar(sb);
+    mix(U.uSkyS.value, 3).multiplyScalar(lerp(a[6], b[6], t) * (1 - cloud * 0.8));
+    mix(U.uSunL.value, 4);
+    // the dip between sunset and moonrise: the light fades out and in again instead of jumping across the sky
+    const gap = Math.min(Math.abs(h - 20), Math.abs(h - 5.5));
+    U.uSunL.value.multiplyScalar(clamp(gap / 0.5, 0, 1));
+    if (cloud > 0.01) {
+      const k = cloud * 0.85, l = 0.012 + 0.34 * day;
+      Z.lerp(_gray.setRGB(l * 0.8, l * 0.9, l * 1.08), k);
+      H.lerp(_gray.setRGB(l * 1.18 + 0.01 * (1 - day), l * 1.22, l * 1.3 + 0.012 * (1 - day)), k);
+      U.uSunL.value.lerp(_gray.setRGB(0.75, 0.8, 0.9), k * 0.7);
+    }
   }
 
   // dynamic resolution: keeps the frame rate up on weak devices.

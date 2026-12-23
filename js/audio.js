@@ -91,6 +91,18 @@ export class Audio {
     o.start(t); o.stop(t + dur + 0.05);
   }
 
+  // the steady hiss of rain (weather.js calls this every frame with 0..1)
+  rain(k) {
+    if (!this.ready || this.ctx.state !== 'running') return;
+    if (!this.rainG) {
+      if (k < 0.01) return;
+      const s = this.ctx.createBufferSource(), f = this.ctx.createBiquadFilter(), g = this.rainG = this.ctx.createGain();
+      s.buffer = this.noise; s.loop = true; f.type = 'bandpass'; f.frequency.value = 1500; f.Q.value = 0.35; g.gain.value = 0;
+      s.connect(f); f.connect(g); g.connect(this.sfx); s.start(); this.rainF = f;
+    }
+    if (Math.abs(k - (this.rainK || 0)) > 0.02 || k === 0 && this.rainK) { this.rainK = k; this.rainG.gain.setTargetAtTime(k * 0.13, this.ctx.currentTime, 0.4); this.rainF.frequency.setTargetAtTime(700 + k * 1300, this.ctx.currentTime, 0.4); }
+  }
+
   play(name, x, z) {
     // iPad pauses the audio clock while a voice line plays: anything queued meanwhile would all fire in the same
     // instant when the line ends (one loud beep). Drop one-shots until the clock runs again.
@@ -137,6 +149,7 @@ export class Audio {
       case 'glass': this.noiseBurst(t, 0.18, 4200, 0.7, 0.55 * vol, 'highpass'); this.noiseBurst(t + 0.02, 0.1, 900, 1, 0.3 * vol, 'lowpass');
         for (let i = 0; i < 5; i++) this.tone(t + 0.06 + i * 0.05 + Math.random() * 0.03, 'sine', 3200 + Math.random() * 2600, 2900 + Math.random() * 2000, 0.06, 0.05 * vol); break;
       case 'alarm': this.tone(t, 'square', 1250, 1250, 0.22, 0.07 * vol); this.tone(t + 0.25, 'square', 950, 950, 0.22, 0.07 * vol); break;
+      case 'thunder': this.noiseBurst(t, 3.2, 120, 0.4, 0.8, 'lowpass'); this.noiseBurst(t + 0.15, 1.6, 340, 0.4, 0.35, 'lowpass'); this.tone(t, 'sine', 55, 24, 2.4, 0.3); break;
       case 'pick': this.tone(t, 'square', 2600 + Math.random() * 600, 2400, 0.015, 0.06); break;
     }
   }

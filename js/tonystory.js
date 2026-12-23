@@ -1,7 +1,7 @@
 // Tony's story, reworked: five chapters and End of the Road. A gold flamingo nobody should have known about, a leak
 // in Tony's house, Lenny running for his life, Captain Reyes calling every cruiser in Miami, and the grand opening of
 // the Flamingo Casino: fireworks, searchlights, the pink limo, and Valentina. Plus Tony's backroom behind the casino
-// floor (a door by the Lucky Wheel): his desk, his screen, a couch to rest on. Story missions brief and pay out there.
+// floor (a door beside the stage): his desk, his screen, a couch to rest on. Story missions brief and pay out there.
 import * as THREE from './three.js';
 import { G, bus, dist, rand, pick, angDiff, clamp, fmtMoney } from './game.js';
 import { GeoBuilder, F } from './models.js';
@@ -30,7 +30,7 @@ const casinoP = () => G.map.poi('casino');
 const cfr = () => { const p = casinoP(); return { cx: p.cx, cz: p.cz, yaw: p.yaw }; };
 const cw = (lx, lz) => poiToWorld(cfr(), lx, lz);
 const doorAt = () => { const p = casinoP(); return cw(13, -p.D / 2 + 1.6); };
-const brDoor = (label) => () => { const [x, z] = doorAt(); return { x, z, label: label || "Tony's backroom (Flamingo Casino, by the Lucky Wheel)" }; };
+const brDoor = (label) => () => { const [x, z] = doorAt(); return { x, z, label: label || "Tony's backroom (Flamingo Casino, beside the stage)" }; };
 const poi = (id, label) => () => { const p = G.map.poi(id); return { x: p.doorX, z: p.doorZ, label: label || p.name }; };
 const road = (x, z, label) => () => { const r = G.map.nearestRoad(x, z); return { x: r.x, z: r.z, label }; };
 const home = (id, label) => () => { const H = G.map.homes.find((h) => h.id === id); const [x, z] = poiToWorld(H, 0, H.D / 2 + 3); return { x, z, label: label || H.name }; };
@@ -81,14 +81,14 @@ export const TONY_STORY = [
       'YOU: People say you run Miami.',
       'People exaggerate. I run Star Island, the port, and half the cops. The other half are on vacation.',
       'A man called Salazar thinks Miami should belong to his Barracudas. I disagree. Politely. So far.',
-      "There's a package for me at the docks. Bring it to my casino, the back door by the Lucky Wheel. Don't open it, don't drop it, don't ask.",
+      "There's a package for me at the docks. Bring it to my casino, the back door beside the stage. Don't open it, don't drop it, don't ask.",
     ],
     desc: "Pick up Tony's package at the docks and bring it to his backroom at the Flamingo Casino.",
     steps: [
       { type: 'pickup', loc: road(420, 405, 'Port of Miami docks'), text: "Pick up Tony's package at the docks" },
       cine('Ambush!', (a, done) => G.tonyStory.ambushScene(done)),
       { type: 'kill', loc: at('ambush', 'Barracuda ambush'), count: 6, text: 'Barracudas! Keep the package', msg: "That van wasn't there by accident. Deal with them." },
-      { type: 'goto', loc: brDoor(), text: "Bring the package to Tony's backroom: Flamingo Casino, the door by the Lucky Wheel", msg: 'Bring it in through the casino. Back door, by the wheel.' },
+      { type: 'goto', loc: brDoor(), text: "Bring the package to Tony's backroom: Flamingo Casino, the door beside the stage", msg: 'Bring it in through the casino. Back door, beside the stage.' },
     ],
     payout() { G.tonyStory.payScene('br1', this); } },
 
@@ -320,7 +320,7 @@ export class TonyStory {
     this.bills.position.set(BR.ox + 1.0, 1.02, BR.oz - 2.2); g.add(this.bills);
     // the screen
     this.sc = document.createElement('canvas'); this.sc.width = SW; this.sc.height = SH; this.sctx = this.sc.getContext('2d');
-    this.stex = new THREE.CanvasTexture(this.sc); if ('colorSpace' in this.stex) this.stex.colorSpace = THREE.SRGBColorSpace;
+    this.stex = new THREE.CanvasTexture(this.sc);
     const scr = new THREE.Mesh(new THREE.PlaneGeometry(SCR.w, SCR.h), new THREE.MeshBasicMaterial({ map: this.stex, toneMapped: false }));
     scr.position.set(BR.ox + SCR.x, SCR.y, BR.oz + SCR.z); scr.rotation.y = Math.PI / 2; g.add(scr);
     g.visible = false;
@@ -497,7 +497,7 @@ export class TonyStory {
     const pay = () => { if (paid) return; paid = true; G.save.addMoney(def.pay); G.ui.moneyPop(def.pay); bus.emit('sound', 'cash'); if (G.qb) G.qb.log(def.pay, 'Tony "Flamingo" Moretti', def.title); };
     this.enter(true);
     CS.play(which, function* () { yield* self[which](CS, pay); CS.say(null); },
-      () => { pay(); self.dark(false); self.show('idle'); if (self.box) { self.scene.remove(self.box); self.box = null; } if (which === 'br1') G.ui.toast("🦩 Tony's backroom unlocked: the door by the Lucky Wheel, Flamingo Casino. Rest on the couch any time.", 6000); });
+      () => { pay(); self.dark(false); self.show('idle'); if (self.box) { self.scene.remove(self.box); self.box = null; } if (which === 'br1') G.ui.toast("🦩 Tony's backroom unlocked: the door beside the stage, Flamingo Casino. Rest on the couch any time.", 6000); });
   }
   *br1(CS, pay) {
     const c = this.stage(CS), pc = G.player.char;

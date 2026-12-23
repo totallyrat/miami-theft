@@ -58,7 +58,6 @@ export class Elevator {
     this.canvas = document.createElement('canvas'); this.canvas.width = CW; this.canvas.height = CH;
     this.ctx = this.canvas.getContext('2d');
     this.tex = new THREE.CanvasTexture(this.canvas);
-    if ('colorSpace' in this.tex) this.tex.colorSpace = THREE.SRGBColorSpace;
     this.screen = new THREE.Mesh(new THREE.PlaneGeometry(PANEL.w, PANEL.h), new THREE.MeshBasicMaterial({ map: this.tex, toneMapped: false }));
     this.screen.position.set(PANEL.x, PANEL.y, hd - 0.035); this.screen.rotation.y = Math.PI;
     g.add(this.screen);

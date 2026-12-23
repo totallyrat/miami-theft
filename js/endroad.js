@@ -175,7 +175,7 @@ class SalBrain {
     if (!r || c.dead) return;
     if (c.health < 5000) { c.health = 9999; this.lastHP = 9999; }
     if (G.cutscene.active || r.down) { c.physics(dt, 0, 0); c.pose.aim = false; return; }
-    // from cover to cover at the back of the floor (the roulette tables, the racing screen)
+    // from cover to cover at the back of the floor (the stage, the columns)
     this.moveT -= dt;
     if (this.moveT <= 0 || !this.goal) { this.moveT = rand(3, 5.5); const [lx, lz] = [[-6, -15.6], [0, -16.2], [6, -15.6], [2, -13.6], [-2, -14]][Math.floor(Math.random() * 5)]; this.goal = cw(lx, lz); }
     const gx = this.goal[0] - c.x, gz = this.goal[1] - c.z, gd = Math.hypot(gx, gz);
@@ -192,12 +192,12 @@ class SalBrain {
       const ox = c.x, oy = c.y + 1.45, oz = c.z, ex = pc.x + rand(-1.2, 1.2), ey = pc.y + 1.1, ez = pc.z + rand(-1.2, 1.2), l = Math.hypot(ex - ox, ey - oy, ez - oz);
       G.weapons.fire(c, 'rifle', ox + (ex - ox) / l * 0.6, oy, oz + (ez - oz) / l * 0.6, (ex - ox) / l, (ey - oy) / l, (ez - oz) / l, { dmgMul: 0.2 });
     }
-    // tearing the place up: he sprays the slots and the tables, and now and then something goes up
+    // tearing the place up: he sprays the bar and the tables, and now and then something goes up
     this.tearT -= dt;
     const p = G.map.poi('casino');
-    if (this.tearT <= 0 && p && p.games && p.games.length && dist(pc.x, pc.z, c.x, c.z) < 70) {
+    if (this.tearT <= 0 && p && p.spots && p.spots.length && dist(pc.x, pc.z, c.x, c.z) < 70) {
       this.tearT = rand(1.6, 3.2);
-      const g = p.games[Math.floor(Math.random() * p.games.length)], ty = rand(0.8, 1.8);
+      const [sx, sz] = p.spots[Math.floor(Math.random() * p.spots.length)], g = { x: sx, z: sz }, ty = rand(0.8, 1.8);
       const ox = c.x, oy = c.y + 1.45, oz = c.z;
       for (let k = 0; k < 3; k++) G.weapons.tracer(ox, oy, oz, g.x + rand(-0.5, 0.5), ty, g.z + rand(-0.5, 0.5));
       G.weapons.muzzle(ox + Math.sin(c.yaw) * 0.6, oy, oz + Math.cos(c.yaw) * 0.6);
@@ -256,14 +256,14 @@ export class EndRoad {
     this.doorL = new THREE.Mesh(dg, mat); this.doorR = new THREE.Mesh(dg, mat);
     for (const d of [this.doorL, this.doorR]) { d.position.set(0, 0, 1.215); g.add(d); }
     this.pc = document.createElement('canvas'); this.pc.width = 256; this.pc.height = 350; this.pctx = this.pc.getContext('2d');
-    this.ptex = new THREE.CanvasTexture(this.pc); if ('colorSpace' in this.ptex) this.ptex.colorSpace = THREE.SRGBColorSpace;
+    this.ptex = new THREE.CanvasTexture(this.pc);
     const ps = new THREE.Mesh(new THREE.PlaneGeometry(PANEL.w, PANEL.h), new THREE.MeshBasicMaterial({ map: this.ptex, toneMapped: false }));
     ps.position.set(PANEL.x, PANEL.y, 1.2 - 0.035); ps.rotation.y = Math.PI; g.add(ps);
     this.doors(0); this.panel('Tony Towah', '', '');
     for (const [x0, z0, x1, z1] of [[-1.38, -1.3, -1.3, 1.2], [1.3, -1.3, 1.38, 1.2], [-1.38, -1.3, 1.38, -1.2], [0.2, 1.1, 1.38, 1.3], [-1.38, 1.1, -1.0, 1.3]]) G.city.collider(KX + x0, KZ + z0, KX + x1, KZ + z1, 3, 'wall', -1);
     // the giant screen
     this.sc = document.createElement('canvas'); this.sc.width = SW; this.sc.height = SH; this.sctx = this.sc.getContext('2d');
-    this.stex = new THREE.CanvasTexture(this.sc); if ('colorSpace' in this.stex) this.stex.colorSpace = THREE.SRGBColorSpace;
+    this.stex = new THREE.CanvasTexture(this.sc);
     this.screen = new THREE.Mesh(new THREE.PlaneGeometry(SCR.w, SCR.h), new THREE.MeshBasicMaterial({ map: this.stex, toneMapped: false }));
     this.screen.position.set(HQ.ox, SCR.y, HQ.oz + SCR.z); this.screen.rotation.y = Math.PI; this.screen.visible = false;
     this.scene.add(this.screen);
@@ -1011,7 +1011,7 @@ export class EndRoad {
     const p = G.map.poi('casino'), fr = casinoFr(), yawIn = p.yaw + Math.PI;
     CS.play('eotrFinale', function* () {
       const pc = P.char, sal = r.boss;
-      // Salazar on his knees by the racing screen, you standing over him
+      // Salazar on his knees by the stage, you standing over him
       const PX = 1.4 + r.slot * 0.9, PZ = -9.6, TX = -0.4, TZ = -11.2;
       const [kx, kz] = cw(0, -14.2), [px, pz] = cw(PX, PZ);
       sal.x = kx; sal.z = kz; sal.yaw = p.yaw; sal.vx = sal.vz = 0; sal.pose.aim = false; sal.weapon = null; sal.pose.activity = 'kneel';
@@ -1035,7 +1035,7 @@ export class EndRoad {
       CS.cut(...at(2.2, 1.4, -13.0), ...at(-0.6, 1.3, -13.4));
       yield 0.5;
       const gx = tony.x + Math.sin(tony.yaw) * 0.7, gz = tony.z + Math.cos(tony.yaw) * 0.7;
-      G.weapons.muzzle(gx, 1.45, gz); G.weapons.tracer(gx, 1.45, gz, sal.x, 1.2, sal.z); G.weapons.blood(sal.x, 1.2, sal.z);
+      G.weapons.muzzle(gx, 1.45, gz); G.weapons.tracer(gx, 1.45, gz, sal.x, 1.2, sal.z); G.weapons.hitPuff(sal.x, 1.2, sal.z);
       bus.emit('sound', 'pistol', gx, gz); CS.shake(0.12, 0.5);
       sal.invulnerable = false; sal.brain = null; sal.health = 0; sal.pose.activity = null; sal.die(tony, 'pistol');
       yield 1.8;

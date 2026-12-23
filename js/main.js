@@ -68,6 +68,8 @@ import { Ryder } from './ryder.js';
 import { Sea } from './sea.js';
 import { Fences } from './fences.js';
 import { Concierge } from './concierge.js';
+import { Weather } from './weather.js';
+import { Glow } from './glow.js';
 
 const $ = (id) => document.getElementById(id);
 // yield so the loading bar can paint; falls back to a timer if the tab is in the background
@@ -91,6 +93,8 @@ async function boot() {
   setLoad(0.3, 'Building the skyline...');
   await nextFrame();
   G.city = new City(G.map, R.scene, R.q);
+  G.glow = new Glow(R.scene, G.city);
+  G.weather = new Weather(R);
   setLoad(0.6, 'Unpacking your (questionable) 3D models...');
   await nextFrame();
   await loadModelPack('assets/models.bin');
@@ -414,8 +418,9 @@ function frame(now) {
     G.scenes.update(dt);
     G.weapons.update(dt);
     G.net.update(dt);
+    G.weather.update(dt);
     R.updateTime(dt);
-    if (G._lastHour !== undefined && R.hour < G._lastHour) { G.save.data.day = (G.save.data.day || 0) + 1; G.save.dirty(); } // a new day (Lucky Wheel etc.)
+    if (G._lastHour !== undefined && R.hour < G._lastHour) { G.save.data.day = (G.save.data.day || 0) + 1; G.save.dirty(); } // a new day
     G._lastHour = R.hour;
   } else input.consumeLook();
   G.player.lateUpdate(paused ? 0 : dt, input);
@@ -440,6 +445,7 @@ function frame(now) {
   G.phone.update(dt);
   G.facetime.update(dt);
   G.audio.update(dt);
+  G.glow.flush();
   R.render(dt);
   R.adapt(frameMs); // dynamic resolution runs on every preset
   input.endFrame();

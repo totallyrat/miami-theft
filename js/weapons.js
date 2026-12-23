@@ -70,7 +70,7 @@ export class Weapons {
   sparks(x, y, z, n = 6, col = [1, 0.8, 0.3]) {
     for (let i = 0; i < n; i++) this.emit(x, y, z, rand(-4, 4), rand(1, 5), rand(-4, 4), rand(0.2, 0.45), 0.12, col[0], col[1], col[2], 1, 14);
   }
-  blood(x, y, z) { for (let i = 0; i < 5; i++) this.emit(x, y, z, rand(-1.5, 1.5), rand(0.5, 2.5), rand(-1.5, 1.5), 0.45, 0.16, 0.7, 0.04, 0.04, 1, 12); }
+  hitPuff(x, y, z) { for (let i = 0; i < 3; i++) this.emit(x, y, z, rand(-0.9, 0.9), rand(0.2, 1.2), rand(-0.9, 0.9), 0.32, 0.2, 0.92, 0.9, 0.86, 0.5, 1.5, 1.2); }
   dust(x, y, z) { for (let i = 0; i < 3; i++) this.emit(x, y, z, rand(-1, 1), rand(0.5, 1.5), rand(-1, 1), 0.6, 0.35, 0.7, 0.66, 0.58, 0.5, 2, 1); }
   muzzle(x, y, z) { this.emit(x, y, z, 0, 0, 0, 0.06, 0.55, 1, 0.85, 0.4, 1); this.emit(x, y, z, 0, 0.3, 0, 0.12, 0.3, 1, 0.6, 0.2, 0.8); }
   cash(x, y, z) { for (let i = 0; i < 8; i++) this.emit(x, y, z, rand(-2, 2), rand(2, 5), rand(-2, 2), 0.9, 0.2, 0.3, 0.95, 0.4, 1, 9); }
@@ -105,7 +105,7 @@ export class Weapons {
         const head = hit.glass ? ey > hit.char.y + (hit.char.model_hipY || 0.95) + 0.62 : ey > hit.char.y + 1.55 && !hit.char.vehicle;
         const dmg = w.dmg * (head ? 2.2 : 1) * (opts.dmgMul || 1);
         bus.emit('hitChar', hit.char, dmg, shooter, wid, ddx, ddz);
-        this.blood(ex, ey, ez);
+        this.hitPuff(ex, ey, ez);
       } else if (hit.veh) {
         hit.veh.damage(w.dmg * 0.8 * (opts.dmgMul || 1), shooter);
         bus.emit('hitVehicle', hit.veh, shooter);

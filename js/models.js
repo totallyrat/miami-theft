@@ -4,7 +4,11 @@ import * as THREE from './three.js';
 // Collects flat-shaded, vertex-coloured triangles. Colour alpha = material flag:
 // 0 paint, 64 paint2, 128 emissive, 192 windows/skin, 255 plain.
 // colour-alpha material flags (decoded as alpha*8 in the shaders)
-export const F = { PAINT: 0, CURTAIN: 32, PAINT2: 64, TINT: 64, RUBBER: 96, EMIT: 128, METAL: 160, WIN: 192, SKIN: 192, GLASS: 224, PLAIN: 255 };
+export const F = { PAINT: 0, CURTAIN: 32, PAINT2: 64, TINT: 64, RUBBER: 96, EMIT: 128, METAL: 160, WIN: 192, SKIN: 192, GLASS: 224, PLAIN: 255,
+  // plain surfaces with a texture of their own (still 8 = "plain" once decoded, so anything that only looks at the flag is unaffected)
+  ASPH: 254, WALK: 253, GRASS: 252, SAND: 251, WOOD: 250, BRICK: 249, STUCCO: 248, STONE: 247, ROOF: 246, LEAF: 245, CLOTH: 244, CARPET: 243 };
+// window styles: F.WIN + 0..7 (sash, deco pairs, ribbon, shutters, factory, picture, arched, stone office) and
+// curtain walls: F.CURTAIN + 0..4 (grid, blades, bands, frameless, diagrid)
 const _v = new THREE.Vector3(), _n = new THREE.Vector3(), _e1 = new THREE.Vector3(), _e2 = new THREE.Vector3();
 
 export class GeoBuilder {
@@ -60,6 +64,20 @@ export class GeoBuilder {
     }
     this.n += 3;
   }
+  // a triangle with its own normals (round things look round instead of faceted)
+  triN(a, b, c, na, nb, nc, color, flag = 255) {
+    const k = this.n;
+    this.tri(a, b, c, color, flag);
+    if (this.n === k) return;
+    const m = this.mat, N = this.N; let o = k * 3;
+    for (const v of [na, nb, nc]) {
+      let x = v[0], y = v[1], z = v[2];
+      if (m) { const e = m.elements, X = e[0] * x + e[4] * y + e[8] * z, Y = e[1] * x + e[5] * y + e[9] * z, Z = e[2] * x + e[6] * y + e[10] * z; x = X; y = Y; z = Z; }
+      const l = 127 / (Math.sqrt(x * x + y * y + z * z) || 1);
+      N[o++] = Math.round(x * l); N[o++] = Math.round(y * l); N[o++] = Math.round(z * l);
+    }
+  }
+  quadN(a, b, c, d, na, nb, nc, nd, color, flag) { this.triN(a, b, c, na, nb, nc, color, flag); this.triN(a, c, d, na, nc, nd, color, flag); }
   quad(a, b, c, d, color, flag) { this.tri(a, b, c, color, flag); this.tri(a, c, d, color, flag); }
   // 8 corners: bottom 0(-x,-z) 1(+x,-z) 2(+x,+z) 3(-x,+z), top 4..7 same order
   hexa(v, color, flag = 255, o) {
@@ -98,7 +116,11 @@ export class GeoBuilder {
     for (let i = 0; i < sides; i++) {
       const a0 = (i / sides) * Math.PI * 2, a1 = ((i + 1) / sides) * Math.PI * 2;
       const p0 = P(a0, 0, r), p1 = P(a1, 0, r), p2 = P(a1, len, r2), p3 = P(a0, len, r2);
-      if (rev) this.quad(p0, p3, p2, p1, color, flag); else this.quad(p0, p1, p2, p3, color, flag);
+      if (sides < 7) { if (rev) this.quad(p0, p3, p2, p1, color, flag); else this.quad(p0, p1, p2, p3, color, flag); }
+      else {
+        const sl = (r - r2) / (Math.abs(len) || 1), Q = (an) => { const c = Math.cos(an), q = Math.sin(an); return axis === 'y' ? [c, sl, q] : axis === 'x' ? [sl, c, q] : [c, q, sl]; }, n0 = Q(a0), n1 = Q(a1);
+        if (rev) this.quadN(p0, p3, p2, p1, n0, n0, n1, n1, color, flag); else this.quadN(p0, p1, p2, p3, n0, n1, n1, n0, color, flag);
+      }
       if (caps) {
         const cb = P(0, 0, 0), ct = P(0, len, 0);
         if (rev) { this.tri(cb, p0, p1, color, flag); if (r2 > 0) this.tri(ct, p2, p3, color, flag); }
@@ -117,7 +139,9 @@ export class GeoBuilder {
     const P = (i, j) => { const u = (i / su) * Math.PI * 2, v = (vFrom + (j / sv) * (vTo - vFrom)) * Math.PI; return [x + Math.sin(v) * Math.cos(u) * rx, y + Math.cos(v) * ry, z + Math.sin(v) * Math.sin(u) * rz]; };
     for (let i = 0; i < su; i++) for (let j = 0; j < sv; j++) {
       const a = P(i, j), b = P(i + 1, j), c = P(i + 1, j + 1), d = P(i, j + 1);
-      this.tri(a, b, c, color, flag); this.tri(a, c, d, color, flag);
+      if (su < 7) { this.tri(a, b, c, color, flag); this.tri(a, c, d, color, flag); continue; }
+      const N = (p) => [(p[0] - x) / (rx * rx), (p[1] - y) / (ry * ry), (p[2] - z) / (rz * rz)], na = N(a), nb = N(b), nc = N(c), nd = N(d);
+      this.triN(a, b, c, na, nb, nc, color, flag); this.triN(a, c, d, na, nc, nd, color, flag);
     }
   }
   merge(other) {
@@ -940,48 +964,56 @@ export function buildPedModels() {
 }
 
 // ===================================================================== props (merged into the city)
+// how much geometry trees, palms and lamps get (city.js sets it from the graphics level): 0 low, 1 high, 2 Ultra
+export const NATURE = { lod: 1 };
 export function palm(b, x, z, h, lean, rot) {
-  // ~50 triangles: 3 trunk segments x 4 sides + 6 double-sided fronds
-  const segs = 3, r0 = 0.26, r1 = 0.16;
-  const dx = Math.cos(rot) * lean, dz = Math.sin(rot) * lean;
-  let px = x, pz = z, py = 0;
+  const L = NATURE.lod, segs = L > 1 ? 6 : 3, sd = L > 1 ? 7 : L ? 5 : 4;
+  const dx = Math.cos(rot) * lean, dz = Math.sin(rot) * lean, rnd = (n) => { const q = Math.sin(x * 12.9 + z * 78.2 + n * 37.7) * 43758.5; return q - Math.floor(q); };
+  const at = (t) => [x + dx * t * t * h, t * h, z + dz * t * t * h], rad = (t) => 0.17 + 0.05 * (1 - t) + 0.16 * Math.pow(1 - t, 6);
   for (let i = 0; i < segs; i++) {
-    const t0 = i / segs, t1 = (i + 1) / segs;
-    const ax = x + dx * t0 * t0 * h, az = z + dz * t0 * t0 * h, bx = x + dx * t1 * t1 * h, bz = z + dz * t1 * t1 * h;
-    const ra = r0 + (r1 - r0) * t0, rb = r0 + (r1 - r0) * t1;
-    const y0 = t0 * h, y1 = t1 * h;
-    const c = i % 2 ? 0x8a6a48 : 0x9a7a55;
-    for (let k = 0; k < 4; k++) {
-      const a0 = (k / 4) * Math.PI * 2 + 0.78, a1 = ((k + 1) / 4) * Math.PI * 2 + 0.78;
-      b.quad([ax + Math.cos(a0) * ra, y0, az + Math.sin(a0) * ra], [ax + Math.cos(a1) * ra, y0, az + Math.sin(a1) * ra],
-        [bx + Math.cos(a1) * rb, y1, bz + Math.sin(a1) * rb], [bx + Math.cos(a0) * rb, y1, bz + Math.sin(a0) * rb], c);
+    const t0 = i / segs, t1 = (i + 1) / segs, A = at(t0), B = at(t1), ra = rad(t0), rb = rad(t1), c = i % 2 ? 0x8d7860 : 0x9c876c;
+    for (let k = 0; k < sd; k++) {
+      const a0 = (k / sd) * Math.PI * 2 + 0.78, a1 = ((k + 1) / sd) * Math.PI * 2 + 0.78, c0 = Math.cos(a0), s0 = Math.sin(a0), c1 = Math.cos(a1), s1 = Math.sin(a1);
+      const p = [[A[0] + c0 * ra, A[1], A[2] + s0 * ra], [B[0] + c0 * rb, B[1], B[2] + s0 * rb], [B[0] + c1 * rb, B[1], B[2] + s1 * rb], [A[0] + c1 * ra, A[1], A[2] + s1 * ra]], n0 = [c0, 0, s0], n1 = [c1, 0, s1];
+      b.quadN(p[0], p[1], p[2], p[3], n0, n0, n1, n1, c);
     }
-    px = bx; pz = bz; py = y1;
   }
-  const leaves = 6;
-  for (let i = 0; i < leaves; i++) {
-    const a = (i / leaves) * Math.PI * 2 + rot;
-    const ca = Math.cos(a), sa = Math.sin(a), L = 3.2;
-    const tip = [px + ca * L, py - 1.3, pz + sa * L];
-    const mid = [px + ca * L * 0.5, py + 0.35, pz + sa * L * 0.5];
-    const w = 0.6;
-    const l1 = [mid[0] - sa * w, mid[1] - 0.15, mid[2] + ca * w], l2 = [mid[0] + sa * w, mid[1] - 0.15, mid[2] - ca * w];
-    const top = [px, py + 0.1, pz];
-    const g = i % 2 ? 0x2f8a3a : 0x3aa046;
-    b.tri(top, l1, mid, g); b.tri(top, mid, l2, g); b.tri(mid, l1, tip, 0x2a7a33); b.tri(mid, tip, l2, 0x2a7a33);
-    b.tri(top, mid, l1, g); b.tri(top, l2, mid, g); b.tri(mid, tip, l1, 0x2a7a33); b.tri(mid, l2, tip, 0x2a7a33);
+  const [px, py, pz] = at(1);
+  if (L > 1) { b.cyl(px, py - 0.7, pz, 0.2, 0.75, 7, 0x6f8a3c, 255, 'y', 0.13, false); for (let i = 0; i < 3; i++) { const a = rot + i * 2.1; b.sphere(px + Math.cos(a) * 0.26, py - 0.12, pz + Math.sin(a) * 0.26, 0.14, 0.17, 0.14, 7, 4, 0x6b5a2c); } }
+  // fronds: a rib that arches out and droops, with separate leaflets down both sides
+  const nf = L > 1 ? 11 : L ? 8 : 6, ns = L > 1 ? 5 : L ? 3 : 2;
+  for (let i = 0; i < nf; i++) {
+    const a = (i / nf) * Math.PI * 2 + rot + rnd(i) * 0.4, ca = Math.cos(a), sa = Math.sin(a), tier = i % 2, len = 2.9 + rnd(i + 20) * 0.7, up = tier ? 0.95 : 0.45, dr = tier ? 1.5 : 2.3;
+    const rib = (t) => [px + ca * len * t * (1 - 0.12 * t), py + up * t * 1.7 - dr * t * t, pz + sa * len * t * (1 - 0.12 * t)];
+    const g = [0x3c8a3c, 0x4a9a42, 0x2f7a35][i % 3], g2 = [0x5aa94c, 0x63ae4a, 0x478f40][i % 3];
+    for (let k = 0; k < ns; k++) {
+      const t0 = 0.08 + 0.92 * k / ns, t1 = 0.08 + 0.92 * (k + 1) / ns, tm = (t0 + t1) / 2, P = rib(t0), Q = rib(t1), M = rib(tm), w = (0.78 * Math.sin(Math.PI * Math.min(0.92, 0.18 + tm * 0.8)) + 0.1);
+      const fx = ca * len * (0.16 + 0.12 * tm), fz = sa * len * (0.16 + 0.12 * tm);
+      for (const sg of [1, -1]) {
+        const T = [M[0] - sa * w * sg + fx, M[1] - 0.34 * w - 0.12, M[2] + ca * w * sg + fz], n = [-sa * sg * 0.35, 0.9, ca * sg * 0.35], nn = [sa * sg * 0.3, -0.7, -ca * sg * 0.3];
+        if (sg > 0) { b.triN(P, T, Q, n, n, n, g, F.LEAF); b.triN(P, Q, T, nn, nn, nn, g2, F.LEAF); } else { b.triN(P, Q, T, n, n, n, g, F.LEAF); b.triN(P, T, Q, nn, nn, nn, g2, F.LEAF); }
+      }
+    }
   }
 }
 
 export function tree(b, x, z, h, col) {
-  b.box(x, 0, z, 0.35, h * 0.45, 0.35, 0x6b4a2e);
-  b.taper(x, h * 0.35, z, 2.6, 2.6, h * 0.45, 1.6, 1.6, col);
-  b.taper(x, h * 0.8, z, 1.6, 1.6, h * 0.3, 0.4, 0.4, col);
+  const L = NATURE.lod, rnd = (n) => { const q = Math.sin(x * 3.9 + z * 58.2 + n * 17.7) * 43758.5; return q - Math.floor(q); };
+  b.cyl(x, 0, z, 0.24, h * 0.5, L > 1 ? 7 : 5, 0x6b5138, 255, 'y', 0.15, false);
+  const R = h * 0.27, su = L > 1 ? 9 : 7, sv = L > 1 ? 6 : 4, n = L > 1 ? 5 : L ? 3 : 2;
+  const k = (c, f) => (Math.min(255, (c >> 16 & 255) * f) << 16) | (Math.min(255, (c >> 8 & 255) * f) << 8) | Math.min(255, (c & 255) * f);
+  b.sphere(x, h * 0.68, z, R * 1.05, R * 0.95, R * 1.05, su, sv, col, F.LEAF);
+  for (let i = 1; i < n; i++) { const a = i * 2.4 + rnd(1) * 6, r = R * (0.55 + 0.25 * rnd(i)); b.sphere(x + Math.cos(a) * R * 0.72, h * (0.56 + 0.2 * rnd(i + 9)), z + Math.sin(a) * R * 0.72, r * 1.15, r, r * 1.15, su, sv, k(col, 0.85 + 0.3 * rnd(i + 4)), F.LEAF); }
 }
 
 export function lamp(b, x, z, ang) {
-  b.box(x, 0, z, 0.16, 6.5, 0.16, 0x3a3a3f);
-  const dx = Math.cos(ang) * 1.2, dz = Math.sin(ang) * 1.2;
-  b.box(x + dx / 2, 6.4, z + dz / 2, Math.abs(dx) + 0.12, 0.1, Math.abs(dz) + 0.12, 0x3a3a3f);
-  b.box(x + dx, 6.2, z + dz, 0.45, 0.16, 0.45, 0xfff0c0, 128);
+  const L = NATURE.lod, c = 0x2f3238, dx = Math.cos(ang), dz = Math.sin(ang);
+  if (!L) { b.box(x, 0, z, 0.16, 6.5, 0.16, c); b.box(x + dx * 0.6, 6.4, z + dz * 0.6, Math.abs(dx) * 1.2 + 0.12, 0.1, Math.abs(dz) * 1.2 + 0.12, c); }
+  else {
+    b.cyl(x, 0.1, z, 0.17, 0.55, 8, c); b.cyl(x, 0.6, z, 0.095, 5.5, 7, c, 255, 'y', 0.06, false);
+    let P = [x, 6.0, z]; // the arm sweeps up and over
+    for (const [r, y] of [[0.18, 6.28], [0.55, 6.46], [1.2, 6.44]]) { const Q = [x + dx * r, y, z + dz * r], w = 0.045; b.quad([P[0] - dz * w, P[1], P[2] + dx * w], [P[0] + dz * w, P[1], P[2] - dx * w], [Q[0] + dz * w, Q[1], Q[2] - dx * w], [Q[0] - dz * w, Q[1], Q[2] + dx * w], c); b.quad([P[0] + dz * w, P[1] - 0.08, P[2] - dx * w], [P[0] - dz * w, P[1] - 0.08, P[2] + dx * w], [Q[0] - dz * w, Q[1] - 0.08, Q[2] + dx * w], [Q[0] + dz * w, Q[1] - 0.08, Q[2] - dx * w], c); for (const s of [1, -1]) { const u = [P[0] - dz * w * s, P[1], P[2] + dx * w * s], v = [Q[0] - dz * w * s, Q[1], Q[2] + dx * w * s], u2 = [u[0], u[1] - 0.08, u[2]], v2 = [v[0], v[1] - 0.08, v[2]]; if (s > 0) b.quad(u2, v2, v, u, c); else b.quad(v2, u2, u, v, c); } P = Q; }
+  }
+  b.box(x + dx * 1.35, 6.3, z + dz * 1.35, 0.3 + Math.abs(dx) * 0.4, 0.1, 0.3 + Math.abs(dz) * 0.4, c);
+  b.box(x + dx * 1.35, 6.24, z + dz * 1.35, 0.22 + Math.abs(dx) * 0.36, 0.06, 0.22 + Math.abs(dz) * 0.36, 0xffe3b0, 128, { bottom: true });
 }

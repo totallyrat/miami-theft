@@ -1,23 +1,33 @@
 // Turns the map data into geometry. Everything static is merged per 200 m chunk:
 // the whole city renders in ~10-20 draw calls. Also owns the static collision grid.
 import * as THREE from './three.js';
-import { GeoBuilder, F, palm, tree, lamp } from './models.js';
+import { GeoBuilder, F, palm, tree, lamp, NATURE } from './models.js';
 import { MAT } from './render.js';
 import { Rng, G } from './game.js';
 import { SIDEWALK, poiToWorld, WORLD, HIDEOUT, JEWEL } from './map.js';
 import { buildFueraHouse, buildFueraBlock, buildFueraEdge, buildPatio, buildTaco, buildHopCity, buildHideout, buildReserve } from './fuera.js';
-import { buildHomeExterior, buildCasinoExterior } from './buildings.js';
+import { buildHomeExterior } from './buildings.js';
+import { buildCasinoExterior, dressShop, dressBank, dressQBank, buildPolice, buildHospital, buildParking, dressDealer, buildSpray, buildClub, buildHotelMark, buildCafeMark, buildChop, shopRoom, forecourt, colL, tellerGlass, chandelierAt } from './venues.js';
 import { buildArch, buildPlaza, buildSpan, text, textPx } from './archi.js';
 import { buildOutskirts } from './outskirts.js';
 import { buildGovTowerExterior } from './govbh.js';
 import { buildSpot } from './spots.js';
 import { buildMetro } from './metro.js';
+import { SignBuilder } from './signs.js';
 import { buildAirport } from './airport.js';
 
 const CHUNK = 200;
 const CELL = 20;
 const ASPHALT = 0x3b3e44, WALK = 0xb9b5ad, CURB = 0x8d8a84, GRASS = 0x5f9e4c, SANDC = 0xf0dca6, CONCRETE = 0xa7a39b;
 const ROOF = 0x6b6e73;
+export function groundKind(c) {
+  const r = c >> 16 & 255, g = c >> 8 & 255, b = c & 255, l = (r + g + b) / 3, sat = Math.max(r, g, b) - Math.min(r, g, b);
+  if (g > r + 8 && g > b + 14) return F.GRASS;
+  if (r > b + 34 && l > 178) return F.SAND;
+  if (r > b + 40 && l < 150) return F.WOOD;
+  if (sat < 34 && l < 96) return F.ASPH;
+  return sat < 40 && l < 235 ? F.WALK : 255;
+}
 
 export class City {
   constructor(map, scene, quality) {
@@ -25,7 +35,7 @@ export class City {
     this.scene = scene;
     this.q = quality;
     this.rng = new Rng(77);
-    this.chunkB = new Map();
+    this.chunkB = new Map(); this.signB = new Map(); this.signs = [];
     this.colliders = [];
     this.grid = new Map();
     this.meshes = [];
@@ -33,6 +43,7 @@ export class City {
     this.lampPos = []; // street-lamp heads (Ultra lights the nearest ones at night)
     this.ultra = !!(G.R && G.R.ultra);
     this.extra = this.ultra && !!(G.R && G.R.q.details); // Ultra (Performance) skips the extra clutter
+    NATURE.lod = this.extra ? 2 : quality.draw > 300 || this.ultra ? 1 : 0;
     this.interiors = [];
     this.setDistances(quality);
     this.build();
@@ -48,14 +59,16 @@ export class City {
   B(x, z) {
     const k = Math.floor(x / CHUNK) + ',' + Math.floor(z / CHUNK);
     let b = this.chunkB.get(k);
-    if (!b) { b = new GeoBuilder(); this.chunkB.set(k, b); }
+    if (!b) { b = new GeoBuilder(); b.sg = this.S(k); this.chunkB.set(k, b); }
     return b;
   }
+  // lettering: one mesh per chunk (signs.js)
+  S(k) { let s = this.signB.get(k); if (!s) this.signB.set(k, s = new SignBuilder()); return s; }
   // small props live in a separate "detail" mesh per chunk that is switched off in the distance
   D(x, z) {
     const k = 'd' + Math.floor(x / CHUNK) + ',' + Math.floor(z / CHUNK);
     let b = this.chunkB.get(k);
-    if (!b) { b = new GeoBuilder(); this.chunkB.set(k, b); }
+    if (!b) { b = new GeoBuilder(); b.sg = this.S(k.slice(1)); this.chunkB.set(k, b); }
     return b;
   }
   // shop interiors seen through the windows (Ultra): their own mesh per chunk that is drawn only up close and
@@ -80,6 +93,7 @@ export class City {
       const dx = m.userData.cx - cam.x, dz = m.userData.cz - cam.z;
       m.visible = dx * dx + dz * dz < d2;
     }
+    for (const m of this.signs) { const dx = m.userData.cx - cam.x, dz = m.userData.cz - cam.z; m.visible = dx * dx + dz * dz < 360000; }
     const i2 = this.interiorDist * this.interiorDist;
     for (let i = 0; i < this.interiors.length; i++) {
       const m = this.interiors[i];
@@ -111,6 +125,7 @@ export class City {
   }
   // quad on the ground (y), split into chunk tiles so culling still works
   groundRect(x0, z0, x1, z1, y, col, flag = 255) {
+    if (flag === 255 && Math.min(x1 - x0, z1 - z0) > 1.2) flag = groundKind(col); // asphalt, pavement, grass and sand each get their own surface
     for (let cx = Math.floor(x0 / CHUNK) * CHUNK; cx < x1; cx += CHUNK)
       for (let cz = Math.floor(z0 / CHUNK) * CHUNK; cz < z1; cz += CHUNK) {
         const a = Math.max(x0, cx), b = Math.min(x1, cx + CHUNK), c = Math.max(z0, cz), d = Math.min(z1, cz + CHUNK);
@@ -296,6 +311,12 @@ export class City {
       }
     }
     this.chunkB.clear();
+    for (const [k, s] of this.signB) {
+      const m = s.mesh(this.ultra); if (!m) continue;
+      const [cx, cz] = k.split(',').map(Number); m.userData.cx = (cx + 0.5) * CHUNK; m.userData.cz = (cz + 0.5) * CHUNK;
+      this.scene.add(m); this.signs.push(m);
+    }
+    this.signB.clear();
     this.tris = tris;
     console.log('city: chunks', this.meshes.length, 'tris', tris | 0, 'colliders', this.colliders.length);
   }
@@ -366,7 +387,7 @@ export class City {
 
   lampAt(x, z, ang) {
     lamp(this.D(x, z), x, z, ang);
-    this.lampPos.push(x + Math.cos(ang) * 1.2, 6.2, z + Math.sin(ang) * 1.2);
+    this.lampPos.push(x + Math.cos(ang) * 1.35, 6.2, z + Math.sin(ang) * 1.35);
   }
   palmAt(x, z, h) {
     palm(this.D(x, z), x, z, h, 0.06 + (Math.abs(x * 13 + z * 7) % 10) / 60, (x * 0.37 + z * 0.11) % 6.28);
@@ -623,8 +644,8 @@ export class City {
   // ------------------------------------------------------------ POIs
   poi(p) {
     const fn = {
-      shop: this.shop, bank: (q) => (q.giant ? buildReserve(this, q) : q.small ? this.qbank(q) : this.bank(q)), warehouse: this.warehouse, govtower: (q) => buildGovTowerExterior(this, q), garage: this.garage, dealer: this.dealer, bikeshop: this.dealer, hospital: this.hospital,
-      police: this.policeStation, spray: this.spray, landmark: this.landmark, autoshop: this.autoShop, casino: (q) => buildCasinoExterior(this, q),
+      shop: this.shop, bank: (q) => (q.giant ? buildReserve(this, q) : q.small ? this.qbank(q) : this.bank(q)), warehouse: this.warehouse, govtower: (q) => buildGovTowerExterior(this, q), garage: (q) => buildParking(this, q), dealer: this.dealer, bikeshop: this.dealer, hospital: (q) => buildHospital(this, q),
+      police: (q) => buildPolice(this, q), spray: (q) => buildSpray(this, q), landmark: this.landmark, autoshop: this.autoShop, casino: (q) => buildCasinoExterior(this, q),
     }[p.type];
     if (fn) fn.call(this, p);
   }
@@ -633,28 +654,30 @@ export class City {
   room(p, W, D, H, wallCol, doorW, floorCol, opts = {}) {
     const t = 0.4;
     p.interior = { W, D, H };
-    this.poiBox(p, -W / 2, -D / 2, W / 2, D / 2, 0.15, 0.03, floorCol, 255, false);
+    this.poiBox(p, -W / 2, -D / 2, W / 2, D / 2, 0.15, 0.03, floorCol, opts.floor || F.STONE, false);
     if (opts.back) { // a staff door in the back wall (the door itself is a moving part in places.js)
       const b = opts.back;
-      this.poiBox(p, -W / 2, -D / 2, b.lx - b.w / 2, -D / 2 + t, 0.15, H, wallCol, opts.win ? F.WIN : 255);
-      this.poiBox(p, b.lx + b.w / 2, -D / 2, W / 2, -D / 2 + t, 0.15, H, wallCol, opts.win ? F.WIN : 255);
+      this.poiBox(p, -W / 2, -D / 2, b.lx - b.w / 2, -D / 2 + t, 0.15, H, wallCol, opts.win ? F.STUCCO : 255);
+      this.poiBox(p, b.lx + b.w / 2, -D / 2, W / 2, -D / 2 + t, 0.15, H, wallCol, opts.win ? F.STUCCO : 255);
       this.poiBox(p, b.lx - b.w / 2, -D / 2, b.lx + b.w / 2, -D / 2 + t, 2.35, H - 2.2, wallCol, 255, false);
-    } else this.poiBox(p, -W / 2, -D / 2, W / 2, -D / 2 + t, 0.15, H, wallCol, opts.win ? F.WIN : 255);
-    this.poiBox(p, -W / 2, -D / 2, -W / 2 + t, D / 2, 0.15, H, wallCol, opts.win ? F.WIN : 255);
-    this.poiBox(p, W / 2 - t, -D / 2, W / 2, D / 2, 0.15, H, wallCol, opts.win ? F.WIN : 255);
-    this.poiBox(p, -W / 2, D / 2 - t, -doorW / 2, D / 2, 0.15, H, wallCol);
-    this.poiBox(p, doorW / 2, D / 2 - t, W / 2, D / 2, 0.15, H, wallCol);
-    this.poiBox(p, -doorW / 2, D / 2 - t, doorW / 2, D / 2, 3.2, H - 3.05, wallCol, 255, false);
+    } else this.poiBox(p, -W / 2, -D / 2, W / 2, -D / 2 + t, 0.15, H, wallCol, opts.win ? F.STUCCO : 255);
+    this.poiBox(p, -W / 2, -D / 2, -W / 2 + t, D / 2, 0.15, H, wallCol, opts.win ? F.STUCCO : 255);
+    this.poiBox(p, W / 2 - t, -D / 2, W / 2, D / 2, 0.15, H, wallCol, opts.win ? F.STUCCO : 255);
+    if (opts.glass) { // venues.js draws the shop window; here it only has to be solid
+      colL(this, p, -W / 2, D / 2 - t, -doorW / 2, D / 2, 0.15 + H, 0.15); colL(this, p, doorW / 2, D / 2 - t, W / 2, D / 2, 0.15 + H, 0.15);
+    } else {
+      this.poiBox(p, -W / 2, D / 2 - t, -doorW / 2, D / 2, 0.15, H, wallCol);
+      this.poiBox(p, doorW / 2, D / 2 - t, W / 2, D / 2, 0.15, H, wallCol);
+      this.poiBox(p, -doorW / 2, D / 2 - t, doorW / 2, D / 2, 3.2, H - 3.05, wallCol, 255, false);
+    }
     // roof (collides so nobody drives over it) + ceiling lights
     this.poiBox(p, -W / 2, -D / 2, W / 2, D / 2, H + 0.15, 0.4, ROOF, 255, false, { bottom: true });
+    if (!opts.noCeil) this.poiBox(p, -W / 2 + 0.3, -D / 2 + 0.3, W / 2 - 0.3, D / 2 - 0.3, H + 0.09, 0.05, opts.ceil || 0xd8d4ca, F.STUCCO, false, { bottom: true, top: false });
     p.lights = [];
     for (let x = -W / 2 + 3; x < W / 2 - 2; x += 5) {
       this.poiBox(p, x - 0.8, -1, x + 0.8, 1, H - 0.05, 0.12, 0xfffbe8, F.EMIT, false, { bottom: true });
       const [lx, lz] = poiToWorld(p, x, 0); p.lights.push(lx, H - 0.4, lz);
     }
-    // glass storefront on both sides of the door
-    this.poiBox(p, -W / 2 + 1, D / 2, -doorW / 2 - 0.6, D / 2 + 0.04, 0.9, 2.2, 0x203040, F.EMIT, false);
-    this.poiBox(p, doorW / 2 + 0.6, D / 2, W / 2 - 1, D / 2 + 0.04, 0.9, 2.2, 0x203040, F.EMIT, false);
   }
 
   // interior clutter: goes into the distance-culled detail mesh, never collides
@@ -694,27 +717,19 @@ export class City {
       const save = { cx: p.cx, cz: p.cz };
       const [bx, bz] = poiToWorld(p, 0, -(p.D - D) / 2);
       p.cx = bx; p.cz = bz;
-      this.room(p, W, D, H, SUB.wall, 3, SUB.floor);
-      this.shopInterior(p, W, D, H, SUB);
-      this.sign(p, W * 0.7, H - 1.4, SUB.sign);
+      this.room(p, W, D, H, SUB.wall, 3, SUB.floor, { glass: true });
+      shopRoom(this, p, W, D, H, SUB);
+      dressShop(this, p, W, D, H, SUB, { low: true });
       const [fx, fz] = poiToWorld(p, 0, D / 2 + 7);
-      const cp = { cx: fx, cz: fz, yaw: p.yaw };
-      this.poiBox(cp, -8, -4, 8, 4, 5.5, 0.6, 0xffffff, 255, false);
-      this.poiBox(cp, -8, 3.6, 8, 4.05, 5.6, 0.4, SUB.sign, F.EMIT, false);
-      for (const lx of [-6, 6]) for (const lz of [-3, 3]) this.poiBox(cp, lx - 0.25, lz - 0.25, lx + 0.25, lz + 0.25, 0.15, 5.4, 0xdddddd);
-      for (const lx of [-3, 3]) { this.poiBox(cp, lx - 0.5, -0.4, lx + 0.5, 0.4, 0.15, 1.6, 0xd0d0d0); this.poiBox(cp, lx - 0.45, 0.4, lx + 0.45, 0.42, 0.9, 0.5, SUB.sign, F.EMIT, false); }
+      forecourt(this, { cx: fx, cz: fz, yaw: p.yaw, name: p.name }, SUB.sign);
       p.shopCx = p.cx; p.shopCz = p.cz;
       p.cx = save.cx; p.cz = save.cz;
       return;
     }
-    if (p.sub === 'jewel') {
-      this.room(p, W, D, H, SUB.wall, 3, SUB.floor, { back: JEWEL.back });
-      this.jewelInterior(p, W, D, H, SUB);
-    } else {
-      this.room(p, W, D, H, SUB.wall, 3, SUB.floor);
-      this.shopInterior(p, W, D, H, SUB);
-    }
-    this.sign(p, W * 0.7, H - 1.4, SUB.sign);
+    const wood = ['liquor', 'cigar', 'surf', 'cafe2', 'tees', 'bodega'].includes(p.sub);
+    this.room(p, W, D, H, SUB.wall, 3, SUB.floor, { glass: true, back: p.sub === 'jewel' ? JEWEL.back : null, floor: wood ? F.WOOD : F.STONE });
+    if (p.sub === 'jewel') this.jewelInterior(p, W, D, H, SUB); else shopRoom(this, p, W, D, H, SUB);
+    dressShop(this, p, W, D, H, SUB);
     p.shopCx = p.cx; p.shopCz = p.cz;
   }
 
@@ -732,9 +747,9 @@ export class City {
       this.poiD(p, x0 - 0.02, z0 - 0.02, x1 + 0.02, z1 + 0.02, 0.96, 0.04, GOLD, F.METAL);
     }
     // mirrors + spot strips on the side walls, a chandelier, carpet runner
-    for (const sx of [-1, 1]) this.poiD(p, sx > 0 ? W / 2 - 0.45 : -W / 2 + 0.4, -1.5, sx > 0 ? W / 2 - 0.4 : -W / 2 + 0.45, 4.5, 1.4, 1.6, 0xcfe3f0, F.EMIT);
-    this.poiD(p, -0.6, 0.4, 0.6, 1.6, H - 1.1, 0.5, 0xfff3c4, F.EMIT, { bottom: true });
-    this.poiD(p, -1.2, -1.6, 1.2, D / 2 - 0.5, 0.16, 0.02, 0x5a0f22);
+    for (const sx of [-1, 1]) this.poiD(p, sx > 0 ? W / 2 - 0.45 : -W / 2 + 0.4, -1.5, sx > 0 ? W / 2 - 0.4 : -W / 2 + 0.45, 4.5, 1.4, 1.6, 0x8fa4b4, F.METAL);
+    for (const lz of [-0.4, 2.8]) chandelierAt(this, p, 0, H - 1.15, lz, 0.75);
+    this.poiD(p, -1.2, -1.6, 1.2, D / 2 - 0.5, 0.18, 0.02, 0x7a1430, F.CARPET);
     this.poiD(p, -W / 2 + 0.45, -2.4, -W / 2 + 0.5, -0.8, 2.4, 1.0, SUB.sign, F.EMIT);
     // the storeroom: two partition walls, the inner door gap (door is live), lintel
     this.poiBox(p, R.x0, R.z0, R.x0 + 0.2, R.z1, 0.15, H, 0x2a2a34);
@@ -760,58 +775,14 @@ export class City {
     p.cashier = { lx: -2.5, lz: -3.6 };
   }
 
-  shopInterior(p, W, D, H, SUB) {
-    // counter + register, shelves, fridges
-    this.poiBox(p, -6, -2.7, 0.5, -1.9, 0.15, 1.05, 0x8a5a3a);
-    this.poiBox(p, -2.6, -2.6, -1.8, -2.0, 1.2, 0.35, 0x222222, 255, false);
-    const PROD = { ammo: [0x333333, 0x555555, 0x6b4a2a], pharm: [0xffffff, 0x14b8a6, 0xff6b6b], jewel: [0xffd700, 0xc0c0ff, 0xffffff], donut: [0xff9ec7, 0xc68642, 0xffe066, 0x6b4226],
-      cell: [0x111111, 0x3a8adf, 0xdddddd], pawn: [0xffd700, 0xc0c0c0, 0x8a5a3a, 0x222222], tees: [0x2ec4b6, 0xff6b35, 0xffffff, 0xe63946], surf: [0x2ec4b6, 0xffd23f, 0xff6b35, 0xffffff],
-      vape: [0xb05cff, 0x29f0ff, 0x222222], pizza: [0xe63946, 0xffbf3c, 0x2a9d48], cafe2: [0x6b4226, 0xf2e8cf, 0xc9a75a], cigar: [0x6b4226, 0x8a5a3a, 0xc9a75a] };
-    const prod = PROD[p.sub] || [0xff6b35, 0x2ec4b6, 0xffbf3c, 0xe63946];
-    for (const s of [-1, 1]) {
-      this.poiBox(p, s > 0 ? W / 2 - 1.3 : -W / 2 + 0.5, -1.2, s > 0 ? W / 2 - 0.5 : -W / 2 + 1.3, D / 2 - 1.5, 0.15, 1.9, 0x777777);
-      for (let k = 0; k < 3; k++) this.poiBox(p, s > 0 ? W / 2 - 1.35 : -W / 2 + 1.28, -1 + k * 2.2, s > 0 ? W / 2 - 1.28 : -W / 2 + 1.35, 0.9 + k * 2.2, 0.5, 1.2, prod[k % prod.length], 255, false);
-    }
-    this.poiBox(p, 1.5, 0, 4.5, 3, 0.15, 1.4, p.sub === 'jewel' ? 0x9fd8ff : 0x777777, p.sub === 'jewel' ? F.EMIT : 255);
-    {
-      // stocked shelves: rows of little products, a lottery stand, a floor mat, ceiling signs, a camera
-      const rr = new Rng(p.id.length * 97 + W);
-      const step = this.q.peds < 12 ? 0.5 : 0.32; // potato presets get fewer, chunkier products
-      for (const s2 of [-1, 1]) {
-        const sx = s2 > 0 ? W / 2 - 1.36 : -W / 2 + 1.28;
-        for (let lvl = 0; lvl < 3; lvl++) for (let lz = -0.9; lz < D / 2 - 1.8; lz += step) {
-          const ph = 0.18 + rr.next() * 0.14;
-          this.poiD(p, sx, lz, sx + 0.08 * -s2 + (s2 > 0 ? 0.08 : 0), lz + step - 0.06, 0.55 + lvl * 0.55, ph, rr.pick(prod));
-        }
-      }
-      for (let lz = 0.2; lz < 2.8; lz += 0.35) for (const lvl of [0.4, 0.9]) this.poiD(p, 1.6, lz, 4.4, lz + 0.25, 0.15 + lvl + 0.05, 0.2, rr.pick(prod));
-      this.poiD(p, 0.6, -2.6, 1.4, -2.1, 1.2, 0.6, 0xffd23f, F.EMIT);              // lottery stand
-      this.poiD(p, -1.4, D / 2 - 1.6, 1.4, D / 2 - 0.6, 0.16, 0.03, 0x2a3a4a);      // mat
-      this.poiD(p, -5.6, -2.55, -4.2, -2.0, 1.2, 0.5, 0x3a3f46);                     // cigarettes / phone cards behind the till
-      for (let i = 0; i < 6; i++) this.poiD(p, -5.5 + i * 0.22, -2.5, -5.35 + i * 0.22, -2.45, 1.75, 0.12, rr.pick(prod));
-      this.poiD(p, -1, -0.8, 1, -0.7, H - 1.2, 0.5, SUB.sign, F.EMIT);             // hanging aisle sign
-      this.poiD(p, W / 2 - 1.1, -D / 2 + 0.5, W / 2 - 0.7, -D / 2 + 0.9, H - 0.6, 0.3, 0x111111); // security camera
-      this.poiD(p, -W / 2 + 0.45, 0, -W / 2 + 0.5, 3, 2.6, 1.0, SUB.sign, F.EMIT);  // wall poster/promo
-      if (p.sub === 'ammo') for (let i = 0; i < 5; i++) this.poiD(p, -5 + i * 1.1, -D / 2 + 0.45, -4.2 + i * 1.1, -D / 2 + 0.5, 2.0, 0.25, 0x2a2a2a, F.METAL); // rifles on the wall
-    }
-    this.poiBox(p, 2.5, -D / 2 + 0.4, 7.4, -D / 2 + 1.2, 0.15, 2.3, 0xbfe8ff, F.EMIT);
-    p.cashier = { lx: -2.5, lz: -3.6 };
-  }
-
   bank(p) {
     const W = p.W, D = p.D, H = 8;
     this.room(p, W, D, H, 0xece4d4, 4, 0xd9d2c0, { win: true });
-    // columns + pediment
-    for (let i = 0; i < 6; i++) {
-      const lx = -W / 2 + 2 + i * (W - 4) / 5;
-      if (Math.abs(lx) < 2.6) continue;
-      this.poiBox(p, lx - 0.5, D / 2 + 0.2, lx + 0.5, D / 2 + 1.2, 0.15, H, 0xffffff);
-    }
-    this.poiBox(p, -W / 2, D / 2, W / 2, D / 2 + 1.6, H + 0.15, 1.2, 0xf4efe6, 255, false);
-    this.sign(p, 12, H - 1.6, 0x2f6fde, 1.65);
+    dressBank(this, p, W, D, H);
+    for (let i = 0; i < 6; i++) { const lx = -W / 2 + 2.2 + i * (W - 4.4) / 5; colL(this, p, lx - 0.6, D / 2 + 0.4, lx + 0.6, D / 2 + 1.7, H, 0); }
     // teller counter with glass
     this.poiBox(p, -W / 2 + 0.4, -1.5, W / 2 - 5.5, -0.6, 0.15, 1.2, 0x5a3a28);
-    this.poiBox(p, -W / 2 + 0.4, -1.1, W / 2 - 5.5, -1.0, 1.35, 1.3, 0x9fd8ff, F.EMIT, false);
+    tellerGlass(this, p, -W / 2 + 0.4, W / 2 - 5.5, -1.05, 1.35, 2.65); colL(this, p, -W / 2 + 0.4, -1.1, W / 2 - 5.5, -1.0, 2.65, 1.3);
     // vault wall with opening
     const vz = -D / 2 + 5.5;
     this.poiBox(p, -W / 2, vz - 0.8, -2, vz, 0.15, 6, 0x8a8a8a);
@@ -829,14 +800,11 @@ export class City {
   qbank(p) {
     const W = p.W, D = p.D, H = 6, GREEN = 0x10b65a, YEL = 0xffd23f, d = (...a) => this.poiD(p, ...a);
     p.signText = 0xffffff;
-    this.room(p, W, D, H, 0xf4f6f5, 3, 0xdfe5e2, { win: true });
-    this.sign(p, 11, H - 1.4, GREEN);
-    this.poiBox(p, -W / 2, D / 2, W / 2, D / 2 + 0.25, 0.15, 0.6, GREEN, 255, false);              // green kick plate
-    this.poiBox(p, -W / 2 - 0.1, D / 2 - 0.1, -W / 2 + 0.3, D / 2 + 0.3, 0.15, H, YEL, F.EMIT, false); // corner light strips
-    this.poiBox(p, W / 2 - 0.3, D / 2 - 0.1, W / 2 + 0.1, D / 2 + 0.3, 0.15, H, YEL, F.EMIT, false);
+    this.room(p, W, D, H, 0xf4f6f5, 3, 0xdfe5e2, { win: true, glass: true });
+    dressQBank(this, p, W, D, H, GREEN, YEL);
     // teller counter (glass on top), two stations
     this.poiBox(p, -W / 2 + 0.4, -1.2, 4, -0.4, 0.15, 1.15, 0x2a2f36);
-    this.poiBox(p, -W / 2 + 0.4, -0.85, 4, -0.75, 1.3, 1.2, 0x9fd8ff, F.EMIT, false);
+    tellerGlass(this, p, -W / 2 + 0.4, 4, -0.8, 1.3, 2.5); colL(this, p, -W / 2 + 0.4, -0.85, 4, -0.75, 2.5, 1.25);
     d(-W / 2 + 0.4, -0.45, 4, -0.35, 1.0, 0.12, GREEN, F.EMIT);
     for (const lx of [-6, 0]) { d(lx - 0.3, -1.1, lx + 0.3, -1.0, 1.3, 0.4, 0x111111); d(lx - 0.27, -1.0, lx + 0.27, -0.99, 1.33, 0.34, 0x3ad08a, F.EMIT); }
     // the vault wall at the back + door opening
@@ -864,28 +832,31 @@ export class City {
   // The Warehouse: your heist HQ. A roller door for the getaway vehicles, a walk-in door, and inside the
   // planning room: the big table with the casino blueprints, the heist board, the gun lockers, a couch.
   warehouse(p) {
-    const W = p.W, D = p.D, H = 8, wall = 0x9a9488, dark = 0x2a2d33, d = (...a) => this.poiD(p, ...a);
-    this.poiBox(p, -W / 2, -D / 2, W / 2, D / 2, 0.15, 0.04, 0x6a6c70, 255, false);               // concrete floor
-    this.poiBox(p, -W / 2, -D / 2, W / 2, -D / 2 + 0.4, 0.15, H, wall);
-    this.poiBox(p, -W / 2, -D / 2, -W / 2 + 0.4, D / 2, 0.15, H, wall);
-    this.poiBox(p, W / 2 - 0.4, -D / 2, W / 2, D / 2, 0.15, H, wall);
+    const W = p.W, D = p.D, H = 8, wall = 0x8a4a3a, dark = 0x2a2d33, d = (...a) => this.poiD(p, ...a), BR = F.BRICK;
+    this.poiBox(p, -W / 2, -D / 2, W / 2, D / 2, 0.15, 0.04, 0x7a7c80, F.WALK, false);               // concrete floor
+    this.poiBox(p, -W / 2, -D / 2, W / 2, -D / 2 + 0.4, 0.15, H, wall, BR);
+    this.poiBox(p, -W / 2, -D / 2, -W / 2 + 0.4, D / 2, 0.15, H, wall, BR);
+    this.poiBox(p, W / 2 - 0.4, -D / 2, W / 2, D / 2, 0.15, H, wall, BR);
     // front: roller door (closed) on the left, a walk-in door on the right
     const dx0 = 8, dx1 = 11;
-    this.poiBox(p, -W / 2, D / 2 - 0.4, dx0, D / 2, 0.15, H, wall);
-    this.poiBox(p, dx1, D / 2 - 0.4, W / 2, D / 2, 0.15, H, wall);
-    this.poiBox(p, dx0, D / 2 - 0.4, dx1, D / 2, 3.3, H - 3.15, wall, 255, false);
-    this.poiBox(p, -W / 2, -D / 2, W / 2, D / 2, H + 0.15, 0.4, 0x5a5d62, 255, true, { bottom: true }); // roof (+ ceiling)
+    this.poiBox(p, -W / 2, D / 2 - 0.4, dx0, D / 2, 0.15, H, wall, BR);
+    this.poiBox(p, dx1, D / 2 - 0.4, W / 2, D / 2, 0.15, H, wall, BR);
+    this.poiBox(p, dx0, D / 2 - 0.4, dx1, D / 2, 3.3, H - 3.15, wall, BR, false);
+    this.poiBox(p, -W / 2, -D / 2, W / 2, D / 2, H + 0.15, 0.4, 0x5a5d62, F.ROOF, true, { bottom: true }); // roof (+ ceiling)
     for (let y = 0.5; y < 5.2; y += 0.32) d(-10, D / 2, -2, D / 2 + 0.06, y, 0.05, 0x7a7f86, F.METAL);
     d(-10.3, D / 2, -1.7, D / 2 + 0.1, 5.3, 0.35, dark);
     d(dx0 - 0.15, D / 2, dx1 + 0.15, D / 2 + 0.1, 3.3, 0.15, dark);
+    // stepped brick parapet, steel lintels, big factory windows high up on the sides
+    for (const [a, e, hh] of [[-W / 2, W / 2, 0.9], [-W / 2 + 5, W / 2 - 5, 1.7], [-W / 2 + 9.5, W / 2 - 9.5, 2.5]]) { this.poiBox(p, a, D / 2 - 0.4, e, D / 2, H + 0.15, hh, wall, BR, false); this.poiBox(p, a - 0.1, D / 2 - 0.5, e + 0.1, D / 2 + 0.1, H + 0.15 + hh, 0.18, 0xcfc6b6, 255, false); }
+    for (const s of [-1, 1]) for (let k = 0; k < 4; k++) { const lz = -D / 2 + 3.5 + k * 5.6, x0 = s > 0 ? W / 2 : -W / 2 - 0.06, x1 = x0 + 0.06; d(x0, lz - 1.7, x1, lz + 1.7, 4.2, 2.6, 0x33485a, F.GLASS); for (let q = 0; q <= 4; q++) d(x0 - 0.02, lz - 1.7 + q * 0.85 - 0.03, x1 + 0.02, lz - 1.7 + q * 0.85 + 0.03, 4.2, 2.6, 0x1c1e22, F.METAL); for (const y of [4.15, 5.05, 5.95, 6.8]) d(x0 - 0.02, lz - 1.75, x1 + 0.02, lz + 1.75, y, 0.07, 0x1c1e22, F.METAL); }
     // sign band with the name, a lamp over each door
     p.signText = 0xffd23f;
     this.poiBox(p, -W / 2 + 1, D / 2, W / 2 - 1, D / 2 + 0.3, H - 1.8, 1.4, 0x18191c, 255, false);
     { const [sx, sz] = poiToWorld(p, 0, D / 2 + 0.32); const b = this.D(p.cx, p.cz), nm = p.name.toUpperCase(), px = textPx(nm, W - 4, 1.0); b.push(new THREE.Matrix4().makeTranslation(sx, 0, sz).multiply(new THREE.Matrix4().makeRotationY(p.yaw))); text(b, nm, 0, H - 1.8 + (1.4 - px * 5) / 2, 0, px, 0xffd23f, F.EMIT); b.pop(); }
     for (const lx of [-6, 9.5]) d(lx - 0.4, D / 2 + 0.1, lx + 0.4, D / 2 + 0.5, 5.6, 0.2, 0xfff2cc, F.EMIT);
     // vehicle bay (left): yellow lines, oil stains, tyres, a tool wall
-    for (const lx of [-13, -1]) d(lx - 0.08, -3, lx + 0.08, D / 2 - 1, 0.17, 0.01, 0xffd23f);
-    d(-7.5, 0, -5.5, 1.4, 0.17, 0.005, 0x3a3a3a);
+    for (const lx of [-13, -1]) d(lx - 0.08, -3, lx + 0.08, D / 2 - 1, 0.19, 0.01, 0xffd23f);
+    d(-7.5, 0, -5.5, 1.4, 0.19, 0.005, 0x3a3a3a);
     for (let k = 0; k < 3; k++) { const [tx, tz] = poiToWorld(p, -W / 2 + 1.2, -D / 2 + 2 + k * 0.8); this.D(tx, tz).cyl(tx, 0.15, tz, 0.36, 0.24, 10, 0x141414, 96, 'x'); }
     this.poiBox(p, -W / 2 + 0.4, -6, -W / 2 + 1.1, -1, 0.15, 0.95, 0x6a6a6a);
     d(-W / 2 + 0.41, -6, -W / 2 + 0.45, -1, 1.2, 1.6, 0x8a8f96, F.METAL);
@@ -986,32 +957,18 @@ export class City {
     for (const lx of [-11, 11]) { d(lx - 0.6, -10.6, lx + 0.6, -9.6, 0.45, 0.6, 0x9aa0a6, F.METAL); for (let i = 0; i < 6; i++) d(lx - 0.5 + (i % 3) * 0.34, -10.5 + ((i / 3) | 0) * 0.45, lx - 0.22 + (i % 3) * 0.34, -10.15 + ((i / 3) | 0) * 0.45, 1.05, 0.18, 0x5fbf62); }
   }
 
-  garage(p) {
-    const W = p.W, D = p.D;
-    this.poiBox(p, -W / 2 + 0.3, -D / 2 + 0.3, W / 2 - 0.3, D / 2 - 0.3, 0.15, 13, 0x2a2c30, 255, true);
-    for (let k = 0; k < 5; k++) this.poiBox(p, -W / 2, -D / 2, W / 2, D / 2, k * 3.2 + 0.15, 0.7, 0xb9b5ac, 255, false);
-    this.poiBox(p, -4, D / 2 - 0.25, 4, D / 2 + 0.05, 0.15, 3.6, 0x101010, 255, false);
-    this.poiBox(p, -4.2, D / 2, 4.2, D / 2 + 0.2, 3.6, 0.3, 0xffd23f, F.EMIT, false);
-    this.poiBox(p, W / 2 - 5, D / 2, W / 2 - 1, D / 2 + 0.35, 6, 4, 0x1e6bff, F.EMIT, false);
-    this.poiBox(p, W / 2 - 3.6, D / 2 + 0.36, W / 2 - 3.0, D / 2 + 0.4, 6.6, 2.8, 0xffffff, F.EMIT, false);
-    this.poiBox(p, W / 2 - 3.6, D / 2 + 0.36, W / 2 - 2.0, D / 2 + 0.4, 8.6, 0.8, 0xffffff, F.EMIT, false);
-    this.poiBox(p, W / 2 - 2.6, D / 2 + 0.36, W / 2 - 2.0, D / 2 + 0.4, 7.6, 1.2, 0xffffff, F.EMIT, false);
-  }
-
   dealer(p) {
     const W = p.W, D = p.D;
     const bike = p.type === 'bikeshop';
-    this.poiBox(p, -W / 2, -D / 2, W / 2, D / 2, 0.15, 0.04, 0xd7d3ca, 255, false);
-    // office at the back
     const ow = 14, od = 9;
-    this.poiBox(p, -ow / 2, -D / 2, ow / 2, -D / 2 + od, 0.15, 6, bike ? 0xff7b3a : 0xf2f2f2, F.WIN, true);
-    this.poiBox(p, -ow / 2 - 0.1, -D / 2 + od, ow / 2 + 0.1, -D / 2 + od + 0.3, 4.2, 1.2, bike ? 0x29f0ff : 0xff7b3a, F.EMIT, false);
+    colL(this, p, -ow / 2, -D / 2, ow / 2, -D / 2 + od, 6.3, 0.15);
+    dressDealer(this, p, ow, od);
     // display podiums
     p.displays = [];
     const cols = bike ? 4 : 3, rows = 2;
     for (let i = 0; i < cols; i++) for (let j = 0; j < rows; j++) {
       const lx = -W / 2 + (i + 0.5) * W / cols, lz = -D / 2 + od + 5 + j * ((D - od - 8) / rows);
-      this.poiBox(p, lx - 3, lz - 1, lx + 3, lz + 1.5, 0.15, 0.12, 0x2a2a2a, 255, false);
+      this.poiBox(p, lx - 3, lz - 1.2, lx + 3, lz + 1.7, 0.15, 0.12, 0x2a2a2e, F.STONE, false); this.poiBox(p, lx - 3.05, lz - 1.25, lx + 3.05, lz + 1.75, 0.15, 0.05, bike ? 0x29f0ff : 0xff7b3a, F.EMIT, false);
       p.displays.push({ lx, lz: lz + 0.25 });
     }
     // bunting poles
@@ -1022,52 +979,32 @@ export class City {
     p.desk = { lx: 0, lz: -D / 2 + od + 1.5 };
   }
 
-  hospital(p) {
-    const W = p.W, D = p.D;
-    this.poiBox(p, -W / 2, -D / 2, W / 2, D / 2 - 6, 0.15, 22, 0xf4f6f8, F.WIN);
-    this.poiBox(p, -10, D / 2 - 6, 10, D / 2, 0.15, 4, 0xe8ecef, F.WIN);
-    this.poiBox(p, -10.5, D / 2 - 6, 10.5, D / 2 + 0.6, 4.15, 0.4, 0xffffff, 255, false);
-    this.poiBox(p, -1, D / 2 - 6.4, 1, D / 2 - 5.9, 13, 6, 0xff2222, F.EMIT, false);
-    this.poiBox(p, -3, D / 2 - 6.4, 3, D / 2 - 5.9, 15, 2, 0xff2222, F.EMIT, false);
-  }
-
-  policeStation(p) {
-    const W = p.W, D = p.D;
-    this.poiBox(p, -W / 2, -D / 2, W / 2, D / 2, 0.15, 12, 0xe9eef5, F.WIN);
-    this.poiBox(p, -W / 2 - 0.05, -D / 2 - 0.05, W / 2 + 0.05, D / 2 + 0.05, 4, 0.8, 0x1c3fa8, 255, false, { top: false, bottom: false });
-    this.poiBox(p, -6, D / 2, 6, D / 2 + 0.3, 8.5, 1.4, 0x2f6fde, F.EMIT, false);
-    this.poiBox(p, -2, D / 2, 2, D / 2 + 0.05, 0.15, 3, 0x1a2a40, 255, false);
-  }
-
-  spray(p) {
-    const W = p.W, D = p.D;
-    this.poiBox(p, -W / 2, -D / 2, W / 2, D / 2, 0.15, 6.5, 0x3a3a46);
-    this.poiBox(p, -4.5, D / 2, 4.5, D / 2 + 0.05, 0.15, 4.5, 0x1b1b1b, 255, false);
-    const splat = [0xff2fa0, 0x29f0ff, 0xffe14d, 0x3dff8b, 0xb05cff];
-    for (let i = 0; i < 5; i++) this.poiBox(p, -W / 2 + 0.5 + i * 3, D / 2, -W / 2 + 2.5 + i * 3, D / 2 + 0.06, 4.8 + (i % 2), 1.2, splat[i], F.EMIT, false);
-  }
-
   // Auto Shop: two open drive-in bays with lifts, tool walls, tyre racks and a neon sign
   autoShop(p) {
     const W = p.W, D = p.D, H = 7.2, wall = 0xd8d2c4, dark = 0x2a2d33;
-    this.poiBox(p, -W / 2, -D / 2, W / 2, D / 2, 0.15, 0.04, 0x55585d, 255, false);       // floor
-    this.poiBox(p, -W / 2, -D / 2, W / 2, -D / 2 + 0.4, 0.15, H, wall);                  // back
-    this.poiBox(p, -W / 2, -D / 2, -W / 2 + 0.4, D / 2, 0.15, H, wall);                  // sides
-    this.poiBox(p, W / 2 - 0.4, -D / 2, W / 2, D / 2, 0.15, H, wall);
+    this.poiBox(p, -W / 2, -D / 2, W / 2, D / 2, 0.15, 0.04, 0x6a6d72, F.WALK, false);       // floor
+    this.poiBox(p, -W / 2, -D / 2, W / 2, -D / 2 + 0.4, 0.15, H, wall, F.STUCCO);                  // back
+    this.poiBox(p, -W / 2, -D / 2, -W / 2 + 0.4, D / 2, 0.15, H, wall, F.STUCCO);                  // sides
+    this.poiBox(p, W / 2 - 0.4, -D / 2, W / 2, D / 2, 0.15, H, wall, F.STUCCO);
     const bays = [-7.5, 7.5], bw = 7;
     // front wall around the two open bays
     let x = -W / 2;
-    for (const bx of bays) { this.poiBox(p, x, D / 2 - 0.4, bx - bw / 2, D / 2, 0.15, H, wall); x = bx + bw / 2; }
-    this.poiBox(p, x, D / 2 - 0.4, W / 2, D / 2, 0.15, H, wall);
-    for (const bx of bays) this.poiBox(p, bx - bw / 2, D / 2 - 0.4, bx + bw / 2, D / 2, 5.2, H - 5.2, wall, 255, false);
-    this.poiBox(p, -W / 2, -D / 2, W / 2, D / 2, H + 0.15, 0.4, 0x6b6e73, 255, true);      // roof
+    for (const bx of bays) { this.poiBox(p, x, D / 2 - 0.4, bx - bw / 2, D / 2, 0.15, H, wall, F.STUCCO); x = bx + bw / 2; }
+    this.poiBox(p, x, D / 2 - 0.4, W / 2, D / 2, 0.15, H, wall, F.STUCCO);
+    for (const bx of bays) this.poiBox(p, bx - bw / 2, D / 2 - 0.4, bx + bw / 2, D / 2, 5.2, H - 5.05, wall, F.STUCCO, false);
+    this.poiBox(p, -W / 2, -D / 2, W / 2, D / 2, H + 0.15, 0.4, 0x6b6e73, F.ROOF, true); this.poiBox(p, -W / 2 + 0.2, -D / 2 + 0.2, W / 2 - 0.2, D / 2 - 0.2, H + 0.08, 0.06, 0xa8a49a, F.STUCCO, false, { bottom: true });      // roof
     this.poiBox(p, -W / 2 - 0.2, D / 2, W / 2 + 0.2, D / 2 + 0.3, H - 1.6, 1.6, 0x111316, 255, false); // sign band
     this.poiBox(p, -W / 2 - 0.2, D / 2 + 0.3, W / 2 + 0.2, D / 2 + 0.35, H - 1.7, 0.1, 0xff4d4d, F.EMIT, false);
+    // streamline front: three stripes, a rounded sign fin, checker plates between the bays
+    for (let k = 0; k < 3; k++) this.poiBox(p, -W / 2 - 0.05, D / 2, W / 2 + 0.05, D / 2 + 0.08, 4.4 + k * 0.22, 0.1, 0xd62828, 255, false);
+    this.poiBox(p, -1.1, D / 2 - 0.4, 1.1, D / 2 + 0.7, H + 0.15, 2.6, wall, F.STUCCO, false); for (const s of [-1, 1]) this.poiBox(p, s * 1.1 - 0.06, D / 2 + 0.6, s * 1.1 + 0.06, D / 2 + 0.76, H - 1.6, 4.35, 0xff4d4d, F.EMIT, false);
+    for (const lx of [-13, 0, 13]) for (let q = 0; q < 4; q++) for (let k = 0; k < 3; k++) if ((q + k) % 2) this.poiBox(p, lx - 1 + q * 0.5, D / 2, lx - 0.5 + q * 0.5, D / 2 + 0.03, 0.15 + k * 0.5, 0.5, 0x1c1e22, 255, false);
+    for (const [x0, z0, x1, z1] of [[-W / 2, -D / 2, W / 2, -D / 2 + 0.25], [-W / 2, D / 2 - 0.25, W / 2, D / 2], [-W / 2, -D / 2, -W / 2 + 0.25, D / 2], [W / 2 - 0.25, -D / 2, W / 2, D / 2]]) this.poiBox(p, x0, z0, x1, z1, H + 0.55, 0.7, wall, F.STUCCO, false);
     for (const bx of bays) {
       this.poiBox(p, bx - bw / 2, D / 2 - 0.1, bx + bw / 2, D / 2 + 0.25, 5.1, 0.12, 0xffd23f, F.EMIT, false);
       // lift: two posts + arms, dyno rollers in the floor
       for (const s of [-1, 1]) { this.poiBox(p, bx + s * 2.6 - 0.2, -2, bx + s * 2.6 + 0.2, -1.4, 0.15, 3.4, 0xd62828); this.poiBox(p, bx + s * 2.6 - 0.15, -1.8, bx + s * 1.2, -1.6, 0.6, 0.12, 0x8a8f96, F.METAL, false); }
-      this.poiBox(p, bx - 1.4, 2, bx + 1.4, 2.6, 0.16, 0.03, 0x111111, 255, false); this.poiBox(p, bx - 1.4, 3.4, bx + 1.4, 4, 0.16, 0.03, 0x111111, 255, false);
+      this.poiBox(p, bx - 1.4, 2, bx + 1.4, 2.6, 0.18, 0.03, 0x111111, 255, false); this.poiBox(p, bx - 1.4, 3.4, bx + 1.4, 4, 0.18, 0.03, 0x111111, 255, false);
     }
     // tool chests, workbench, tyre racks along the back wall
     for (let i = 0; i < 4; i++) this.poiBox(p, -W / 2 + 1 + i * 1.3, -D / 2 + 0.4, -W / 2 + 2.1 + i * 1.3, -D / 2 + 1.1, 0.15, 1.1 + (i % 2) * 0.3, [0xd62828, 0x1d4fd8][i % 2]);
@@ -1090,29 +1027,13 @@ export class City {
   }
 
   landmark(p) {
-    const W = p.W, D = p.D;
-    if (p.sub === 'club') {
-      this.poiBox(p, -W / 2, -D / 2, W / 2, D / 2, 0.15, 10, 0x15121c);
-      for (let k = 0; k < 4; k++) this.poiBox(p, -W / 2 - 0.05, -D / 2 - 0.05, W / 2 + 0.05, D / 2 + 0.05, 2 + k * 2.2, 0.3, [0xff2fa0, 0x29f0ff, 0xb05cff, 0xffe14d][k], F.EMIT, false, { top: false, bottom: false });
-      this.poiBox(p, -2, D / 2, 2, D / 2 + 0.05, 0.15, 3, 0xff2fa0, F.EMIT, false);
-    } else if (p.sub === 'cafe') {
-      this.poiBox(p, -W / 2, -D / 2, W / 2, D / 2, 0.15, 5, 0xfff0c9);
-      this.poiBox(p, -W / 2, D / 2, W / 2, D / 2 + 2.5, 3.0, 0.3, 0x1f9d55, 255, false);
-      for (const lx of [-4, 0, 4]) this.poiBox(p, lx - 0.5, D / 2 + 3.5, lx + 0.5, D / 2 + 4.5, 0.15, 0.8, 0xffffff);
-      this.sign(p, 8, 3.4, 0xff7b3a, 0.25);
-    } else if (p.sub === 'hotel') {
-      this.poiBox(p, -W / 2, -D / 2, W / 2, D / 2, 0.15, 46, 0xffa3c4, F.WIN);
-      this.poiBox(p, -2, D / 2, 2, D / 2 + 2, 10, 36, 0xffffff);
-      this.poiBox(p, -2.05, D / 2 + 0.3, 2.05, D / 2 + 1.7, 12, 32, 0xff2fa0, F.EMIT, false, { top: false, bottom: false, front: false, back: false });
-      this.poiBox(p, -6, D / 2, 6, D / 2 + 3, 3.5, 0.4, 0xffffff, 255, false);
+    if (p.sub === 'club') { buildClub(this, p);
+    } else if (p.sub === 'cafe') { buildCafeMark(this, p);
+    } else if (p.sub === 'hotel') { buildHotelMark(this, p);
     } else if (p.sub === 'patio') { buildPatio(this, p);
     } else if (p.sub === 'taco') { buildTaco(this, p);
     } else if (p.sub === 'hopcity') { buildHopCity(this, p);
-    } else if (p.sub === 'chop') {
-      this.poiBox(p, -W / 2, -D / 2, W / 2, D / 2, 0.15, 7, 0x6a6f74);
-      this.poiBox(p, -4, D / 2, 4, D / 2 + 0.05, 0.15, 4.5, 0x2a2a2a, 255, false);
-      this.poiBox(p, -5, D / 2, 5, D / 2 + 0.2, 5.0, 1.0, 0xff3b2f, F.EMIT, false);
-    }
+    } else if (p.sub === 'chop') { buildChop(this, p); }
   }
 }
 

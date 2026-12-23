@@ -604,7 +604,7 @@ export class Hollow {
     for (const m of wb.banks) b2.group.add(m);
     this.lightsOn(b2, 4);
     this.sc = document.createElement('canvas'); this.sc.width = SW; this.sc.height = SH; this.sctx = this.sc.getContext('2d');
-    this.stex = new THREE.CanvasTexture(this.sc); if ('colorSpace' in this.stex) this.stex.colorSpace = THREE.SRGBColorSpace;
+    this.stex = new THREE.CanvasTexture(this.sc);
     const scr = new THREE.Mesh(new THREE.PlaneGeometry(SCR.w, SCR.h), new THREE.MeshBasicMaterial({ map: this.stex, toneMapped: false }));
     scr.position.set(B2.ox, SCR.y, B2.oz + SCR.z); b2.group.add(scr);
     this.lv = { b1, b2, b3 };
