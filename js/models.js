@@ -162,23 +162,9 @@ export class GeoBuilder {
 }
 
 // ===================================================================== binary model loader
+// the car factory (cars.js) plugs itself in here: CARS.get(model), .body(model, mask), .has(model)
+export const CARS = { get: () => null, body: null, has: () => false };
 export const MODELS = {}; // name -> { kind, parts:[{name,pivot,parent,geo}], ... }
-
-// car windows are see-through (flag 7, cut in the vehicle shader). Two of the imported cars got their materials
-// mixed up: the police cruiser's "glass" is trim on its lower body (no cut there), the hatch's windows came out as
-// mirror metal (light blue, above the door line): make those glass
-function fixGlass(name, parts) {
-  if (name !== 'police' && name !== 'hatch') return;
-  for (const p of parts) {
-    if (p.name !== 'body' && p.name !== 'lod') continue;
-    const c = p.geo.attributes.col.array, pos = p.geo.attributes.position.array;
-    for (let i = 0; i < p.count; i++) {
-      const f = Math.floor(c[i * 4 + 3] / 255 * 8 + 0.5);
-      if (name === 'police' && f === 7) c[i * 4 + 3] = 255;
-      if (name === 'hatch' && f === 5 && pos[i * 3 + 1] > 0.95 && c[i * 4 + 2] > c[i * 4] + 8) c[i * 4 + 3] = 224;
-    }
-  }
-}
 
 // merge = true: only replace parts of models that already exist (the Ultra hi-res pack)
 export async function loadModelPack(url, onProgress, merge = false) {
@@ -206,7 +192,6 @@ export async function loadModelPack(url, onProgress, merge = false) {
       g.computeBoundingSphere();
       return { name: p.name, pivot: p.pivot, parent: p.parent, geo: g, count: n };
     });
-    fixGlass(name, parts);
     if (merge && MODELS[name]) {
       for (const p of parts) {
         const i = MODELS[name].parts.findIndex((q) => q.name === p.name);
@@ -220,73 +205,6 @@ export async function loadModelPack(url, onProgress, merge = false) {
 // ===================================================================== procedural vehicles
 const GLASS = 0x1b2633, DARK = 0x161616, CHROME = 0xc8c8c8, HEAD = 0xfff4d6, TAIL = 0xe0141a, ORANGE = 0xff8a00;
 const GF = 224; // glass flag
-
-function lights(b, L, W, y, front = true, back = true) {
-  if (front) { b.box(W / 2 - 0.28, y, L / 2 - 0.02, 0.36, 0.14, 0.06, HEAD, F.EMIT); b.box(-W / 2 + 0.28, y, L / 2 - 0.02, 0.36, 0.14, 0.06, HEAD, F.EMIT); }
-  if (back) { b.box(W / 2 - 0.25, y, -L / 2 + 0.02, 0.32, 0.12, 0.06, TAIL, F.EMIT); b.box(-W / 2 + 0.25, y, -L / 2 + 0.02, 0.32, 0.12, 0.06, TAIL, F.EMIT); }
-}
-
-function wheels4(b, L, W, r, w, fz, rz, sides = 8) {
-  for (const sx of [1, -1]) for (const z of [fz, rz]) b.wheel(sx * (W / 2 - w / 2 + 0.04), r, z, r, w, 0x1a1a1a, 0xb0b0b0, sides);
-}
-
-// what you see through the (see-through) windows: two front seats, the dash, the wheel, a rear bench.
-// Seats line up with VEH.seat (driver on +x, hips at seatZ; crew.js puts the back row 1 m behind).
-export function cabinInterior(b, o) {
-  const W = o.W, yb = o.bodyH || 0.95, yr = o.roofH || 1.45, cf = o.cabF, cr = o.cabR;
-  const sz = o.seatZ !== undefined ? o.seatZ : 0.1, sx = o.seatX || 0.45;
-  const SEAT = o.seatCol || 0x2a2a2e, DASH = 0x1b1b1e;
-  const top = Math.min(yr - 0.1, yb + 0.48), low = yb - 0.32;
-  b.boxMM(-W / 2 + 0.1, low, cf - 0.32, W / 2 - 0.1, yb + 0.08, cf, DASH);                    // dashboard
-  b.boxMM(-W / 2 + 0.12, yb + 0.07, cf - 0.3, W / 2 - 0.12, yb + 0.09, cf - 0.05, 0x111113); // its top
-  for (const s of [1, -1]) {
-    const x = s * sx;
-    b.boxMM(x - 0.24, low, sz - 0.44, x + 0.24, top - 0.14, sz - 0.3, SEAT);                 // backrest
-    b.boxMM(x - 0.13, top - 0.14, sz - 0.42, x + 0.13, top, sz - 0.32, SEAT);                 // headrest
-  }
-  const wz = Math.min(Math.max(cf - 0.42, sz + 0.28), sz + 0.5);
-  b.cyl(sx, yb + 0.1, wz, 0.16, 0.035, 10, 0x111111, 255, 'z');                                // steering wheel
-  b.boxMM(-0.12, low, sz - 0.3, 0.12, yb - 0.1, cf - 0.3, 0x1f1f22);                         // centre console
-  if (cr < sz - 1.25) {                                                                         // rear bench
-    b.boxMM(-W / 2 + 0.16, low, sz - 1.46, W / 2 - 0.16, top - 0.14, sz - 1.32, SEAT);
-    for (const s of [1, -1]) b.boxMM(s * sx - 0.13, top - 0.14, sz - 1.44, s * sx + 0.13, top, sz - 1.34, SEAT);
-  }
-}
-
-// generic car: lower body + glass cabin + roof
-function carShape(b, o) {
-  const { L, W } = o;
-  const y0 = o.clear || 0.28, yb = o.bodyH || 0.95, yr = o.roofH || 1.45;
-  const hood = o.hood || 0.08;
-  // lower body (paint), slightly lower at the nose
-  b.hexa([[-W / 2, y0, -L / 2], [W / 2, y0, -L / 2], [W / 2, y0, L / 2], [-W / 2, y0, L / 2],
-    [-W / 2, yb - 0.04, -L / 2 + 0.05], [W / 2, yb - 0.04, -L / 2 + 0.05], [W / 2, yb - hood, L / 2 - 0.12], [-W / 2, yb - hood, L / 2 - 0.12]], 0xffffff, F.PAINT);
-  // cabin glass
-  if (!o.noCabin) {
-    const cf = o.cabF, cr = o.cabR, rf = o.roofF, rr = o.roofR, i1 = 0.06, i2 = o.roofInset || 0.2;
-    b.hexa([[-W / 2 + i1, yb - 0.02, cr], [W / 2 - i1, yb - 0.02, cr], [W / 2 - i1, yb - 0.02, cf], [-W / 2 + i1, yb - 0.02, cf],
-      [-W / 2 + i2, yr, rr], [W / 2 - i2, yr, rr], [W / 2 - i2, yr, rf], [-W / 2 + i2, yr, rf]], GLASS, GF, { top: false });
-    // roof plate + pillars (paint)
-    b.hexa([[-W / 2 + i2 - 0.02, yr - 0.02, rr - 0.03], [W / 2 - i2 + 0.02, yr - 0.02, rr - 0.03], [W / 2 - i2 + 0.02, yr - 0.02, rf + 0.03], [-W / 2 + i2 - 0.02, yr - 0.02, rf + 0.03],
-      [-W / 2 + i2, yr + 0.05, rr], [W / 2 - i2, yr + 0.05, rr], [W / 2 - i2, yr + 0.05, rf], [-W / 2 + i2, yr + 0.05, rf]], 0xffffff, F.PAINT);
-    const mid = (rf + rr) / 2;
-    cabinInterior(b, o);
-    for (const s of [1, -1]) {
-      const xo = s * (W / 2 - (i1 + i2) / 2);
-      b.box(xo, yb - 0.02, (cf + rf) / 2, 0.08, yr - yb + 0.03, 0.08, 0xffffff, F.PAINT);
-      b.box(xo, yb - 0.02, mid, 0.06, yr - yb + 0.03, 0.12, 0xffffff, F.PAINT);
-      b.box(xo, yb - 0.02, (cr + rr) / 2, 0.08, yr - yb + 0.03, 0.08, 0xffffff, F.PAINT);
-    }
-  }
-  // bumpers + grille
-  b.box(0, y0 - 0.02, L / 2 - 0.02, W - 0.1, 0.22, 0.14, o.bumper || DARK);
-  b.box(0, y0 - 0.02, -L / 2 + 0.02, W - 0.1, 0.22, 0.14, o.bumper || DARK);
-  b.box(0, yb - 0.42, L / 2, W * 0.45, 0.16, 0.04, DARK);
-  lights(b, L, W, yb - 0.3);
-  // mirrors
-  for (const s of [1, -1]) b.box(s * (W / 2 + 0.06), yb, o.cabF - 0.1, 0.14, 0.1, 0.12, 0xffffff, F.PAINT);
-  wheels4(b, L, W, o.wheelR || 0.34, o.wheelW || 0.26, L / 2 - (o.axleF || 0.78), -L / 2 + (o.axleR || 0.8), o.wheelSides || 8);
-}
 
 // ---------------------------------------------------------------- aircraft (+z = nose, y = 0 on the wheels)
 const W_ = 0xf4f4f2;
@@ -408,148 +326,6 @@ const PLANES = {
 };
 
 const BUILDERS = {
-  // Fuera Streets lowrider: long, low, candy paint, chrome everything, whitewalls + wire wheels
-  lowrider(b) {
-    const L = 5.6, W = 2.0;
-    carShape(b, { L, W, clear: 0.16, bodyH: 0.8, roofH: 1.24, cabF: 0.35, cabR: -1.45, roofF: -0.15, roofR: -1.15, hood: 0.02, bumper: CHROME, wheelR: 0.3, wheelW: 0.22, axleF: 1.15, axleR: 1.05, wheelSides: 12 });
-    b.box(0, 0.6, 0, W + 0.02, 0.04, L - 0.4, CHROME, F.METAL);                       // chrome belt line
-    b.box(0, 0.82, L / 2 - 0.9, W * 0.7, 0.03, 1.2, CHROME, F.METAL);                 // hood ornament strip
-    b.box(0, 0.3, L / 2 - 0.02, W * 0.55, 0.26, 0.06, CHROME, F.METAL);               // big grille
-    for (const sx of [1, -1]) for (const z of [L / 2 - 1.15, -L / 2 + 1.05]) {
-      const xo = sx > 0 ? W / 2 + 0.03 : -W / 2 - 0.05;
-      b.cyl(xo, 0.3, z, 0.24, 0.02, 12, 0xf4f4f4, 255, 'x');                         // whitewall
-      b.cyl(xo + (sx > 0 ? 0.005 : -0.005), 0.3, z, 0.16, 0.025, 12, CHROME, F.METAL, 'x'); // wire rim
-      for (let k = 0; k < 6; k++) { b.push(new THREE.Matrix4().makeTranslation(xo + 0.012 * sx, 0.3, z).multiply(new THREE.Matrix4().makeRotationX(k * Math.PI / 6))); b.box(0, -0.15, 0, 0.012, 0.3, 0.015, 0xdedede, F.METAL); b.pop(); }
-    }
-    b.box(0, 1.25, -0.6, 1.3, 0.02, 0.9, 0x111111, F.PAINT);                         // vinyl roof
-  },
-  taxi(b) {
-    carShape(b, { L: 4.6, W: 1.9, cabF: 0.75, cabR: -1.35, roofF: 0.25, roofR: -1.0 });
-    b.box(0, 1.5, -0.35, 0.7, 0.22, 0.32, 0xfff36b, F.EMIT);
-  },
-  sedan(b) { carShape(b, { L: 4.5, W: 1.85, cabF: 0.7, cabR: -1.3, roofF: 0.2, roofR: -0.95 }); },
-  coupe(b) { carShape(b, { L: 4.3, W: 1.85, bodyH: 0.85, roofH: 1.25, cabF: 0.55, cabR: -1.3, roofF: 0.0, roofR: -0.85, hood: 0.12 }); },
-  supercar(b) {
-    carShape(b, { L: 4.5, W: 2.0, clear: 0.18, bodyH: 0.72, roofH: 1.08, cabF: 0.6, cabR: -1.1, roofF: -0.15, roofR: -0.85, hood: 0.2, wheelR: 0.33, roofInset: 0.3 });
-    b.box(0, 0.95, -2.05, 1.8, 0.05, 0.35, 0xffffff, F.PAINT); // wing
-    for (const s of [1, -1]) b.box(s * 0.7, 0.72, -2.05, 0.06, 0.24, 0.2, DARK);
-    for (const s of [1, -1]) b.box(s * 1.0, 0.45, -0.45, 0.04, 0.22, 0.9, DARK); // side intakes
-  },
-  muscle2(b) {
-    carShape(b, { L: 4.8, W: 1.95, bodyH: 0.9, roofH: 1.32, cabF: 0.35, cabR: -1.35, roofF: -0.15, roofR: -0.95, hood: 0.02 });
-    b.box(0, 0.88, 1.0, 0.7, 0.14, 1.0, DARK); // hood scoop
-    b.box(0.25, 0.9, -1.2, 0.18, 0.02, 3.6, 0xf2f2f2); b.box(-0.25, 0.9, -1.2, 0.18, 0.02, 3.6, 0xf2f2f2);
-  },
-  suv(b) { carShape(b, { L: 4.8, W: 2.0, clear: 0.42, bodyH: 1.2, roofH: 1.95, cabF: 0.9, cabR: -2.3, roofF: 0.5, roofR: -2.3, wheelR: 0.42, wheelW: 0.3, roofInset: 0.12 }); b.box(0, 1.98, -0.9, 1.6, 0.06, 2.4, DARK); },
-  van(b) {
-    const L = 5.2, W = 2.05;
-    b.box(0, 0.35, -0.35, W, 1.95, L - 0.7, 0xffffff, F.PAINT);
-    b.hexa([[-W / 2, 0.35, 1.9], [W / 2, 0.35, 1.9], [W / 2, 0.35, 2.6], [-W / 2, 0.35, 2.6], [-W / 2, 1.25, 1.9], [W / 2, 1.25, 1.9], [W / 2, 1.05, 2.55], [-W / 2, 1.05, 2.55]], 0xffffff, F.PAINT);
-    b.hexa([[-W / 2 + 0.04, 1.25, 1.55], [W / 2 - 0.04, 1.25, 1.55], [W / 2 - 0.04, 1.25, 1.95], [-W / 2 + 0.04, 1.25, 1.95], [-W / 2 + 0.06, 2.2, 1.3], [W / 2 - 0.06, 2.2, 1.3], [W / 2 - 0.06, 2.2, 1.45], [-W / 2 + 0.06, 2.2, 1.45]], GLASS, GF, { top: false });
-    b.box(0, 1.35, -0.2, W + 0.02, 0.5, 2.4, GLASS, GF, { top: false, bottom: false, front: false, back: false });
-    b.box(0, 0.3, 2.6, W - 0.1, 0.22, 0.14, DARK); b.box(0, 0.3, -2.6, W - 0.1, 0.22, 0.14, DARK);
-    lights(b, L + 0.1, W, 0.75);
-    wheels4(b, L, W, 0.38, 0.28, 1.75, -1.7);
-  },
-  // QuickBuck armoured van: white with the bank's green band, a Q$ badge, amber roof lights, armoured back doors
-  qbvan(b) {
-    BUILDERS.van(b);
-    const W = 2.05;
-    for (const s of [1, -1]) {
-      b.box(s * (W / 2 + 0.01), 0.75, -0.6, 0.02, 0.36, 3.6, 0x10b65a, 255, { top: false, bottom: false });
-      b.box(s * (W / 2 + 0.02), 1.25, -0.9, 0.02, 0.62, 0.62, 0x10b65a, 255, { top: false, bottom: false });
-      b.box(s * (W / 2 + 0.03), 1.37, -0.9, 0.02, 0.38, 0.38, 0xffd23f, F.EMIT, { top: false, bottom: false });
-    }
-    b.box(0, 2.3, 1.0, 1.3, 0.12, 0.22, 0xffa020, F.EMIT);
-    b.box(0, 0.5, -2.62, W - 0.2, 1.5, 0.04, 0x8a8f96, F.METAL);
-    b.box(0, 0.6, -2.66, 0.04, 1.3, 0.02, 0x3a3f46);
-  },
-  // Sentinel armoured truck (Security Van Takedown): a short cab with real windows (you see the driver and the guard
-  // through them: shoot the driver), a riveted steel box, double back doors, amber roof lights, dual rear wheels
-  armored(b) {
-    const L = 6.2, W = 2.3, H = 2.8, cz = 0.85, GOLDC = 0xc9a75a;
-    b.boxMM(-W / 2 + 0.08, 0.42, -L / 2 + 0.1, W / 2 - 0.08, 0.66, L / 2 - 0.1, DARK);                     // chassis
-    b.boxMM(-W / 2, 0.66, -L / 2, W / 2, H, cz, 0xffffff, F.PAINT);                                          // the box
-    b.boxMM(-W / 2 - 0.01, 0.66, -L / 2 - 0.01, W / 2 + 0.01, 0.82, cz, 0x2a2d33, F.METAL);                  // armoured skirt
-    for (const sx of [1, -1]) {
-      b.box(sx * (W / 2 + 0.01), 1.55, -1.1, 0.02, 0.3, 3.7, GOLDC, F.METAL, { top: false, bottom: false });      // gold band
-      b.box(sx * (W / 2 + 0.02), 2.1, -1.1, 0.02, 0.5, 1.5, 0x1d2430, 255, { top: false, bottom: false });        // the plate
-      b.box(sx * (W / 2 + 0.03), 2.1, -1.1, 0.02, 0.3, 1.2, GOLDC, F.EMIT, { top: false, bottom: false });
-      for (let z = -2.7; z < 0.7; z += 0.55) b.box(sx * (W / 2 + 0.01), 2.62, z, 0.03, 0.04, 0.04, 0x8a8f96, F.METAL, { top: false, bottom: false }); // rivets
-    }
-    // the cab: lower body, windscreen, side windows, roof
-    b.boxMM(-W / 2 + 0.04, 0.66, cz, W / 2 - 0.04, 1.42, L / 2, 0xffffff, F.PAINT);
-    b.hexa([[-W / 2 + 0.06, 1.42, L / 2 - 0.14], [W / 2 - 0.06, 1.42, L / 2 - 0.14], [W / 2 - 0.06, 1.42, L / 2 - 0.02], [-W / 2 + 0.06, 1.42, L / 2 - 0.02],
-      [-W / 2 + 0.08, 2.3, L / 2 - 0.62], [W / 2 - 0.08, 2.3, L / 2 - 0.62], [W / 2 - 0.08, 2.3, L / 2 - 0.5], [-W / 2 + 0.08, 2.3, L / 2 - 0.5]], GLASS, GF, { top: false });
-    b.boxMM(-W / 2 + 0.05, 1.42, cz + 0.05, W / 2 - 0.05, 2.3, L / 2 - 0.62, GLASS, GF, { top: false, bottom: false, front: false, back: false });
-    b.boxMM(-W / 2 + 0.04, 2.3, cz, W / 2 - 0.04, 2.42, L / 2 - 0.5, 0xffffff, F.PAINT);
-    for (const sx of [1, -1]) b.boxMM(sx * (W / 2 - 0.04) - 0.03, 1.42, cz + 1.0, sx * (W / 2 - 0.04) + 0.03, 2.3, cz + 1.08, 0x2a2d33); // B-pillar
-    b.boxMM(-W / 2 + 0.12, 0.5, L / 2 - 0.05, W / 2 - 0.12, 0.92, L / 2 + 0.12, 0x2a2d33, F.METAL);          // bull bar
-    b.boxMM(-0.6, 0.95, L / 2 - 0.02, 0.6, 1.3, L / 2 + 0.01, 0x111111);                                         // grille
-    // back doors: two armoured leaves, a seam, handles, the step
-    b.boxMM(-W / 2 + 0.1, 0.85, -L / 2 - 0.04, W / 2 - 0.1, H - 0.12, -L / 2 + 0.01, 0x9aa0a6, F.METAL);
-    b.boxMM(-0.02, 0.88, -L / 2 - 0.07, 0.02, H - 0.15, -L / 2 - 0.03, 0x3a3f46);
-    for (const sx of [1, -1]) b.boxMM(sx * 0.18 - 0.05, 1.6, -L / 2 - 0.1, sx * 0.18 + 0.05, 1.9, -L / 2 - 0.04, 0x2a2d33, F.METAL);
-    b.boxMM(-W / 2 + 0.2, 0.55, -L / 2 - 0.3, W / 2 - 0.2, 0.62, -L / 2, 0x2a2d33, F.METAL);
-    // roof: amber beacons, a vent
-    for (const sx of [1, -1]) b.box(sx * 0.7, H, -2.6, 0.24, 0.16, 0.24, 0xffa020, F.EMIT);
-    b.box(0, 2.42, cz + 0.5, 1.4, 0.12, 0.2, 0xffa020, F.EMIT);
-    b.box(0, H, -0.8, 0.9, 0.14, 0.9, 0x8a8f96, F.METAL);
-    lights(b, L + 0.1, W, 1.05);
-    cabinInterior(b, { W, bodyH: 1.42, roofH: 2.3, cabF: L / 2 - 0.15, cabR: cz, seatZ: 1.95, seatX: 0.5, seatCol: 0x30343a });
-    wheels4(b, L, W, 0.5, 0.36, 2.0, -1.55);
-    for (const sx of [1, -1]) b.wheel(sx * (W / 2 - 0.18 + 0.04), 0.5, -2.35, 0.5, 0.36, 0x1a1a1a, 0xb0b0b0, 8);
-  },
-  icecream(b) {
-    BUILDERS.van(b);
-    b.cyl(0, 2.3, -0.6, 0.03, 0.9, 8, 0xd9a35b, 255, 'y', 0.38);
-    b.cyl(0, 3.2, -0.6, 0.44, 0.45, 8, 0xffb6d5, 255, 'y', 0.12);
-    for (const s of [1, -1]) b.box(s * 1.03, 1.0, -0.4, 0.04, 0.8, 1.6, 0xffe066, F.EMIT, { top: false, bottom: false });
-  },
-  pickup(b) {
-    const L = 5.1, W = 2.0;
-    carShape(b, { L, W, clear: 0.42, bodyH: 1.15, roofH: 1.85, cabF: 1.0, cabR: -0.35, roofF: 0.6, roofR: -0.3, wheelR: 0.42, wheelW: 0.3, axleR: 0.85, roofInset: 0.14 });
-    // bed
-    b.box(0, 1.05, -1.5, W - 0.2, 0.05, 2.0, DARK);
-  },
-  monster(b) {
-    const L = 5.0, W = 2.4;
-    b.box(0, 1.25, 0, 1.4, 0.35, 3.8, 0x333333);
-    carShape(b, { L, W, clear: 1.45, bodyH: 2.15, roofH: 2.85, cabF: 1.0, cabR: -0.35, roofF: 0.55, roofR: -0.3, wheelR: 0, wheelW: 0, roofInset: 0.16 });
-    for (const sx of [1, -1]) for (const z of [1.55, -1.55]) b.wheel(sx * 1.25, 0.82, z, 0.82, 0.6, 0x141414, 0xffd400, 10);
-  },
-  limo(b) {
-    carShape(b, { L: 7.0, W: 1.95, cabF: 1.6, cabR: -2.5, roofF: 1.1, roofR: -2.2, axleF: 0.95, axleR: 1.0 });
-    for (const s of [1, -1]) b.box(s * 0.91, 0.98, -0.5, 0.06, 0.38, 0.12, 0xffffff, F.PAINT);
-  },
-  bus(b) {
-    const L = 11, W = 2.6;
-    b.box(0, 0.35, 0, W, 2.8, L, 0xffffff, F.PAINT);
-    b.box(0, 1.45, -0.5, W + 0.02, 1.05, L - 2.2, GLASS, GF, { top: false, bottom: false });
-    b.box(0, 1.0, L / 2 + 0.01, W - 0.3, 2.0, 0.02, GLASS);
-    b.box(0, 2.7, L / 2 + 0.02, 1.6, 0.3, 0.02, 0xffb300, F.EMIT);
-    lights(b, L + 0.05, W, 0.7);
-    wheels4(b, L, W, 0.5, 0.35, 3.6, -3.4, 10);
-  },
-  buggy(b) {
-    const L = 3.6, W = 1.8;
-    b.hexa([[-0.7, 0.45, -1.5], [0.7, 0.45, -1.5], [0.7, 0.45, 1.6], [-0.7, 0.45, 1.6], [-0.7, 0.8, -1.4], [0.7, 0.8, -1.4], [0.55, 0.7, 1.5], [-0.55, 0.7, 1.5]], 0xffffff, F.PAINT);
-    for (const s of [1, -1]) { b.box(s * 0.6, 0.8, -0.7, 0.07, 0.95, 0.07, DARK); b.box(s * 0.6, 0.8, 0.5, 0.07, 0.85, 0.07, DARK); }
-    b.box(0, 1.72, -0.1, 1.27, 0.07, 1.3, DARK);
-    b.box(0, 0.8, -0.35, 0.9, 0.25, 0.6, 0x222222);
-    b.box(0, 0.65, -1.7, 1.2, 0.15, 0.4, 0x555555);
-    for (const sx of [1, -1]) for (const z of [1.25, -1.2]) b.wheel(sx * 0.95, 0.47, z, 0.47, 0.4, 0x151515, 0xcccccc, 10);
-    lights(b, L, 1.3, 0.75, true, true);
-  },
-  golfcart(b) {
-    b.box(0, 0.25, 0, 1.2, 0.45, 2.3, 0xffffff, F.PAINT);
-    b.box(0, 0.7, -0.4, 1.1, 0.25, 0.5, 0xe8e0d0);
-    b.box(0, 0.7, -0.62, 1.1, 0.6, 0.12, 0xe8e0d0);
-    for (const s of [1, -1]) { b.box(s * 0.52, 0.7, 0.55, 0.05, 1.2, 0.05, 0xdddddd); b.box(s * 0.52, 0.7, -1.0, 0.05, 1.2, 0.05, 0xdddddd); }
-    b.box(0, 1.9, -0.2, 1.3, 0.06, 1.9, 0xffffff, F.PAINT);
-    b.box(0, 0.75, 0.62, 1.0, 0.5, 0.04, GLASS);
-    for (const sx of [1, -1]) for (const z of [0.8, -0.8]) b.wheel(sx * 0.58, 0.24, z, 0.24, 0.18, 0x111111, 0xdddddd, 8);
-  },
   tank(b) {
     b.hexa([[-1.5, 0.5, -3.3], [1.5, 0.5, -3.3], [1.5, 0.5, 3.3], [-1.5, 0.5, 3.3], [-1.6, 1.4, -3.4], [1.6, 1.4, -3.4], [1.6, 1.4, 2.6], [-1.6, 1.4, 2.6]], 0x4b5a32);
     for (const s of [1, -1]) {
@@ -834,6 +610,7 @@ export function planeParts(name) { if (!PLANEPARTS[name]) vehicleGeo(name); retu
 // wheels that spin + steer: [{key, pivot:[x,y,z], front, left, r, geo}] for imported (wheel* parts) and procedural cars
 const WHEELSETS = {};
 export function wheelSet(model) {
+  if (CARS.has(model)) return CARS.get(model).wheels;
   const M = MODELS[model];
   if (!M && WHEELSETS[model]) return WHEELSETS[model];
   if (M) {
@@ -864,6 +641,7 @@ function wheelGeo(wd, left) {
 }
 
 export function vehicleGeo(name) {
+  if (CARS.has(name)) return CARS.body(name, 0);
   if (GEO[name]) return GEO[name];
   const b = new GeoBuilder();
   if (PLANES[name]) {

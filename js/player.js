@@ -4,6 +4,7 @@ import { G, clamp, lerp, smooth, angWrap, angDiff, bus, fmtMoney, rand } from '.
 import { Character } from './characters.js';
 import { WEAPONS } from './weapons.js';
 import { VEH } from './vehicles.js';
+import { Boarding, climb, grab, reach, standAt, stepAt, sit } from './seating.js';
 
 const _v = new THREE.Vector3(), _d = new THREE.Vector3(), _hand = new THREE.Vector3();
 
@@ -348,7 +349,11 @@ export class Player {
     const seat = { x: c.x, y: c.y, z: c.z, yaw: c.yaw, pitch: c.pose.rootPitch, roll: c.pose.rootRoll };
     const door = this.freeDoor(v);
     this.trans = { type: 'exit', v, t: 0, seat, door };
-    G.vehicles.door(v, 1);
+    if (v.kind === 'car') { // your own door, or across the seats and out of the other one when a wall is in the way
+      const mine = Math.hypot(...((p) => [p[0] - door.x, p[1] - door.z])(v.doorPos(1))) < 0.1, other = !mine && Math.hypot(...((p) => [p[0] - door.x, p[1] - door.z])(v.doorPos(-1))) < 0.1;
+      if (mine || other) this.trans.board = new Boarding(c, v, mine ? -1 : 0, true, door);
+    }
+    if (!this.trans.board) G.vehicles.door(v, 1);
     c.hidden = false;
     bus.emit('exitVehicle', v);
     bus.emit('invChanged');
@@ -366,17 +371,41 @@ export class Player {
     tr.t += dt;
     const ease = (k) => k * k * (3 - 2 * k);
     if (v.destroyed || v.removed) { this.trans = null; P.state = 'stand'; P.sitBlend = 1; c.hidden = false; G.vehicles.door(v, 0); return; }
+    if (tr.board) { // seating.js does the rest: the door, the sill, the seat
+      if (!tr.board.update(dt)) return;
+      this.trans = null; P.sitBlend = 1; P.mount = 0; c.vx = c.vz = 0;
+      if (tr.type === 'enter') { this.enterVehicle(v); return; }
+      P.state = 'stand'; P.rootPitch = P.rootRoll = P.rootY = 0;
+      return;
+    }
     if (tr.type === 'enter') {
-      const [dx, dz] = v.hasDoor ? v.doorStand() : v.doorPos(1);
+      const isCar = v.kind === 'car', [dx, dz] = isCar ? (v.hasDoor ? standAt(v, -1) : stepAt(v, -1, 0.5)) : v.doorPos(1);
       if (tr.phase === 'walk') {
         const ex = dx - c.x, ez = dz - c.z, d = Math.hypot(ex, ez);
         if (d > 9) { this.trans = null; return; } // it drove off
         if (d < 0.35 || tr.t > 1.6) {
-          tr.phase = v.driver ? 'jack' : 'open'; tr.t = 0; c.x = dx; c.z = dz; c.vx = c.vz = 0;
-          G.vehicles.door(v, 1); // grab the handle: the door swings open past you
+          tr.phase = v.driver || v.corpse ? 'jack' : 'open'; tr.t = 0; c.vx = c.vz = 0;
+          if (isCar && tr.phase === 'open') { tr.board = new Boarding(c, v, -1); return; }
+          c.x = dx; c.z = dz; G.vehicles.door(v, 1, isCar ? 0.12 : 0); // grab the handle: the door swings open past you
         }
         else { c.physics(dt, ex / d * 4, ez / d * 4, 16); c.yaw += angDiff(Math.atan2(ex, ez), c.yaw) * Math.min(1, dt * 12); }
         c.animate(dt);
+        return;
+      }
+      if (isCar) { // a driver at the wheel: open the door, drag them out, take their seat
+        const drv = tr.victim || v.driver || v.corpse, open = G.vehicles.doorOpen(v, -1), hold = v.hasDoor ? 0.46 : 0.12, [px, pz] = stepAt(v, -1, 0.5);
+        c.yaw += angDiff(Math.atan2(v.x + Math.sin(v.yaw) * v.def.seat[2] - c.x, v.z + Math.cos(v.yaw) * v.def.seat[2] - c.z), c.yaw) * Math.min(1, dt * 14);
+        const mv = clamp((tr.t - hold * 0.7) / 0.3, 0, 1), back = clamp((tr.t - hold - 0.2) / 0.35, 0, 1); c.vx = c.vz = 0; c.animate(dt); P.reach = 0;
+        c.x = dx + (px - dx) * (mv - back * 0.75); c.z = dz + (pz - dz) * (mv - back * 0.75);
+        if (tr.t < hold) reach(c, v, -1, ease(tr.t / 0.12), open);
+        else {
+          if (!drv || drv.remote) { this.trans = null; return; }
+          if (!tr.victim) { tr.victim = drv; tr.dead = v.corpse === drv; if (tr.dead) { G.vehicles.dragOut(v); } else { v.driver = null; drv.hidden = false; drv.pose.slump = 0; } bus.emit('sound', 'door', v.x, v.z); }
+          const k = (tr.t - hold) / 0.42;
+          if (!tr.dead && !drv.dead) { if (k < 0.82) climb(drv, v, -1, 1 - k); else if (!tr.out) { tr.out = true; bus.emit('carjack', v, drv); drv.vehicle = null; } }
+          if (k < 0.8) grab(c, drv, Math.min(1, k * 5));
+          if (k >= 1) { if (!tr.out && !tr.dead) { bus.emit('carjack', v, drv); drv.vehicle = null; } tr.board = new Boarding(c, v, -1); tr.board.t = 0.2; tr.board.opened = true; }
+        }
         return;
       }
       // face the car while opening the door / pulling the driver out

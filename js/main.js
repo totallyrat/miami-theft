@@ -9,6 +9,8 @@ import { loadModelPack, buildPedModels, MODELS } from './models.js';
 import { Input } from './input.js';
 import { CharRenderer, ALL_PEOPLE } from './characters.js';
 import { Vehicles, VEH, SkidMarks } from './vehicles.js';
+import { hasCar } from './cars.js';
+import { settle } from './seating.js';
 import { Weapons } from './weapons.js';
 import { Player } from './player.js';
 import { NPCs } from './npc.js';
@@ -107,8 +109,8 @@ async function boot() {
   await sfPack;
   for (const k in VEH) {
     const d = VEH[k], M = MODELS[d.model];
-    if (!M && d.alt) { d.model = d.alt; delete d.seat; } // no pack: the procedural stand-in (and its seat)
-    else if (M && M.seat) d.seat = M.seat;     // the pack's boat sits you at its own helm
+    if (hasCar(d.model)) continue;             // built by cars.js
+    if (M && M.seat) d.seat = M.seat;     // the pack's boat sits you at its own helm
   }
   setLoad(0.8, 'Hiring pedestrians...');
   await nextFrame();
@@ -350,7 +352,7 @@ function frame(now) {
   const frameMs = Math.min(elapsed, 250);
   last = now;
   const dt = Math.min(0.05, frameMs / 1000) * (G.timeScale || 1);
-  G.dt = dt; G.t += dt; G.frame++;
+  G.dt = dt; G.t += dt;
   const R = G.R;
   if (!G.started) return;
   const input = G.input;
@@ -366,6 +368,7 @@ function frame(now) {
   if (input.pressed.map && !G.ui.dialogOpen) G.minimap.toggleFull();
   if (input.pressed.use) G.places.interact();
   const paused = G.ui.dialogOpen && !G.net.connected || (G.minimap.isOpen && !G.net.connected);
+  if (!paused) G.frame++;
   // assemble the list of everyone (used by bullets, aim assist...)
   const all = G._allChars;
   all.length = 0;
@@ -434,6 +437,7 @@ function frame(now) {
   // render lists
   G.city.update(G.camera.position);
   const cr = G.renderers.chars;
+  settle(all); // passengers sit where their car is now, not where it was when they were placed
   cr.begin(G.camera);
   for (const c of all) cr.push(c);
   cr.end();

@@ -4,12 +4,12 @@
 // and seat you're in, so every screen puts you there (the driver's car stays theirs to drive).
 import { G, bus, dist } from './game.js';
 import { placePassenger } from './crew.js';
+import { Boarding, seatInfo, standAt } from './seating.js';
 
 export const SEATS = 3;                       // passenger seats in a car (0 front, 1 rear right, 2 rear left)
 // where each seat's door is, in the car's frame (x: + is the driver's side)
 export function seatDoor(v, seat) {
-  const s = v.def.seat || [0.45, 0.55, 0.1], side = seat === 1 ? 1 : -1, back = seat === 0 ? 0 : 1.0;
-  return { x: side * (v.def.wid / 2 + 0.7), z: s[2] + 0.1 - back, side };
+  const o = seatInfo(v, seat); return { x: o.s * (o.xo + 0.7), z: o.az + 0.1, side: o.s };
 }
 const toWorld = (v, lx, lz) => { const c = Math.cos(v.yaw), s = Math.sin(v.yaw); return [v.x + lx * c + lz * s, v.z - lx * s + lz * c]; };
 
@@ -54,7 +54,6 @@ export class Ride {
     const P = G.player;
     if (!c || P.state !== 'alive') return;
     this.cur = { r: c.r, v: c.v, seat: c.seat, phase: 'in', t: 0, from: { x: P.char.x, z: P.char.z } };
-    if (c.v.kind === 'car') G.vehicles.door(c.v, 1, 0, c.seat);
     P.aiming = false; P.char.pose.aim = false;
     bus.emit('sound', 'door', c.v.x, c.v.z);
   }
@@ -62,7 +61,7 @@ export class Ride {
     const R = this.cur;
     if (!R || R.phase !== 'seated') return;
     R.phase = 'out'; R.t = 0;
-    if (R.v.kind === 'car') G.vehicles.door(R.v, 1, 0, R.seat);
+    if (R.v.kind === 'car') R.board = Math.hypot(R.v.vx, R.v.vz) < 4 ? new Boarding(G.player.char, R.v, R.seat, true) : (G.vehicles.door(R.v, 1, 0, R.seat), null);
   }
   // runs in place of the on-foot update while you're a passenger
   update(dt, input) {
@@ -75,6 +74,19 @@ export class Ride {
     const room = R.r.room || 0;
     if (room !== G.net.roomKey() && !this.follow(room)) return;
     if (!room || room === G.net.roomKey()) R.last = [c.x, c.z];
+    if (R.phase === 'in' && v.kind === 'car') { // walk to your door, then get in like you would in your own car
+      if (!R.board) {
+        const [dx, dz] = standAt(v, R.seat), ex = dx - c.x, ez = dz - c.z, d = Math.hypot(ex, ez);
+        if (d < 0.4 || R.t > 1.6) R.board = new Boarding(c, v, R.seat);
+        else { c.physics(dt, ex / d * 4.5, ez / d * 4.5, 16); c.yaw = Math.atan2(ex, ez); c.animate(dt); return; }
+      }
+      if (R.board.update(dt)) { R.phase = 'seated'; R.board = null; }
+      return;
+    }
+    if (R.phase === 'out' && R.board) {
+      if (!R.board.update(dt)) return;
+      this.cur = null; P.endDriveBy(); c.pose.state = 'stand'; c.pose.rootPitch = c.pose.rootRoll = 0; c.vx = c.vz = 0; return;
+    }
     if (R.phase === 'in') {
       // step to the door, then slide into the seat
       const dp = v.kind === 'bike' ? { x: -0.8, z: -0.5 } : seatDoor(v, R.seat), [dx, dz] = toWorld(v, dp.x, dp.z);

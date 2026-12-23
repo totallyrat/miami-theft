@@ -1,26 +1,26 @@
 import * as THREE from './three.js';
 import { PIPE } from './three.js';
 import { G, clamp, lerp } from './game.js';
-import { ultraLite, ultraChar, ultraSkyMaterial, ultraWaterMaterial, UltraFX } from './ultra.js';
+import { ultraLite, ultraGlass, ultraChar, ultraSkyMaterial, ultraWaterMaterial, UltraFX } from './ultra.js';
 
 THREE.ColorManagement.enabled = false; // we work directly in display colours (cheaper + predictable)
 
 // ---------------------------------------------------------------- quality presets
 export const QUALITY = {
-  low: { name: 'Low', res: 0.6, maxDpr: 1, draw: 240, traffic: 9, peds: 10, palms: 0.45, aa: false, lodDist: 45, charDist: 70 },
-  medium: { name: 'Medium', res: 0.8, maxDpr: 1.5, draw: 360, traffic: 15, peds: 18, palms: 0.8, aa: false, lodDist: 70, charDist: 110 },
-  high: { name: 'High', res: 1, maxDpr: 2, draw: 520, traffic: 22, peds: 28, palms: 1, aa: true, lodDist: 110, charDist: 160 },
+  low: { name: 'Low', res: 0.6, maxDpr: 1, draw: 240, traffic: 9, peds: 10, palms: 0.45, aa: false, lodDist: 45, carNear: 7, charDist: 70 },
+  medium: { name: 'Medium', res: 0.8, maxDpr: 1.5, draw: 360, traffic: 15, peds: 18, palms: 0.8, aa: false, lodDist: 70, carNear: 10, charDist: 110 },
+  high: { name: 'High', res: 1, maxDpr: 2, draw: 520, traffic: 22, peds: 28, palms: 1, aa: true, lodDist: 110, carNear: 18, charDist: 160 },
   // Ultra: PBR + shadows + bloom + interior-mapped windows + hi-res models + cutscenes + smarter AI
   // Ultra (Performance): the Ultra look on a Low/Medium budget: heavy fog, low res, half-rate small shadows, cheap bloom, FXAA
-  ultraperf: { name: 'Ultra (Performance)', res: 0.62, maxDpr: 1, draw: 260, traffic: 11, peds: 12, palms: 0.5, aa: false, lodDist: 50, charDist: 80, ultra: true, perf: true, details: false, fog: 0.12 },
+  ultraperf: { name: 'Ultra (Performance)', res: 0.62, maxDpr: 1, draw: 260, traffic: 11, peds: 12, palms: 0.5, aa: false, lodDist: 50, carNear: 12, charDist: 80, ultra: true, perf: true, details: false, fog: 0.12 },
   // maxMP: pixel budget (megapixels). A Retina iPad at full DPR is ~4 MP of PBR + shadows + bloom per frame,
   // which is what made Ultra crawl there; 2.2 MP is about 1080p and still looks sharp on a tablet. Desktop GPUs get
   // more room (4.6 MP covers 1440p).
-  ultra: { name: 'Ultra', res: 1, maxDpr: 2, maxMP: 2.2, maxMPDesktop: 4.6, minDyn: 0.6, draw: 680, traffic: 26, peds: 32, palms: 1, aa: false, lodDist: 150, charDist: 220, ultra: true, details: true },
+  ultra: { name: 'Ultra', res: 1, maxDpr: 2, maxMP: 2.2, maxMPDesktop: 4.6, minDyn: 0.6, draw: 680, traffic: 26, peds: 32, palms: 1, aa: false, lodDist: 150, carNear: 26, charDist: 220, ultra: true, details: true },
   // Ultra (Extra): for strong GPUs. Full device resolution (no 1080p budget), resolution only drops a little when
   // it has to, 4x MSAA everywhere, sharper and wider sun shadows, more street lamps lighting the scene, a richer
   // bloom with a light-shaft pass, the city drawn ~40% further with the fog pushed back, and busier streets.
-  extra: { name: 'Ultra (Extra)', res: 1, maxDpr: 3, maxMP: 6, maxMPDesktop: 9, minDyn: 0.85, draw: 950, traffic: 36, peds: 44, palms: 1, aa: false, lodDist: 230, charDist: 300, ultra: true, details: true, extra: true, fog: 0.5 },
+  extra: { name: 'Ultra (Extra)', res: 1, maxDpr: 3, maxMP: 6, maxMPDesktop: 9, minDyn: 0.85, draw: 950, traffic: 36, peds: 44, palms: 1, aa: false, lodDist: 230, carNear: 45, charDist: 300, ultra: true, details: true, extra: true, fog: 0.5 },
 };
 // Ultra, Ultra (Performance) and Ultra (Extra) build different lighting pipelines (shadow maps, lamps, MSAA): moving
 // between them needs a fresh start, the same as going in or out of Ultra
@@ -123,10 +123,9 @@ varying vec3 vColor; varying float vFog;
 `;
 
 // Generic lit material for static + instanced meshes
-function makeLite({ windows = false, paint = null, instPaint = false, side = THREE.FrontSide, glassCut = false } = {}) {
+function makeLite({ windows = false, paint = null, instPaint = false, side = THREE.FrontSide } = {}) {
   const defines = {};
   if (windows) defines.WINDOWS = 1;
-  if (glassCut) defines.GLASS_CUT = 1;
   if (instPaint) defines.INST_PAINT = 1;
   return new THREE.ShaderMaterial({
     defines,
@@ -139,9 +138,6 @@ function makeLite({ windows = false, paint = null, instPaint = false, side = THR
       #endif
       #ifdef WINDOWS
       varying vec3 vWPos; varying vec3 vWN; varying float vFlag; varying float vSub;
-      #endif
-      #ifdef GLASS_CUT
-      varying float vGlass;
       #endif
       void main() {
         vec4 p = vec4(position, 1.0);
@@ -164,9 +160,6 @@ function makeLite({ windows = false, paint = null, instPaint = false, side = THR
           #endif
         }
         vColor = shade(base, wn, (flag > 1.5 && flag < 2.5) || (flag > 3.5 && flag < 4.5) ? 1.0 : 0.0);
-        #ifdef GLASS_CUT
-          vGlass = flag > 6.5 && flag < 7.5 ? 1.0 : 0.0;
-        #endif
         #ifdef WINDOWS
           vWPos = wp.xyz; vWN = wn; vFlag = flag; vSub = floor(col.a * 255.0 + 0.5);
         #endif
@@ -180,15 +173,8 @@ function makeLite({ windows = false, paint = null, instPaint = false, side = THR
       float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
       float bx(float v, float a, float b) { return step(a, v) * step(v, b); }
       #endif
-      #ifdef GLASS_CUT
-      varying float vGlass;
-      #endif
       void main() {
         vec3 c = vColor;
-        #ifdef GLASS_CUT
-        // car windows: every other pixel is a hole, so you see who's sitting inside (no sorting, no blending)
-        if (vGlass > 0.5) { if (mod(floor(gl_FragCoord.x) + floor(gl_FragCoord.y), 2.0) < 0.5) discard; c = c * 0.8 + vec3(0.05, 0.07, 0.09); }
-        #endif
         #ifdef WINDOWS
         if (vFlag > 5.5 && vFlag < 6.5 && abs(vWN.y) < 0.5) {
           // procedural windows: no textures, no extra triangles. The same eight styles Ultra draws (ultra.js FACADE)
@@ -243,6 +229,36 @@ function makeLite({ windows = false, paint = null, instPaint = false, side = THR
         gl_FragColor = vec4(mix(c, uFogColor, vFog), 1.0);
       }`,
   });
+}
+
+// car, boat and aircraft windows: you look through them, they mirror a little of the sky, more of it at a slant.
+// (blending keeps the target's alpha: Ultra stores something else there)
+export const GLASS_BLEND = { transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor };
+function makeGlass() {
+  return new THREE.ShaderMaterial(Object.assign({
+    uniforms: Object.assign({}, U),
+    vertexShader: VERT_COMMON + /* glsl */`
+      varying vec3 vN; varying vec3 vP;
+      void main() {
+        vec4 p = vec4(position, 1.0); vec3 n = normal;
+        #ifdef USE_INSTANCING
+          p = instanceMatrix * p; n = mat3(instanceMatrix) * n;
+        #endif
+        vec4 wp = modelMatrix * p; vP = wp.xyz; vN = normalize(mat3(modelMatrix) * n); vColor = col.rgb;
+        vec4 mv = viewMatrix * wp; gl_Position = projectionMatrix * mv; vFog = smoothstep(uFogNear, uFogFar, -mv.z);
+      }`,
+    fragmentShader: FRAG_COMMON + /* glsl */`
+      uniform vec3 uSunDir; uniform vec3 uSunCol; uniform vec3 uAmb; uniform float uIndoor; varying vec3 vN; varying vec3 vP;
+      void main() {
+        vec3 n = normalize(vN), v = normalize(cameraPosition - vP), r = reflect(-v, n);
+        float f = pow(1.0 - clamp(dot(n, v), 0.0, 1.0), 4.0);
+        vec3 sky = mix(uFogColor, uFogColor * vec3(0.55, 0.75, 1.0), clamp(r.y * 1.6, 0.0, 1.0)) * mix(0.45, 1.0, smoothstep(-0.12, 0.12, r.y));
+        sky = mix(sky, vec3(0.4, 0.37, 0.33), uIndoor);
+        float k = 0.12 + 0.6 * f, tint = 0.3 + 0.5 * (1.0 - clamp(dot(vColor, vec3(1.7)), 0.0, 1.0));
+        vec3 c = sky * k + uSunCol * pow(max(dot(r, uSunDir), 0.0), 220.0) * 1.4 * (1.0 - uIndoor);
+        gl_FragColor = vec4(mix(c, uFogColor, vFog), max(max(tint, k), vFog));
+      }`,
+  }, GLASS_BLEND));
 }
 
 // Character material: all body parts of all characters of one model in ONE draw call.
@@ -388,7 +404,8 @@ export class Renderer {
       MAT.lite = ultraLite();
       MAT.liteDouble = ultraLite({ side: THREE.DoubleSide });
       MAT.inst = ultraLite({ physical: true });
-      MAT.veh = ultraLite({ physical: true, glassCut: true });
+      MAT.veh = ultraLite({ physical: true });
+      MAT.glass = ultraGlass();
       MAT.makeLite = ultraLite;
       MAT.makeCharMat = ultraChar;
     } else {
@@ -396,7 +413,8 @@ export class Renderer {
       MAT.lite = makeLite();
       MAT.liteDouble = makeLite({ side: THREE.DoubleSide });
       MAT.inst = makeLite();
-      MAT.veh = makeLite({ glassCut: true });
+      MAT.veh = makeLite();
+      MAT.glass = makeGlass();
       MAT.makeLite = makeLite;
       MAT.makeCharMat = makeCharMat;
     }

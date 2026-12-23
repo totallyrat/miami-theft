@@ -5,7 +5,9 @@ import { MODELS, vehicleGeo, bikeInfo, GeoBuilder, F, wheelSet } from './models.
 import { RACE_CARS, specFor } from './tuning.js';
 import { updatePlane as flightStep, AERO, initPlane } from './flight.js';
 import { planeParts } from './models.js';
-import { MAT } from './render.js';
+import { MAT, U } from './render.js';
+import { car, hasCar, carSize, carBody, carGlass, carLod, carMid, doorGeo, steerGeo } from './cars.js';
+import { sit, standAt, seatInfo, doorMatrix } from './seating.js';
 import { WORLD } from './map.js';
 
 const C = (h) => h;
@@ -36,7 +38,7 @@ export const VEH = {
   bus: { name: 'Metro Bus', model: 'bus', kind: 'car', cls: 'Utility', price: 40000, max: 26, acc: 5, grip: 6, steer: 0.45, len: 11, wid: 2.6, hp: 2500, traffic: 2, cols: [0xff7b3a, 0x2a9d8f, 0xffffff] },
   lowrider: { name: 'Fuera Lowrider', model: 'lowrider', kind: 'car', cls: 'Lowrider', price: 28000, max: 37, acc: 9, grip: 6.5, steer: 0.52, len: 5.6, wid: 2.0, hp: 950, traffic: 0, cols: [0x7a1fa2, 0x0f7a5a, 0xc0392b, 0x1f5fbf, 0xd4ac0d, 0xe0e0e8, 0x111111, 0xff5fa2], hop: true },
   police: { name: 'Police Cruiser', model: 'police', kind: 'car', cls: 'Emergency', price: 0, max: 50, acc: 14, grip: 8, steer: 0.6, len: 4.9, wid: 2.0, hp: 1100, traffic: 0, cols: [0xffffff], police: true },
-  swatvan: { name: 'SWAT Van', model: 'van', kind: 'car', cls: 'Emergency', price: 0, max: 40, acc: 11, grip: 7, steer: 0.55, len: 5.2, wid: 2.05, hp: 1800, traffic: 0, cols: [0x14161c], police: true },
+  swatvan: { name: 'SWAT Van', model: 'swat', kind: 'car', cls: 'Emergency', price: 0, max: 40, acc: 11, grip: 7, steer: 0.55, len: 5.2, wid: 2.05, hp: 1800, traffic: 0, cols: [0x14161c], police: true },
   tank: { name: 'Rhino Tank', model: 'tank', kind: 'tank', cls: 'Military', price: 2500000, max: 17, acc: 6, grip: 12, steer: 0.9, len: 6.8, wid: 3.2, hp: 9000, traffic: 0, cols: [0x4b5a32] },
   heli: { name: 'Police Helicopter', model: 'heli', kind: 'heli', cls: 'Emergency', price: 0, max: 40, acc: 10, grip: 1, steer: 1, len: 11, wid: 3, hp: 2500, traffic: 0, cols: [0x16233d], police: true },
   // ---------------------------------------------------- aircraft (hangars at MIA; stall = take-off speed, roll = bank rate)
@@ -68,6 +70,8 @@ export const VEH = {
   skiff: { name: 'Flats Skiff 18', model: 'skiff', kind: 'boat', cls: 'Boats', price: 0, max: 24, acc: 7.5, grip: 1, steer: 1.25, len: 5.6, wid: 2.1, hp: 900, traffic: 0, cols: [0x9fd8e6, 0x1d3f8a, 0xf2efe6, 0x2f6f5e], open: true, seat: [0, 0.85, -0.75] },
   sportfish: { name: 'Conch Republic 38', model: 'sportfish', kind: 'boat', cls: 'Boats', price: 0, max: 26, acc: 5.5, grip: 1, steer: 0.8, len: 11.6, wid: 3.8, hp: 2600, traffic: 0, cols: [0x14233a, 0xf2efe6, 0x0f7a6a, 0x8a1c1c], open: true, seat: [0, 3.45, -0.3] },
 };
+// the car factory knows how big each car is and where you sit in it
+for (const k in VEH) { const z = carSize(VEH[k].model); if (z) { VEH[k].seat = z.seat; VEH[k].len = z.len; VEH[k].wid = z.wid; } }
 for (const k in VEH) { VEH[k].id = k; if (RACE_CARS[k]) { VEH[k].max = RACE_CARS[k].top; VEH[k].race = true; } }
 // who you can see sitting inside: cars (see-through windows), open cars, bikes, the flyable helicopters
 export const seatsShow = (v) => v.kind === 'car' || v.kind === 'bike' || !!v.def.open || !!v.def.fly;
@@ -907,6 +911,10 @@ export class Vehicle {
   placeDriver(c) {
     const d = this.def;
     const P = c.pose;
+    if (this.kind === 'car') {
+      P.steer = this.ctrl.steer; P.tuck = 0; P.pedal = false; c.hidden = false;
+      sit(c, this, -1); c.vx = this.vx; c.vz = this.vz; return;
+    }
     if (this.kind === 'bike') {
       const b = this.bike;
       P.state = 'bike';
@@ -961,20 +969,15 @@ export class Vehicle {
     return out;
   }
 
-  // cars with a door that visibly swings open (closed-cabin cars: not bikes, buggies, the bus or the tank)
-  get hasDoor() { return this.kind === 'car' && !this.def.open && this.type !== 'bus'; }
+  // cars with a door that opens (not bikes, buggies, the bus or the tank)
+  get hasDoor() { return this.kind === 'car' && !!car(this.def.model) && !!car(this.def.model).doors[0]; }
   // where you stand to open the driver's door: just behind it, so it swings past you
-  doorStand() {
-    const ds = G.vehicles.doorShape(this);
-    const lx = ds.xmax + 0.55, lz = ds.z0 - 0.35;
-    const c = Math.cos(this.yaw), s = Math.sin(this.yaw);
-    return [this.x + lx * c + lz * s, this.z - lx * s + lz * c];
-  }
+  doorStand(seat = -1) { return standAt(this, seat); }
   // door position (driver side = local +X)
   doorPos(side = 1) {
     const d = this.def;
-    const ox = side * (d.wid / 2 + 0.7);
-    return [this.x + -Math.cos(this.yaw) * -ox, this.z + Math.sin(this.yaw) * -ox];
+    const ox = side * (d.wid / 2 + 0.7), oz = this.kind === 'car' && !d.open ? d.seat[2] : 0, c = Math.cos(this.yaw), s = Math.sin(this.yaw);
+    return [this.x + ox * c + oz * s, this.z - ox * s + oz * c];
   }
 }
 
@@ -990,15 +993,14 @@ export class VehicleRenderer {
     this.flash = 0;
     this.dented = new Map(); // vehicle -> its own crumpled body mesh
   }
-  mesh(key, geoFn, cap) {
+  mesh(key, geoFn, cap, glass = false) {
     let m = this.meshes[key];
     if (!m) {
-      m = new THREE.InstancedMesh(geoFn(), MAT.veh || MAT.inst, cap);
+      m = new THREE.InstancedMesh(geoFn(), glass ? MAT.glass : MAT.veh || MAT.inst, cap);
       m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-      m.setColorAt(0, new THREE.Color(1, 1, 1));
-      m.instanceColor.setUsage(THREE.DynamicDrawUsage);
-      m.frustumCulled = false;
-      m.castShadow = m.receiveShadow = !!G.R.ultra;
+      if (!glass) { m.setColorAt(0, new THREE.Color(1, 1, 1)); m.instanceColor.setUsage(THREE.DynamicDrawUsage); }
+      m.frustumCulled = false; m.empty = !m.geometry.attributes.position || !m.geometry.attributes.position.count;
+      m.receiveShadow = !!G.R.ultra; m.castShadow = m.receiveShadow && !glass; if (glass) m.renderOrder = 3;
       m.count = 0;
       m.cap = cap;
       this.scene.add(m);
@@ -1006,20 +1008,33 @@ export class VehicleRenderer {
     }
     return m;
   }
+  // see-through windows: their own mesh, drawn after everything solid
+  glass(key, geoFn, cap, matrix) {
+    const m = this.mesh(key, geoFn, cap, true);
+    if (!m.empty && m.count < m.cap) m.setMatrixAt(m.count++, matrix);
+  }
+  // planes, boats, helicopters...: the same model in two halves, solid and glass
+  split(model, geo) {
+    const S = this.splits || (this.splits = {}), e = S[model]; if (e && e.src === geo) return e;
+    return (S[model] = Object.assign(splitGlass(geo), { src: geo }));
+  }
   modelGeo(model, lod) {
     if (MODELS[model]) return MODELS[model].parts[lod && MODELS[model].parts[1] ? 1 : 0].geo;
     return vehicleGeo(model);
   }
-  drawDented(v, base, color) {
+  drawDented(v, base, color, glass = null) {
     let e = this.dented.get(v);
     if (!e || e.ver !== v.dentVer || e.base !== base) {
-      const mat = e ? e.mesh.material : MAT.makeLite({ paint: new THREE.Color(), physical: true, glassCut: true });
-      if (e) { this.scene.remove(e.mesh); e.mesh.geometry.dispose(); }
+      const mat = e ? e.mesh.material : MAT.makeLite({ paint: new THREE.Color(), physical: true });
+      if (e) { this.scene.remove(e.mesh); e.mesh.geometry.dispose(); if (e.glass) { this.scene.remove(e.glass); e.glass.geometry.dispose(); } }
       const mesh = new THREE.Mesh(deformGeo(base, v.dents), mat);
       mesh.matrixAutoUpdate = false; mesh.frustumCulled = false; mesh.castShadow = mesh.receiveShadow = !!G.R.ultra;
       this.scene.add(mesh);
-      e = { mesh, ver: v.dentVer, base }; this.dented.set(v, e);
+      let gm = null;
+      if (glass && glass.attributes.position && glass.attributes.position.count) { gm = new THREE.Mesh(deformGeo(glass, v.dents), MAT.glass); gm.matrixAutoUpdate = false; gm.frustumCulled = false; gm.renderOrder = 3; this.scene.add(gm); }
+      e = { mesh, glass: gm, ver: v.dentVer, base }; this.dented.set(v, e);
     }
+    if (e.glass) { e.glass.matrix.copy(this.m); e.glass.matrixWorldNeedsUpdate = true; e.glass.visible = true; }
     e.mesh.matrix.copy(this.m); e.mesh.matrixWorldNeedsUpdate = true; e.mesh.visible = true; e.used = true;
     const u = e.mesh.material.uniforms && e.mesh.material.uniforms.uPaint;
     if (u) u.value.copy(color);
@@ -1033,10 +1048,11 @@ export class VehicleRenderer {
   }
   pushRaw(key, geoFn, cap, matrix, color) {
     const m = this.mesh(key, geoFn, cap);
-    if (m.count >= m.cap) return;
+    if (m.count >= m.cap) return false;
     m.setMatrixAt(m.count, matrix);
     m.setColorAt(m.count, color);
     m.count++;
+    return true;
   }
   push(v) {
     const d = v.def;
@@ -1049,8 +1065,10 @@ export class VehicleRenderer {
     const key = d.model + (lod ? '_lod' : '');
     const cap = CAPS[v.type] || 8;
     v.bodyMatrix(this.m);
+    if (hasCar(d.model)) { this.pushCar(v, d2, cap); return; }
     if (d.fly) { // flyable: the generic body path below, plus the main + tail rotors
-      this.pushRaw(key, () => this.modelGeo(d.model, false), 4, this.m, v.broken && !v.destroyed && Math.floor((G.t || 0) * 6) % 2 ? _warn : v.paint);
+      const sp = this.split(d.model, this.modelGeo(d.model, false));
+      this.pushRaw(key, () => sp.body, 4, this.m, v.broken && !v.destroyed && Math.floor((G.t || 0) * 6) % 2 ? _warn : v.paint); this.glass(key + ':g', () => sp.glass, 4, this.m);
       const r = _wm.copy(this.m).multiply(_tmp.makeTranslation(0, 2.86, -0.35)).multiply(_tmp2.makeRotationY(v.rotor));
       this.pushRaw('rotor', () => vehicleGeo('rotor'), 8, r, _white);
       const t = _wm.copy(this.m).multiply(_tmp.makeTranslation(0.12, 2.25, -6.75)).multiply(_tmp2.makeRotationX(v.rotor * 1.4)).multiply(_tmp.makeScale(0.15, 0.15, 0.15)).multiply(_tmp2.makeRotationZ(Math.PI / 2));
@@ -1078,8 +1096,8 @@ export class VehicleRenderer {
     // a broken-down car blinks red before it blows
     const col = v.broken && !v.destroyed && Math.floor((G.t || 0) * (v.boomT < 3 ? 9 : 4)) % 2 ? _warn : v.paint;
     // dented bodies get their own deformed copy (only up close, only a few at a time)
-    if (v.dents && v.dents.length && !lod && d2 < 75 * 75 && (this.dented.has(v) || this.dented.size < 10)) this.drawDented(v, this.modelGeo(d.model, false), col);
-    else this.pushRaw(key, () => this.modelGeo(d.model, lod), cap, this.m, col);
+    if (v.dents && v.dents.length && !lod && d2 < 75 * 75 && (this.dented.has(v) || this.dented.size < 10)) { const sp = this.split(d.model, this.modelGeo(d.model, false)); this.drawDented(v, sp.body, col, sp.glass); }
+    else { const sp = this.split(key, this.modelGeo(d.model, lod)); this.pushRaw(key, () => sp.body, cap, this.m, col); this.glass(key + ':g', () => sp.glass, cap, this.m); }
     if (v.kind === 'plane') {
       const pp = planeParts(d.model);
       if (pp) {
@@ -1113,32 +1131,71 @@ export class VehicleRenderer {
       const t = new THREE.Matrix4().makeTranslation(0, 1.4, -0.3).multiply(new THREE.Matrix4().makeRotationY(v.turret));
       this.pushRaw('tankTurret', () => vehicleGeo('tankTurret'), 4, this.m.clone().multiply(t), v.paint);
     }
-    // siren light bars
-    if (v.police && v.type !== 'heli' && v.type !== 'swatvan') {
-      const on = v.siren ? (Math.floor(this.flash * 6 + v.id) % 2) : -1;
-      const y = v.kind === 'bike' ? 1.22 : 1.6, z = v.kind === 'bike' ? 0.3 : -0.3;
-      for (const s of [1, -1]) {
-        const lm = this.m.clone().multiply(_tmp.makeTranslation(s * 0.28, y, z));
-        const col = on < 0 ? (s > 0 ? _dimR : _dimB) : ((on === 0) === (s > 0) ? (s > 0 ? _red : _blue) : (s > 0 ? _dimR : _dimB));
-        this.pushRaw('light', lightBox, 40, lm, col);
+    if (v.police && v.type !== 'heli') this.siren(v, v.kind === 'bike' ? [1.22, 0.3, 0.28] : [1.6, -0.3, 0.28]);
+  }
+  // the light bar: blue and red take turns, and at night they light up the street around them
+  siren(v, [y, z, w]) {
+    const on = v.siren ? (Math.floor(this.flash * 6 + v.id) % 2) : -1;
+    for (const s of [1, -1]) {
+      const lm = _wm.copy(this.m).multiply(_tmp.makeTranslation(s * w, y, z)), lit = on >= 0 && (on === 0) === (s > 0);
+      this.pushRaw('light', lightBox, 40, lm, lit ? (s > 0 ? _red : _blue) : (s > 0 ? _dimR : _dimB));
+      if (lit && G.glow) { const e = lm.elements; if (s > 0) G.glow.add(e[12], e[13] + 0.1, e[14], 1.5, 1.6, 0.12, 0.16); else G.glow.add(e[12], e[13] + 0.1, e[14], 1.5, 0.16, 0.3, 1.8); }
+    }
+  }
+  // cars.js cars: up close the full model with its interior, doors that open and glass you look through; a simpler one
+  // further out, and one solid shell in the distance
+  pushCar(v, d2, cap) {
+    const model = v.def.model, c = car(model), q = G.quality, near = q.carNear || 16, st = v.destroyed ? null : G.vehicles.doorsOf(v), mine = v.driver && v.driver.isPlayer;
+    const lod = d2 > q.lodDist * q.lodDist && !mine && !st, full = !lod && (d2 < near * near || mine || (st && d2 < 70 * 70));
+    const col = v.broken && !v.destroyed && Math.floor((G.t || 0) * (v.boomT < 3 ? 9 : 4)) % 2 ? _warn : v.paint;
+    let mask = 0; if (st && full) for (let i = 0; i < 4; i++) if (st[i] && st[i].open > 0) mask |= 1 << i;
+    const dent = v.dents && v.dents.length && !lod && (full || d2 < 45 * 45) && (this.dented.has(v) || this.dented.size < 10);
+    let hi = full;
+    if (dent) this.drawDented(v, carBody(model, mask), col, v.destroyed ? null : carGlass(model, mask));
+    else if (hi && !this.pushRaw(model + '#' + mask, () => carBody(model, mask), mask ? 3 : 8, this.m, col)) hi = false;
+    if (dent) hi = true;
+    else if (hi) { if (!v.destroyed) this.glass(model + '#g' + mask, () => carGlass(model, mask), mask ? 3 : 8, this.m); }
+    else if (!lod) { const M = carMid(model); this.pushRaw(model + '_mid', () => M.body, cap, this.m, col); if (!v.destroyed) this.glass(model + '_midg', () => M.glass, cap, this.m); }
+    else this.pushRaw(model + '_lod', () => carLod(model), cap * 2, this.m, col);
+    if (hi) {
+      if (c.wheelAt) this.pushRaw('steer:' + c.steer, () => steerGeo(c.steer), 24, _wm.copy(this.m).multiply(_tmp.makeTranslation(c.wheelAt[0], c.wheelAt[1], c.wheelAt[2])).multiply(_tmp2.makeRotationX(c.tilt)).multiply(_tmp.makeRotationZ(-(v.steerVis || 0) * 1.7)), _white);
+      for (let i = 0; i < 4; i++) if (mask & (1 << i)) {
+        const D = c.doors[i]; if (!D) continue;
+        _wm.copy(this.m).multiply(doorMatrix(D, st[i].open, _tmp));
+        this.pushRaw(model + ':d' + i, () => doorGeo(model, i, false), 4, _wm, col); this.glass(model + ':dg' + i, () => doorGeo(model, i, true), 4, _wm);
       }
     }
-    if (v.type === 'swatvan') {
-      const on = v.siren ? (Math.floor(this.flash * 6 + v.id) % 2) : -1;
-      for (const s of [1, -1]) {
-        const lm = this.m.clone().multiply(_tmp.makeTranslation(s * 0.5, 2.32, 2.2));
-        this.pushRaw('light', lightBox, 40, lm, on < 0 ? _dimB : (on === (s > 0 ? 1 : 0) ? _blue : _red));
-      }
+    for (const w of c.wheels) {
+      if (v.lostWheels && v.lostWheels.has((w.front ? 'F' : 'R') + (w.left ? 'L' : 'R'))) continue;
+      _wm.copy(this.m).multiply(_tmp.makeTranslation(w.pivot[0], w.pivot[1], w.pivot[2]));
+      if (w.front && v.steerVis) _wm.multiply(_tmp2.makeRotationY(v.steerVis));
+      _wm.multiply(_tmp.makeRotationX(w.front ? v.spinF || 0 : v.spinR || 0));
+      if (hi) this.pushRaw(w.key, () => w.geo, 48, _wm, v.paint); else this.pushRaw(w.lodKey, () => w.lodGeo, 160, _wm, v.paint);
     }
+    if (c.spec.lightbar) this.siren(v, [c.spec.lightbar[0], c.spec.lightbar[1], c.spec.lightbar[2] || 0.3]);
+    if (!v.destroyed && G.glow) this.carLights(v, c, d2);
+  }
+  // headlights and tail lights glow at night, brake lights any time; you only see the ones pointing your way
+  carLights(v, c, d2) {
+    const night = U.uNight.value, k = Math.min(1, Math.max(0, (night - 0.25) * 2.2, U.uRain.value * 0.8)), on = (v.driver || v.corpse) && k > 0 ? k : 0;
+    const brake = v.driver && (v.ctrl.handbrake || v.ctrl.throttle * v.speed < -0.2 || (v.brain && Math.abs(v.speed) < 0.4)) ? 1 : 0;
+    if ((!on && !brake) || d2 > 240 * 240) return;
+    const e = this.m.elements, dx = this.cam.x - e[12], dz = this.cam.z - e[14], l = Math.hypot(dx, dz) || 1, face = (e[8] * dx + e[10] * dz) / l;
+    const put = (p, s, size, r, g, b) => { const x = p[0] * s; G.glow.add(e[0] * x + e[4] * p[1] + e[8] * p[2] + e[12], e[1] * x + e[5] * p[1] + e[9] * p[2] + e[13], e[2] * x + e[6] * p[1] + e[10] * p[2] + e[14], size, r, g, b); };
+    if (on && face > 0.08) { const a = on * Math.min(1, (face - 0.08) * 1.6); for (const s of [1, -1]) put(c.head, s, 0.24 + Math.min(0.75, l * 0.012) * a, 1.0 * a, 0.93 * a, 0.76 * a); }
+    if (face < -0.08) { const a = Math.min(1, (-face - 0.08) * 1.8) * (brake ? 0.55 + 0.45 * on : 0.4 * on); if (a > 0.02) for (const s of [1, -1]) put(c.tail, s, (brake ? 0.26 : 0.18) + Math.min(0.3, l * 0.006), 1.25 * a, 0.08 * a, 0.07 * a); }
   }
   end() {
     for (const [v, e] of this.dented) {
-      if (!e.used) { e.mesh.visible = false; if (v.removed || v.destroyed) { this.scene.remove(e.mesh); e.mesh.geometry.dispose(); e.mesh.material.dispose(); this.dented.delete(v); } }
+      if (!e.used) {
+        e.mesh.visible = false; if (e.glass) e.glass.visible = false;
+        if (v.removed || v.destroyed) { this.scene.remove(e.mesh); e.mesh.geometry.dispose(); e.mesh.material.dispose(); if (e.glass) { this.scene.remove(e.glass); e.glass.geometry.dispose(); } this.dented.delete(v); }
+      }
       e.used = false;
     }
     for (const k in this.meshes) {
       const m = this.meshes[k];
-      if (m.count) { m.instanceMatrix.needsUpdate = true; m.instanceColor.needsUpdate = true; }
+      if (m.count) { m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; }
       m.visible = m.count > 0;
     }
   }
@@ -1146,6 +1203,18 @@ export class VehicleRenderer {
 const _tmp = new THREE.Matrix4(), _tmp2 = new THREE.Matrix4(), _wm = new THREE.Matrix4();
 const _dq = new THREE.Quaternion(), _dax = new THREE.Vector3(), _dv = new THREE.Vector3(), _gm = new THREE.Matrix4();
 const _warn = new THREE.Color(1.8, 0.08, 0.06);
+// one model -> its solid triangles and its windows (material flag 7)
+function splitGlass(src) {
+  const geo = src.index ? src.toNonIndexed() : src, C = geo.attributes.col.array, n = C.length / 12, tris = [[], []];
+  for (let t = 0; t < n; t++) tris[Math.floor((C[t * 12 + 3] / 255) * 8 + 0.5) === 7 ? 1 : 0].push(t);
+  if (!tris[1].length) return { body: src, glass: new THREE.BufferGeometry() };
+  const [body, glass] = tris.map((T) => {
+    const g = new THREE.BufferGeometry();
+    for (const k in geo.attributes) { const a = geo.attributes[k], w = a.itemSize * 3, out = new a.array.constructor(T.length * w); T.forEach((t, i) => out.set(a.array.subarray(t * w, t * w + w), i * w)); g.setAttribute(k, new THREE.BufferAttribute(out, a.itemSize, a.normalized)); }
+    return g;
+  });
+  return { body, glass };
+}
 // crumple a copy of the body where it was hit (position-hashed so shared corners move together)
 function deformGeo(base, dents) {
   const P = base.attributes.position.array.slice(), N = new Int8Array(base.attributes.normal.array), C = base.attributes.col.array;
@@ -1192,121 +1261,34 @@ export class Vehicles {
     this.renderer = new VehicleRenderer(scene);
     this.hash = new SpatialHash(12);
     this.tmp = [];
-    this.doors = new Map(); // vehicle -> { open 0..1, target, delay }   (the driver's door)
-    this.pdoors = new Map(); // 'id:seat' -> { v, seat, open, target, delay }   (passengers' doors)
+    this.doorT = new Map(); // vehicle -> [driver's, front passenger's, rear left, rear right] door: { open 0..1, target, delay }
     this.debris = [];
-    this.doorShapes = {};
   }
   // ------------------------------------------------------------ opening doors
-  // seat -1 = the driver's door; 0 front passenger, 1 rear right, 2 rear left (see ride.js)
+  // seat -1 = the driver's door; 0 front passenger, 1 rear on the driver's side, 2 rear on the other (see ride.js)
   door(v, open, delay = 0, seat = -1) {
     if (!v || !v.hasDoor) return;
-    if (seat >= 0) {
-      const k = v.id + ':' + seat;
-      let st = this.pdoors.get(k);
-      if (!st) { if (!open) return; st = { v, seat, open: 0, target: 1, delay: 0 }; this.pdoors.set(k, st); }
-      st.target = open ? 1 : 0; st.delay = delay;
-      if (open) bus.emit('sound', 'door', v.x, v.z);
-      return;
-    }
-    let st = this.doors.get(v);
-    if (!st) { if (!open) return; st = { open: 0, target: 1, delay: 0 }; this.doors.set(v, st); }
-    st.target = open ? 1 : 0; st.delay = delay;
+    const i = seatInfo(v, seat).door; if (!car(v.def.model).doors[i]) return;
+    let D = this.doorT.get(v);
+    if (!D) { if (!open) return; this.doorT.set(v, (D = [null, null, null, null])); }
+    if (!D[i]) { if (!open) return; D[i] = { open: 0, target: 1, delay: 0 }; }
+    D[i].target = open ? 1 : 0; D[i].delay = delay;
     if (open) bus.emit('sound', 'door', v.x, v.z);
   }
-  // measured from each model: how far out the side is at the door, sill / window line / roof heights
-  doorShape(v) {
-    const d = v.def, key = d.model;
-    if (this.doorShapes[key]) return this.doorShapes[key];
-    const pa = this.renderer.modelGeo(d.model, false).attributes.position.array;
-    const s = d.seat || [0.45, 0.55, 0.1], z0 = s[2] - 0.42, z1 = s[2] + 0.75, zm = (z0 + z1) / 2;
-    // cast rays at the real surface (low-poly sides are big panels whose corners lie outside the door area)
-    const side = (y, z) => {
-      let best = -Infinity;
-      for (let i = 0; i < pa.length; i += 9) {
-        const ay = pa[i + 1], az = pa[i + 2], by = pa[i + 4], bz = pa[i + 5], cy = pa[i + 7], cz = pa[i + 8];
-        const dd = (by - ay) * (cz - az) - (bz - az) * (cy - ay);
-        if (Math.abs(dd) < 1e-9) continue;
-        const u = ((y - ay) * (cz - az) - (z - az) * (cy - ay)) / dd, w = ((by - ay) * (z - az) - (bz - az) * (y - ay)) / dd;
-        if (u < 0 || w < 0 || u + w > 1) continue;
-        const x = pa[i] + (pa[i + 3] - pa[i]) * u + (pa[i + 6] - pa[i]) * w;
-        if (x > best) best = x;
-      }
-      return best;
-    };
-    let xmax = -Infinity;
-    for (const y of [0.5, 0.6, 0.7, 0.8, 0.9]) { const x = side(y, zm); if (x > 0 && x <= d.wid / 2 + 0.05) xmax = Math.max(xmax, x); }
-    if (!(xmax > 0.3)) xmax = d.wid / 2 - 0.05;
-    let sill = 0.3, roof = 0;
-    for (let y = 0.15; y < 0.8; y += 0.03) if (side(y, zm) > xmax - 0.18) { sill = y; break; }
-    for (let y = 2.4; y > sill + 0.4; y -= 0.04) if (side(y, zm) > 0.25) { roof = y; break; }
-    sill = clamp(sill, 0.18, 0.6);
-    const top = clamp((roof || sill + 1.0) - 0.08, sill + 0.55, sill + 1.15), belt = sill + (top - sill) * 0.56;
-    const sh = { xmax, sill, top, belt, z0, z1, len: z1 - z0 };
-    // the swinging panel, built around its hinge (front edge, outer skin) so it can just rotate
-    const b = new GeoBuilder(), L = sh.len;
-    b.boxMM(-0.07, sill, -L, 0, belt, 0, 0xffffff, F.PAINT);                       // outer skin (body colour)
-    b.boxMM(-0.075, sill + 0.03, -L + 0.03, -0.07, belt - 0.02, -0.03, 0x2a2a2e);     // inner trim
-    b.boxMM(-0.05, belt, -L, -0.02, top, -L + 0.07, 0xffffff, F.PAINT);              // window frame
-    b.boxMM(-0.05, top - 0.05, -L, -0.02, top, -0.12, 0xffffff, F.PAINT);
-    b.boxMM(-0.045, belt, -L + 0.07, -0.025, top - 0.05, -0.12, 0x1b2633, F.GLASS); // window
-    b.boxMM(-0.02, belt - 0.16, -L + 0.12, 0.0, belt - 0.12, -L + 0.3, 0xc8c8c8, F.METAL); // handle
-    sh.panel = b.build();
-    // the same panel for the left-hand side (mirrored, built the right way round)
-    const bl = new GeoBuilder();
-    bl.boxMM(0, sill, -L, 0.07, belt, 0, 0xffffff, F.PAINT);
-    bl.boxMM(0.07, sill + 0.03, -L + 0.03, 0.075, belt - 0.02, -0.03, 0x2a2a2e);
-    bl.boxMM(0.02, belt, -L, 0.05, top, -L + 0.07, 0xffffff, F.PAINT);
-    bl.boxMM(0.02, top - 0.05, -L, 0.05, top, -0.12, 0xffffff, F.PAINT);
-    bl.boxMM(0.025, belt, -L + 0.07, 0.045, top - 0.05, -0.12, 0x1b2633, F.GLASS);
-    bl.boxMM(0.0, belt - 0.16, -L + 0.12, 0.02, belt - 0.12, -L + 0.3, 0xc8c8c8, F.METAL);
-    sh.panelL = bl.build();
-    const h = new GeoBuilder();                                                       // the dark doorway it leaves behind
-    h.boxMM(xmax + 0.004, sill + 0.02, z0 + 0.02, xmax + 0.012, top - 0.02, z1 - 0.02, 0x141416);
-    sh.hole = h.build();
-    const hl = new GeoBuilder();
-    hl.boxMM(-xmax - 0.012, sill + 0.02, z0 + 0.02, -xmax - 0.004, top - 0.02, z1 - 0.02, 0x141416);
-    sh.holeL = hl.build();
-    return (this.doorShapes[key] = sh);
-  }
+  doorsOf(v) { return this.doorT.get(v) || null; }
+  doorOpen(v, seat = -1) { const D = this.doorT.get(v), s = D && D[seatInfo(v, seat).door]; return s ? s.open : 0; }
   updateDoors(dt) {
-    for (const [v, st] of this.doors) {
-      if (v.removed || v.destroyed) { this.doors.delete(v); continue; }
-      if (st.delay > 0) { st.delay -= dt; continue; }
-      const was = st.open;
-      st.open = st.target ? Math.min(1, st.open + dt * 3.2) : Math.max(0, st.open - dt * 4.2);
-      if (!st.target && was > 0 && st.open === 0) { this.doors.delete(v); bus.emit('sound', 'door', v.x, v.z); }
-    }
-    for (const [k, st] of this.pdoors) {
-      if (st.v.removed || st.v.destroyed) { this.pdoors.delete(k); continue; }
-      if (st.delay > 0) { st.delay -= dt; continue; }
-      const was = st.open;
-      st.open = st.target ? Math.min(1, st.open + dt * 3.2) : Math.max(0, st.open - dt * 4.2);
-      if (!st.target && was > 0 && st.open === 0) { this.pdoors.delete(k); bus.emit('sound', 'door', st.v.x, st.v.z); }
-    }
-  }
-  pushDoors(r) {
-    for (const [v, st] of this.doors) {
-      if (st.open <= 0) continue;
-      const sh = this.doorShape(v), key = v.def.model;
-      v.bodyMatrix(_m4);
-      r.pushRaw('dhole:' + key, () => sh.hole, 6, _m4, _white);
-      const e = st.open, ang = -1.2 * (e * e * (3 - 2 * e)); // ~70 degrees, eased
-      _dm.copy(_m4).multiply(_dt.makeTranslation(sh.xmax, 0, sh.z1)).multiply(_dr.makeRotationY(ang));
-      r.pushRaw('door:' + key, () => sh.panel, 6, _dm, v.paint);
-    }
-    // passengers: the front passenger door mirrors the driver's, rear doors swing on cars and slide back on vans
-    for (const st of this.pdoors.values()) {
-      if (st.open <= 0) continue;
-      const v = st.v, sh = this.doorShape(v), key = v.def.model, right = st.seat === 1, rear = st.seat > 0, zoff = rear ? -1.0 : 0;
-      const slide = rear && (key === 'van' || key === 'qbvan' || key === 'icecream');
-      const e = st.open, ez = e * e * (3 - 2 * e);
-      v.bodyMatrix(_m4);
-      _dm.copy(_m4).multiply(_dt.makeTranslation(0, 0, zoff));
-      r.pushRaw((right ? 'dhole:' : 'dholeL:') + key, () => (right ? sh.hole : sh.holeL), 6, _dm, _white);
-      if (slide) _dm.copy(_m4).multiply(_dt.makeTranslation((right ? 1 : -1) * (sh.xmax + 0.09 * Math.min(1, e * 4)) + (right ? 0 : 0), 0, sh.z1 + zoff - ez * (sh.len + 0.1)));
-      else _dm.copy(_m4).multiply(_dt.makeTranslation((right ? 1 : -1) * sh.xmax, 0, sh.z1 + zoff)).multiply(_dr.makeRotationY((right ? -1.2 : 1.2) * ez));
-      r.pushRaw((right ? 'door:' : 'doorL:') + key, () => (right ? sh.panel : sh.panelL), 6, _dm, v.paint);
+    for (const [v, D] of this.doorT) {
+      if (v.removed || v.destroyed) { this.doorT.delete(v); continue; }
+      let any = false;
+      for (let i = 0; i < 4; i++) {
+        const st = D[i]; if (!st) continue; any = true;
+        if (st.delay > 0) { st.delay -= dt; continue; }
+        const was = st.open;
+        st.open = st.target ? Math.min(1, st.open + dt * 3) : Math.max(0, st.open - dt * 3.8);
+        if (!st.target && was > 0 && st.open === 0) { D[i] = null; bus.emit('sound', 'door', v.x, v.z); }
+      }
+      if (!any) this.doorT.delete(v);
     }
   }
   spawn(type, x, z, yaw, paint) {
@@ -1395,7 +1377,7 @@ export class Vehicles {
     const r = this.renderer;
     r.begin(cam, dt);
     for (const v of this.list) r.push(v);
-    if (this.doors.size) { this.updateDoors(dt); this.pushDoors(r); }
+    this.updateDoors(dt);
     if (G.net) G.net.renderVehicles(r);
     if (G.drones) G.drones.render(r);
     for (const d of this.debris) { _dm.compose(_dv.set(d.x, d.y, d.z), d.q, _one); r.pushRaw(d.key, () => d.geo, 16, _dm, d.color); }

@@ -150,6 +150,8 @@ class Batch {
       const pa = parts[4].geo.attributes.position.array;
       let minY = 0; for (let k = 1; k < pa.length; k += 3) minY = Math.min(minY, pa[k]);
       this.handY = minY * 0.84;
+      const sh = parts[6].geo.attributes.position.array; let fy = 0; for (let k = 1; k < sh.length; k += 3) fy = Math.min(fy, sh[k]);
+      this.footY = fy || -0.45; // the sole
     }
     this.world = parts.map(() => new THREE.Matrix4());
     scene.add(this.mesh);
@@ -293,6 +295,8 @@ function writePose(b, c, row) {
   _p.set(c.x + pose.rootX, c.y + pose.rootY, c.z + pose.rootZ);
   _m.compose(_p, _q, _s);
   computeAngles(c, pose);
+  const ik = pose.ik && pose.ik.f >= G.frame - 1 ? pose.ik : null; // hands and feet with somewhere to be (seating.js)
+  if (ik) { POSE[0] = ik.stand ? POSE[0] + ik.lean : ik.lean; if (!ik.stand && !pose.aim) { POSE[1] = ik.twist; POSE[2] = ik.roll; } }
   for (let i = 0; i < b.parents.length; i++) {
     const par = b.parents[i];
     _e.set(POSE[i * 3], POSE[i * 3 + 1], POSE[i * 3 + 2], 'YXZ');
@@ -300,8 +304,38 @@ function writePose(b, c, row) {
     const o = b.offsets[i];
     _r.elements[12] = o.x; _r.elements[13] = o.y; _r.elements[14] = o.z;
     b.world[i].multiplyMatrices(par >= 0 ? b.world[par] : _m, _r);
-    if (row >= 0) writeRow(b, row, i);
+    if (row >= 0 && !ik) writeRow(b, row, i);
   }
+  if (!ik) return;
+  if (b.parents.length >= 9) {
+    if (ik.fL.w > 0) solveLimb(b, 5, 6, ik.fL, 0, -b.footY, 1, 0.16);
+    if (ik.fR.w > 0) solveLimb(b, 7, 8, ik.fR, 0, -b.footY, 1, -0.16);
+    if (ik.hL.w > 0) solveLimb(b, 1, 2, ik.hL, 0, -b.handY, -1, 0.22);
+    if (ik.hR.w > 0) solveLimb(b, 3, 4, ik.hR, 0, -b.handY, -1, -0.22);
+  }
+  if (row >= 0) for (let i = 0; i < b.parents.length; i++) writeRow(b, row, i);
+}
+
+// two-bone reach: turn an upper and a lower limb so its end is at t (x, y, z in the world, w = how strongly).
+// bend 1: a knee (points forward and up), -1: an elbow (points back and down). side = how far it leans outwards.
+const _a = new THREE.Vector3(), _bV = new THREE.Vector3(), _t = new THREE.Vector3(), _D = new THREE.Vector3(), _P = new THREE.Vector3(), _hx = new THREE.Vector3(), _hz = new THREE.Vector3(), _dn = new THREE.Vector3(), _k = new THREE.Vector3(), _sq = new THREE.Quaternion();
+function solveLimb(b, up, lo, t, _x, l2, bend, side) {
+  const U = b.world[up], Lw = b.world[lo], re = _m.elements; _a.setFromMatrixPosition(U); _bV.setFromMatrixPosition(Lw);
+  const l1 = Math.max(0.05, _a.distanceTo(_bV)); _k.set(0, -l2, 0).applyMatrix4(Lw); // where the animation has the end now
+  _t.set(t.x, t.y, t.z); if (t.w < 1) _t.lerp(_k, 1 - t.w);
+  _D.subVectors(_t, _a); let d = _D.length(); if (d < 1e-4) return; _D.multiplyScalar(1 / d); d = Math.min(l1 + l2 - 0.004, Math.max(Math.abs(l1 - l2) + 0.02, d));
+  // the pole: turn the limb from hanging straight down to where it points by the shortest way, so it never twists in
+  // its socket, and see where the knee's front (or the elbow's back) ends up; a touch outwards on top
+  const re2 = bend > 0 ? re : b.world[0].elements, z = bend > 0 ? 1 : -1; _k.set(-re2[4], -re2[5], -re2[6]); _sq.setFromUnitVectors(_k, _D);
+  _P.set(re2[8] * z + re2[0] * side, re2[9] * z + re2[1] * side, re2[10] * z + re2[2] * side).applyQuaternion(_sq);
+  _P.addScaledVector(_D, -_P.dot(_D)); if (_P.lengthSq() < 1e-6) return; _P.normalize();
+  const x = (l1 * l1 + d * d - l2 * l2) / (2 * d), h = Math.sqrt(Math.max(0, l1 * l1 - x * x));
+  if (bend > 0) _hx.crossVectors(_P, _D); else _hx.crossVectors(_D, _P);
+  _k.copy(_a).addScaledVector(_D, x).addScaledVector(_P, h);                     // the knee or elbow
+  _t.copy(_a).addScaledVector(_D, d);
+  _dn.subVectors(_a, _k).normalize(); _hz.crossVectors(_hx, _dn); U.makeBasis(_hx, _dn, _hz); U.setPosition(_a);
+  const o = b.offsets[lo]; _k.set(o.x, o.y, o.z).applyMatrix4(U);
+  _dn.subVectors(_k, _t).normalize(); _hz.crossVectors(_hx, _dn).normalize(); Lw.makeBasis(_hx, _dn, _hz); Lw.setPosition(_k);
 }
 
 // angles: [x, y, z] per part. Arms hang down in the rest pose. Negative x swings limbs forward.

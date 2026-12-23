@@ -364,8 +364,21 @@ const FOG_FRAG = /* glsl */`
     float ff = smoothstep(fogNear, fogFar, vFogDepth);
     float hz = (1.0 - exp(-fl * uHaze)) * (1.0 - uIndoor);
     vec3 fc = uFogOwn > 0.5 ? fogColor : skyBase(vec3(fd.x, max(fd.y, 0.015), fd.z));
+  #ifdef SEE_THROUGH
+    hz *= 0.3;
+  #endif
     myRefl *= 1.0 - ff;
     gl_FragColor.rgb = mix(gl_FragColor.rgb, fc, max(ff, hz));
+  }
+#endif
+#ifdef SEE_THROUGH
+  {
+    float fz = 1.0 - clamp(abs(dot(normalize(cameraPosition - vMyWorld), normalize(vMyWN))), 0.0, 1.0);
+    float tint = mix(0.7, 0.2, clamp(dot(vCol.rgb, vec3(9.0)), 0.0, 1.0));
+    gl_FragColor.a = clamp(max(tint, 0.1 + 0.75 * fz * fz * fz * fz), 0.0, 1.0);
+  #ifdef USE_FOG
+    gl_FragColor.a = max(gl_FragColor.a, smoothstep(fogNear, fogFar, vFogDepth));
+  #endif
   }
 #endif
 #ifdef GROUND_DETAIL
@@ -383,14 +396,14 @@ const NORMAL_FRAG = /* glsl */`
   }
   #endif
 `;
-function patchStandard(mat, { windows = false, ground = false, char = false, key = 'u', glassCut = false } = {}) {
+function patchStandard(mat, { windows = false, ground = false, char = false, key = 'u', glass = false } = {}) {
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uPaint = mat.userData.uPaint;
     for (const k of ['uNight', 'uTime', 'uWet', 'uRain', 'uIndoor', 'uSunDir', 'uHaze', 'uFogOwn', ...SKY_UNIFORMS]) shader.uniforms[k] = U[k];
     if (char) { shader.uniforms.uBones = mat.userData.uBones; shader.uniforms.uBoneSize = mat.userData.uBoneSize; shader.uniforms.uCharMap = mat.userData.uCharMap; shader.uniforms.uUseMap = mat.userData.uUseMap; }
     if (windows) shader.defines.WINDOWS = 1;
     if (ground) shader.defines.GROUND_DETAIL = 1;
-    if (glassCut) shader.defines.GLASS_CUT = 1;
+    if (glass) shader.defines.SEE_THROUGH = 1;
     let vs = shader.vertexShader;
     vs = vs.replace('#include <common>', '#include <common>\n' + ULTRA_VERT_PARS + (char ? CHAR_PARS : ''));
     vs = vs.replace('#include <color_vertex>', '#include <color_vertex>\n' + ULTRA_VERT_COLOR + (char ? CHAR_COLOR : ''));
@@ -402,7 +415,7 @@ function patchStandard(mat, { windows = false, ground = false, char = false, key
     shader.vertexShader = vs;
     let fs = shader.fragmentShader;
     fs = fs.replace('#include <common>', '#include <common>\n' + ULTRA_FRAG_PARS + 'uniform float uHaze; uniform float uFogOwn;\n' + (char ? 'uniform sampler2D uCharMap; uniform float uUseMap; varying vec2 vCUv;\n' : ''));
-    fs = fs.replace('#include <color_fragment>', '#include <color_fragment>\n' + ULTRA_FRAG_SURFACE + GLASS_CUT_FRAG
+    fs = fs.replace('#include <color_fragment>', '#include <color_fragment>\n' + ULTRA_FRAG_SURFACE
       + (char ? '\n  if (uUseMap > 0.5) { myAlb = pow(texture2D(uCharMap, vCUv).rgb, vec3(2.2)); myRough = 0.7; }' : '') + '\n  diffuseColor.rgb = myAlb;');
     fs = fs.replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n  roughnessFactor = myRough;');
     fs = fs.replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\n  metalnessFactor = myMetal;');
@@ -422,7 +435,7 @@ function patchStandard(mat, { windows = false, ground = false, char = false, key
     fs = fs.replace('#include <fog_fragment>', FOG_FRAG);
     shader.fragmentShader = fs;
   };
-  mat.customProgramCacheKey = () => 'ultra-' + key + (windows ? 'w' : '') + (ground ? 'g' : '') + (char ? 'c' : '') + (glassCut ? 'x' : '');
+  mat.customProgramCacheKey = () => 'ultra-' + key + (windows ? 'w' : '') + (ground ? 'g' : '') + (char ? 'c' : '') + (glass ? 'x' : '');
   return mat;
 }
 
@@ -455,23 +468,21 @@ const CHAR_BONE = /* glsl */`
 // skin stretched across joints (see jointBlend in characters.js)
 const CHAR_POS = 'vec3 transformed = mix((boneM * vec4(position, 1.0)).xyz, (boneM2 * vec4(aPos2, 1.0)).xyz, aW);';
 
-// car windows (flag 7): every other pixel is a hole, so the people inside show through (no sorting, no blending)
-const GLASS_CUT_FRAG = /* glsl */`
-  #ifdef GLASS_CUT
-  if (flag > 6.5 && flag < 7.5) {
-    if (mod(floor(gl_FragCoord.x) + floor(gl_FragCoord.y), 2.0) < 0.5) discard;
-    myAlb = mix(myAlb, vec3(0.32, 0.42, 0.52), 0.45); myRough = 0.06; myMetal = 0.6; // what's left reads as glass
-  }
-  #endif
-`;
-export function ultraLite({ windows = false, paint = null, side = THREE.FrontSide, physical = false, ground = false, glassCut = false } = {}) {
+// windows you look through: only the reflection is added, what's behind is tinted (more at a slant, more on dark glass)
+export function ultraGlass() {
+  const m = new THREE.MeshStandardMaterial({ roughness: 0.04, metalness: 0, transparent: true, depthWrite: false, blending: THREE.CustomBlending,
+    blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor });
+  m.userData.uPaint = { value: new THREE.Color(1, 1, 1) }; m.uniforms = { uPaint: m.userData.uPaint }; m.envMapIntensity = 1.25;
+  return patchStandard(m, { key: 'glass', glass: true });
+}
+export function ultraLite({ windows = false, paint = null, side = THREE.FrontSide, physical = false, ground = false } = {}) {
   const m = physical
     ? new THREE.MeshPhysicalMaterial({ roughness: 0.5, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.08, side })
     : new THREE.MeshStandardMaterial({ roughness: 0.8, metalness: 0, side });
   m.userData.uPaint = { value: paint || new THREE.Color(1, 1, 1) };
   m.uniforms = { uPaint: m.userData.uPaint }; // lets old code write material.uniforms.uPaint.value
   m.envMapIntensity = 1;
-  return patchStandard(m, { windows, ground, key: physical ? 'p' : 's', glassCut });
+  return patchStandard(m, { windows, ground, key: physical ? 'p' : 's' });
 }
 
 export function ultraChar(boneTex, w, h) {
@@ -1026,11 +1037,11 @@ export class UltraFX {
     geo.setAttribute('col', new THREE.BufferAttribute(new Uint8Array(12), 4, true));
     const inst = new THREE.InstancedMesh(geo, MAT.inst, 1); inst.setColorAt(0, new THREE.Color(1, 1, 1));
     const veh = new THREE.InstancedMesh(geo, MAT.veh, 1); veh.setColorAt(0, new THREE.Color(1, 1, 1));
-    const dent = new THREE.Mesh(geo, ultraLite({ paint: new THREE.Color(), physical: true }));
-    for (const m of [inst, veh, dent]) { m.castShadow = m.receiveShadow = true; m.frustumCulled = false; scene.add(m); }
+    const dent = new THREE.Mesh(geo, ultraLite({ paint: new THREE.Color(), physical: true })), gl = new THREE.InstancedMesh(geo, MAT.glass, 1);
+    for (const m of [inst, veh, dent, gl]) { m.castShadow = m !== gl; m.receiveShadow = true; m.frustumCulled = false; scene.add(m); }
     for (const on of [true, false]) { for (const l of this.lamps) l.visible = on; r.compile(scene, cam); }
-    for (const m of [inst, veh, dent]) scene.remove(m);
-    dent.material.dispose(); inst.dispose(); veh.dispose(); geo.dispose();
+    for (const m of [inst, veh, dent, gl]) scene.remove(m);
+    dent.material.dispose(); inst.dispose(); veh.dispose(); gl.dispose(); geo.dispose();
   }
 
   pass(mat, target) {

@@ -269,7 +269,8 @@ export class NPCs {
   onCarjack(v, drv) {
     drv.hidden = false;
     const [x, z] = v.doorPos(1);
-    drv.x = x; drv.z = z; drv.y = v.y; drv.vehicle = null;
+    if (v.kind !== 'car' || Math.hypot(drv.x - x, drv.z - z) > 1.4) { drv.x = x; drv.z = z; } // (dragged out: already beside the car)
+    drv.y = v.y; drv.vehicle = null; drv.pose.rootPitch = drv.pose.rootRoll = 0;
     drv.pose.state = 'stand';
     drv.knock(Math.cos(v.yaw) * 3, -Math.sin(v.yaw) * 3, 1.3);
     if (!drv.isCop) drv.brain = new PedBrain(drv, v.brainEdge || G.map.nearestRoad(x, z).edge, true, 0);
