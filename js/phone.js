@@ -425,7 +425,6 @@ export class Phone {
         else if (k === 'bheli') { const i = arg.lastIndexOf(':'); G.bases.deliverHeli(arg.slice(0, i), +arg.slice(i + 1)); msg = 'The pilot is spooling it up. Look up in a minute or two.'; }
         else if (k === 'boat') msg = C.deliverBoat(arg);
         else if (k === 'plane') msg = C.deliverPlane(arg);
-        else if (k === 'pickup') msg = (G.fences.requestPickup(true) || []).join(' ');
         this.cgMsg = msg; bus.emit('sound', 'ui'); this.render(); break;
       }
       case 'track': this.trackOrder = null; this._from = b; this.go('track'); break;

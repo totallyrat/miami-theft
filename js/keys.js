@@ -12,7 +12,7 @@ const GRASS = [0x6f9a4e, 0x739d50, 0x6a964b, 0x78a055], SAND = 0xeedcaa, ASPH = 
 const PASTEL = [0xf6c6c6, 0xbfe3d8, 0xfbe3a8, 0xc9d8f2, 0xf3d2e8, 0xd9efc0, 0xffffff, 0xf7d9b5, 0xa9dbe6];
 const ROOF = [0xdfe3e6, 0xc9ced3, 0xb8bec5], TRIM = 0xffffff, WOOD = 0x9a7550, PLANK = 0xb59068;
 const inR = (r, x, z, m = 0) => x > r.x0 - m && x < r.x1 + m && z > r.z0 - m && z < r.z1 + m;
-// Lou's Bait & Ice (Marathon): a fence works out of its back room (fences.js)
+// Lou's Bait & Ice (Marathon)
 export const LOUS = { x: -1420, z: 3468, w: 16, d: 12, door: [-1420, 3461.4] };
 
 export function buildKeys(city) {

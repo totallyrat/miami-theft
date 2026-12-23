@@ -842,7 +842,7 @@ export class Bases {
   swapMenu(B, v) {
     const list = this.myPlanes(B);
     G.ui.dialog(`<h2>🛩️ The hangar is full</h2><p class="muted">Two bays for your own planes, and both are taken. Let one go to make room for the ${escapeHtml(v.def.name)}:</p>
-      <div class="hb-row">${list.map((r, i) => `<button class="hb-o" data-p="${i}"><b>${escapeHtml(VEH[r.type] ? VEH[r.type].name : r.type)}</b><small>Gone for good</small></button>`).join('')}</div>`, (root) => {
+      <div class="pick-g">${list.map((r, i) => `<button class="pick-o" data-p="${i}"><b>${escapeHtml(VEH[r.type] ? VEH[r.type].name : r.type)}</b><small>Gone for good</small></button>`).join('')}</div>`, (root) => {
       root.querySelectorAll('[data-p]').forEach((b) => b.addEventListener('click', () => {
         const rec = list[+b.dataset.p];
         G.ui.closeDialog();
@@ -919,7 +919,7 @@ export class Bases {
   tunnelMenu(B) {
     const list = this.stops();
     G.ui.dialog(`<h2>🚇 Service tunnels</h2><p class="muted">The cart takes you to a maintenance hatch somewhere in the city. One way only: there's no way back down from there.</p>
-      <div class="hb-row">${list.map((s, i) => `<button class="hb-o" data-t="${i}"><b>${escapeHtml(s.name)}</b><small>${(dist(B.x, B.z, s.x, s.z) / 1000).toFixed(1)} km from the base</small></button>`).join('')}</div>`, (root) => {
+      <div class="pick-g">${list.map((s, i) => `<button class="pick-o" data-t="${i}"><b>${escapeHtml(s.name)}</b><small>${(dist(B.x, B.z, s.x, s.z) / 1000).toFixed(1)} km from the base</small></button>`).join('')}</div>`, (root) => {
       root.querySelectorAll('[data-t]').forEach((b) => b.addEventListener('click', () => { G.ui.closeDialog(); this.tunnel(B, list[+b.dataset.t]); }));
     }, true);
   }

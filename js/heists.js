@@ -17,6 +17,7 @@ import { MAT } from './render.js';
 import { WAREHOUSES } from './map.js';
 import { LEVELS, levelAt, buildBOH, showLevel } from './casinobh.js';
 import { HeistLobby } from './lobby.js';
+import { openHeistBoard } from './heistboard.js';
 import { GLEVELS, buildGovBH, showGovLevel } from './govbh.js';
 
 const TEAM_LIVES = 3;
@@ -217,65 +218,7 @@ export class Heists {
   }
 
   // ================================================================ the planning board
-  openBoard(w, kinds = ['casino', 'spree']) {
-    const st = this.plan || (this.plan = { kind: 'casino', approach: 'stealth', crew: 'solo', lineup: 'pros' });
-    if (!kinds.includes(st.kind)) st.kind = kinds[0];
-    const M = G.milops, mil = () => st.kind === 'mil', ai = () => st.kind === 'ai', ofc = () => OFFICE_JOBS.includes(st.kind), IR = G.islandRaid, SV = G.secVan, port = !!G.save.data.port;
-    if (!st.entry || (st.entry === 'sub' && !port)) st.entry = port ? 'sub' : 'boat';
-    if (ofc() && st.crew === 'bots') st.crew = 'solo';
-    const net = G.net && G.net.connected, others = net ? G.net.remoteList() : [];
-    const why = G.police.stars > 0 ? 'Lose the cops first' : G.missions && G.missions.active ? 'Finish your job first' : (G.races && G.races.active) || (G.airRaces && G.airRaces.active) ? 'You are in a race' : null;
-    const opt = (key, val, label, sub, dis) => `<button class="hb-o${st[key] === val ? ' on' : ''}" data-k="${key}" data-v="${val}" ${dis ? 'disabled' : ''}><b>${label}</b><small>${sub}</small></button>`;
-    const L = LINEUPS.find((x) => x.id === st.lineup);
-    const render = () => `<h2>🗂️ ${escapeHtml(w.name)} · Heist board</h2>
-      <div class="hb-sec">The job</div><div class="hb-row">
-        ${kinds.includes('casino') ? opt('kind', 'casino', '🎰 The Flamingo Casino', 'The vault, two floors under the delivery garage. Up to ~$1M in cash, gold and diamonds.') : ''}
-        ${kinds.includes('spree') ? opt('kind', 'spree', '🛒 Store Spree', `Hit ${SPREE_N} stores in a row, then get back here. Quick money, plenty of heat.`) : ''}
-        ${kinds.includes('gov') ? opt('kind', 'gov', '🏛 The Government Raid', 'The vault under the Government Tower: gold, bearer bonds, classified drives. Up to ~$3M and $600k bags. Harder security, and your fake IDs only get you past the lobby.') : ''}
-        ${kinds.includes('mil') && M ? opt('kind', 'mil', `🎖️ Military Ops · ${escapeHtml(M.boardTitle())}`, escapeHtml(M.boardText())) : ''}
-        ${kinds.includes('ai') && G.aitakedown ? opt('kind', 'ai', '🤖 The AI Takedown', escapeHtml(G.aitakedown.boardText())) : ''}
-        ${kinds.includes('island') && IR ? opt('kind', 'island', '🏝 The Island Raid', escapeHtml(IR.boardText())) : ''}
-        ${kinds.includes('van') && SV ? opt('kind', 'van', '🚚 Security Van Takedown', escapeHtml(SV.boardText())) : ''}</div>
-      ${st.kind === 'island' ? `<div class="hb-sec">Approach</div><div class="hb-row">
-        ${opt('approach', 'stealth', '🤫 Stealthy', 'Guards with vision cones, two searchlight towers, takedowns from behind. Get seen, fire a gun or leave a body where they find it and the whole island goes loud.')}
-        ${opt('approach', 'loud', '💥 Loud', 'Marisol sends up a rifle, ammo and a vest. Fight up from the beach, burn through the vault door with a thermal charge, hold the corridor.')}</div>
-      <div class="hb-sec">Way in</div><div class="hb-row">
-        ${opt('entry', 'sub', '🌊 The Moray', port ? 'From Cutler Point Port: the submarine drops you in the sea grotto on the west side. Nobody guards it, and she waits for you there.' : 'Buy Cutler Point Port (Estates → Offices) to use the submarine.', !port)}
-        ${opt('entry', 'boat', '🛥️ The supply boat', "Overalls on, ride in with the crates from the Port of Miami. Outside, the guards barely look at the help.")}
-        ${opt('entry', 'heli', '🚁 Helicopter', 'Marisol sends one to you. Fly out and land on the south beach: rotors near the house wake everybody up.')}</div>` : ''}
-      ${st.kind === 'casino' ? `<div class="hb-sec">Approach</div><div class="hb-row">
-        ${opt('approach', 'stealth', '🤫 Stealthy', 'Staff uniforms + a QuickBuck van. In through the delivery garage, past three security checks. Don\'t run, keep your gun away, stand on the pads.')}
-        ${opt('approach', 'loud', '💥 Loud', 'Rifles and shotguns from the lockers. In the front door, shoot your way down to the vault. Expect the whole Miami PD.')}</div>` : ''}
-      ${st.kind === 'gov' ? `<div class="hb-sec">Approach</div><div class="hb-row">
-        ${opt('approach', 'stealth', '🕴️ Stealthy', 'Suits, fake IDs for the lobby check, a black SUV. Past that you have no clearance: unscrew vents, pick the fire door, time the lasers, stay out of sight. Your way.')}
-        ${opt('approach', 'loud', '💥 Loud', 'Gear from the base lockers, in the front door. Three floors of armed security and SWAT when the vault clock runs out.')}</div>` : ''}
-      ${ofc() ? `<div class="hb-sec">Crew</div><div class="hb-row">
-        ${opt('crew', 'solo', '🙋 Solo', st.kind === 'island' ? 'Just you against the island.' : 'Just you and the truck.')}
-        ${opt('crew', 'online', '🌐 Online crew', net ? `Up to 4: opens a lobby, invite anyone in your session (${others.length} online). Everyone gets their own take.` : 'Host or join a game first (Phone → Online).', !net)}</div>` : ai() ? `<div class="hb-sec">Crew</div><div class="hb-row"><button class="hb-o on" disabled><b>🙋 Solo only</b><small>LUMEN listens to every phone in Miami. A crew is a crowd, and a crowd is easy to find. This one is just you, and it only happens once.</small></button></div>` : `<div class="hb-sec">Crew</div><div class="hb-row">
-        ${opt('crew', 'solo', '🙋 Solo', mil() ? 'Just you and whatever the Colonel needs done.' : 'No setup. You carry one bag and work the two vault consoles yourself with a sync relay.')}
-        ${mil() ? '' : opt('crew', 'bots', '🧑‍🤝‍🧑 Bot crew', 'Pick a line-up, then pick everyone up around town first. They carry bags too (and take a cut).')}
-        ${opt('crew', 'online', '🌐 Online crew', net ? `Opens a lobby: invite anyone in your session (${others.length} online), they don't need to own anything. No roles: everyone does everything.` : 'Host or join a game first (Phone → Online).', !net)}</div>`}
-      ${st.crew === 'bots' && !mil() && !ai() && !ofc() ? `<div class="hb-row">${LINEUPS.map((l) => opt('lineup', l.id, `${l.icon} ${l.name}`, `${l.members.map((m) => m.name).join(', ')} · ${Math.round(l.cut * 100)}% each · ${escapeHtml(l.desc)}`)).join('')}</div>` : ''}
-      ${why ? `<p class="ar-why">⚠ ${escapeHtml(why)}</p>` : ''}
-      <div class="row"><button class="primary" id="hbgo" ${why ? 'disabled' : ''}>Start: ${mil() && M ? `Military Ops · ${escapeHtml(M.boardTitle())}` : escapeHtml(JOBS[st.kind])}${st.kind === 'casino' || st.kind === 'island' ? ` (${st.approach === 'loud' ? 'Loud' : 'Stealthy'})` : ''}</button></div>`;
-    const mount = (root) => {
-      root.querySelectorAll('.hb-o').forEach((b) => b.addEventListener('click', () => { st[b.dataset.k] = b.dataset.v; G.ui.dialog(render(), mount, true); }));
-      const go = root.querySelector('#hbgo');
-      if (go) go.addEventListener('click', () => {
-        G.ui.closeDialog();
-        if (mil() && st.crew === 'bots') st.crew = 'solo';
-        const plan = Object.assign({}, st);
-        if (mil() && M) plan.ch = M.chapter;
-        if (ai()) plan.crew = 'solo';
-        if (ofc() && plan.crew === 'bots') plan.crew = 'solo';
-        if (plan.kind === 'island') { plan.port = port; if (plan.entry === 'sub' && !port) plan.entry = 'boat'; }
-        if (plan.kind === 'van' && SV) { plan.route = SV.pickRoute(); plan.take = SV.rollTake(); }
-        if (plan.crew === 'online') this.hostLobby(w, plan); else this.start(w, plan);
-      });
-    };
-    void L;
-    G.ui.dialog(render(), mount, true);
-  }
+  openBoard(w, kinds = ['casino', 'spree']) { openHeistBoard(this, w, kinds, { LINEUPS, OFFICE_JOBS, JOBS }); }
   confirmCancel() {
     G.ui.dialog(`<h2>🗂️ Call it off?</h2><p class="muted">Cancel ${escapeHtml(JOBS[this.job.kind])}? Nobody gets paid.</p><div class="row"><button class="primary" id="hcx">Cancel the job</button><button data-close>Keep going</button></div>`, (r) => {
       r.querySelector('#hcx').addEventListener('click', () => { G.ui.closeDialog(); this.fail('Job cancelled', true); });

@@ -4,6 +4,7 @@ import { G, clamp, lerp, smooth, angWrap, angDiff, bus, fmtMoney, rand } from '.
 import { Character } from './characters.js';
 import { WEAPONS } from './weapons.js';
 import { VEH } from './vehicles.js';
+import { toggleHat } from './clothes.js';
 import { Boarding, mount, climb, grab, reach, standAt, stepAt, sit } from './seating.js';
 
 const _v = new THREE.Vector3(), _d = new THREE.Vector3(), _hand = new THREE.Vector3();
@@ -44,7 +45,7 @@ export class Player {
   applyLook(look) {
     const c = this.char;
     c.setModel(look.model || 'male');
-    c.paint = look.shirt || [1, 0.3, 0.55]; c.paint2 = look.pants || [0.2, 0.3, 0.55]; c.skin = look.skin || [0.93, 0.74, 0.58];
+    c.paint = look.shirt || [1, 0.3, 0.55]; c.paint2 = look.pants || [0.2, 0.3, 0.55]; c.skin = look.skin || [0.93, 0.74, 0.58]; c.hat = look.hat || null;
   }
 
   get vehicle() { return this.char.vehicle; }
@@ -124,6 +125,7 @@ export class Player {
     if (G.ride && G.ride.active) { G.ride.update(dt, input); return; } // a passenger in a friend's car
     if (this.trans) { this.updateTransition(dt); this.char.weapon = null; return; }
     if (this.activity && !c.vehicle) { this.updateActivity(dt, input); return; }
+    if (input.pressed.hat && !(G.heists && G.heists.job && G.heists.job.disguised)) toggleHat();
     if (input.pressed.camera) this.camMode = (this.camMode + 1) % 3;
     // switching weapons works mid-drive too (cars and bikes); on a bike / plane / lowrider the gamepad bumpers lean
     // instead, so there it's the D-pad, Q / X, the mouse wheel or the bar

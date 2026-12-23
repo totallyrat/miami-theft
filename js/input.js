@@ -6,7 +6,7 @@ const KEYMAP = {
   KeyW: 'up', ArrowUp: 'up', KeyS: 'down', ArrowDown: 'down', KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right',
   Space: 'jump', ShiftLeft: 'sprint', ShiftRight: 'sprint', KeyF: 'enter', Enter: 'enter', KeyE: 'use', KeyR: 'reload',
   KeyH: 'horn', Tab: 'phone', KeyP: 'phone', KeyM: 'map', Escape: 'menu', KeyV: 'camera', KeyQ: 'prevWeapon', KeyX: 'nextWeapon',
-  KeyC: 'lookBack', KeyT: 'chat', KeyG: 'gear',
+  KeyC: 'lookBack', KeyT: 'chat', KeyG: 'gear', KeyB: 'hat',
 };
 
 export class Input {

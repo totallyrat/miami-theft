@@ -316,13 +316,12 @@ export const SCREENS = {
     if (!C || !H) return `<div class="cg-lock"><div class="cg-bell">${ICONS.concierge}</div><h1>By lease only</h1><p>Lease an office in Estates and the Concierge is yours: your garage brought round, the helicopter, a car and driver, your boats and aircraft, and a discreet courier for anything hot.</p>${btn('See offices', 'app', 'homes', 'wide')}</div>`;
     const hr = G.R.hour, greet = hr < 5 || hr >= 18 ? 'Good evening' : hr < 12 ? 'Good morning' : 'Good afternoon';
     const row = (lead, t, s, v, b, dis) => li({ lead, t, s, end: btn(b, 'cg', v, 'sm q', dis ? 'disabled' : '') }), group = (t, rows, e) => sec(t) + (rows.length ? `<div class="ls">${rows.join('')}</div>` : `<p class="note">${e}</p>`);
-    const cars = d.garage.filter((r) => r.loc === 'off:' + H.id && VEH[r.type]), F = C.nearestField(), g = C.goods(), gold = '#4a3a1c';
+    const cars = d.garage.filter((r) => r.loc === 'off:' + H.id && VEH[r.type]), F = C.nearestField(), gold = '#4a3a1c';
     let h = `<div class="cg-hero"><small>${E(H.name)}</small><h1>${greet}, ${E(d.name || 'boss')}.</h1><p>How may we help?</p></div>${this.cgMsg ? `<div class="cg-msg">${E(this.cgMsg)}</div>` : ''}`;
     h += group('Your office garage', cars.map((r) => row(ride(r.type, r.paint, VEH[r.type].kind), VEH[r.type].name, r.out ? 'Out with you' : 'Brought round, on the house', 'car:' + r.id, 'Bring', r.out)), 'Park a car in the office garage and we bring it round.');
     h += group('Travel', [row(sq('car', gold), 'Car service', 'A driver in a black limo', 'service', 'Call'), row(sq('heli', gold), 'Office helicopter', 'Lands next to you, or on your roof', 'heli', 'Send'), ...C.helis().map((x) => row(sq('heli', gold), x.name, `${x.where} hangar`, 'bheli:' + x.key, 'Send'))]);
     h += group('Boats, to the nearest shore', C.boats().map((b) => row(sq('boat', gold), b.name, b.where, 'boat:' + b.key, 'Bring')), 'No boats yet. Reel Deal in Islamorada sells them.');
     h += group(`Aircraft, to ${F ? E(F.name) : 'the nearest airfield'}`, C.planes().map((p) => row(sq('plane', gold), p.name, p.where + (p.out ? ' · in the air' : ''), 'plane:' + p.key, 'Fly in', p.out)), 'No aircraft yet. Buy a hangar at MIA, or add one to a base.');
-    h += sec('Discreet pickup') + (g ? `<div class="ls">${li({ lead: sq('box', gold), t: [g.h.cash ? `${fmtMoney(g.h.cash)} marked bills` : '', g.h.jewels ? `${fmtMoney(g.h.jewels)} jewelry` : ''].filter(Boolean).join(' · '), s: `About ${fmtMoney(g.quote)} to you after our 20%`, end: btn('Send', 'cg', 'pickup', 'sm q') })}</div>` : '<p class="note">Nothing hot on you. We collect marked bills and jewelry for a 20% cut.</p>');
     return h;
   },
 

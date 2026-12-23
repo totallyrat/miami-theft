@@ -125,12 +125,6 @@ body.cutscene #hud > *:not(#toasts):not(#bigtext):not(#tags), body.cutscene #tou
 #heisthud .hh-s i b, #isleHud .hh-s i b, #vanHud .hh-s i b, #bunkerHud .hh-s i b, #eotrHud .hh-s i b { display: block; height: 100%; background: #ffd23f; }
 #heisthud .hh-c i b, #isleHud .hh-c i b, #vanHud .hh-c i b, #bunkerHud .hh-c i b, #eotrHud .hh-c i b { display: block; height: 100%; background: #3dff8b; }
 #heisthud .hh-s small, #isleHud .hh-s small, #vanHud .hh-s small, #bunkerHud .hh-s small, #eotrHud .hh-s small { width: 100%; color: #ffb3b3; }
-.hb-sec { margin: 12px 0 6px; font-size: 11px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; opacity: 0.7; }
-.hb-row { display: flex; gap: 8px; flex-wrap: wrap; }
-.hb-o { flex: 1 1 180px; text-align: left; border: 1px solid rgba(255, 255, 255, 0.15); background: rgba(255, 255, 255, 0.05); color: inherit; border-radius: 0; padding: 9px 10px; cursor: pointer; }
-.hb-o b { display: block; font-size: 14px; } .hb-o small { display: block; opacity: 0.75; margin-top: 3px; line-height: 1.3; }
-.hb-o.on { border-color: #ff2fa0; background: rgba(255, 47, 160, 0.16); }
-.hb-o:disabled { opacity: 0.4; cursor: default; }
 
 /* ---------- Admin cheats (tap the phone's dynamic island 10 times) */
 .adm-tabs { display: flex; gap: 6px; flex-wrap: wrap; margin: 6px 0 10px; }
@@ -211,9 +205,6 @@ body.scope::before { content: ''; position: fixed; left: 50%; top: 50%; width: 5
 #metroHud b { color: #ffb36b; }
 
 /* ---------- hot goods (marked cash / jewels waiting for a fence) */
-#hot { display: block; font-size: clamp(12px, 1.8vw, 15px); font-weight: 700; color: #ffb347; text-shadow: -1px -1px 0 #000, 1px -1px 0 #000, -1px 1px 0 #000, 1px 1px 0 #000; letter-spacing: 0.5px; margin-top: 2px; }
-#hot:empty { display: none; }
-#hot span + span { margin-left: 10px; }
 
 /* ---------- Keys shops: Reel Deal Tackle & Doubloon Dive */
 .kshop { margin: -18px -20px; }
@@ -233,7 +224,6 @@ body.scope::before { content: ''; position: fixed; left: 50%; top: 50%; width: 5
 .kitem.own { border-color: rgba(133, 255, 158, 0.45); background: rgba(133, 255, 158, 0.07); }
 .kitem button { flex: none; }
 .stars { color: #ffd23f; letter-spacing: 1px; font-size: 12px; }
-.fquote { margin: 10px 0 0; padding: 10px 12px; border-left: 3px solid #ffd23f; background: rgba(255, 210, 63, 0.08); font-style: italic; font-size: 13px; }
 
 /* ---------- fishing overlay */
 #fishui { position: fixed; left: 50%; bottom: calc(86px + var(--sab)); transform: translateX(-50%); width: min(420px, 92vw); z-index: 18; background: rgba(6, 22, 34, 0.82); border: 1px solid rgba(120, 200, 255, 0.3); border-radius: 18px; padding: 12px 14px; color: #fff; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45); user-select: none; -webkit-user-select: none; touch-action: none; }

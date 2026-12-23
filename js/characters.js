@@ -2,6 +2,7 @@
 // All characters of one model are drawn in ONE draw call. Each body part's matrix is written into a
 // small float texture and the vertex shader picks it up ("rigid skinning"). No skeletons, no skinning cost.
 import * as THREE from './three.js';
+import { hatGeo, hatOf } from './hats.js';
 import { G, clamp, lerp, angWrap, smooth } from './game.js';
 import { MODELS, GeoBuilder, F } from './models.js';
 import { MAT } from './render.js';
@@ -68,6 +69,21 @@ class WeaponRenderer {
     _wt.makeTranslation(0, handY, id === 'phone' ? 0.06 : 0.03);
     _wm.multiplyMatrices(forearm, _wt).multiply(id === 'phone' ? _wPhone : _wr);
     m.setMatrixAt(m.count++, _wm);
+  }
+  end() { for (const k in this.meshes) { const m = this.meshes[k]; m.visible = m.count > 0; if (m.count) m.instanceMatrix.needsUpdate = true; } }
+}
+
+// headwear: one instanced mesh per hat, sat on the head of whatever model is wearing it (hats.js)
+const _hm = new THREE.Matrix4(), _hs = new THREE.Matrix4();
+class HatRenderer {
+  constructor(scene) { this.scene = scene; this.meshes = {}; }
+  begin() { for (const k in this.meshes) this.meshes[k].count = 0; }
+  push(id, b) {
+    let m = this.meshes[id];
+    if (!m) { if (!hatOf(id)) return; m = this.meshes[id] = new THREE.InstancedMesh(hatGeo(id), MAT.inst, 32); m.frustumCulled = false; m.count = 0; m.castShadow = !!(G.R && G.R.ultra); m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); this.scene.add(m); }
+    if (m.count >= 32) return;
+    const h = b.head; _hs.makeScale(h.r, h.r, h.r * 1.08).setPosition(h.x, h.y, h.z);
+    m.setMatrixAt(m.count++, _hm.multiplyMatrices(b.world[0], _hs));
   }
   end() { for (const k in this.meshes) { const m = this.meshes[k]; m.visible = m.count > 0; if (m.count) m.instanceMatrix.needsUpdate = true; } }
 }
@@ -154,6 +170,11 @@ class Batch {
       const sh = parts[6].geo.attributes.position.array; let fy = 0; for (let k = 1; k < sh.length; k += 3) fy = Math.min(fy, sh[k]);
       this.footY = fy || -0.45; // the sole
     }
+    { // the head: the top of the first part, and how wide it is around the temples
+      const p = parts[0].geo.attributes.position.array; let top = -9; for (let k = 1; k < p.length; k += 3) top = Math.max(top, p[k]);
+      let x0 = 9, x1 = -9, z0 = 9, z1 = -9; for (let k = 0; k < p.length; k += 3) if (p[k + 1] > top - 0.13 && p[k + 1] < top - 0.05) { x0 = Math.min(x0, p[k]); x1 = Math.max(x1, p[k]); z0 = Math.min(z0, p[k + 2]); z1 = Math.max(z1, p[k + 2]); }
+      this.head = { x: (x0 + x1) / 2 || 0, y: top + 0.004, z: (z0 + z1) / 2 || 0, r: Math.min(0.135, Math.max(0.085, Math.max(x1 - x0, (z1 - z0) * 0.86) / 2 + 0.004)) };
+    }
     this.world = parts.map(() => new THREE.Matrix4());
     scene.add(this.mesh);
   }
@@ -226,6 +247,8 @@ export class CharRenderer {
     for (const k in this.batches) this.batches[k].count = 0;
     if (!this.weapons) this.weapons = new WeaponRenderer(this.scene);
     this.weapons.begin();
+    if (!this.hats) this.hats = new HatRenderer(this.scene);
+    this.hats.begin();
     this.pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     this.frustum.setFromProjectionMatrix(this.pm);
     this.cam = camera.position;
@@ -246,6 +269,7 @@ export class CharRenderer {
     const wid = c._wShown || null;
     if (wid && this.weapons && (!c.vehicle || c.pose.aim)) this.weapons.push(wid, b.world[4], b.handY); // (drive-bys: out of the window)
     if (c.pose.phoneOut && this.weapons && !c.vehicle) this.weapons.push('phone', b.world[2], b.handY);
+    if (c.hat && !(c.isPlayer && G.player.firstPerson)) this.hats.push(c.hat, b);
     const p = c.paint, p2 = c.paint2, sk = c.skin;
     if (p) { b.paint.array[i * 3] = p[0]; b.paint.array[i * 3 + 1] = p[1]; b.paint.array[i * 3 + 2] = p[2]; }
     if (p2) { b.paint2.array[i * 3] = p2[0]; b.paint2.array[i * 3 + 1] = p2[1]; b.paint2.array[i * 3 + 2] = p2[2]; }
@@ -253,6 +277,7 @@ export class CharRenderer {
   }
   end() {
     if (this.weapons) this.weapons.end();
+    if (this.hats) this.hats.end();
     for (const k in this.batches) {
       const b = this.batches[k];
       b.geo.instanceCount = b.count;
@@ -708,7 +733,7 @@ export function randomPedLook() {
   const pants = [[0.2, 0.3, 0.55], [0.15, 0.15, 0.17], [0.75, 0.68, 0.5], [0.9, 0.9, 0.88], [0.4, 0.25, 0.15], [0.95, 0.45, 0.6]];
   const skins = [[1, 0.86, 0.72], [0.93, 0.74, 0.58], [0.78, 0.56, 0.4], [0.55, 0.37, 0.25], [0.4, 0.27, 0.18]];
   const P = (a) => a[(Math.random() * a.length) | 0];
-  return { paint: P(shirts), paint2: P(pants), skin: P(skins), model: P(MODELS.cit01 ? CITIZENS : ['pedA', 'pedB', 'pedC', 'pedD']) };
+  return { paint: P(shirts), paint2: P(pants), skin: P(skins), model: P(MODELS.cit01 ? CITIZENS : ['pedA', 'pedB', 'pedC', 'pedD']), hat: Math.random() < 0.13 ? P(['cap', 'capb', 'trucker', 'bucket', 'panama', 'sun', 'beanie']) : null };
 }
 // a Fuera Streets local: mostly San Fuerarara, some regular people
 export function fueraLook() {

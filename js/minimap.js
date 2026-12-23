@@ -1,5 +1,6 @@
 // Minimap (top-left, rotates with the camera), the sat-nav banner under it, and the fullscreen Maps app: filters on
 // the left (every place has a category and a type), place cards with Go, and turn-by-turn directions.
+import { precinctMask } from './precincts.js';
 import { G, clamp, dist, bus, escapeHtml } from './game.js';
 import { WORLD, AIRPORT } from './map.js';
 import { railPath, stationName } from './metro.js';
@@ -36,7 +37,6 @@ const SUBS = {
   hospital: ['city', 'Hospital', '✚', '#e03131'], police: ['city', 'Police', '👮', '#1c3fa8'], metro: ['city', 'Metrorail', '🚇', '#ff8a2a'], airport: ['city', 'Airport', '✈'],
   ports: ['city', 'Ports', '⚓'], govtower: ['city', 'Government Tower', '🏛'], other: ['city', 'Other', '•'],
   races: ['story', 'Races', '🏁', '#111'],
-  fences: ['money', 'Fences', '🤝', '#6b3fd0'],
   keyshops: ['keys', 'Keys shops', '🎣', '#0f9fb0'], airfields: ['keys', 'Airfields', '🛫', '#2a6fe0'], fishspots: ['keys', 'Your fishing spots', '🐟', '#1c8fd6'], wrecks: ['keys', 'Wrecks (tips)', '⚓', '#8a6a2a'],
 };
 const DISTRICTS = [['WYNWOOD', -350, -620], ['DOWNTOWN', -80, -60], ['BRICKELL', -100, 480], ['LITTLE HAVANA', -750, 400], ['ALLAPATTAH', -950, -450], ['MIDTOWN', -490, -170], ['COCONUT GROVE', -100, 780], ['MIAMI BEACH', 850, -500], ['SOUTH BEACH', 850, 450], ['PORT', 400, 480], ['BISCAYNE BAY', 400, -480], ['FUERA STREETS', -1470, -560], ['THE EVERGLADES', -2320, -400], ['SOUTH DADE', -800, 1500]];
@@ -180,10 +180,9 @@ export class Minimap {
     add({ key: 'pom', sub: 'ports', name: 'Port of Miami', x: 420, z: 405, gx: 420, gz: 365 });
     for (const A of m.airfields || []) add({ key: 'af:' + A.id, sub: 'airfields', name: A.name, x: (A.x0 + A.x1) / 2, z: A.z, gx: A.hangar.x, gz: A.apron.z1 < A.z ? A.apron.z0 - 4 : A.apron.z1 + 4 });
     if (G.sea) for (const sp of G.sea.shopsList()) add({ key: 'ks:' + sp.id, sub: 'keyshops', name: sp.name, x: sp.x, z: sp.z, gx: sp.door[0], gz: sp.door[1], ic: sp.ic });
-    if (G.fences) for (const f of G.fences.list) add({ key: 'fence:' + f.id, sub: 'fences', name: f.name, label: f.rates, x: f.x, z: f.z, gx: f.x, gz: f.z });
     const rp = railPath();
     for (const st of rp.stations) { const p = rp.at(st.s), k = st.kiosk; add({ key: 'rail:' + st.name, sub: 'metro', name: stationName(st.name) + ' station', x: p.x, z: p.z, gx: k ? k.door.x : p.x, gz: k ? k.door.z : p.z }); } // directions go to the street lift
-    if (G.sea && G.fences) this._places = out; // (not cached until the Keys shops + fences exist)
+    if (G.sea) this._places = out; // (not cached until the Keys shops exist)
     return out;
   }
   // story pins + race pins (they move and change, so they're collected fresh)
@@ -376,6 +375,7 @@ export class Minimap {
     ctx.fillStyle = '#0d5f7a'; ctx.fillRect(0, 0, w, h);
     ctx.translate(cx, cy); ctx.rotate(rot); ctx.scale(sc / S, sc / S);
     ctx.drawImage(this.img, -(c.x - WORLD.minX) * S, -(c.z - WORLD.minZ) * S);
+    if (G.police && G.police.stars && G.police.zone) { ctx.globalAlpha = G.police.flash ? 0.62 + Math.sin(G.t * 5) * 0.3 : 0.9; ctx.drawImage(precinctMask(G.police.zone), -(c.x - WORLD.minX) * S, -(c.z - WORLD.minZ) * S, this.W, this.H); ctx.globalAlpha = 1; }
     ctx.restore();
     const r = this.route;
     if (r && r.nav) {
@@ -782,6 +782,8 @@ export class Minimap {
     const ox = w / 2 - (this.vx - WORLD.minX) * k, oy = h / 2 - (this.vz - WORLD.minZ) * k;
     ctx.imageSmoothingEnabled = true;
     ctx.drawImage(this.img, ox, oy, this.W / S * k, this.H / S * k);
+    const pz = G.police && (G.police.stars ? G.police.zone : G.police.record && G.police.record.until > G.t ? G.police.record.zone : null);
+    if (pz) { ctx.globalAlpha = G.police.stars ? 1 : 0.5; ctx.drawImage(precinctMask(pz), ox, oy, this.W / S * k, this.H / S * k); ctx.globalAlpha = 1; }
     const P = (x, z) => [ox + (x - WORLD.minX) * k, oy + (z - WORLD.minZ) * k];
     const vx0 = this.vx - w / 2 / k, vx1 = this.vx + w / 2 / k, vz0 = this.vz - h / 2 / k, vz1 = this.vz + h / 2 / k;
     const inView = (r) => r.x1 > vx0 && r.x0 < vx1 && r.z1 > vz0 && r.z0 < vz1;

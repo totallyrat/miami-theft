@@ -70,7 +70,7 @@ import { buildLandMask, Wake } from './water.js';
 import { SkyRide } from './skyride.js';
 import { Ryder } from './ryder.js';
 import { Sea } from './sea.js';
-import { Fences } from './fences.js';
+import { Loot } from './loot.js';
 import { Concierge } from './concierge.js';
 import { Weather } from './weather.js';
 import { Blobs } from './blob.js';
@@ -189,7 +189,7 @@ async function boot() {
   G.skyride = new SkyRide();             // Captain Ruiz's helicopter: ride in the back
   G.ryder = new Ryder();                 // the Ryder app: a car to wherever you're going
   G.sea = new Sea(R.scene);              // the Keys: Reel Deal (fishing), Doubloon Dive (wrecks)
-  G.fences = new Fences();               // hot goods from banks + jewelers need a fence
+  G.loot = new Loot();                   // robbery money: yours once the cops have lost you
   G.concierge = new Concierge();         // the office's Concierge app
   G.admin = new Admin();
   G.timeScale = 1;
@@ -424,7 +424,7 @@ function frame(now) {
     G.aitakedown.update(dt);
     G.port.update(dt);
     G.sea.update(dt);
-    G.fences.update(dt);
+    G.loot.update(dt);
     G.islandRaid.update(dt);
     G.secVan.update(dt);
     G.equalix.update(dt);

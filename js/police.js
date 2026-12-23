@@ -1,7 +1,12 @@
-// Wanted level (0-6 stars) and everything with a siren.
+// Wanted level (0-6 stars) and everything with a siren. The police work in precincts (precincts.js): the one you did it
+// in looks for you, the others don't care. While somebody can see you the chase follows you anywhere; get out of sight
+// (the stars blink) and you can wait it out, change what you look like (headwear, clothes, another car), or slip over
+// the line into the next precinct, and it's over. They know what you looked like and what you drove when they last saw
+// you: a gun in your hand or a car they've seen gives you away from far off, a new hat makes you just another tourist.
 import { G, clamp, rand, pick, chance, angDiff, dist, dist2, bus, smooth } from './game.js';
 import { Character } from './characters.js';
 import { DriverBrain, laneLine } from './npc.js';
+import { PRECINCTS, precinctAt } from './precincts.js';
 
 // units per star level
 const PLAN = [
@@ -22,7 +27,7 @@ export const LOCAL = {
   get char() { return G.player.char; }, get stars() { return G.police.stars; },
   get alive() { return G.player.state === 'alive' && !G.player.interior; },
   get armed() { return G.police.playerArmedHostile; },
-  spotted(x, z) { G.police.spotted(x, z); }, bust() { G.player.busted(); },
+  spotted(x, z) { G.police.spotted(x, z); }, notice(d, w) { return G.police.notice(d, w); }, bust() { G.player.busted(); },
 };
 const RT = new Map();
 export function remoteTarget(r) {
@@ -31,6 +36,7 @@ export function remoteTarget(r) {
     t = { remote: true, id: r.id, r, get char() { return this.r.char; }, get stars() { return this.r.stars || 0; },
       get alive() { return !this.r.char.dead && !this.r.char.hidden; }, armed: true, seenT: 0,
       spotted() { if (G.t - this.seenT > 0.5) { this.seenT = G.t; G.net.send({ t: 'seen', to: this.id }); } },
+      notice(d) { if (G.t - this.seenT > 0.35) { this.seenT = G.t; G.net.send({ t: 'seen', to: this.id, d: Math.round(d) }); } return true; },
       bust() { if (!this.bustSent || G.t - this.bustSent > 10) { this.bustSent = G.t; G.net.send({ t: 'busted', to: this.id }); } } };
     RT.set(r.id, t);
   }
@@ -44,6 +50,31 @@ function los(ax, ay, az, bx, by, bz) {
   const l = Math.hypot(dx, dy, dz);
   if (l < 1) return true;
   return G.city.raycast(ax, ay, az, dx / l, dy / l, dz / l, l) >= l - 0.5;
+}
+
+// somebody they can't see: look around the last place anyone saw them, wider and wider
+function searchPoint(b, c, road) {
+  const pol = G.police;
+  if (!b.sp || G.t > b.spT || dist(b.sp.x, b.sp.z, c.x, c.z) < (road ? 9 : 2)) {
+    const since = G.t - pol.lastSeen, r = since < 5 ? 4 : Math.min(road ? 170 : 60, since * (road ? 9 : 3.5)), a = rand(0, 6.28), k = Math.sqrt(Math.random()) * r;
+    let x = pol.lastX + Math.cos(a) * k, z = pol.lastZ + Math.sin(a) * k;
+    if (road) { const n = G.map.nodes[G.map.nearestNode(x, z)]; if (n) { x = n.x; z = n.z; } }
+    b.sp = { x, z }; b.spT = G.t + (road ? 14 : 9);
+  }
+  return b.sp;
+}
+// steer round whatever is in the way (traffic, parked cars): how far to shift the aim point to the right
+const avoidTmp = [];
+export function dodge(v, tx, tz, ignore) {
+  const fx = Math.sin(v.yaw), fz = Math.cos(v.yaw), sp = Math.abs(v.speed), reach = 7 + sp * 0.8;
+  let best = null, bd = 1e9;
+  for (const o of G.vehicles.near(v.x + fx * reach * 0.6, v.z + fz * reach * 0.6, reach * 0.7 + 3, avoidTmp)) {
+    if (o === v || o === ignore || o.y - v.y > 3) continue;
+    const ox = o.x - v.x, oz = o.z - v.z, f = ox * fx + oz * fz, s = ox * -fz + oz * fx, need = (v.def.wid + o.def.wid) / 2 + 0.5;
+    if (f < 1 || f > reach || Math.abs(s) > need || (o.vx * fx + o.vz * fz) > sp - 1) continue;
+    if (f < bd) { bd = f; best = s > 0 ? s - need - 0.4 : s + need + 0.4; }
+  }
+  return best === null ? [tx, tz] : [v.x + fx * bd + -fz * best, v.z + fz * bd + fx * best];
 }
 
 // ---------------------------------------------------------------- cop on foot
@@ -65,7 +96,16 @@ class CopBrain {
     }
     const plan = PLAN[wanted];
     this.seeT -= dt;
-    if (this.seeT <= 0) { this.seeT = 0.35; this.sees = d < 90 && los(c.x, c.y + 1.6, c.z, pc.x, pc.y + 1.2, pc.z); if (this.sees) T.spotted(pc.x, pc.z); }
+    if (this.seeT <= 0) { this.seeT = 0.35; this.sees = d < 90 && los(c.x, c.y + 1.6, c.z, pc.x, pc.y + 1.2, pc.z) && T.notice(d, 0.35); }
+    // nobody can see the suspect: search the area, gun down
+    if (!T.remote && pol.searching && !this.sees) {
+      const s = searchPoint(this, c, false), sx = s.x - c.x, sz = s.z - c.z, sd = Math.hypot(sx, sz) || 1, look = sd < 2.2;
+      c.weapon = wanted >= 2 ? 'pistol' : null; this.bustT = 0;
+      c.physics(dt, look ? 0 : sx / sd * 3.4, look ? 0 : sz / sd * 3.4);
+      c.yaw += angDiff(look ? c.yaw + Math.sin(G.t * 1.6 + c.id) : Math.atan2(sx, sz), c.yaw) * Math.min(1, dt * 5);
+      if (Math.hypot(c.vx, c.vz) < 0.6 && !look) this.spT = Math.min(this.spT, G.t + 0.8);
+      return;
+    }
     // get back in the car if the suspect drives off
     if (pc.vehicle && d > 35 && this.unit && this.unit.v && !this.unit.v.destroyed && this.unit.v.driver === null && dist(c.x, c.z, this.unit.v.x, this.unit.v.z) < 25) {
       const v = this.unit.v;
@@ -79,7 +119,9 @@ class CopBrain {
     c.weapon = shoots ? (this.unit && this.unit.swat ? 'rifle' : plan.weapon) : null;
     const want = shoots ? (this.unit && this.unit.swat ? 10 : 14) : 1.2;
     let mvx = 0, mvz = 0;
-    if (d > want) { mvx = dx / d; mvz = dz / d; }
+    // spread out around the suspect instead of queueing up behind each other
+    if (this.slot === undefined) this.slot = rand(-1.1, 1.1);
+    if (d > want) { const a = Math.atan2(dx, dz) + (shoots ? this.slot * clamp((d - want) / 25, 0, 0.8) : 0); mvx = Math.sin(a); mvz = Math.cos(a); }
     else if (shoots && d < want * 0.5) { mvx = -dx / d * 0.5; mvz = -dz / d * 0.5; }
     if (shoots && this.sees) { mvx += -dz / d * 0.35 * this.strafe; mvz += dx / d * 0.35 * this.strafe; if (chance(dt * 0.3)) this.strafe *= -1; }
     const run = d > want + 6 ? 5.8 : 2.4;
@@ -128,7 +170,7 @@ class CopDriverBrain {
     const dx = tg.x - v.x, dz = tg.z - v.z;
     const d = Math.hypot(dx, dz);
     this.seeT -= dt;
-    if (this.seeT <= 0) { this.seeT = 0.4; this.sees = d < 110 && los(v.x, v.y + 1.5, v.z, pc.x, pc.y + 1.2, pc.z); if (this.sees && wanted) T.spotted(pc.x, pc.z); }
+    if (this.seeT <= 0) { this.seeT = 0.4; this.sees = d < 110 && los(v.x, v.y + 1.5, v.z, pc.x, pc.y + 1.2, pc.z) && (!wanted || T.notice(d, 0.4)); }
     if (!wanted || !T.alive) {
       // go back to patrolling
       if (!this.patrol) { const r = G.map.nearestRoad(v.x, v.z); if (r) { this.patrol = new DriverBrain(c, v, r.edge, chance(0.5), r.t); } }
@@ -137,14 +179,15 @@ class CopDriverBrain {
     }
     this.patrol = null;
     let tx = tg.x + (tg.vx || 0) * 0.7, tz = tg.z + (tg.vz || 0) * 0.7;
-    const searching = G.R.ultra && !T.remote && G.t - pol.lastSeen > 2.5;
-    if (searching && !this.sees) { tx = pol.lastX; tz = pol.lastZ; }
+    const searching = !T.remote && pol.searching && !this.sees, S = searching ? searchPoint(this, v, true) : null;
+    if (S) { tx = S.x; tz = S.z; }
+    let lim = S ? 13 : 99; // (they cruise while they look, and brake for corners)
     if (!(d < 85 && this.sees)) {
       // follow the road graph toward the suspect
       this.pathT -= dt;
       if (this.pathT <= 0 || !this.path || !this.path.length) {
         this.pathT = 2;
-        const a = G.map.nearestNode(v.x, v.z), b = searching ? G.map.nearestNode(pol.lastX, pol.lastZ) : G.map.nearestNode(tg.x, tg.z);
+        const a = G.map.nearestNode(v.x, v.z), b = S ? G.map.nearestNode(S.x, S.z) : G.map.nearestNode(tg.x, tg.z);
         this.path = G.map.findPath(a, b) || [];
         if (this.path.length > 1) {
           const n0 = G.map.nodes[this.path[0]], n1 = G.map.nodes[this.path[1]];
@@ -154,7 +197,12 @@ class CopDriverBrain {
       }
       while (this.path.length) {
         const n = G.map.nodes[this.path[0]];
-        if (dist(n.x, n.z, v.x, v.z) < 10) this.path.shift(); else { tx = n.x; tz = n.z; break; }
+        if (dist(n.x, n.z, v.x, v.z) < 10) this.path.shift(); else {
+          tx = n.x; tz = n.z;
+          const n2 = this.path[1] !== undefined && G.map.nodes[this.path[1]]; // slow down for the corner, and cut towards the inside of it
+          if (n2) { const dn = dist(n.x, n.z, v.x, v.z), l2 = dist(n.x, n.z, n2.x, n2.z) || 1, c2 = ((n.x - v.x) * (n2.x - n.x) + (n.z - v.z) * (n2.z - n.z)) / (dn * l2); if (c2 < 0.75) { lim = Math.min(lim, Math.sqrt((c2 < 0 ? 64 : 110) + 2 * 7 * Math.max(0, dn - 9))); if (dn < 26) { tx += (n2.x - n.x) / l2 * (26 - dn) * 0.35; tz += (n2.z - n.z) / l2 * (26 - dn) * 0.35; } } }
+          break;
+        }
       }
     }
     // under 4 stars they follow and box you in, they don't ram: aim for a spot ~10 m short of you
@@ -162,7 +210,7 @@ class CopDriverBrain {
     if (gentle && d < 45 && this.sees) { tx = tg.x - (dx / d) * 10; tz = tg.z - (dz / d) * 10; }
     // on-foot suspect nearby: pull over and get out
     const pspeed = pc.vehicle ? Math.abs(pc.vehicle.speed) : Math.hypot(pc.vx, pc.vz);
-    if (d < 18 && (pspeed < 3 || !pc.vehicle) && Math.abs(v.speed) < 6 && this.unit) {
+    if (!searching && d < 18 && (pspeed < 3 || !pc.vehicle) && Math.abs(v.speed) < 6 && this.unit) {
       this.unit.dismount();
       return;
     }
@@ -172,12 +220,14 @@ class CopDriverBrain {
       v.ctrl.throttle = -1; v.ctrl.steer = this.revSteer; v.ctrl.handbrake = false;
       return;
     }
+    [tx, tz] = dodge(v, tx, tz, wanted >= 4 ? tg : null);
     const want = Math.atan2(tx - v.x, tz - v.z);
     const ad = angDiff(want, v.yaw);
     v.ctrl.steer = clamp(-ad * 2.4, -1, 1);
     let thr = Math.abs(ad) > 1.6 && d < 30 ? 0.4 : 1;
-    if (d < 14 && pspeed < 4) thr = Math.abs(v.speed) > 4 ? -1 : 0.2;
-    if (gentle && d < 16) thr = Math.abs(v.speed) > 2 ? -1 : 0; // brake well before reaching you
+    if (Math.abs(v.speed) > lim) thr = Math.abs(v.speed) > lim + 5 ? -1 : -0.35;
+    if (!searching && d < 14 && pspeed < 4) thr = Math.abs(v.speed) > 4 ? -1 : 0.2;
+    if (gentle && !searching && d < 16) thr = Math.abs(v.speed) > 2 ? -1 : 0; // brake well before reaching you
     v.ctrl.throttle = thr;
     v.ctrl.handbrake = Math.abs(ad) > 1.2 && Math.abs(v.speed) > 14;
     if (Math.abs(v.speed) < 1.2 && thr > 0.3) { this.stuck += dt; if (this.stuck > 1.6) { this.stuck = 0; this.reverse = 1.3; this.revSteer = ad > 0 ? 1 : -1; } }
@@ -210,7 +260,8 @@ class HeliBrain {
     v.siren = true;
     if (leaving) return;
     const d = Math.hypot(pc.x - v.x, pc.z - v.z);
-    if (d < 70) T.spotted(pc.x, pc.z);
+    this.seeT = (this.seeT || 0) - dt;
+    if (this.seeT <= 0) { this.seeT = 0.4; if (d < 70) T.notice(d * 0.7, 0.4); }
     this.fireCd -= dt;
     if (this.fireCd <= 0 && d < 70 && T.alive) {
       this.burst++;
@@ -290,6 +341,7 @@ export class Police {
     this.playerArmedHostile = false;
     this.flash = false;
     this.wheelieWarn = 0;
+    this.zone = null; this.desc = ''; this.disguised = false; this.susp = 0; this.record = null; this.gunT = 0; this.eyeT = 0;
     bus.on('npcKilled', (c, from) => {
       if (!from || !from.isPlayer || c.noCrime) return; // noCrime: private security on private land (Ironveil)
       if (c.isCop) { this.copKills++; this.crime('killCop'); }
@@ -364,24 +416,77 @@ export class Police {
     bus.emit('wanted', n);
   }
   clear() {
+    this.zone = null; this.disguised = false; this.susp = 0; this.record = null;
     this.stars = 0; this.heat = 0; this.playerArmedHostile = false; this.copKills = 0;
     bus.emit('wanted', 0);
   }
-  spotted(x, z) { this.lastSeen = G.t; this.lastX = x; this.lastZ = z; }
+  // somebody saw you (or you did something they can't miss): they know where you are, what you look like and what you drive
+  spotted(x, z) {
+    this.lastSeen = G.t; this.lastX = x; this.lastZ = z; this.susp = 0;
+    if (!this.stars) return;
+    const at = this.here();
+    if (this.zone && at !== this.zone) G.ui.toast(`The chase carries on into ${PRECINCTS[at].name}`, 2600);
+    this.zone = at; this.desc = this.appearance(); this.disguised = false;
+    const v = G.player.vehicle; if (v) v.known = { zone: at, t: G.t + 300 };
+  }
+  // the precinct you're in (indoors: the one you came in from)
+  here() { const c = G.player.char; if (c.x < 4500) this._here = precinctAt(c.x, c.z); return this._here || 'central'; }
+  zoneName(z = this.zone) { return z && PRECINCTS[z] ? PRECINCTS[z].name : ''; }
+  appearance() { const c = G.player.char; return [c.model, c.hat || '', (c.paint || []).map((v) => v.toFixed(2)), (c.paint2 || []).map((v) => v.toFixed(2))].join('|'); }
+  get searching() { return this.stars > 0 && G.t - this.lastSeen > 2.5; }
+  gunOut() { const P = G.player; return P.isGun() && (!P.char.vehicle || P.aiming) && !P.char.pose.activity; }
+  carKnown(v = G.player.vehicle, z = this.zone) { return !!(v && v.known && v.known.zone === z && v.known.t > G.t); }
+  // from how far a cop who has lost you would pick you out again
+  reach() {
+    const P = G.player, v = P.vehicle;
+    let r = v ? (this.disguised ? 7 : 20) : this.disguised ? 7 : 46;
+    if (!v && !this.disguised && P.char.hat && /ski|helmet/.test(P.char.hat)) r = 60; // (nobody misses a ski mask)
+    if (this.carKnown()) r = 75;
+    if (this.gunOut()) r = Math.max(r, 60);
+    if (!v && Math.hypot(P.char.vx, P.char.vz) > 4) r *= 1.3;
+    return r;
+  }
+  // a cop has you in view from d metres away. In a chase that's all it takes; once they've lost you they have to
+  // recognise you first
+  notice(d, w = 0.4) {
+    const pc = G.player.char;
+    if (!this.stars) return false;
+    if (!this.searching) { this.spotted(pc.x, pc.z); return true; }
+    const r = this.reach();
+    if (d > r) return false;
+    this.susp += w * (1.7 - d / r);
+    if (this.susp < 0.8) return false;
+    this.spotted(pc.x, pc.z);
+    return true;
+  }
+  // new hat, new shirt: if nobody saw it happen they're looking for the wrong person
+  lookChanged() {
+    const other = this.appearance() !== this.desc;
+    if (this.stars && this.searching) { const was = this.disguised; this.disguised = other; this.susp = 0; if (other && !was) G.ui.toast('They\'re looking for somebody who doesn\'t look like you', 3000); }
+    else if (this.record && other) { this.record = null; }
+  }
+  // out of the precinct, out of sight: over. But the ones you ran from remember you for a few minutes
+  slip() {
+    const from = this.zone, rec = { zone: from, desc: this.desc, stars: this.stars, until: G.t + 240, told: false }, v = G.player.vehicle;
+    this.clear(); this.record = rec; void v;
+    G.ui.toast(`You got out of ${this.zoneName(from)}. Nobody is looking for you here`, 4200);
+    bus.emit('lostCops');
+  }
 
-  searchTime() { return 7 + this.stars * 4; }
+  searchTime() { return (9 + this.stars * 4) * (this.disguised ? 0.5 : 1); }
 
   // ------------------------------------------------------------ spawning
   roadSpot(minD, maxD, anchor) {
     const m = G.map, P = anchor || G.player.char;
-    for (let i = 0; i < 25; i++) {
+    const mine = !anchor || anchor === G.player.char ? this.zone : null; // they come from inside the precinct
+    for (let i = 0; i < 40; i++) {
       const e = m.edges[(Math.random() * m.edges.length) | 0];
       const t = rand(6, Math.max(7, e.len - 6));
       const fwd = chance(0.5);
       const L = laneLine(e, fwd, 0);
       const x = L.sx + L.dx * t, z = L.sz + L.dz * t;
       const d = Math.hypot(x - P.x, z - P.z);
-      if (d < minD || d > maxD || !m.onLand(x, z)) continue;
+      if (d < minD || d > maxD || !m.onLand(x, z) || (mine && i < 25 && precinctAt(x, z) !== mine)) continue;
       if (G.vehicles.near(x, z, 7, tmp).length) continue;
       return { x, z, yaw: Math.atan2(L.dx, L.dz), e, fwd, t };
     }
@@ -488,16 +593,39 @@ export class Police {
     this.patrols.push(v);
   }
 
+  // not wanted, but a cop might still take an interest: a gun in your hand, or back where you ran from looking the same
+  onlookers(dt) {
+    if ((this.eyeT -= dt) > 0) return;
+    this.eyeT = 0.4;
+    const pc = G.player.char, R = this.record;
+    if (R && G.t > R.until) this.record = null;
+    if (G.player.interior || G.player.state !== 'alive' || (G.cutscene && G.cutscene.active) || this.heistLock() || G.save.data.settings.noCops) { this.gunT = 0; return; }
+    const gun = this.gunOut() && !pc.vehicle, back = R && this.here() === R.zone;
+    if (back && !R.told) { R.told = true; G.ui.toast(`${this.zoneName(R.zone)} police still have your description. A new hat or another car helps`, 4600); }
+    const w = (gun || back) && this.copNear(pc.x, pc.z, gun ? 26 : 32);
+    if (!w || !los(w.x, w.y + 1.5, w.z, pc.x, pc.y + 1.2, pc.z)) { this.gunT = Math.max(0, this.gunT - 0.4); this.susp = Math.max(0, this.susp - 0.1); return; }
+    if (back && (this.carKnown(pc.vehicle, R.zone) || (!pc.vehicle && this.appearance() === R.desc))) {
+      this.susp += 0.35;
+      if (this.susp > 1) { const n = Math.max(1, R.stars - 1); this.record = null; this.susp = 0; G.ui.toast('A cop recognised you', 2600); this.atLeast(n); return; }
+    }
+    if (gun) {
+      this.gunT += 0.4;
+      if (this.gunT > 0.8 && !this.gunSaid) { this.gunSaid = true; G.ui.speech(w, pick(['Hey! Put that gun away!', 'Gun! Put it down, now!', 'Drop the weapon!'])); }
+      if (this.gunT > 3.6) { this.gunT = 0; this.gunSaid = false; this.playerArmedHostile = true; this.atLeast(1); }
+    } else if (this.gunT <= 0) this.gunSaid = false;
+  }
+
   update(dt) {
     const P = G.player;
     const pc = P.char;
     // lose the cops: stay out of sight long enough
     if (this.stars > 0) {
       const since = G.t - this.lastSeen;
-      this.flash = since > 2.5;
-      if (since > this.searchTime()) { G.ui.toast('⭐ You lost the cops'); this.clear(); bus.emit('lostCops'); }
+      this.flash = since > 2.5; this.susp = Math.max(0, this.susp - dt * 0.12);
+      if (this.flash && this.zone && pc.x < 4500 && this.here() !== this.zone) this.slip();
+      else if (since > this.searchTime()) { G.ui.toast('⭐ You lost the cops'); this.clear(); bus.emit('lostCops'); }
       this.heat = Math.max(0, this.heat - dt * 0.05);
-    } else this.flash = false;
+    } else { this.flash = false; this.onlookers(dt); }
     // cops notice wheelies / stoppies
     if (P.trick && (P.trick.kind === 'WHEELIE' || P.trick.kind === 'STOPPIE') && P.trick.t > 1.0) {
       this.wheelieWarn -= dt;
@@ -572,12 +700,12 @@ class PatrolBrain extends DriverBrain {
     const pol = G.police, pc = G.player.char;
     if (this.follow && !pol.stars) return this.updateFollow(dt);
     let join = pol.stars > 0 && dist2(this.v.x, this.v.z, G.player.x, G.player.z) < 160 * 160;
-    if (join && G.R.ultra && !this.unit) {
-      // Ultra: a patrol only joins the chase if it actually sees you
+    if (join && !this.unit) {
+      // a patrol only joins the chase if it actually sees you
       this.seeT = (this.seeT || 0) - dt;
-      if (this.seeT <= 0) { this.seeT = 0.5; this.sawYou = dist2(this.v.x, this.v.z, pc.x, pc.z) < 70 * 70 && los(this.v.x, this.v.y + 1.5, this.v.z, pc.x, pc.y + 1, pc.z); }
+      if (this.seeT <= 0) { this.seeT = 0.5; this.sawYou = dist2(this.v.x, this.v.z, pc.x, pc.z) < 70 * 70 && los(this.v.x, this.v.y + 1.5, this.v.z, pc.x, pc.y + 1, pc.z) && pol.notice(dist(this.v.x, this.v.z, pc.x, pc.z), 0.5); }
       join = this.sawYou;
-      if (join) { pol.spotted(pc.x, pc.z); G.ui.toast('📻 A patrol car joined the chase'); }
+      if (join) G.ui.toast('A patrol car joined the chase');
     }
     if (join) {
       if (!this.unit) { this.unit = new Unit('car', this.v, []); this.cop.unit = this.unit; G.police.units.push(this.unit); }

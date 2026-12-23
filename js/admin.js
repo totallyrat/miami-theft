@@ -126,7 +126,7 @@ export class Admin {
     for (const k of kinds) {
       const of = list.filter(([, d]) => d.kind === k);
       if (!of.length) continue;
-      out += `<div class="hb-sec">${KIND_NAME[k]}</div>` + of.map(([id, d]) => `<div class="adm-car"><span><b>${escapeHtml(d.name)}</b><small>${escapeHtml(d.cls || k)}${d.price ? ' · ' + fmtMoney(d.price) : ''}</small></span>
+      out += `<div class="pick-s">${KIND_NAME[k]}</div>` + of.map(([id, d]) => `<div class="adm-car"><span><b>${escapeHtml(d.name)}</b><small>${escapeHtml(d.cls || k)}${d.price ? ' · ' + fmtMoney(d.price) : ''}</small></span>
         ${GARAGE_KINDS.has(k) ? `<button class="adm-b" data-do="garage" data-v="${id}">🅿️ Garage</button>` : ''}<button class="adm-b ghost" data-do="spawn" data-v="${id}">📍 Here</button></div>`).join('');
     }
     return out || '<p class="muted">Nothing matches.</p>';

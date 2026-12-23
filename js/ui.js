@@ -4,6 +4,7 @@ import { G, bus, fmtMoney, clamp, escapeHtml } from './game.js';
 import { WEAPONS } from './weapons.js';
 import { VEH } from './vehicles.js';
 import { carSpec, bikeSpec, piClass } from './tuning.js';
+import { toggleHat } from './clothes.js';
 import { ico } from './icons.js';
 import { gfxHtml, bindGfx } from './gfx.js';
 import { CONTACTS } from './missions.js';
@@ -45,6 +46,7 @@ export class UI {
     for (const w of ['pistol', 'smg', 'shotgun', 'rifle', 'rpg']) if (inv.weapons[w]) slots.push({ id: w, icon: w, label: WEAPONS[w].name, ammo: inv.weapons[w] });
     if (inv.drill) slots.push({ id: 'drill', icon: 'drill', label: 'Drill' });
     const gear0 = slots.length;
+    if (inv.hats && inv.hats.length) slots.push({ id: 'hat', icon: 'cap', label: 'Headwear', count: G.save.data.look.hat ? 'on' : 'off' });
     slots.push({ id: 'medkit', icon: 'medkit', label: 'Medkit', count: inv.medkits });
     if (inv.armor) slots.push({ id: 'armor', icon: 'armor', label: 'Armor', count: inv.armor });
     if (inv.snacks) slots.push({ id: 'snack', icon: 'snack', label: 'Snack', count: inv.snacks });
@@ -80,8 +82,9 @@ export class UI {
     if (!s) return;
     const P = G.player;
     bus.emit('sound', 'ui');
-    if (P.limited && s.id !== 'medkit' && s.id !== 'snack' && s.id !== 'armor') { this.toast('Not now. Somebody is talking to you'); return; }
+    if (P.limited && s.id !== 'hat' && s.id !== 'medkit' && s.id !== 'snack' && s.id !== 'armor') { this.toast('Not now. Somebody is talking to you'); return; }
     if (s.id === 'phone') { G.phone.toggle(); this.buildInv(); return; }
+    if (s.id === 'hat') return toggleHat();
     if (s.id === 'medkit') return P.useMedkit();
     if (s.id === 'armor') return P.useArmor();
     if (s.id === 'snack') return P.useSnack();
@@ -171,7 +174,7 @@ export class UI {
   // ------------------------------------------------------------ dialogs
   dialog(html, onMount, wide) {
     const d = this.el.dialog;
-    d.innerHTML = `<div class="dlg${wide ? ' wide' : ''}"><button class="x" data-close>✕</button>${html}</div>`;
+    d.innerHTML = `<div class="dlg${wide ? ` ${wide === true ? 'wide' : wide}` : ''}"><button class="x" data-close>✕</button>${html}</div>`;
     d.classList.add('open');
     G.uiOpen = true; G.input.unlock();
     d.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', () => this.closeDialog()));
@@ -314,6 +317,14 @@ export class UI {
       for (let i = 0; i < 6; i++) h += `<i class="${i < pol.stars ? 'on' : ''}${i < pol.stars && pol.flash && G.t % 0.6 < 0.3 ? ' dim' : ''}">★</i>`;
       this.el.stars.innerHTML = h;
       this.el.stars.classList.toggle('active', pol.stars > 0);
+    }
+    // who's after you, what to do about it, and what gives you away
+    const pk = pol.stars && !P.interior ? [pol.zone, pol.flash, pol.gunOut(), pol.carKnown(), pol.disguised].join() : '';
+    if (pk !== this.lastPol) {
+      this.lastPol = pk;
+      if (!this.el.pol) { this.el.pol = document.createElement('div'); this.el.pol.id = 'polline'; this.el.stars.after(this.el.pol); }
+      const z = pol.zoneName(), chip = (i, s, c) => `<i class="${c}">${ico(i)}${s}</i>`;
+      this.el.pol.innerHTML = !pk || !z ? '' : `<b>${pol.flash ? (pol.disguised ? 'Blend in, or leave' : 'Hide, or leave') : 'Wanted in'} ${escapeHtml(z)}</b><span>${pol.gunOut() ? chip('pistol', 'Gun showing', 'bad') : ''}${pol.carKnown() ? chip('car', 'They know this car', 'bad') : ''}${pol.flash && pol.disguised ? chip('cap', 'Disguised', 'ok') : ''}</span>`;
     }
     this.hudT -= dt;
     if (this.hudT <= 0) {

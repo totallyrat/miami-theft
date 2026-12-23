@@ -3,6 +3,7 @@
 import { G, bus, fmtMoney, pick, escapeHtml } from './game.js';
 import { WEAPONS } from './weapons.js';
 import { ZSHOPS } from './drones.js';
+import { openClothes } from './clothes.js';
 
 const z = (shop, id) => ZSHOPS.find((s) => s.id === shop).items.find((i) => i.id === id);
 const off = (it) => Object.assign({}, it, { price: Math.round(it.price * 0.9) });
@@ -34,9 +35,10 @@ export const STORE_MENU = {
   cafe2: () => [drink('cafecito', '☕', 'Cafecito', 3, 10, '☕ ¡Qué rico! +10 HP'), snack('pastel', '🥐', 'Pastelito', 5), snack('cubano', '🥪', 'Cubano', 25)],
 };
 
-export function canBuy(sub) { return !!STORE_MENU[sub]; }
+export function canBuy(sub) { return !!STORE_MENU[sub] || sub === 'tees' || sub === 'surf'; }
 
 export function openStore(s) {
+  if (s.sub === 'tees' || s.sub === 'surf') { openClothes(s); return; }
   const items = STORE_MENU[s.sub]();
   const inv = G.save.data.inv;
   const card = (it) => {

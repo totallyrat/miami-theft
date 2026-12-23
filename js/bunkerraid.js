@@ -478,10 +478,10 @@ export class BunkerRaid {
     const first = !(G.save.data.bunkerRaids > 0), net = !!(G.net && G.net.connected), others = net ? G.net.remoteList().length : 0;
     if (!net && this.crew === 'online') this.crew = 'solo';
     const crew = this.crew || 'solo';
-    const opt = (v, label, sub, dis) => `<button class="hb-o${crew === v ? ' on' : ''}" data-c="${v}" ${dis ? 'disabled' : ''}><b>${label}</b><small>${sub}</small></button>`;
+    const opt = (v, label, sub, dis) => `<button class="pick-o${crew === v ? ' on' : ''}" data-c="${v}" ${dis ? 'disabled' : ''}><b>${label}</b><small>${sub}</small></button>`;
     G.ui.dialog(`<h2>🗼 The Billionaire Bunker Raid</h2><p class="muted">Rian Tores built a bunker far under Tores Tower, with a secret sea gate for his own submarine. We go in the same way. Pixel hacks the gate, you find a keycard, follow the signs, and cover Pixel while he opens the vault. Then get everything back to the Moray.</p>
       <div class="dealer"><div class="vcard"><div class="vhead"><b>Up to ${fmtMoney(LOOT.length * PAY_EACH)}${crew === 'online' ? ' each' : ''}</b><span class="etier">${crew === 'online' ? 'Online crew · up to 4' : 'Solo · with Pixel'}</span></div><div class="stats">🌊 In and out by the Moray<br>⏱️ Once every 20 minutes. Afterwards, Ironveil guards the tower${first ? '<br>⭐ First time' : ''}</div></div></div>
-      <div class="hb-sec">Crew</div><div class="hb-row">
+      <div class="pick-s">Crew</div><div class="pick-g">
         ${opt('solo', '🙋 Solo', 'Just you, with Pixel on the laptop.')}
         ${opt('online', '🌐 Online crew', net ? `Up to 4: opens a lobby, invite anyone in your session (${others} online). They come aboard the Moray; 3 team lives; everyone gets the whole take.` : 'Host or join a game first (Phone → Online).', !net)}</div>
       <div class="row"><button class="primary" id="bq">🤫 Stealthy</button><button class="primary" id="bl">🔫 Loud</button><button data-close>Not now</button></div>`, (root) => {

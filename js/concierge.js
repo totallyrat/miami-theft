@@ -1,6 +1,6 @@
 // The Concierge (comes with your office; phone app in phone.js): your office garage's cars brought round, the
 // helicopter, Car Service, your boats to the nearest shore, any of your aircraft flown in to the nearest airfield
-// (MIA hangars + the base hangars), and a courier for hot goods (fences.js). Marisol still answers the phone.
+// (MIA hangars + the base hangars). Marisol still answers the phone.
 import { G, dist, fmtMoney } from './game.js';
 import { AIRFIELDS, AIRPORT } from './map.js';
 import { VEH } from './vehicles.js';
@@ -86,7 +86,5 @@ export class Concierge {
     return out;
   }
   deliverBoat(key) { const r = key === 'keys' ? G.sea.deliver() : G.port.bringBoat(); return Array.isArray(r) ? r.join(' ') : r; }
-  // the hot-goods line for the app
-  goods() { const h = G.fences.hot, n = h.cash + h.jewels; return n ? { h, quote: G.fences.quote(), bc: G.fences.best('cash'), bj: G.fences.best('jewels') } : null; }
   money(n) { return fmtMoney(n); }
 }

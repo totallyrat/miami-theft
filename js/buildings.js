@@ -1,6 +1,7 @@
 // Apartment towers, lobbies, elevators, apartments, gyms, rooftops, the Casino and the UNDR club.
 // Exteriors + lobbies are merged into the city at load; upper floors and the club are built when you go there.
 import * as THREE from './three.js';
+import { openClothes } from './clothes.js';
 import { G, bus, clamp, dist, rand, pick, fmtMoney, escapeHtml, angDiff, Rng } from './game.js';
 import { GeoBuilder, F } from './models.js';
 import { MAT } from './render.js';
@@ -400,16 +401,7 @@ export class Homes {
     };
   }
 
-  openWardrobe() {
-    const d = G.save.data, look = d.look;
-    const unlocked = (l) => !l.rep || (G.save.data.gangStory || 0) >= l.rep;
-    G.ui.dialog(`<h2>👔 Wardrobe</h2><p class="muted">Pick who you are. Changes show up for everyone online too.</p>
-      <div class="chips">${LOOKS.map((l) => unlocked(l) ? `<button class="${look.model === l.model ? 'on' : ''}" data-m="${l.model}">${l.name}</button>` : `<button disabled title="Earn your place with San Fuerarara">🔒 ${l.name}</button>`).join('')}</div>
-      <p class="muted">${LOOKS.some((l) => !unlocked(l)) ? 'Some outfits unlock as you earn respect in Fuera Streets.' : ''}</p>
-      <div class="row" style="margin-top:12px"><button class="primary" data-close>Done</button></div>`, (root) => {
-      root.querySelectorAll('[data-m]').forEach((b) => b.addEventListener('click', () => { look.model = b.dataset.m; this.applyLook(); this.openWardrobe(); }));
-    });
-  }
+  openWardrobe() { openClothes(null); }
   applyLook() {
     G.player.applyLook(G.save.data.look);
     G.save.dirty();

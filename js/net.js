@@ -235,7 +235,7 @@ export class Net {
       case 'leave': { const r = this.remotes.get(m.id); if (r) G.ui.toast(`🌐 ${r.name} left`); if (G.groups) G.groups.onLeave(m.id); this.removeRemote(m.id); bus.emit('netChanged'); break; }
       case 'whoami': case 'grp': if (G.groups) G.groups.onNet(m); break;
       case 'st': this.onState(m); break;
-      case 'look': { const r = this.remotes.get(m.id); if (r && m.look) { const L = m.look; r.char.setModel(L.model || 'male'); r.char.paint = L.shirt; r.char.paint2 = L.pants; r.char.skin = L.skin; } break; }
+      case 'look': { const r = this.remotes.get(m.id); if (r && m.look) { const L = m.look; r.char.setModel(L.model || 'male'); r.char.paint = L.shirt; r.char.paint2 = L.pants; r.char.skin = L.skin; r.char.hat = L.hat || null; } break; }
       case 'name': { const r = this.remotes.get(m.id); if (r) { r.name = m.name; this.refreshGangColors(); } break; }
       case 'heist': if (G.heists) G.heists.onNet(m); break;
       case 'air': if (G.airRaces) G.airRaces.onNet(m); break;
@@ -289,7 +289,7 @@ export class Net {
         break;
       }
       case 'nhitp': G.player.hurt(m.dmg, null); break;
-      case 'seen': G.police.spotted(G.player.char.x, G.player.char.z); break;
+      case 'seen': G.police.notice(m.d === undefined ? 20 : m.d, 0.5); break;
       case 'busted': if (G.player.state === 'alive') G.player.busted(); break;
       case 'killed': if (m.cop) { G.police.copKills++; G.police.crime('killCop'); } else G.police.crime('kill'); break;
       case 'nhit': if (this.isAuthority) this.onNPCHit(m); break;
@@ -305,7 +305,7 @@ export class Net {
     if (p.id === this.myId || this.remotes.has(p.id)) return;
     const look = p.look || {};
     const c = new Character(look.model || 'male', 0, -9999, 0);
-    c.paint = look.shirt; c.paint2 = look.pants; c.skin = look.skin;
+    c.paint = look.shirt; c.paint2 = look.pants; c.skin = look.skin; c.hat = look.hat || null;
     c.remote = true; c.remoteId = p.id; c.hidden = true;
     const tag = document.createElement('div');
     tag.className = 'nametag';

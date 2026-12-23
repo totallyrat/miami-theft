@@ -50,102 +50,139 @@ export class DriverBrain {
     const v = this.v, c = this.char;
     if (v.destroyed || v.driver !== c) return;
     if (v.kind === 'bike' && v.fallen > 0) return;
-    const L = laneLine(this.edge, this.fwd, this.lane);
+    const m = G.map, L = laneLine(this.edge, this.fwd, this.lane);
     const px = v.x - L.sx, pz = v.z - L.sz;
-    let t = px * L.dx + pz * L.dz;
-    const sp = v.speed;
-    if (!this.next) this.next = nextEdge(this.edge, this.fwd);
-    const N = laneLine(this.next.e, this.next.fwd, this.next.e.lanes === 2 ? this.lane % 2 : 0);
-    if (t >= L.len - 0.5) { // advance to the next edge
-      this.edge = this.next.e; this.fwd = this.next.fwd; this.next = null;
-      if (this.edge.lanes !== 2) this.lane = 0;
-      this.cruise = Math.min(v.def.max * 0.55, this.edge.w >= 18 ? 17 : 13) * rand(0.85, 1.1);
-      return;
-    }
+    const t = px * L.dx + pz * L.dz, sp = v.speed;
+    if (!this.next) { this.next = nextEdge(this.edge, this.fwd); this.next.lane = this.next.e.lanes === 2 ? this.lane % 2 : 0; }
+    const nx = this.next, N = laneLine(nx.e, nx.fwd, nx.lane);
+    const go = () => { this.edge = nx.e; this.fwd = nx.fwd; this.lane = nx.lane; this.next = null; this.arc = null; this.cruise = Math.min(v.def.max * 0.55, this.edge.w >= 18 ? 17 : 13) * rand(0.85, 1.1); };
+    if (!this.arc && t >= L.len - 0.5) { go(); return; }
     const far = G.nearestPlayerD2(v.x, v.z) > 150 * 150;
     const turn = L.dx * N.dx + L.dz * N.dz; // 1 straight, 0 corner, -1 u-turn
-    const toEnd = L.len - t;
-    let target = this.cruise * (this.panic > 0 ? 1.6 : 1);
-    if (turn < 0.7 && toEnd < 28) target = Math.min(target, 6.5 + toEnd * 0.15);
+    let target = this.cruise * (this.panic > 0 ? 1.5 : 1);
     if (far) {
       // AI level of detail: glide along the lane, no physics
+      this.arc = null; this.shift = 0;
+      if (turn < 0.7 && L.len - t < 28) target = Math.min(target, 6.5 + (L.len - t) * 0.15);
       const nt = t + Math.max(target, 4) * dt;
       v.x = L.sx + L.dx * nt; v.z = L.sz + L.dz * nt;
       v.yaw = Math.atan2(L.dx, L.dz); v.vx = L.dx * target; v.vz = L.dz * target; v.speed = target;
       v.ctrl.throttle = 0; v.ctrl.steer = 0;
-      if (nt >= L.len - 0.5) { this.edge = this.next.e; this.fwd = this.next.fwd; this.next = null; }
+      if (nt >= L.len - 0.5) go();
       v.static = true; // skip physics this frame
       return;
     }
     v.static = false;
-    // pure pursuit target
-    const look = 5 + Math.abs(sp) * 0.55;
+    const fx = Math.sin(v.yaw), fz = Math.cos(v.yaw), P = G.player;
+    this.honk -= dt; this.panic -= dt;
+    // backing away from something (a person with a gun, a wall)
+    if (this.back > 0) {
+      this.back -= dt; v.ctrl.handbrake = false; v.ctrl.steer = this.backS || 0;
+      const behind = G.vehicles.near(v.x - fx * 6, v.z - fz * 6, 4, tmp).some((o) => o !== v);
+      v.ctrl.throttle = behind || sp < -6 ? 0 : -1; if (behind) this.back = 0;
+      return;
+    }
+    // ---- where to go: down the lane, or round the corner on a curve from this lane into the next one
     let tx, tz;
-    if (t + look < L.len) { tx = L.sx + L.dx * (t + look); tz = L.sz + L.dz * (t + look); }
-    else { const r = t + look - L.len; tx = N.sx + N.dx * r; tz = N.sz + N.dz * r; }
-    // obstacles ahead
-    const fx = Math.sin(v.yaw), fz = Math.cos(v.yaw);
-    const scan = 6 + Math.max(sp, 0) * 1.3 + v.def.len / 2;
-    let gap = Infinity;
-    const near = G.vehicles.near(v.x + fx * scan * 0.5, v.z + fz * scan * 0.5, scan * 0.6 + 4, tmp);
-    for (const o of near) {
-      if (o === v || o.kind === 'heli' && !(o.def.fly && o.y - v.y < 3)) continue; // (a helicopter parked in the road: stop for it)
-      const ox = o.x - v.x, oz = o.z - v.z;
-      const f = ox * fx + oz * fz, lat = Math.abs(ox * -fz + oz * fx);
-      if (f > 0 && f < scan + o.def.len / 2 && lat < 2.0 + o.def.wid / 2) gap = Math.min(gap, f - o.def.len / 2 - v.def.len / 2);
-    }
-    for (const o of G.npc.charsNear(v.x + fx * 6, v.z + fz * 6, 9)) {
-      if (o.vehicle || o.dead) continue;
-      const ox = o.x - v.x, oz = o.z - v.z;
-      const f = ox * fx + oz * fz, lat = Math.abs(ox * -fz + oz * fx);
-      if (f > 0 && f < 9 && lat < 1.6) gap = Math.min(gap, f - v.def.len / 2);
-    }
-    // Ultra: smarter traffic
-    if (G.R.ultra && this.panic <= 0) {
-      // red lights: stop at the line
-      const sig = G.lights && G.lights.state(L.to, this.edge.road.dir);
-      const stopAt = toEnd - L.to.size - 1.5;
-      if (sig && sig !== 'green' && stopAt > -1 && stopAt < 6 + Math.max(sp, 0) * 1.6 && !(sig === 'yellow' && stopAt < sp * 0.6)) gap = Math.min(gap, stopAt + v.def.len / 2 + 2);
-      // overtake on two-lane roads
-      if (this.edge.lanes === 2 && gap < 14 && sp < this.cruise * 0.6 && (this.laneT = (this.laneT || 0) + dt) > 1.5) {
-        const other = 1 - this.lane, OL = laneLine(this.edge, this.fwd, other);
-        const ox0 = OL.sx + OL.dx * t, oz0 = OL.sz + OL.dz * t;
-        if (!G.vehicles.near(ox0 + OL.dx * 6, oz0 + OL.dz * 6, 9, tmp).some((o) => o !== v)) { this.lane = other; this.laneT = 0; }
+    if (this.arc) {
+      const A = this.arc, look = 4 + Math.abs(sp) * 0.35; let bx, bz;
+      for (;;) { const u = Math.min(1, A.u), k = 1 - u; bx = k * k * A.p[0] + 2 * k * u * A.p[2] + u * u * A.p[4]; bz = k * k * A.p[1] + 2 * k * u * A.p[3] + u * u * A.p[5]; if (A.u >= 1 || Math.hypot(bx - v.x, bz - v.z) > look) break; A.u += 0.05; }
+      tx = bx; tz = bz; target = Math.min(target, A.v * (this.panic > 0 ? 1.3 : 1)); A.t += dt;
+      if (A.u >= 1 || A.t > 9) { go(); return; }
+    } else {
+      const cr = L.dx * N.dz - L.dz * N.dx;
+      if (turn < 0.8) { // where the two lanes cross, and how early to start turning
+        let a = L.len, cxp, czp, R = cr > 0 ? 7 : 11, tv = cr > 0 ? 6 : 7.5;
+        if (Math.abs(cr) > 0.25) { a = ((N.sx - L.sx) * N.dz - (N.sz - L.sz) * N.dx) / cr; cxp = L.sx + L.dx * a; czp = L.sz + L.dz * a; }
+        else { cxp = (L.ex + N.sx) / 2 + L.dx * 9; czp = (L.ez + N.sz) / 2 + L.dz * 9; R = 5; tv = 3.6; }
+        if (t > a - R) { const o = Math.abs(cr) > 0.25 ? [cxp + N.dx * R, czp + N.dz * R] : [N.sx + N.dx * 7, N.sz + N.dz * 7]; this.arc = { u: 0, t: 0, v: tv, p: [v.x, v.z, cxp, czp, o[0], o[1]] }; }
+        target = Math.min(target, Math.sqrt(tv * tv + 2 * 2.6 * Math.max(0, a - R - t)));
       }
-      // pull over for sirens coming up behind
-      this.sirenT = (this.sirenT || 0) - dt;
-      if (this.sirenT <= 0) {
-        this.sirenT = 0.5;
-        this.pull = 0;
-        for (const o of G.vehicles.near(v.x, v.z, 40, tmp)) {
-          if (!o.siren || o === v || o.kind === 'heli') continue;
-          const rx = o.x - v.x, rz = o.z - v.z;
-          if (rx * fx + rz * fz < -3 && Math.abs(rx * -fz + rz * fx) < 6 && o.vx * fx + o.vz * fz > 3) { this.pull = 3; break; }
+      const look = 5 + Math.abs(sp) * 0.55;
+      if (t + look < L.len) { tx = L.sx + L.dx * (t + look); tz = L.sz + L.dz * (t + look); }
+      else { const r = t + look - L.len; tx = N.sx + N.dx * r; tz = N.sz + N.dz * r; }
+    }
+    // ---- what's in the way: the nearest thing in the path, how far and how fast it's going
+    const scan = 6 + Math.max(sp, 0) * 1.5 + v.def.len / 2, shift = this.shift || 0;
+    let gap = Infinity, lead = 0, block = null;
+    for (const o of G.vehicles.near(v.x + fx * scan * 0.5, v.z + fz * scan * 0.5, scan * 0.6 + 4, tmp)) {
+      if (o === v || o.kind === 'heli' && !(o.def.fly && o.y - v.y < 3)) continue; // (a helicopter parked in the road: stop for it)
+      const ox = o.x - v.x, oz = o.z - v.z, f = ox * fx + oz * fz, s = ox * -fz + oz * fx, side = Math.abs(Math.sin(o.yaw - v.yaw)), w = o.def.wid / 2 * (1 - side) + o.def.len / 2 * side;
+      if (f <= 0 || f > scan + o.def.len / 2 || Math.abs(s - shift * 0.8) > v.def.wid / 2 + w + 0.35) continue;
+      const g = f - (o.def.len / 2 * (1 - side) + o.def.wid / 2 * side) - v.def.len / 2;
+      if (g < gap) { gap = g; lead = o.vx * fx + o.vz * fz; block = o; }
+    }
+    for (const o of G.npc.charsNear(v.x + fx * 7, v.z + fz * 7, 11)) {
+      if (o.vehicle || o.dead) continue;
+      const ox = o.x - v.x, oz = o.z - v.z, f = ox * fx + oz * fz, s = ox * -fz + oz * fx, step = (o.vx * -fz + o.vz * fx) * 0.7; // (and where they'll be when we get there)
+      if (f > 0 && f < 9 + Math.max(sp, 0) * 0.7 && (Math.abs(s - shift) < 1.6 || Math.abs(s + step - shift) < 1.3)) { const g = f - v.def.len / 2 - 0.6; if (g < gap) { gap = g; lead = 0; block = o; } }
+    }
+    const toEnd = L.len - t, node = L.to, stopAt = toEnd - (node.size || 8) - 1.5;
+    let wait = false;
+    if (this.panic <= 0 && !this.arc) {
+      const sig = G.lights && G.lights.state(node, this.edge.road.dir);
+      if (sig) { // red lights: stop at the line
+        if (sig !== 'green' && stopAt > -1 && stopAt < 6 + Math.max(sp, 0) * 1.6 && !(sig === 'yellow' && stopAt < sp * 0.6) && stopAt + 1 < gap) { gap = stopAt + 1; lead = 0; wait = true; }
+      } else if (node.edges.length > 2 && stopAt > -1 && stopAt < 9 && (this.yieldT || 0) < 3) { // no lights: let whoever is already crossing go first
+        for (const o of G.vehicles.near(node.x, node.z, (node.size || 8) + 2, tmp)) {
+          if (o === v || o.static || Math.hypot(o.vx, o.vz) < 2) continue;
+          if (Math.abs((o.vx * L.dx + o.vz * L.dz) / Math.hypot(o.vx, o.vz)) < 0.7) { if (stopAt + 1 < gap) { gap = stopAt + 1; lead = 0; wait = true; } this.yieldT = (this.yieldT || 0) + dt; break; }
         }
       }
-      if (this.pull > 0) { target = Math.min(target, 2); tx += -fz * -2.4; tz += fx * -2.4; }
-    }
-    if (this.panic <= 0 && gap < Infinity) target = Math.min(target, Math.max(0, (gap - 2) * 0.9));
-    // stuck behind something (often the player)
-    if (target < 0.5 && Math.abs(sp) < 0.5) {
-      this.stuck += dt;
-      if (this.stuck > 2.5 && this.honk <= 0) { v.horn = 0.5; bus.emit('horn', v); this.honk = 4; }
-      if (this.stuck > 6) { // squeeze past
-        target = 5; tx += -fz * 3; tz += fx * 3;
+      if (!wait && stopAt > 12) this.yieldT = 0;
+      // turning left: give way to what's coming the other way
+      // two lanes: go round a slow car if the other lane is free
+      if (this.edge.lanes === 2 && gap < 16 && !wait && sp < this.cruise * 0.6 && toEnd > 35 && (this.laneT = (this.laneT || 0) + dt) > 1.2) {
+        const other = 1 - this.lane, OL = laneLine(this.edge, this.fwd, other), ox0 = OL.sx + OL.dx * t, oz0 = OL.sz + OL.dz * t;
+        if (!G.vehicles.near(ox0 + OL.dx * 4, oz0 + OL.dz * 4, 10, tmp).some((o) => o !== v && Math.abs((o.x - ox0) * -OL.dz + (o.z - oz0) * OL.dx) < 1.6)) { this.lane = other; this.laneT = 0; }
       }
-    } else this.stuck = Math.max(0, this.stuck - dt);
-    this.honk -= dt; this.panic -= dt;
-    // steer + throttle
-    const want = Math.atan2(tx - v.x, tz - v.z);
-    v.ctrl.steer = clamp(-angDiff(want, v.yaw) * 2.2, -1, 1);
-    const err = target - sp;
-    v.ctrl.throttle = clamp(err * 0.45, -1, 1);
-    v.ctrl.handbrake = false;
-    if (target < 0.3 && sp < 1) v.ctrl.throttle = 0;
+    }
+    // pull over for sirens coming up behind
+    this.sirenT = (this.sirenT || rand(0, 0.5)) - dt;
+    if (this.sirenT <= 0) {
+      this.sirenT = 0.5; this.pull = 0;
+      for (const o of G.vehicles.near(v.x, v.z, 45, tmp)) {
+        if (!o.siren || o === v || o.kind === 'heli') continue;
+        const rx = o.x - v.x, rz = o.z - v.z;
+        if (rx * fx + rz * fz < -3 && Math.abs(rx * -fz + rz * fx) < 7 && o.vx * fx + o.vz * fz > 3) { this.pull = 3; break; }
+      }
+      // somebody with a gun, or a chase coming straight at us
+      const pc = P.char, d = Math.hypot(pc.x - v.x, pc.z - v.z);
+      if (d < 26 && P.state === 'alive' && !P.interior && !c.friendly) {
+        const f = (pc.x - v.x) * fx + (pc.z - v.z) * fz, ahead = f > 0 && f < 16 && Math.abs((pc.x - v.x) * -fz + (pc.z - v.z) * fx) < 3.4, gun = !pc.vehicle && G.police.gunOut();
+        if (gun && ahead && Math.abs(sp) < 7) { this.back = rand(1.3, 2); this.backS = chance(0.5) ? 0.5 : -0.5; this.panic = 7; if (chance(0.5)) { v.horn = 0.4; bus.emit('horn', v); } return; }
+        if (gun && d < 14 && this.panic <= 0) this.panic = rand(3, 5);
+        else if (G.police.stars > 1 && !G.police.flash && pc.vehicle && Math.abs(pc.vehicle.speed) > 14) this.pull = 3;
+      }
+    }
+    if (this.pull > 0 && !this.arc) { this.pull -= dt; target = Math.min(target, 2.5); tx += -fz * 2.6; tz += fx * 2.6; }
+    // something standing still in the lane (a parked car, a wreck, you): look for room on the left and drive round it
+    const stuckBehind = block && !wait && lead < 0.5 && gap < 11;
+    this.blockT = stuckBehind ? (this.blockT || 0) + dt : Math.max(0, (this.blockT || 0) - dt * 2);
+    if (this.blockT > (this.panic > 0 ? 0.1 : 1.1) && !this.arc && !(this.shift < -0.5)) {
+      const qx = v.x + fx * 11 + fz * 3.4, qz = v.z + fz * 11 - fx * 3.4;
+      const clear = !G.vehicles.near(qx, qz, 11, tmp).some((o) => o !== v && o !== block && Math.abs((o.x - v.x) * -fz + (o.z - v.z) * fx + 3.4) < 2.4);
+      if (clear) { this.go = 3.2; this.blockT = 0; } else this.blockT = 0.5;
+    }
+    if (this.go > 0) this.go -= dt;
+    this.shift = smooth(shift, this.go > 0 ? -3.4 : 0, 2.4, dt);
+    if (Math.abs(this.shift) > 0.05) { tx += -fz * this.shift; tz += fx * this.shift; target = Math.min(target, 7); }
+    // ---- speed: settle into the pace of whatever is ahead with a proper gap, brake early instead of hard
+    const v0 = Math.max(target, 0.1), s0 = 2.2, T = this.panic > 0 ? 0.35 : 1.05, u = Math.max(sp, 0);
+    let acc = 3.2 * (1 - Math.pow(u / v0, u > v0 ? 2 : 4));
+    if (gap < Infinity) { const want = s0 + Math.max(0, u * T + u * (u - lead) / 7.2); acc = Math.min(acc, 3.2 * (1 - Math.pow(u / v0, 4) - (want / Math.max(gap, 0.3)) ** 2)); }
+    if (acc < 0 && u < 0.7) { v.ctrl.throttle = 0; v.ctrl.handbrake = gap < 4; }
+    else { v.ctrl.throttle = clamp(acc > 0 ? acc / 3.2 + 0.08 : acc / 5.5, -1, 1); v.ctrl.handbrake = false; }
+    if (u < 0.5 && !wait) {
+      this.stuck += dt;
+      if (this.stuck > 2.5 && this.honk <= 0 && block) { v.horn = 0.5; bus.emit('horn', v); this.honk = 4; }
+      if (this.stuck > 6) { this.stuck = 2; this.back = 1.2; this.backS = 0.7; this.go = 3; } // wedged in: back up and go round
+    } else this.stuck = Math.max(0, this.stuck - dt * 2);
+    v.ctrl.steer = clamp(-angDiff(Math.atan2(tx - v.x, tz - v.z), v.yaw) * 2.3, -1, 1);
     // fell way off the lane (crash) -> re-acquire the nearest road
     const lat = Math.abs(px * -L.dz + pz * L.dx);
-    if (lat > 14) {
-      const r = G.map.nearestRoad(v.x, v.z);
+    if (lat > 14 && !this.arc) {
+      const r = m.nearestRoad(v.x, v.z);
       if (r) { this.edge = r.edge; this.fwd = (Math.sin(v.yaw) * r.edge.dx + Math.cos(v.yaw) * r.edge.dz) > 0; this.next = null; }
     }
   }
@@ -160,6 +197,25 @@ export class PedBrain {
     this.flee = 0; this.fleeX = 0; this.fleeZ = 0;
     this.wait = 0;
   }
+  // somebody walking around with a gun, or running from the cops: keep an eye on them and get out of the way. Point it
+  // at them and they put their hands up, then run
+  watch(c) {
+    const P = G.player, pc = P.char, d = Math.hypot(pc.x - c.x, pc.z - c.z);
+    if (d > 24 || P.state !== 'alive' || P.interior || c.friendly || c.mission || (G.cutscene && G.cutscene.active)) return;
+    const gun = G.police.gunOut(), chased = G.police.stars > 0 && !G.police.flash;
+    if (gun && P.aiming && d < 13 && (pc.x - c.x) * P.aimDir.x + (pc.z - c.z) * P.aimDir.z < -d * 0.94) { this.wary = 1.1; this.held = (this.held || 0) + 0.35; if (this.held > 1.8) { this.held = 0; this.scare(pc.x, pc.z, 7); } return; }
+    this.held = 0;
+    if ((gun && d < 13) || (chased && d < 15)) { if (!(this.wary > 0)) { this.nerve = Math.random(); if (d < 7 && chance(0.25)) G.ui.speech(c, pick(gun ? ['Whoa, is that a gun?', 'I don\'t want any trouble', 'Okay... okay...', 'Somebody call the police!'] : ['Is that one with the cops after them?', 'Get away from me!', 'Oh no, no, no', 'Officer! Over here!'])); } this.wary = rand(1.6, 2.8); }
+  }
+  shy(c, dt) {
+    const pc = G.player.char; this.wary -= dt;
+    let dx = c.x - pc.x, dz = c.z - pc.z; const d = Math.hypot(dx, dz) || 1; dx /= d; dz /= d;
+    if (this.held > 0) { c.pose.handsUp = true; c.physics(dt, 0, 0); c.yaw += angDiff(Math.atan2(-dx, -dz), c.yaw) * Math.min(1, dt * 7); return; }
+    c.pose.handsUp = false;
+    if (this.nerve < 0.35 && d > 5) { c.physics(dt, dx * 0.9, dz * 0.9); c.yaw += angDiff(Math.atan2(-dx, -dz), c.yaw) * Math.min(1, dt * 5); } // backs off, eyes on you
+    else { c.physics(dt, dx * 3.2, dz * 3.2); c.yaw += angDiff(Math.atan2(dx, dz), c.yaw) * Math.min(1, dt * 6); } // hurries away
+    if (this.wary <= 0) { const r = G.map.nearestRoad(c.x, c.z); if (r) { this.edge = r.edge; this.fwd = Math.sin(c.yaw) * r.edge.dx + Math.cos(c.yaw) * r.edge.dz > 0; this.t = this.fwd ? r.t : r.edge.len - r.t; } }
+  }
   scare(x, z, t = 6) { this.flee = t; this.fleeX = x; this.fleeZ = z; if (chance(0.3)) bus.emit('pedScream', this.char); }
   update(dt) {
     const c = this.char;
@@ -170,7 +226,9 @@ export class PedBrain {
       return;
     }
     const far = G.nearestPlayerD2(c.x, c.z) > 75 * 75;
+    if (!far && this.flee <= 0) { if ((this.eyeT = (this.eyeT || rand(0, 0.4)) - dt) <= 0) { this.eyeT = 0.35; this.watch(c); } if (this.wary > 0) { this.shy(c, dt); return; } }
     if (this.flee > 0) {
+      c.pose.handsUp = false; this.wary = 0;
       this.flee -= dt;
       let dx = c.x - this.fleeX, dz = c.z - this.fleeZ;
       const l = Math.hypot(dx, dz) || 1;
@@ -300,7 +358,7 @@ export class NPCs {
       const v = G.vehicles.spawn(type, x, z, Math.atan2(L.dx, L.dz));
       const look = fu ? fueraLook() : randomPedLook();
       const c = new Character(look.model, x, z, v.yaw);
-      Object.assign(c, { paint: look.paint, paint2: look.paint2, skin: look.skin });
+      Object.assign(c, { paint: look.paint, paint2: look.paint2, skin: look.skin, hat: look.hat });
       c.vehicle = v; v.driver = c;
       c.brain = new DriverBrain(c, v, e, fwd, t);
       v.brain = c.brain; v.traffic = true;
@@ -350,7 +408,7 @@ export class NPCs {
       if (d < 60 && (vx * cam.fx + vz * cam.fz) / (Math.hypot(vx, vz) || 1) > 0.5) continue;
       const look = x < -1200 ? fueraLook() : randomPedLook();
       const c = new Character(look.model, x, z, Math.atan2(dx, dz));
-      Object.assign(c, { paint: look.paint, paint2: look.paint2, skin: look.skin });
+      Object.assign(c, { paint: look.paint, paint2: look.paint2, skin: look.skin, hat: look.hat });
       if (look.gang) c.gang = 'fuera';
       c.y = Math.max(0, m.groundY(x, z));
       const b = new PedBrain(c, e, fwd, t);
