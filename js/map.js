@@ -44,13 +44,23 @@ export const PORT = {
 // (flat, y = 0, so you can swim up to it and climb out anywhere). Built by island.js, raided in islandraid.js.
 export const ISLAND = {
   name: 'Cayo Negro', x: 744, z: 1650,
-  rects: [{ x0: 652, x1: 832, z0: 1522, z1: 1778 }, { x0: 640, x1: 866, z0: 1582, z1: 1722 }],
+  rects: [], // strips along z that follow the shore (filled in below)
   dock: { x0: 717, x1: 727, z0: 1470, z1: 1522 },
   house: { x0: 712, x1: 792, z0: 1676, z1: 1716, front: [752, 1674.6], back: [793.4, 1690] },
   towers: [[668, 1540], [816, 1764]],
   pad: [846, 1652], lz: [744, 1764], grotto: { x: 628, z: 1618, ledge: [648, 1618] },
   boatQuay: [557, 318], // the Port of Miami's east quay, where Andresk's supply boat loads
 };
+// its shoreline: at each z the west and east edge of the sand, smoothed in between. The land strips follow it closely.
+const SHORE = [[1514, 712, 736], [1518, 700, 752], [1524, 686, 772], [1532, 672, 792], [1542, 660, 810], [1556, 650, 824], [1572, 642, 838], [1588, 637, 851], [1602, 639, 860], [1618, 641, 866], [1634, 639, 870], [1652, 634, 871], [1672, 634, 867], [1692, 638, 857], [1712, 644, 848], [1732, 649, 842], [1750, 655, 836], [1764, 663, 829], [1774, 674, 817], [1782, 692, 798], [1788, 716, 774], [1791, 735, 755]];
+ISLAND.shore = (z) => {
+  const n = SHORE.length; if (z <= SHORE[0][0]) return [SHORE[0][1], SHORE[0][2]]; if (z >= SHORE[n - 1][0]) return [SHORE[n - 1][1], SHORE[n - 1][2]];
+  let i = 0; while (z > SHORE[i + 1][0]) i++;
+  const a = SHORE[Math.max(0, i - 1)], b = SHORE[i], c = SHORE[i + 1], d = SHORE[Math.min(n - 1, i + 2)], h = c[0] - b[0], k = (z - b[0]) / h, k2 = k * k, k3 = k2 * k;
+  return [1, 2].map((q) => { const m0 = (c[q] - a[q]) / (c[0] - a[0]) * h, m1 = (d[q] - b[q]) / (d[0] - b[0]) * h; return (2 * k3 - 3 * k2 + 1) * b[q] + (k3 - 2 * k2 + k) * m0 + (3 * k2 - 2 * k3) * c[q] + (k3 - k2) * m1; });
+};
+ISLAND.z0 = SHORE[0][0]; ISLAND.z1 = SHORE[SHORE.length - 1][0];
+for (let z = ISLAND.z0; z < ISLAND.z1; z += 5) { const z1 = Math.min(ISLAND.z1, z + 5), [x0, x1] = ISLAND.shore((z + z1) / 2); ISLAND.rects.push({ x0, x1, z0: z, z1 }); }
 // ---- The Keys: a chain of islands trailing off south-west of South Dade, Florida Bay on the north-west side, the
 // reef and the open Atlantic to the south-east. Plain land rects (flat, y = 0). The Overseas Highway hops from key to
 // key in axis-aligned legs; every stretch of it over water is a bridge (the Seven Mile Bridge is the long one).
@@ -111,7 +121,9 @@ export const KEYS_DOCKS = [
   { x0: -400, x1: -340, z0: 2556, z1: 2564 }, { x0: -348, x1: -340, z0: 2520, z1: 2600 },     // Key Largo marina
   { x0: -1504, x1: -1496, z0: 3500, z1: 3560 }, { x0: -1540, x1: -1460, z0: 3552, z1: 3560 }, // Marathon marina
 ];
-const ISLES = [...PORT.piers, ...ISLAND.rects, ISLAND.dock];
+const ISLES = [...PORT.piers, ISLAND.dock];
+// (one strip lookup instead of trying them all)
+const onCayo = (x, z, m = 0) => { if (x < 600 - m || x > 900 + m || z < ISLAND.z0 - m || z > ISLAND.z1 + m) return false; const [a, b] = ISLAND.shore(z); return x >= a - m && x <= b + m; };
 
 // Miami International Airport: landside (terminal drive, parking) south of the fence, airside (aprons, taxiway,
 // runways, hangars) north of it. Entering airside is trespassing unless you own a hangar.
@@ -730,13 +742,13 @@ export function buildMap() {
   };
   // ------------------------------------------------ queries
   // x > 4500 is the "interior dimension" (garage interiors live out there)
-  map.onLand = (x, z) => x > 4500 || onLandRect(x, z) || bridges.some((r) => inRect(r, x, z)) || WILD.some((r) => inRect(r, x, z)) || ISLES.some((r) => inRect(r, x, z)) || (z > 2200 && (KEYS.some((r) => inRect(r, x, z)) || KEYS_DOCKS.some((r) => inRect(r, x, z))));
+  map.onLand = (x, z) => x > 4500 || onLandRect(x, z) || bridges.some((r) => inRect(r, x, z)) || WILD.some((r) => inRect(r, x, z)) || ISLES.some((r) => inRect(r, x, z)) || onCayo(x, z) || (z > 2200 && (KEYS.some((r) => inRect(r, x, z)) || KEYS_DOCKS.some((r) => inRect(r, x, z))));
   map.keys = KEYS; map.keysBridges = KEYS_BRIDGES; map.airfields = AIRFIELDS; map.keysDocks = KEYS_DOCKS;
   map.onKey = (x, z, m = 0) => KEYS.some((r) => inRect(r, x, z, m));
   map.keyAt = (x, z, m = 0) => KEYS.find((r) => inRect(r, x, z, m)) || null;
   map.wild = WILD; map.highways = HIGHWAYS; map.bases = BASES; map.isles = ISLES; map.port = PORT; map.island = ISLAND;
   map.newPort = { name: PORT.name, gate: [PORT.x0 - 6, PORT.road.at] }; // Car Service drops you at the gate
-  map.onIsland = (x, z, m = 0) => ISLAND.rects.some((r) => inRect(r, x, z, m)) || inRect(ISLAND.dock, x, z, m);
+  map.onIsland = (x, z, m = 0) => onCayo(x, z, m) || inRect(ISLAND.dock, x, z, m);
   map.inWild = (x, z) => WILD.some((r) => inRect(r, x, z)) && !onLandRect(x, z);
   map.rampAt = (x, z) => {
     for (const r of ramps) {

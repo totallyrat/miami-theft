@@ -100,8 +100,7 @@ export class Minimap {
     if (m.port) { const P = m.port; rect({ x0: P.x0, z0: P.z0, x1: 140, z1: P.z1 }, '#5d6068'); for (const r of P.piers) rect(r, '#8f96a1'); }
     if (m.island) {
       const I = m.island;
-      for (const r of I.rects) rect(r, '#c9b27a');
-      for (const r of I.rects) rect({ x0: r.x0 + 9, z0: r.z0 + 9, x1: r.x1 - 9, z1: r.z1 - 9 }, '#3f6b3a');
+      for (const [m0, col] of [[0, '#c9b27a'], [10, '#3f6b3a']]) { x.fillStyle = col; x.beginPath(); for (let z = I.z0 + m0; z <= I.z1 - m0; z += 3) x.lineTo(X(I.shore(z)[1] - m0), Z(z)); for (let z = I.z1 - m0; z >= I.z0 + m0; z -= 3) x.lineTo(X(I.shore(z)[0] + m0), Z(z)); x.fill(); }
       rect(I.dock, '#8a6a48'); rect(I.house, '#d8d4cc');
       x.fillStyle = '#ffffff'; x.font = `bold ${Math.max(9, 22 * S)}px sans-serif`; x.textAlign = 'center';
       x.fillText('CAYO NEGRO', X(I.x), Z(1806));

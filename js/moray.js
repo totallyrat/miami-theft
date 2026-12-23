@@ -16,9 +16,11 @@ import { PORT } from './map.js';
 import { ANCHORS, HELI_Z, PLAT_HI, BAY_Z, BAY_OUT } from './port.js';
 import { box, wall, solid, sign, lamp } from './casinobh.js';
 import { glowMat } from './vossbunker.js';
+import * as FN from './furniture.js';
+import * as K from './inkit.js';
 
-export const DECK1 = { id: 'MORAY1', label: 'The Moray · Deck 1', ox: 16000, oz: 0, W: 9, D: 34, H: 3.0, floor: 0x2b3036, wall: 0x9aa1a8, camMax: 2.4 };
-export const DECK2 = { id: 'MORAY2', label: 'The Moray · Moon Bay', ox: 16000, oz: 80, W: 16, D: 30, H: 7.5, floor: 0x33383e, wall: 0x7d858d, camMax: 4.2 };
+export const DECK1 = { id: 'MORAY1', label: 'The Moray · Deck 1', ox: 16000, oz: 0, W: 9, D: 34, H: 3.0, floor: 0x2b3036, wall: 0xe6e0d2, wf: F.STUCCO, camMax: 2.4, mood: { sky: 0xe0f0f6, amb: 1.1, lamp: 0xffd6a0, pow: 1.4, tint: [1.02, 0.99, 0.96] } };
+export const DECK2 = { id: 'MORAY2', label: 'The Moray · Moon Bay', ox: 16000, oz: 80, W: 16, D: 30, H: 7.5, floor: 0x4a525a, wall: 0xb4bec4, wf: F.STUCCO, camMax: 4.2, mood: { sky: 0xd4eef6, amb: 1.1, lamp: 0xffe2b8, pow: 1.7, tint: [0.97, 1.0, 1.01] } };
 export const HELI_PRICE = 1250000, BOAT_PRICE = 220000;
 export const HATCH_Z = 12;   // the deck hatch, sub-local (the bow is +z)
 export const DECK_Y = 2.06;  // the top of her hull, sub-local
@@ -178,150 +180,112 @@ function ladder(b, x, z, yaw, y0, y1) {
 }
 
 // ---------------------------------------------------------------- the decks
-function buildDeck1(lv) {
-  const L = lv.L, hw = L.W / 2, hd = L.D / 2, b = lv.b, P = lv.pts;
-  // the shell, but with a hole in the floor for the ladder down to the moon bay
-  const HX0 = -3.6, HX1 = -2.2, HZ0 = -12.2, HZ1 = -10.8;
-  box(lv, -hw, -hd, hw, HZ0, 0, 0.02, L.floor); box(lv, -hw, HZ1, hw, hd, 0, 0.02, L.floor);
-  box(lv, -hw, HZ0, HX0, HZ1, 0, 0.02, L.floor); box(lv, HX1, HZ0, hw, HZ1, 0, 0.02, L.floor);
-  box(lv, -hw, -hd, hw, hd, L.H, L.H + 0.3, 0x5a5f66, 255, { top: false, bottom: true });
-  wall(lv, -hw - 0.4, -hd - 0.4, hw + 0.4, -hd); wall(lv, -hw - 0.4, hd, hw + 0.4, hd + 0.4);
-  wall(lv, -hw - 0.4, -hd, -hw, hd); wall(lv, hw, -hd, hw + 0.4, hd);
-  // the shaft down + its railing (a gap on the +z side to step onto the ladder)
-  for (const [x0, z0, x1, z1] of [[HX0, HZ0, HX0 + 0.05, HZ1], [HX1 - 0.05, HZ0, HX1, HZ1], [HX0, HZ0, HX1, HZ0 + 0.05], [HX0, HZ1 - 0.05, HX1, HZ1]]) box(lv, x0, z0, x1, z1, -2.6, 0, 0x22262b, F.METAL);
-  box(lv, HX0, HZ0, HX1, HZ1, -2.6, -2.55, 0x0b0c0e);
-  for (const [x0, z0, x1, z1] of [[HX0 - 0.05, HZ0 - 0.05, HX0, HZ1], [HX1, HZ0 - 0.05, HX1 + 0.05, HZ1], [HX0 - 0.05, HZ0 - 0.05, HX1 + 0.05, HZ0]]) {
-    box(lv, x0, z0, x1, z1, 1.0, 1.06, YEL, F.METAL);
-    G.city.collider(L.ox + x0, L.oz + z0, L.ox + x1, L.oz + z1, 1.1, 'wall', -1);
-  }
-  for (const [x, z] of [[HX0, HZ0], [HX1, HZ0], [HX0, HZ1], [HX1, HZ1]]) box(lv, x - 0.03, z - 0.03, x + 0.03, z + 0.03, 0, 1.0, YEL, F.METAL);
-  // the gate in the railing is the open +z side; close most of it (a 0.8 m gap by the ladder)
-  box(lv, HX0, HZ1 - 0.03, HX0 + 0.3, HZ1 + 0.03, 1.0, 1.06, YEL, F.METAL); G.city.collider(L.ox + HX0, L.oz + HZ1 - 0.05, L.ox + HX0 + 0.3, L.oz + HZ1 + 0.05, 1.1, 'wall', -1);
-  box(lv, HX1 - 0.3, HZ1 - 0.03, HX1, HZ1 + 0.03, 1.0, 1.06, YEL, F.METAL); G.city.collider(L.ox + HX1 - 0.3, L.oz + HZ1 - 0.05, L.ox + HX1, L.oz + HZ1 + 0.05, 1.1, 'wall', -1);
-  ladder(b, L.ox + (HX0 + HX1) / 2, L.oz + HZ0 + 0.1, 0, -2.6, 1.1);
-  P.down = { x: L.ox + (HX0 + HX1) / 2, z: L.oz + HZ1 + 0.5 }; P.downLadder = { x: L.ox + (HX0 + HX1) / 2, z: L.oz + HZ0 + 0.45 };
-  // the hatch well: a collar in the ceiling, dark inside, a ladder up into it
-  b.cyl(L.ox, L.H - 0.3, L.oz - 14.6, 0.75, 0.3, 18, STEEL, F.METAL); b.cyl(L.ox, L.H - 0.31, L.oz - 14.6, 0.6, 0.02, 18, 0x050607);
-  ladder(b, L.ox, L.oz - 15.25, 0, 0, L.H + 0.2);
-  P.up = { x: L.ox, z: L.oz - 14.3 }; P.upLadder = { x: L.ox, z: L.oz - 14.85 };
-  // floor: a darker walkway down the middle, pipes along the ceiling, yellow bulkhead trim
-  box(lv, -1.1, -hd, 1.1, hd, 0.02, 0.03, 0x22262b);
-  for (const s of [-1, 1]) { b.cyl(L.ox + s * (hw - 0.35), L.H - 0.35, L.oz - hd, 0.09, L.D, 8, 0x8a7a5a, F.METAL, 'z'); b.cyl(L.ox + s * (hw - 0.6), L.H - 0.25, L.oz - hd, 0.06, L.D, 8, 0x6a8aa0, F.METAL, 'z'); }
-  // crew bunks (starboard), lockers (port)
-  for (const z of [-16.4, -13.9]) { solid(lv, hw - 1.0, z, hw, z + 2.2, 0.5, 0x3a4048); box(lv, hw - 0.95, z + 0.1, hw - 0.05, z + 2.1, 0.5, 0.62, 0x5a6a80); box(lv, hw - 1.0, z, hw, z + 2.2, 1.45, 1.55, 0x3a4048); box(lv, hw - 0.95, z + 0.1, hw - 0.05, z + 2.1, 1.55, 1.66, 0x6a5a80); }
-  for (let k = 0; k < 4; k++) { const z = -16.6 + k * 0.75; solid(lv, -hw, z, -hw + 0.6, z + 0.7, 2.1, 0x5a6470); box(lv, -hw + 0.6, z + 0.3, -hw + 0.62, z + 0.4, 1.0, 1.3, 0xc8ccd2, F.METAL); }
-  // bulkheads with round-cornered doors (yellow trim)
-  for (const bz of [-8, 6]) {
-    wall(lv, -hw, bz - 0.2, -0.85, bz + 0.2, 0x8a9198); wall(lv, 0.85, bz - 0.2, hw, bz + 0.2, 0x8a9198);
-    box(lv, -0.85, bz - 0.2, 0.85, bz + 0.2, 2.15, L.H, 0x8a9198);
-    for (const s of [-1, 1]) box(lv, s * 0.85 - 0.06, bz - 0.24, s * 0.85 + 0.06, bz + 0.24, 0, 2.15, YEL, F.METAL);
-    box(lv, -0.91, bz - 0.24, 0.91, bz + 0.24, 2.1, 2.22, YEL, F.METAL);
-    box(lv, -0.85, bz - 0.21, 0.85, bz + 0.21, 0, 0.12, 0x2a2e33, F.METAL); // the sill
-  }
-  sign(lv, 'BRIDGE', 0, 2.35, 5.75, 'N', 1.6, 0xffffff, 0x1d2a3a, 0.4);
-  sign(lv, 'PLANNING', 0, 2.35, -8.25, 'N', 1.8, 0xffffff, 0x1d2a3a, 0.4);
-  sign(lv, 'HATCH', 0, 2.35, -7.75, 'S', 1.4, 0xffffff, 0x1d2a3a, 0.4);
-  // ---- the planning room: the holo table, the wall screens, Pixel's desk
-  solid(lv, -1.7, -2.1, 1.7, 0.1, 0.92, 0x23272d);
-  box(lv, -1.75, -2.15, 1.75, 0.15, 0.92, 0.96, 0x0a2a34, F.EMIT);
-  box(lv, -1.6, -2.0, 1.6, 0.0, 0.961, 0.965, 0x0d4650, F.EMIT); // a dim glass top + a grid, so the hologram reads
-  for (let k = 0; k <= 8; k++) box(lv, -1.6 + k * 0.4 - 0.01, -2.0, -1.6 + k * 0.4 + 0.01, 0.0, 0.966, 0.968, CYAN, F.EMIT);
-  for (let k = 0; k <= 5; k++) box(lv, -1.6, -2.0 + k * 0.4 - 0.01, 1.6, -2.0 + k * 0.4 + 0.01, 0.966, 0.968, CYAN, F.EMIT);
-  P.table = { x: L.ox, z: L.oz - 1.0 };
-  sign(lv, 'TORES TOWER', -hw + 0.06, 2.05, -1.5, 'E', 3.0, 0xff4060, 0x0c0e12, 0.6);
-  box(lv, -hw + 0.02, -4.6, -hw + 0.06, 1.6, 0.8, 1.7, 0x0b1520, F.EMIT);
-  for (let k = 0; k < 6; k++) box(lv, -hw + 0.06, -4.3 + k * 1.0, -hw + 0.07, -3.6 + k * 1.0, 1.0 + (k % 3) * 0.18, 1.12 + (k % 3) * 0.18, k % 2 ? CYAN : 0xff4060, F.EMIT);
-  // Pixel's corner: a desk, three monitors (green), a chair
-  solid(lv, hw - 0.9, 1.2, hw, 4.0, 0.76, 0x2a2420);
-  for (let k = 0; k < 3; k++) { box(lv, hw - 0.2, 1.5 + k * 0.85, hw - 0.12, 2.2 + k * 0.85, 1.0, 1.5, 0x3dff8b, F.EMIT); box(lv, hw - 0.12, 1.5 + k * 0.85, hw - 0.05, 2.2 + k * 0.85, 0.95, 1.55, DARK); }
-  P.pixel = { x: L.ox + hw - 1.25, z: L.oz + 2.6, yaw: Math.PI / 2 };
-  lamp(lv, 0, -4.5); lamp(lv, 0, 2.5);
-  // ---- the bridge: the helm, the periscope, the sonar, the viewport
-  solid(lv, -1.7, 14.2, 1.7, 15.3, 1.0, 0x23272d);
-  box(lv, -1.65, 14.25, 1.65, 15.25, 1.0, 1.05, 0x0a2a34, F.EMIT);
-  for (let k = 0; k < 5; k++) box(lv, -1.4 + k * 0.6, 14.4, -1.1 + k * 0.6, 14.7, 1.051, 1.06, [0x3dff8b, YEL, 0xff4060, CYAN, 0x3dff8b][k], F.EMIT);
-  b.cyl(L.ox, 1.05, L.oz + 14.0, 0.05, 0.3, 8, 0x8a8f96, F.METAL);
-  b.cyl(L.ox, 1.25, L.oz + 13.92, 0.36, 0.05, 18, 0xb8a070, F.METAL, 'z');
-  for (let k = 0; k < 6; k++) { b.push(new THREE.Matrix4().makeTranslation(L.ox, 1.25, L.oz + 13.9).multiply(new THREE.Matrix4().makeRotationZ(k * Math.PI / 3))); b.box(0.22, -0.02, 0, 0.32, 0.04, 0.04, 0xb8a070, F.METAL); b.pop(); }
-  for (const s of [-1, 1]) { solid(lv, s * 1.2 - 0.3, 12.2, s * 1.2 + 0.3, 12.8, 0.5, 0x3a3f46); box(lv, s * 1.2 - 0.3, 12.15, s * 1.2 + 0.3, 12.25, 0.5, 1.2, 0x3a3f46); }
-  b.cyl(L.ox, 0, L.oz + 9.6, 0.17, L.H, 10, 0x5a5f66, F.METAL);
-  b.box(L.ox, 1.45, L.oz + 9.6, 0.42, 0.34, 0.5, 0x3a3f46, F.METAL);
-  for (const s of [-1, 1]) b.box(L.ox + s * 0.32, 1.55, L.oz + 9.6, 0.24, 0.06, 0.06, DARK);
-  P.scope = { x: L.ox, z: L.oz + 9.0 };
-  solid(lv, -hw, 9.0, -hw + 0.9, 12.0, 1.0, 0x23272d);
-  b.cyl(L.ox - hw + 0.45, 1.0, L.oz + 10.5, 0.4, 0.02, 20, 0x0a3a1a, F.EMIT);
-  solid(lv, hw - 1.0, 9.0, hw, 11.6, 0.9, 0x3a3226);
-  box(lv, hw - 0.95, 9.1, hw - 0.05, 11.5, 0.9, 0.92, 0xd8c8a0);
-  // the viewport frame (the glass is a separate mesh: it shows the water)
-  box(lv, -3.8, hd - 0.2, 3.8, hd, 0, 0.85, 0x23272d); box(lv, -3.8, hd - 0.2, 3.8, hd, 2.65, L.H, 0x23272d);
-  for (const x of [-3.8, -1.3, 1.25, 3.7]) box(lv, x, hd - 0.25, x + 0.1, hd, 0.85, 2.65, 0x3a3f46, F.METAL);
-  P.view = { x: L.ox, y: 1.75, z: L.oz + hd - 0.12, w: 7.6, h: 1.8 };
-  P.ruiz = { x: L.ox, z: L.oz + 12.9, yaw: 0 };
-  lamp(lv, 0, 9.5); lamp(lv, 0, -12.5);
+const TEAK = 0x9a6a40, WAL = 0x5e3c2a, BRASS = 0xc9a050, HULLC = 0xe6e0d2, TEAL = 0x2f6a74, WARM = 0xffdca0, PI = Math.PI;
+// a brass porthole with the sea in it (inside K.onWall)
+function porthole(b, x, y, r = 0.32, seed = 0) { b.cyl(x, y, 0.0, r * 1.35, 0.05, 30, BRASS, F.METAL, 'z'); b.cyl(x, y, 0.05, r * 1.18, 0.04, 30, K.shade(BRASS, 0.8), F.METAL, 'z'); b.cyl(x, y, 0.09, r, 0.006, 30, 0x1a6f8a, F.EMIT, 'z'); b.cyl(x - r * 0.1, y + r * 0.3, 0.096, r * 0.62, 0.003, 24, 0x2f93ac, F.EMIT, 'z'); for (let k = 0; k < 8; k++) { const a = k / 8 * PI * 2; b.cyl(x + Math.cos(a) * r * 1.26, y + Math.sin(a) * r * 1.26, 0.05, 0.025, 0.025, 8, 0xe9d08a, F.METAL, 'z'); } const fx = x + ((seed * 7) % 5 - 2) * r * 0.16, fy = y - r * 0.15; b.sphere(fx, fy, 0.1, r * 0.24, r * 0.11, 0.004, 12, 6, seed % 2 ? 0xffb04a : 0x0f4a5e, F.EMIT); b.tri([fx - r * 0.2, fy, 0.103], [fx - r * 0.42, fy + r * 0.13, 0.103], [fx - r * 0.42, fy - r * 0.13, 0.103], seed % 2 ? 0xffb04a : 0x0f4a5e, F.EMIT); }
+// a watertight door standing open: an oval brass-edged frame in a bulkhead, the leaf folded back on the wall with its wheel
+function bulkhead(b, z, hw, H, name, back) {
+  for (const s of [-1, 1]) { b.boxMM(s > 0 ? 0.85 : -hw, 0, z - 0.2, s > 0 ? hw : -0.85, H, z + 0.2, HULLC, F.STUCCO); FN.rbox(b, s * 0.93 - 0.1, 0, z - 0.27, s * 0.93 + 0.1, 2.25, z + 0.27, 0.05, BRASS, F.METAL); for (const f of [-1, 1]) { K.onWall(b, 0, z + f * 0.2, f > 0 ? 0 : PI, () => { b.boxMM(s > 0 ? 1.05 : -hw, 0, 0, s > 0 ? hw : -1.05, 0.95, 0.03, TEAK, F.WOOD); b.boxMM(s > 0 ? 1.05 : -hw, 0.95, 0, s > 0 ? hw : -1.05, 1.0, 0.05, BRASS, F.METAL); }); } }
+  b.boxMM(-0.85, 2.15, z - 0.2, 0.85, H, z + 0.2, HULLC, F.STUCCO, { bottom: true }); FN.rbox(b, -1.03, 2.12, z - 0.27, 1.03, 2.32, z + 0.27, 0.05, BRASS, F.METAL); for (const s of [-1, 1]) for (const f of [-1, 1]) { b.push(new THREE.Matrix4().makeTranslation(s * 0.75, 2.05, z).multiply(new THREE.Matrix4().makeRotationZ(s * PI / 4))); if (f > 0) b.boxMM(-0.14, -0.04, -0.24, 0.14, 0.04, 0.24, BRASS, F.METAL, { bottom: true }); b.pop(); } b.boxMM(-0.85, 0, z - 0.24, 0.85, 0.05, z + 0.24, 0x8a9096, F.METAL);
+  K.onWall(b, 1.75, z + (back ? 0.2 : -0.2), back ? 0 : PI, () => { FN.rbox(b, -0.62, 0.22, 0.05, 0.62, 2.1, 0.14, 0.05, 0xc3c8ce, F.METAL); FN.rbox(b, -0.5, 0.36, 0.14, 0.5, 1.96, 0.17, 0.05, 0xb1b7be, F.METAL); K.vaultWheel(b, 0, 1.2, 0.18, 0.24, 5, BRASS); });
+  for (const f of [-1, 1]) K.onWall(b, 0, z + f * 0.28, f > 0 ? 0 : PI, () => K.plate(b, f > 0 ? name[1] : name[0], 2.4, 1.5, 0.3, 0xffe2a8, 0x24303a));
 }
+function buildDeck1(lv) {
+  const L = lv.L, hw = L.W / 2, hd = L.D / 2, P = lv.pts, H = L.H, HX0 = -3.6, HX1 = -2.2, HZ0 = -12.2, HZ1 = -10.8;
+  const col = (x0, z0, x1, z1, h) => G.city.collider(L.ox + x0, L.oz + z0, L.ox + x1, L.oz + z1, h, 'wall', -1);
+  // the hull (what you can't walk through) and a floor with a hole in it for the ladder down to the moon bay
+  for (const [x0, z0, x1, z1] of [[-hw, -hd, hw, HZ0], [-hw, HZ1, hw, hd], [-hw, HZ0, HX0, HZ1], [HX1, HZ0, hw, HZ1]]) box(lv, x0, z0, x1, z1, -0.1, 0.005, L.floor);
+  box(lv, -hw, -hd, hw, hd, H, H + 0.3, 0xe6e0d2, F.STUCCO, { top: false, bottom: true });
+  wall(lv, -hw - 0.4, -hd - 0.4, hw + 0.4, -hd); wall(lv, -hw - 0.4, hd, hw + 0.4, hd + 0.4); wall(lv, -hw - 0.4, -hd, -hw, hd); wall(lv, hw, -hd, hw + 0.4, hd);
+  for (const bz of [-8, 6]) { col(-hw, bz - 0.2, -0.85, bz + 0.2, H); col(0.85, bz - 0.2, hw, bz + 0.2, H); }
+  for (const c of [[HX0 - 0.05, HZ0 - 0.05, HX0, HZ1, 1.1], [HX1, HZ0 - 0.05, HX1 + 0.05, HZ1, 1.1], [HX0 - 0.05, HZ0 - 0.05, HX1 + 0.05, HZ0, 1.1], [HX0, HZ1 - 0.05, HX0 + 0.3, HZ1 + 0.05, 1.1], [HX1 - 0.3, HZ1 - 0.05, HX1, HZ1 + 0.05, 1.1], [hw - 1, -16.4, hw, -14.2, 0.6], [hw - 1, -13.9, hw, -11.7, 0.6], [-hw, -16.6, -hw + 0.6, -13.65, 2.1], [-1.7, -2.1, 1.7, 0.1, 0.96], [hw - 0.9, 1.2, hw, 4.0, 0.76], [-1.7, 14.2, 1.7, 15.3, 1.05], [-1.5, 12.15, -0.9, 12.8, 0.6], [0.9, 12.15, 1.5, 12.8, 0.6], [-0.2, 9.4, 0.2, 9.8, H], [-hw, 9, -hw + 0.9, 12, 1], [hw - 1, 9, hw, 11.6, 0.9]]) col(...c);
+  P.down = { x: L.ox + (HX0 + HX1) / 2, z: L.oz + HZ1 + 0.5 }; P.downLadder = { x: L.ox + (HX0 + HX1) / 2, z: L.oz + HZ0 + 0.45 };
+  P.up = { x: L.ox, z: L.oz - 14.3 }; P.upLadder = { x: L.ox, z: L.oz - 14.85 };
+  P.table = { x: L.ox, z: L.oz - 1.0 }; P.pixel = { x: L.ox + hw - 1.25, z: L.oz + 2.6, yaw: Math.PI / 2 }; P.scope = { x: L.ox, z: L.oz + 9.0 };
+  P.view = { x: L.ox, y: 1.75, z: L.oz + hd - 0.12, w: 7.6, h: 1.8 }; P.ruiz = { x: L.ox, z: L.oz + 12.9, yaw: 0 };
+  ladder(lv.b, L.ox + (HX0 + HX1) / 2, L.oz + HZ0 + 0.1, 0, -2.6, 1.1); ladder(lv.b, L.ox, L.oz - 15.25, 0, 0, H + 0.2);
+  for (const [x, z] of [[0, -14.5], [0, -10], [0, -5], [0, 0.5], [0, 4.5], [0, 8.5], [0, 13]]) lv.lights.push(L.ox + x, H - 0.5, L.oz + z);
+  K.inLevel(lv, (b) => {
+    // teak planks with black seams, a brass-edged grating with light under it down each side
+    for (let x = -hw, k = 0; x < hw - 0.01; x += 0.225, k++) for (const [z0, z1] of [[-hd, HZ0], [HZ0, HZ1], [HZ1, hd]]) { if (z0 === HZ0 && x + 0.2 > HX0 && x < HX1) continue; b.boxMM(x + 0.008, 0, z0, x + 0.217, 0.014, z1, K.shade(TEAK, 0.9 + ((k * 5) % 7) * 0.035), F.WOOD); }
+    for (const s of [-1, 1]) { K.floor(b, s * 1.25 - 0.05, -hd, s * 1.25 + 0.05, hd, 0.018, WARM, F.EMIT); K.floor(b, s * 1.25 - 0.09, -hd, s * 1.25 - 0.05, hd, 0.02, BRASS, F.METAL); K.floor(b, s * 1.25 + 0.05, -hd, s * 1.25 + 0.09, hd, 0.02, BRASS, F.METAL); }
+    // the pressure hull: walls that curve into the ceiling, a rib every two metres, teak below a brass rail, portholes
+    const arc = [[hw, 1.75], [hw - 0.07, 2.15], [hw - 0.28, 2.5], [hw - 0.62, 2.76], [hw - 1.1, 2.93], [hw - 1.6, 2.985]];
+    for (const s of [-1, 1]) {
+      for (let k = 1; k < arc.length; k++) { const [x0, y0] = arc[k - 1], [x1, y1] = arc[k], p = [s * x0, y0, -hd], q = [s * x1, y1, -hd], r = [s * x1, y1, hd], u = [s * x0, y0, hd]; if (s > 0) b.quad(p, u, r, q, HULLC, F.STUCCO); else b.quad(p, q, r, u, HULLC, F.STUCCO); for (let z = -hd + 1; z < hd; z += 2) { const w = 0.07, d = 0.09, f = (i) => [s * (arc[i][0] - d * (i < 3 ? 1 : 0.4)), arc[i][1] - d * (i < 2 ? 0 : i < 4 ? 0.7 : 1)], [a0, b0] = f(k - 1), [a1, b1] = f(k), P4 = [[a0, b0, z - w], [a0, b0, z + w], [a1, b1, z + w], [a1, b1, z - w]]; b.quad(...(s > 0 ? P4 : P4.reverse()), 0xc3c8ce, F.METAL); for (const e of [-1, 1]) { const S4 = [[s * x0, y0, z + e * w], [a0, b0, z + e * w], [a1, b1, z + e * w], [s * x1, y1, z + e * w]]; b.quad(...S4, 0x9aa0a6); b.quad(...S4.slice().reverse(), 0x9aa0a6); } } }
+      K.onWall(b, s * hw, 0, -s * PI / 2, () => { for (let z = -hd + 1; z < hd; z += 2) b.boxMM(z - 0.07, 0, 0, z + 0.07, 1.75, 0.09, 0xc3c8ce, F.METAL); b.boxMM(-hd, 0, 0, hd, 0.95, 0.045, TEAK, F.WOOD); for (let z = -hd + 0.25; z < hd; z += 0.25) b.boxMM(z - 0.006, 0.1, 0.045, z + 0.006, 0.9, 0.05, WAL, F.WOOD); b.boxMM(-hd, 0.95, 0, hd, 1.0, 0.1, BRASS, F.METAL); b.boxMM(-hd, 0, 0, hd, 0.09, 0.07, WAL, F.WOOD); });
+    }
+    // pipework in brass and copper, a light trough down the middle, valves
+    for (const s of [-1, 1]) { b.cyl(s * 2.55, H - 0.14, -hd, 0.055, L.D, 12, 0xb8703a, F.METAL, 'z'); b.cyl(s * 2.36, H - 0.1, -hd, 0.035, L.D, 10, BRASS, F.METAL, 'z'); b.cyl(s * 2.22, H - 0.09, -hd, 0.03, L.D, 10, 0x3a7a8a, F.METAL, 'z'); for (let z = -15; z < 16; z += 4) { b.boxMM(s * 2.38 - 0.28, H - 0.06, z - 0.05, s * 2.38 + 0.28, H, z + 0.05, 0x8a9096, F.METAL, { bottom: true }); b.cyl(s * 2.55, H - 0.14, z + 1.4 - 0.08, 0.08, 0.16, 12, 0xd98a4a, F.METAL, 'z'); } } for (let z = -hd + 1; z < hd - 1; z += 2) { FN.rbox(b, -0.34, H - 0.07, z + 0.2, 0.34, H, z + 1.8, 0.03, 0x8a9096, F.METAL); b.boxMM(-0.28, H - 0.08, z + 0.26, 0.28, H - 0.069, z + 1.74, 0xfff0d2, F.EMIT, { bottom: true }); }
+    // ---- the hatch well + the crew cabin: bunks with curtains and reading lamps, lockers, a brass bell, the ship's plate
+    b.cyl(0, H - 0.32, -14.6, 0.82, 0.32, 32, BRASS, F.METAL); b.cyl(0, H - 0.33, -14.6, 0.66, 0.02, 32, 0x0c1216); K.border(b, -0.9, -15.5, 0.9, -13.7, 0.08, HAZY, F.EMIT, 0.022);
+    for (const z of [-16.4, -13.9]) { FN.rbox(b, hw - 1.02, 0.08, z, hw - 0.05, 0.42, z + 2.2, 0.03, WAL, F.WOOD); FN.rbox(b, hw - 0.98, 0.42, z + 0.04, hw - 0.06, 0.6, z + 2.16, 0.06, 0xf0e9dc, F.CLOTH); FN.rbox(b, hw - 0.99, 0.5, z + 0.04, hw - 0.05, 0.64, z + 1.5, 0.05, TEAL, F.CLOTH); FN.rbox(b, hw - 0.85, 0.6, z + 1.65, hw - 0.2, 0.74, z + 2.08, 0.06, 0xffffff, F.CLOTH); FN.rbox(b, hw - 1.02, 1.42, z, hw - 0.05, 1.56, z + 2.2, 0.03, WAL, F.WOOD); FN.rbox(b, hw - 0.98, 1.56, z + 0.04, hw - 0.06, 1.72, z + 2.16, 0.06, 0xf0e9dc, F.CLOTH); FN.rbox(b, hw - 0.99, 1.62, z + 0.04, hw - 0.05, 1.76, z + 1.5, 0.05, 0x8a3a3a, F.CLOTH); for (const e of [0.02, 2.14]) FN.rbox(b, hw - 1.04, 0, z + e - 0.03, hw - 0.96, 2.35, z + e + 0.09, 0.02, WAL, F.WOOD); for (const y of [1.36, 2.3]) b.boxMM(hw - 0.4, y, z + 1.7, hw - 0.12, y + 0.03, z + 2.0, WARM, F.EMIT, { bottom: true }); for (let k = 0; k < 4; k++) b.cyl(hw - 1.03, 0.7, z + 0.12 + k * 0.09, 0.045, 0.72, 8, k % 2 ? TEAL : K.shade(TEAL, 0.85), F.CLOTH); }
+    K.onWall(b, -hw, -15.1, PI / 2, () => { K.lockers(b, 6, 0x3f6a74, 1.95, true); b.boxMM(-1.6, 1.98, 0.0, 1.6, 2.02, 0.5, WAL, F.WOOD); }); K.onWall(b, 0, -hd, 0, () => { FN.rbox(b, -1.5, 1.15, 0.0, -0.75, 1.65, 0.05, 0.02, BRASS, F.METAL); K.word(b, 'MORAY', -1.12, 1.42, 0.055, 0.6, 0.13, 0x3a2a14, false, 2); K.word(b, 'M-05', -1.12, 1.24, 0.055, 0.34, 0.08, 0x3a2a14, false); b.taper(1.3, 1.5, 0.22, 0.34, 0.34, 0.3, 0.16, 0.16, BRASS, F.METAL); b.boxMM(1.27, 1.8, 0, 1.33, 1.86, 0.25, WAL, F.WOOD); for (const x of [-3.2, 3.2]) porthole(b, x, 1.6, 0.34, x > 0 ? 1 : 2); });
+    // the shaft down to the moon bay and its brass railing
+    for (const [x0, z0, x1, z1] of [[HX0, HZ0, HX0 + 0.05, HZ1], [HX1 - 0.05, HZ0, HX1, HZ1], [HX0, HZ0, HX1, HZ0 + 0.05], [HX0, HZ1 - 0.05, HX1, HZ1]]) b.boxMM(x0, -2.6, z0, x1, 0.01, z1, 0x4a565e, F.METAL); b.boxMM(HX0, -2.6, HZ0, HX1, -2.55, HZ1, 0x1a5f70, F.EMIT); K.border(b, HX0 - 0.12, HZ0 - 0.12, HX1 + 0.12, HZ1 + 0.12, 0.12, HAZY, 255, 0.02);
+    for (const y of [0.55, 1.02]) { for (const x of [HX0 - 0.03, HX1 + 0.03]) b.cyl(x, y, HZ0, 0.022, HZ1 - HZ0, 10, BRASS, F.METAL, 'z'); b.cyl(HX0 - 0.03, y, HZ0 - 0.03, 0.022, HX1 - HX0 + 0.06, 10, BRASS, F.METAL, 'x'); for (const x of [HX0, HX1 - 0.3]) b.cyl(x, y, HZ1 + 0.02, 0.022, 0.3, 10, BRASS, F.METAL, 'x'); } for (const [x, z] of [[HX0 - 0.03, HZ0 - 0.03], [HX1 + 0.03, HZ0 - 0.03], [HX0 - 0.03, HZ1 + 0.02], [HX1 + 0.03, HZ1 + 0.02], [HX0 + 0.3, HZ1 + 0.02], [HX1 - 0.3, HZ1 + 0.02]]) { b.cyl(x, 0, z, 0.028, 1.05, 10, BRASS, F.METAL); b.sphere(x, 1.07, z, 0.045, 0.045, 0.045, 10, 8, BRASS, F.METAL); }
+    // the galley, across from the shaft: a counter, a coffee machine, mugs on hooks
+    K.onWall(b, hw, -9.8, -PI / 2, () => { FN.rbox(b, -1.4, 0, 0.0, 1.4, 0.9, 0.6, 0.03, TEAL); FN.rbox(b, -1.45, 0.9, 0, 1.45, 0.95, 0.65, 0.015, 0xf4f0e8, F.STONE); FN.rbox(b, -1.1, 0.95, 0.12, -0.6, 1.4, 0.5, 0.04, 0xc3c8ce, F.METAL); b.boxMM(-0.98, 1.2, 0.5, -0.72, 1.3, 0.51, 0xff7a3a, F.EMIT); b.boxMM(-0.2, 1.6, 0.05, 1.3, 1.63, 0.1, BRASS, F.METAL); for (let k = 0; k < 6; k++) b.cyl(-0.1 + k * 0.25, 1.46, 0.12, 0.05, 0.1, 12, [0xf4f1ea, 0xe0556a, 0x2f8fb0][k % 3]); }); col(hw - 0.65, -11.25, hw, -8.35, 0.95);
+    bulkhead(b, -8, hw, H, ['PLANNING', 'CREW'], false); bulkhead(b, 6, hw, H, ['BRIDGE', 'PLANNING'], false);
+    // ---- the planning room: the holo table, the wall of screens, Pixel's corner, a long sofa
+    FN.rbox(b, -1.7, 0.1, -2.1, 1.7, 0.86, 0.1, 0.1, WAL, F.WOOD); b.boxMM(-1.6, 0, -2.0, 1.6, 0.1, 0.0, 0x1c1f24); b.boxMM(-1.62, 0.2, -2.11, 1.62, 0.23, 0.11, CYAN, F.EMIT); FN.rbox(b, -1.8, 0.86, -2.2, 1.8, 0.955, 0.2, 0.04, BRASS, F.METAL); b.boxMM(-1.66, 0.955, -2.06, 1.66, 0.962, 0.06, 0x0d3a44, F.EMIT); for (let k = 0; k <= 8; k++) b.boxMM(-1.6 + k * 0.4 - 0.008, 0.962, -2.0, -1.6 + k * 0.4 + 0.008, 0.966, 0.0, 0x1f9ab0, F.EMIT); for (let k = 0; k <= 5; k++) b.boxMM(-1.6, 0.962, -2.0 + k * 0.4 - 0.008, 1.6, 0.966, -2.0 + k * 0.4 + 0.008, 0x1f9ab0, F.EMIT);
+    K.onWall(b, -hw + 0.05, -1.5, PI / 2, () => { FN.rbox(b, -3.2, 0.72, 0, 3.2, 1.86, 0.1, 0.04, 0x1a1e24, F.METAL); for (let k = 0; k < 4; k++) K.monitor(b, -2.35 + k * 1.57, 1.28, 0.1, 1.45, 0.85, k + 2); b.boxMM(-1.6, 2.0, 0.1, 1.6, 2.4, 0.16, 0x1a1e24); K.word(b, 'TORES TOWER', 0, 2.1, 0.165, 2.8, 0.22, 0xff5a70, true, 2); });
+    K.onWall(b, hw, -4.4, -PI / 2, () => { FN.sofa(b, 0, 0, 0.5, 0, { w: 4.4, d: 0.85, col: TEAL, pillow: 0xe0a04a }); for (const x of [-1.4, 0, 1.4]) porthole(b, x, 1.5, 0.28, x + 3); }); col(hw - 0.95, -6.6, hw, -2.2, 0.5);
+    K.onWall(b, hw, 2.6, -PI / 2, () => { FN.rbox(b, -1.42, 0.7, 0, 1.42, 0.76, 0.92, 0.02, TEAK, F.WOOD); for (const s of [-1, 1]) FN.rbox(b, s * 1.2 - 0.18, 0, 0.05, s * 1.2 + 0.18, 0.7, 0.8, 0.02, 0x2a3038); for (let k = 0; k < 3; k++) K.monitor(b, -0.86 + k * 0.86, 1.18, 0.22, 0.78, 0.48, k * 2 + 1); b.boxMM(-0.35, 0.76, 0.5, 0.25, 0.785, 0.7, 0x17181d); for (let k = 0; k < 3; k++) b.cyl(0.75 + (k % 2) * 0.16, 0.76, 0.55 + k * 0.1, 0.035, 0.13, 12, [0x3dff8b, 0xff5fa2, 0x3dff8b][k], F.METAL); b.boxMM(-1.3, 1.55, 0.12, 1.3, 1.57, 0.14, 0x3dff8b, F.EMIT); });
+    for (const x of [-hw + 0.5]) { K.rack(b, x, 3.4, PI / 2, 2, 0x3dff8b); K.rack(b, x, 4.3, PI / 2, 5, CYAN); col(-hw, 2.9, -hw + 0.95, 4.8, 2.1); }
+    // ---- the bridge: the wrap-round helm under the big window, two chairs, the periscope, sonar and charts
+    K.onWall(b, 0, 14.75, PI, () => { FN.rbox(b, -1.7, 0, -0.5, 1.7, 0.72, 0.45, 0.06, WAL, F.WOOD); b.hexa([[-1.75, 0.72, -0.55], [1.75, 0.72, -0.55], [1.75, 0.72, 0.58], [-1.75, 0.72, 0.58]].concat([[-1.75, 1.08, -0.55], [1.75, 1.08, -0.55], [1.75, 0.9, 0.58], [-1.75, 0.9, 0.58]]).map(([x, y, z]) => [x, y, -z]).reduce((o, v, i) => { o[[3, 2, 1, 0, 7, 6, 5, 4][i]] = v; return o; }, []), 0x24303a); });
+    for (let k = 0; k < 5; k++) { b.boxMM(-1.55 + k * 0.63, 1.0, 14.62, -1.0 + k * 0.63, 1.05, 15.1, 0x0d3a44, F.EMIT); b.boxMM(-1.5 + k * 0.63, 1.05, 14.7 + (k % 3) * 0.08, -1.2 + (k % 2) * 0.12 + k * 0.63, 1.053, 14.76 + (k % 3) * 0.08, [0x3dff8b, 0xffc21f, 0xff6a70, CYAN, 0x3dff8b][k], F.EMIT); } for (let k = 0; k < 14; k++) b.cyl(-1.5 + k * 0.23, 0.93, 14.32, 0.03, 0.04, 10, [0xff6a5a, 0x3dff8b, 0xffc21f, 0xe9e9ec][k % 4], k % 3 ? 255 : F.EMIT);
+    b.cyl(0, 0.95, 14.05, 0.05, 0.34, 12, BRASS, F.METAL); for (let k = 0; k < 28; k++) { const a = k / 28 * PI * 2; b.push(new THREE.Matrix4().makeTranslation(Math.cos(a) * 0.34, 1.25 + Math.sin(a) * 0.34, 13.92).multiply(new THREE.Matrix4().makeRotationZ(a))); b.cyl(0, -0.04, 0, 0.022, 0.08, 7, WAL, F.WOOD); b.pop(); } for (let k = 0; k < 8; k++) { b.push(new THREE.Matrix4().makeTranslation(0, 1.25, 13.92).multiply(new THREE.Matrix4().makeRotationZ(k * PI / 4))); b.cyl(0, 0.05, 0, 0.014, 0.4, 8, BRASS, F.METAL); b.sphere(0, 0.46, 0, 0.026, 0.04, 0.026, 8, 6, WAL, F.WOOD); b.pop(); } b.cyl(0, 1.25, 13.88, 0.07, 0.08, 18, BRASS, F.METAL, 'z');
+    for (const s of [-1, 1]) FN.at(b, s * 1.2, 0, 12.5, 0, () => { b.cyl(0, 0, 0, 0.24, 0.04, 24, 0xc3c8ce, F.METAL); b.cyl(0, 0.04, 0, 0.06, 0.42, 14, 0xc3c8ce, F.METAL); FN.rbox(b, -0.28, 0.44, -0.24, 0.28, 0.58, 0.28, 0.05, TEAL, F.CLOTH); FN.rbox(b, -0.28, 0.56, -0.34, 0.28, 1.35, -0.2, 0.06, TEAL, F.CLOTH); for (const q of [-1, 1]) FN.rbox(b, q * 0.32 - 0.04, 0.72, -0.24, q * 0.32 + 0.04, 0.78, 0.2, 0.02, WAL, F.WOOD); });
+    b.cyl(0, 0, 9.6, 0.17, H, 26, 0xd9dde2, F.METAL); b.cyl(0, 0, 9.6, 0.42, 0.05, 30, BRASS, F.METAL); b.cyl(0, H - 0.12, 9.6, 0.4, 0.12, 30, BRASS, F.METAL); FN.rbox(b, -0.24, 1.38, 9.28, 0.24, 1.82, 9.86, 0.06, BRASS, F.METAL); for (const s of [-1, 1]) { b.cyl(s * 0.09, 1.62, 9.18, 0.055, 0.12, 14, 0x17181c, F.RUBBER, 'z'); b.cyl(s > 0 ? 0.24 : -0.52, 1.48, 9.55, 0.028, 0.28, 10, 0x17181c, F.RUBBER, 'x'); }
+    K.onWall(b, -hw, 10.5, PI / 2, () => { FN.rbox(b, -1.5, 0, 0, 1.5, 0.95, 0.88, 0.05, WAL, F.WOOD); FN.rbox(b, -1.52, 0.95, 0, 1.52, 1.0, 0.9, 0.02, 0x24303a, F.METAL); b.cyl(-0.4, 1.0, 0.45, 0.4, 0.02, 32, BRASS, F.METAL); b.cyl(-0.4, 1.02, 0.45, 0.36, 0.006, 32, 0x0d4a2a, F.EMIT); for (const r of [0.12, 0.24, 0.35]) for (let k = 0; k < 24; k++) { const a = k / 24 * PI * 2, e = (k + 1) / 24 * PI * 2, p = (q, R) => [-0.4 + Math.cos(q) * R, 1.03, 0.45 + Math.sin(q) * R]; b.quad(p(e, r), p(e, r + 0.008), p(a, r + 0.008), p(a, r), 0x3dff8b, F.EMIT); } b.tri([-0.4, 1.032, 0.45], [-0.12, 1.032, 0.3], [-0.2, 1.032, 0.18], 0x2aa060, F.EMIT); b.tri([-0.4, 1.032, 0.45], [-0.2, 1.032, 0.18], [-0.12, 1.032, 0.3], 0x2aa060, F.EMIT); K.monitor(b, 0.85, 1.42, 0.2, 0.9, 0.55, 3); K.monitor(b, -0.4, 1.55, 0.1, 0.8, 0.42, 6); });
+    K.onWall(b, hw, 10.3, -PI / 2, () => { FN.rbox(b, -1.3, 0, 0, 1.3, 0.86, 0.98, 0.04, WAL, F.WOOD); for (let k = 0; k < 4; k++) { b.boxMM(-1.2, 0.14 + k * 0.17, 0.98, 1.2, 0.28 + k * 0.17, 0.995, K.shade(WAL, 1.2), F.WOOD); for (const s of [-1, 1]) b.boxMM(s * 0.6 - 0.09, 0.2 + k * 0.17, 0.995, s * 0.6 + 0.09, 0.22 + k * 0.17, 1.01, BRASS, F.METAL); } FN.rbox(b, -1.34, 0.86, 0, 1.34, 0.9, 1.02, 0.015, TEAK, F.WOOD); K.floor(b, -1.15, 0.12, 0.95, 0.92, 0.905, 0xe6dab4); for (let k = 0; k < 6; k++) b.sphere(-0.9 + k * 0.32, 0.906, 0.4 + ((k * 5) % 4) * 0.1, 0.14, 0.004, 0.09, 12, 4, k % 2 ? 0x9ab07a : 0x7ab0b8); b.cyl(1.12, 0.9, 0.5, 0.09, 0.05, 20, BRASS, F.METAL); FN.at(b, -1.18, 0.9, 0.2, 0, () => { b.cyl(0, 0, 0, 0.07, 0.03, 16, BRASS, F.METAL); b.cyl(0, 0.03, 0, 0.012, 0.36, 8, BRASS, F.METAL); b.taper(0.05, 0.34, 0.06, 0.24, 0.24, 0.12, 0.1, 0.1, 0x1f6a4a); b.boxMM(-0.05, 0.335, -0.04, 0.15, 0.345, 0.16, WARM, F.EMIT, { bottom: true }); }); porthole(b, -0.55, 1.55, 0.28, 1); porthole(b, 0.6, 1.55, 0.28, 4); });
+    // the big window's frame: riveted brass round three panes (the glass is its own mesh and shows the water)
+    b.boxMM(-hw, 0, hd - 0.2, hw, 0.85, hd, HULLC, F.STUCCO); b.boxMM(-hw, 2.65, hd - 0.2, hw, H, hd, HULLC, F.STUCCO); for (const s of [-1, 1]) b.boxMM(s > 0 ? 3.8 : -hw, 0.85, hd - 0.2, s > 0 ? hw : -3.8, 2.65, hd, HULLC, F.STUCCO); K.onWall(b, 0, hd - 0.2, PI, () => { for (const [x0, y0, x1, y1] of [[-3.95, 0.72, 3.95, 0.88], [-3.95, 2.62, 3.95, 2.78], [-3.95, 0.72, -3.76, 2.78], [3.76, 0.72, 3.95, 2.78], [-1.34, 0.85, -1.2, 2.65], [1.2, 0.85, 1.34, 2.65]]) FN.rbox(b, x0, y0, -0.02, x1, y1, 0.08, 0.03, BRASS, F.METAL); for (let k = 0; k < 24; k++) for (const y of [0.8, 2.7]) b.cyl(-3.8 + k * 0.33, y, 0.08, 0.025, 0.02, 8, 0xe9d08a, F.METAL, 'z'); b.boxMM(-hw, 0, 0, hw, 0.68, 0.03, TEAK, F.WOOD); });
+  });
+}
+const HAZY = 0xf2b51d;
 function buildDeck2(lv) {
-  const L = lv.L, hw = L.W / 2, hd = L.D / 2, b = lv.b, P = lv.pts;
-  // floor around the moon pool (-3.5..3.5, -7..3) and the heli pit (-7.6..7.6, 5..14.6)
-  const MP = [-3.5, -7, 3.5, 3], LP = [-7.6, 5, 7.6, 14.6];
-  box(lv, -hw, -hd, hw, MP[1], 0, 0.02, L.floor);
-  box(lv, -hw, MP[1], MP[0], MP[3], 0, 0.02, L.floor); box(lv, MP[2], MP[1], hw, MP[3], 0, 0.02, L.floor);
-  box(lv, -hw, MP[3], hw, LP[1], 0, 0.02, L.floor);
-  box(lv, -hw, LP[1], LP[0], hd, 0, 0.02, L.floor); box(lv, LP[2], LP[1], hw, hd, 0, 0.02, L.floor); box(lv, LP[0], LP[3], LP[2], hd, 0, 0.02, L.floor);
-  // the ceiling, with the roof doors' opening over the lift (the doors are their own meshes: they slide apart)
-  for (const [x0, z0, x1, z1] of [[-hw, -hd, hw, LP[1]], [-hw, LP[3], hw, hd], [-hw, LP[1], LP[0], LP[3]], [LP[2], LP[1], hw, LP[3]]]) box(lv, x0, z0, x1, z1, L.H, L.H + 0.3, 0x50555c, 255, { top: false, bottom: true });
-  wall(lv, -hw - 0.4, -hd - 0.4, hw + 0.4, -hd); wall(lv, -hw - 0.4, hd, hw + 0.4, hd + 0.4);
-  wall(lv, -hw - 0.4, -hd, -hw, hd); wall(lv, hw, -hd, hw + 0.4, hd);
-  // the moon pool: steel sides going down, lights under the water, a railing all round
-  for (const [x0, z0, x1, z1] of [[MP[0], MP[1], MP[0] + 0.1, MP[3]], [MP[2] - 0.1, MP[1], MP[2], MP[3]], [MP[0], MP[1], MP[2], MP[1] + 0.1], [MP[0], MP[3] - 0.1, MP[2], MP[3]]]) box(lv, x0, z0, x1, z1, -3, 0, 0x2a3036, F.METAL);
-  box(lv, MP[0], MP[1], MP[2], MP[3], -3, -2.95, 0x0a2a30, F.EMIT);
-  for (let k = 0; k < 4; k++) { box(lv, MP[0] + 0.1, MP[1] + 1 + k * 2.4, MP[0] + 0.14, MP[1] + 1.6 + k * 2.4, -1.6, -1.3, 0x8ff8ff, F.EMIT); box(lv, MP[2] - 0.14, MP[1] + 1 + k * 2.4, MP[2] - 0.1, MP[1] + 1.6 + k * 2.4, -1.6, -1.3, 0x8ff8ff, F.EMIT); }
-  const rail = (x0, z0, x1, z1) => { box(lv, x0, z0, x1, z1, 1.0, 1.06, YEL, F.METAL); box(lv, x0, z0, x1, z1, 0.5, 0.54, YEL, F.METAL); G.city.collider(L.ox + Math.min(x0, x1) - 0.05, L.oz + Math.min(z0, z1) - 0.05, L.ox + Math.max(x0, x1) + 0.05, L.oz + Math.max(z0, z1) + 0.05, 1.1, 'wall', -1); };
-  rail(MP[0] - 0.3, MP[1] - 0.33, MP[2] + 0.3, MP[1] - 0.27); rail(MP[0] - 0.3, MP[3] + 0.27, MP[2] + 0.3, MP[3] + 0.33);
-  rail(MP[0] - 0.33, MP[1] - 0.3, MP[0] - 0.27, MP[3] + 0.3); rail(MP[2] + 0.27, MP[1] - 0.3, MP[2] + 0.33, MP[3] + 0.3);
-  for (const x of [MP[0] - 0.3, 0, MP[2] + 0.3]) for (const z of [MP[1] - 0.3, MP[3] + 0.3]) box(lv, x - 0.03, z - 0.03, x + 0.03, z + 0.03, 0, 1.0, YEL, F.METAL);
-  P.pool = { x: L.ox, z: L.oz + (MP[1] + MP[3]) / 2, w: MP[2] - MP[0], d: MP[3] - MP[1] };
-  // a little crane over the pool (for divers + the submersible), a winch drum
-  for (const s of [-1, 1]) box(lv, s * 4.4 - 0.15, MP[1] - 0.15, s * 4.4 + 0.15, MP[1] + 0.15, 0, L.H, 0x8a7a2a, F.METAL);
-  box(lv, -4.6, MP[1] - 0.2, 4.6, MP[1] + 0.2, L.H - 0.8, L.H - 0.4, YEL, F.METAL);
-  b.box(L.ox, L.H - 1.6, L.oz + MP[1], 0.5, 0.8, 0.5, 0x3a3f46, F.METAL); b.box(L.ox, 2.2, L.oz + MP[1], 0.03, L.H - 3.8, 0.03, 0x111111);
-  // the heli pit: walls down to the deck below, hazard edge; the platform is its own mesh
-  for (const [x0, z0, x1, z1] of [[LP[0], LP[1], LP[0] + 0.1, LP[3]], [LP[2] - 0.1, LP[1], LP[2], LP[3]], [LP[0], LP[1], LP[2], LP[1] + 0.1], [LP[0], LP[3] - 0.1, LP[2], LP[3]]]) box(lv, x0, z0, x1, z1, -6.2, 0, 0x22262b, F.METAL);
-  box(lv, LP[0], LP[1], LP[2], LP[3], -6.2, -6.15, 0x101214);
-  // light bars + hazard stripes down the pit walls, so the shaft reads when the lift drops
-  for (const y of [-1.4, -3.4, -5.4]) {
-    box(lv, LP[0] + 0.1, LP[1] + 1.2, LP[0] + 0.14, LP[3] - 1.2, y, y + 0.12, 0xfff2cc, F.EMIT); box(lv, LP[2] - 0.14, LP[1] + 1.2, LP[2] - 0.1, LP[3] - 1.2, y, y + 0.12, 0xfff2cc, F.EMIT);
-    box(lv, LP[0] + 1.2, LP[3] - 0.14, LP[2] - 1.2, LP[3] - 0.1, y, y + 0.12, 0xfff2cc, F.EMIT);
-  }
-  for (let k = 0; k < 8; k++) { const z0 = LP[1] + 0.5 + k * 1.2; box(lv, LP[0] + 0.1, z0, LP[0] + 0.13, z0 + 0.6, -0.5, -0.2, k % 2 ? DARK : YEL); box(lv, LP[2] - 0.13, z0, LP[2] - 0.1, z0 + 0.6, -0.5, -0.2, k % 2 ? DARK : YEL); }
-  for (let k = 0; k < 16; k++) { const x0 = LP[0] - 0.35 + k * 1.0; box(lv, x0, LP[1] - 0.35, x0 + 0.5, LP[1] - 0.05, 0.02, 0.03, k % 2 ? DARK : YEL); }
-  P.lift = { x: L.ox, z: L.oz + (LP[1] + LP[3]) / 2, w: LP[2] - LP[0], d: LP[3] - LP[1] };
-  // rotating beacons on the walls (separate meshes)
+  const L = lv.L, hw = L.W / 2, hd = L.D / 2, P = lv.pts, H = L.H, MP = [-3.5, -7, 3.5, 3], LP = [-7.6, 5, 7.6, 14.6];
+  const col = (x0, z0, x1, z1, h) => G.city.collider(L.ox + x0, L.oz + z0, L.ox + x1, L.oz + z1, h, 'wall', -1);
+  // the floor round the moon pool and the helicopter lift, the ceiling with the roof doors' opening, the hull
+  const plates = [[-hw, -hd, hw, MP[1]], [-hw, MP[1], MP[0], MP[3]], [MP[2], MP[1], hw, MP[3]], [-hw, MP[3], hw, LP[1]], [-hw, LP[1], LP[0], hd], [LP[2], LP[1], hw, hd], [LP[0], LP[3], LP[2], hd]]; for (const r of plates) box(lv, ...r, -0.1, 0.01, L.floor);
+  for (const [x0, z0, x1, z1] of [[-hw, -hd, hw, LP[1]], [-hw, LP[3], hw, hd], [-hw, LP[1], LP[0], LP[3]], [LP[2], LP[1], hw, LP[3]]]) box(lv, x0, z0, x1, z1, H, H + 0.3, 0x8a969c, 255, { top: false, bottom: true });
+  wall(lv, -hw - 0.4, -hd - 0.4, hw + 0.4, -hd); wall(lv, -hw - 0.4, hd, hw + 0.4, hd + 0.4); wall(lv, -hw - 0.4, -hd, -hw, hd); wall(lv, hw, -hd, hw + 0.4, hd);
+  for (const c of [[MP[0] - 0.35, MP[1] - 0.38, MP[2] + 0.35, MP[1] - 0.22, 1.1], [MP[0] - 0.35, MP[3] + 0.22, MP[2] + 0.35, MP[3] + 0.38, 1.1], [MP[0] - 0.38, MP[1] - 0.35, MP[0] - 0.22, MP[3] + 0.35, 1.1], [MP[2] + 0.22, MP[1] - 0.35, MP[2] + 0.38, MP[3] + 0.35, 1.1], [hw - 0.8, -3.0, hw, -1.0, 1.1], [-hw, -5.8, -hw + 0.85, 0.6, 2.6], [hw - 1.7, -14.5, hw, -11.7, 1.3]]) col(...c);
+  P.pool = { x: L.ox, z: L.oz + (MP[1] + MP[3]) / 2, w: MP[2] - MP[0], d: MP[3] - MP[1] }; P.lift = { x: L.ox, z: L.oz + (LP[1] + LP[3]) / 2, w: LP[2] - LP[0], d: LP[3] - LP[1] };
   P.beacons = [[-hw + 0.25, 3.0, 4.8], [hw - 0.25, 3.0, 4.8], [-hw + 0.25, 3.0, 14.6], [hw - 0.25, 3.0, 14.6]].map(([x, y, z]) => ({ x: L.ox + x, y, z: L.oz + z }));
-  // the lift terminal (starboard), the dive lockers + suits (port), crates
-  solid(lv, hw - 0.8, -3.0, hw, -1.0, 1.1, 0x23272d);
-  box(lv, hw - 0.82, -2.8, hw - 0.78, -1.2, 1.25, 2.0, 0x0b1520, F.EMIT); box(lv, hw - 0.83, -2.6, hw - 0.82, -1.4, 1.5, 1.8, YEL, F.EMIT);
-  P.term = { x: L.ox + hw - 1.4, z: L.oz - 2.0 };
-  for (let k = 0; k < 4; k++) {
-    const z = -5.8 + k * 1.6;
-    box(lv, -hw, z, -hw + 0.25, z + 1.2, 0.3, 2.6, 0x3a4048);
-    b.cyl(L.ox - hw + 0.55, 0.6, L.oz + z + 0.6, 0.24, 1.0, 10, 0xffb21f); b.box(L.ox - hw + 0.55, 1.6, L.oz + z + 0.6, 0.36, 0.36, 0.36, 0xc8ccd2, F.METAL); b.box(L.ox - hw + 0.55, 1.68, L.oz + z + 0.79, 0.22, 0.14, 0.02, 0x111111, F.GLASS);
-  }
-  G.city.collider(L.ox - hw, L.oz - 5.8, L.ox - hw + 0.85, L.oz + 0.6, 2.6, 'wall', -1);
-  for (const [x, z, s] of [[hw - 1.0, -13.8, 1], [hw - 2.2, -13.8, 0.8], [hw - 1.0, -12.4, 0.9]]) solid(lv, x - 0.6 * s, z - 0.6 * s, x + 0.6 * s, z + 0.6 * s, 1.2 * s, 0x6a5a3a);
-  // the ladder up to Deck 1 (port side, at the back), the hatch collar above it
-  ladder(b, L.ox - hw + 0.22, L.oz - 12.6, Math.PI / 2, 0, L.H + 0.2);
-  b.cyl(L.ox - hw + 0.75, L.H - 0.3, L.oz - 12.6, 0.75, 0.3, 18, STEEL, F.METAL); b.cyl(L.ox - hw + 0.75, L.H - 0.31, L.oz - 12.6, 0.6, 0.02, 18, 0x050607);
-  P.up = { x: L.ox - hw + 1.3, z: L.oz - 12.6 }; P.upLadder = { x: L.ox - hw + 0.6, z: L.oz - 12.6 };
-  sign(lv, 'MOON BAY', 0, 5.2, -hd + 0.08, 'S', 4.0, 0xffffff, 0x1d2a3a, 0.9);
-  sign(lv, 'HELI LIFT', hw - 0.08, 2.4, -2.0, 'W', 2.0, 0x111111, YEL, 0.5);
-  for (const [x, z] of [[-4, -10], [4, -10], [-4, 0], [4, 0], [-4, 9], [4, 9]]) lamp(lv, x, z);
+  P.term = { x: L.ox + hw - 1.4, z: L.oz - 2.0 }; P.up = { x: L.ox - hw + 1.3, z: L.oz - 12.6 }; P.upLadder = { x: L.ox - hw + 0.6, z: L.oz - 12.6 };
+  ladder(lv.b, L.ox - hw + 0.22, L.oz - 12.6, Math.PI / 2, 0, H + 0.2);
+  for (const [x, z] of [[-4.5, -11], [4.5, -11], [-5.5, -2], [5.5, -2], [0, 4], [-5, 9.8], [5, 9.8]]) lv.lights.push(L.ox + x, 5.4, L.oz + z);
+  K.inLevel(lv, (b) => {
+    // non-slip deck in big plates with a lit edge, teak duckboards by the pool
+    for (const [x0, z0, x1, z1] of plates) for (let x = x0; x < x1 - 0.05; x += 2) for (let z = z0; z < z1 - 0.05; z += 2) { const a = Math.min(x1, x + 2), e = Math.min(z1, z + 2); K.floor(b, x + 0.02, z + 0.02, a - 0.02, e - 0.02, 0.014, K.shade(0x5a656e, 0.94 + (((x * 3 + z * 5) | 0) & 3) * 0.035)); } for (const [x0, z0, x1, z1] of [[MP[0] - 1.6, MP[1] - 1.6, MP[2] + 1.6, MP[1] - 0.4], [MP[0] - 1.6, MP[1] - 0.4, MP[0] - 0.4, MP[3] + 0.4], [MP[2] + 0.4, MP[1] - 0.4, MP[2] + 1.6, MP[3] + 0.4], [MP[0] - 1.6, MP[3] + 0.4, MP[2] + 1.6, MP[3] + 1.6]]) { const ax = x1 - x0 > z1 - z0; for (let q = ax ? x0 : z0, k = 0; q < (ax ? x1 : z1) - 0.05; q += 0.2, k++) if (ax) b.boxMM(q + 0.015, 0, z0, q + 0.185, 0.03, z1, K.shade(TEAK, 0.88 + (k % 4) * 0.06), F.WOOD); else b.boxMM(x0, 0, q + 0.015, x1, 0.03, q + 0.185, K.shade(TEAK, 0.88 + (k % 4) * 0.06), F.WOOD); }
+    // the pressure hull: deep steel frames with light in them, portholes, teal below a brass rail
+    for (const s of [-1, 1]) K.onWall(b, s * hw, 0, -s * PI / 2, () => { b.boxMM(-hd, 0, 0, hd, 1.15, 0.05, TEAL); b.boxMM(-hd, 1.15, 0, hd, 1.21, 0.1, BRASS, F.METAL); for (let z = -hd + 1.5; z < hd; z += 3) { FN.rbox(b, z - 0.17, 0, 0, z + 0.17, H - 0.6, 0.24, 0.05, 0xd4dade); b.boxMM(z - 0.03, 1.4, 0.24, z + 0.03, H - 1.2, 0.25, WARM, F.EMIT); b.push(new THREE.Matrix4().makeTranslation(z, H - 0.65, 0.1).multiply(new THREE.Matrix4().makeRotationX(0.8))); FN.rbox(b, -0.17, 0, -0.1, 0.17, 1.1, 0.12, 0.04, 0xd4dade); b.pop(); } }); for (const s of [-1, 1]) K.onWall(b, s * hw, 0, -s * PI / 2, () => { for (const z of [-12, -9, 0, 3, 6, 9]) if (!(s < 0 && z === 12)) porthole(b, z * s * -1, 3.3, 0.5, z + 20); });
+    for (let z = -hd + 1.5; z < LP[1]; z += 3) { FN.rbox(b, -hw, H - 0.5, z - 0.17, hw, H, z + 0.17, 0.05, 0xd4dade); } for (const x of [-5.6, 5.6]) { b.cyl(x, H - 0.75, -hd, 0.16, LP[1] + hd, 18, 0xb8703a, F.METAL, 'z'); b.cyl(x + 0.36, H - 0.7, -hd, 0.08, LP[1] + hd, 14, BRASS, F.METAL, 'z'); } for (const [x, z] of [[-4.5, -11], [4.5, -11], [-5.5, -2], [5.5, -2], [0, 4.2]]) { b.cyl(x, H - 1.4, z, 0.03, 1.0, 8, 0x3a4248, F.METAL); b.cyl(x, H - 1.72, z, 0.46, 0.34, 26, 0x3a4248, F.METAL, 'y', 0.14); b.cyl(x, H - 1.73, z, 0.38, 0.02, 24, 0xfff0d2, F.EMIT); }
+    // the moon pool: tiled sides, light under the water, a brass and glass balustrade
+    for (const [x0, z0, x1, z1] of [[MP[0], MP[1], MP[0] + 0.1, MP[3]], [MP[2] - 0.1, MP[1], MP[2], MP[3]], [MP[0], MP[1], MP[2], MP[1] + 0.1], [MP[0], MP[3] - 0.1, MP[2], MP[3]]]) b.boxMM(x0, -3, z0, x1, 0.02, z1, 0x3a7a86); b.boxMM(MP[0], -3, MP[1], MP[2], -2.95, MP[3], 0x0f5a68, F.EMIT); for (const y of [-0.35, -1.5]) for (const s of [0, 1]) { b.boxMM(s ? MP[2] - 0.14 : MP[0] + 0.1, y, MP[1] + 0.3, s ? MP[2] - 0.1 : MP[0] + 0.14, y + 0.07, MP[3] - 0.3, 0x8ff8ff, F.EMIT); b.boxMM(MP[0] + 0.3, y, s ? MP[3] - 0.14 : MP[1] + 0.1, MP[2] - 0.3, y + 0.07, s ? MP[3] - 0.1 : MP[1] + 0.14, 0x8ff8ff, F.EMIT); }
+    const fence = (x0, z0, x1, z1) => { const ax = x0 === x1 ? 'z' : 'x', len = Math.abs(ax === 'x' ? x1 - x0 : z1 - z0), n = Math.round(len / 1.7); b.cyl(x0, 1.06, z0, 0.035, len, 12, BRASS, F.METAL, ax); b.cyl(x0, 0.14, z0, 0.02, len, 8, BRASS, F.METAL, ax); for (let k = 0; k <= n; k++) { const x = ax === 'x' ? x0 + len * k / n : x0, z = ax === 'z' ? z0 + len * k / n : z0; b.cyl(x, 0, z, 0.032, 1.06, 10, BRASS, F.METAL); if (k < n) K.glass(b, ax === 'x' ? x + 0.08 : x - 0.01, 0.2, ax === 'z' ? z + 0.08 : z - 0.01, ax === 'x' ? x + len / n - 0.08 : x + 0.01, 0.98, ax === 'z' ? z + len / n - 0.08 : z + 0.01); } }; fence(MP[0] - 0.3, MP[1] - 0.3, MP[2] + 0.3, MP[1] - 0.3); fence(MP[0] - 0.3, MP[3] + 0.3, MP[2] + 0.3, MP[3] + 0.3); fence(MP[0] - 0.3, MP[1] - 0.3, MP[0] - 0.3, MP[3] + 0.3); fence(MP[2] + 0.3, MP[1] - 0.3, MP[2] + 0.3, MP[3] + 0.3);
+    // the travelling crane over it with a little two-seat submersible on the hook
+    for (const s of [-1, 1]) { FN.rbox(b, s * 4.7 - 0.2, 0, MP[1] - 0.6, s * 4.7 + 0.2, H - 1.0, MP[1] - 0.2, 0.05, HAZY); b.cyl(s * 4.7, 0, MP[1] - 0.4, 0.4, 0.08, 20, 0x3a4248, F.METAL); col(s * 4.7 - 0.22, MP[1] - 0.62, s * 4.7 + 0.22, MP[1] - 0.18, H); } FN.rbox(b, -5, H - 1.1, MP[1] - 0.65, 5, H - 0.6, MP[1] - 0.15, 0.06, HAZY); K.onWall(b, 0, MP[1] - 0.14, 0, () => { K.word(b, 'MORAY 5T', 0, H - 0.98, 0, 2.2, 0.26, 0x24282e, false); }); FN.rbox(b, 2.4, H - 1.5, MP[1] - 0.7, 3.4, H - 1.05, MP[1] - 0.1, 0.05, 0x3a4248, F.METAL); b.cyl(2.9, 3.6, MP[1] - 0.4, 0.02, H - 5.1, 6, 0x24282e, F.METAL);
+    FN.at(b, 2.9, 3.0, MP[1] - 0.4, 0.5, () => { b.sphere(0, 0, 0.1, 0.62, 0.55, 0.7, 26, 16, 0x9fe0ea, F.GLASS); b.sphere(0, 0, -0.35, 0.66, 0.58, 0.85, 26, 16, HAZY); for (const s of [-1, 1]) { b.cyl(s * 0.62, -0.42, -0.95, 0.15, 1.5, 16, 0x3a4248, F.METAL, 'z'); b.cyl(s * 0.4, 0.42, 0.42, 0.08, 0.1, 14, 0xfff6e0, F.EMIT, 'z'); b.cyl(s * 0.75, 0.1, -0.95, 0.2, 0.16, 18, 0x24282e, F.METAL, 'z'); } b.cyl(0, 0.5, -0.3, 0.22, 0.12, 18, 0x3a4248, F.METAL); });
+    // the lift shaft: lit steel, hazard edge
+    for (const [x0, z0, x1, z1] of [[LP[0], LP[1], LP[0] + 0.1, LP[3]], [LP[2] - 0.1, LP[1], LP[2], LP[3]], [LP[0], LP[1], LP[2], LP[1] + 0.1], [LP[0], LP[3] - 0.1, LP[2], LP[3]]]) b.boxMM(x0, -6.2, z0, x1, 0.012, z1, 0x55606a); b.boxMM(LP[0], -6.2, LP[1], LP[2], -6.15, LP[3], 0x24282e); for (const y of [-1.4, -3.4, -5.4]) for (const s of [0, 1]) { b.boxMM(s ? LP[2] - 0.14 : LP[0] + 0.1, y, LP[1] + 0.6, s ? LP[2] - 0.1 : LP[0] + 0.14, y + 0.1, LP[3] - 0.6, 0xfff0d2, F.EMIT); b.boxMM(LP[0] + 0.6, y, s ? LP[3] - 0.14 : LP[1] + 0.1, LP[2] - 0.6, y + 0.1, s ? LP[3] - 0.1 : LP[1] + 0.14, 0xfff0d2, F.EMIT); } K.hazard(b, LP[0] - 0.1, LP[1] - 0.6, LP[2] + 0.1, LP[1] - 0.06, 0.02); K.hazard(b, LP[0] - 0.1, LP[3] + 0.04, LP[2] + 0.1, LP[3] + 0.36, 0.02);
+    // the lift terminal, the dive lockers with suits on stands, tanks in a rack, crates, a workbench
+    K.onWall(b, hw, -2, -PI / 2, () => { b.hexa([[-1, 0, 0], [1, 0, 0], [1, 0, 0.8], [-1, 0, 0.8], [-1, 1.25, 0], [1, 1.25, 0], [1, 0.95, 0.8], [-1, 0.95, 0.8]], 0x3a4650); for (let k = 0; k < 6; k++) b.cyl(-0.75 + k * 0.3, 1.02, 0.62, 0.05, 0.05, 14, [0x3dff8b, 0xff6a5a, 0xffc21f][k % 3], F.EMIT); K.monitor(b, 0, 1.85, 0.12, 1.7, 0.85, 4); K.plate(b, 'HELI LIFT', 2.5, 2.0, 0.44, 0x24282e, HAZY, false); });
+    for (let k = 0; k < 4; k++) FN.at(b, -hw + 0.45, 0, -5.2 + k * 1.6, PI / 2, () => { FN.rbox(b, -0.6, 0, -0.42, 0.6, 2.55, -0.3, 0.03, TEAK, F.WOOD); b.boxMM(-0.5, 2.4, -0.3, 0.5, 2.43, -0.1, WARM, F.EMIT, { bottom: true }); const C = k % 2 ? 0xe0752a : 0x24303a; b.cyl(0, 0, 0, 0.3, 0.06, 20, 0x8a9096, F.METAL); FN.rbox(b, -0.27, 0.9, -0.15, 0.27, 1.55, 0.15, 0.09, C, F.CLOTH); for (const s of [-1, 1]) { FN.rbox(b, s * 0.14 - 0.11, 0.08, -0.12, s * 0.14 + 0.11, 0.95, 0.12, 0.06, C, F.CLOTH); FN.rbox(b, s * 0.36 - 0.08, 0.95, -0.1, s * 0.36 + 0.08, 1.5, 0.1, 0.05, C, F.CLOTH); } b.sphere(0, 1.8, 0, 0.23, 0.25, 0.23, 24, 16, 0xe9e2d0); b.sphere(0, 1.8, 0.09, 0.17, 0.15, 0.16, 20, 12, 0x1f5a6a, F.GLASS); for (const s of [-1, 1]) b.cyl(s * 0.12, 0.95, -0.24, 0.09, 0.6, 14, HAZY, F.METAL); }); K.onWall(b, -hw, -2.6, PI / 2, () => K.plate(b, 'DIVE GEAR', 2.75, 2.4, 0.42, 0xffe2a8, 0x24303a));
+    for (const [x, z, s, c] of [[hw - 1.0, -13.8, 1.2, 0x7a6a4a], [hw - 1.0, -12.4, 1.0, 0x5a6a3a]]) K.crate(b, x, 0, z, 0, s, s, s, c); K.crate(b, hw - 1.05, 1.2, -13.8, 0.3, 0.9, 0.6, 0.7, 0x5a6a3a); K.onWall(b, 3.2, -hd, 0, () => { FN.rbox(b, -1.6, 0.85, 0, 1.6, 0.93, 0.75, 0.02, TEAK, F.WOOD); for (const s of [-1, 1]) FN.rbox(b, s * 1.3 - 0.25, 0, 0.05, s * 1.3 + 0.25, 0.85, 0.7, 0.02, 0xb03a2a, F.METAL); b.boxMM(-1.6, 1.15, 0, 1.6, 2.2, 0.03, 0x8a9096, F.METAL); for (let k = 0; k < 11; k++) { b.boxMM(-1.4 + k * 0.28, 1.35, 0.03, -1.36 + k * 0.28, 1.6 + (k % 4) * 0.12, 0.06, k % 3 ? 0xc3c8ce : 0xd23a2a, F.METAL); b.cyl(-1.38 + k * 0.28, 1.6 + (k % 4) * 0.12, 0.03, 0.045, 0.03, 10, 0xc3c8ce, F.METAL, 'z'); } }); col(1.5, -hd, 4.9, -hd + 0.8, 0.95);
+    K.onWall(b, 0, hd, PI, () => { b.boxMM(-hw, 0, 0, hw, 1.15, 0.05, TEAL); b.boxMM(-hw, 1.15, 0, hw, 1.21, 0.1, BRASS, F.METAL); for (const x of [-7, -3.5, 3.5, 7]) { FN.rbox(b, x - 0.17, 0, 0, x + 0.17, H - 0.3, 0.24, 0.05, 0xd4dade); b.boxMM(x - 0.03, 1.4, 0.24, x + 0.03, H - 1, 0.25, WARM, F.EMIT); } for (const x of [-5.2, 5.2]) porthole(b, x, 3.4, 0.7, x + 30); K.word(b, 'HALCYON', 0, 4.4, 0.03, 5.2, 0.8, 0x2f6a74, false, 2); K.word(b, 'LANDING LIFT', 0, 3.7, 0.03, 3.4, 0.32, 0x5a656e, false); });
+    // the ladder's hatch and the bay's name
+    b.cyl(-hw + 0.75, H - 0.32, -12.6, 0.85, 0.32, 32, BRASS, F.METAL); b.cyl(-hw + 0.75, H - 0.33, -12.6, 0.66, 0.02, 30, 0x0c1216); K.border(b, -hw + 0.1, -13.5, -hw + 1.7, -11.7, 0.08, HAZY, F.EMIT, 0.02); K.onWall(b, 0, -hd, 0, () => { FN.rbox(b, -3.4, 4.5, 0, 3.4, 5.9, 0.12, 0.05, 0x24303a, F.METAL); K.word(b, 'MOON BAY', 0, 4.85, 0.13, 6.0, 0.72, 0x8ff8ff, true, 2); for (const x of [-5.4, -0.6]) porthole(b, x, 2.2, 0.5, x + 9); K.extinguisher(b, 6.6); });
+  });
 }
 function buildLevel(L, builder) {
-  const lv = { L, id: L.id, name: L.label, b: new GeoBuilder(), pts: {}, lights: [], camMax: L.camMax, anchor: [PORT.board[0], PORT.board[1]] };
+  const lv = { L, id: L.id, name: L.label, b: K.begin(new GeoBuilder()), pts: {}, lights: [], camMax: L.camMax, mood: L.mood, anchor: [PORT.board[0], PORT.board[1]] };
   builder(lv);
-  const mesh = new THREE.Mesh(lv.b.build(), MAT.city);
-  mesh.matrixAutoUpdate = false; mesh.updateMatrix(); mesh.receiveShadow = true; mesh.visible = false;
-  lv.mesh = mesh; lv.b = null;
+  lv.mesh = K.finish(G.R.scene, lv.b); lv.b = null;
   return lv;
 }
 
@@ -369,10 +333,8 @@ export class Moray {
     this.holo = add(holo); holo.userData.deck = 1;
     // the heli lift platform + the rotating beacons in the moon bay
     const pb = new GeoBuilder(), Lf = P2.lift;
-    pb.box(0, -0.4, 0, Lf.w - 0.1, 0.42, Lf.d - 0.1, 0x3a3f46, F.METAL);
-    pb.box(0, 0.02, 0, Lf.w - 0.6, 0.01, Lf.d - 0.6, 0x2a2e33);
-    for (let k = 0; k < 3; k++) pb.box(-1.6 + k * 1.6, 0.03, 0, k === 1 ? 2.2 : 0.4, 0.01, k === 1 ? 0.4 : 4.4, 0xf2f2ee, F.EMIT);
-    for (let k = 0; k < 14; k++) pb.box(-Lf.w / 2 + 0.6 + k * 1.05, 0.03, Lf.d / 2 - 0.3, 0.5, 0.01, 0.3, k % 2 ? DARK : YEL);
+    pb.box(0, -0.4, 0, Lf.w - 0.1, 0.4, Lf.d - 0.1, 0x3a444c); pb.box(0, 0, 0, Lf.w - 0.2, 0.02, Lf.d - 0.2, 0x525d66); K.disc(pb, 0, 0.02, 0, 4.1, HAZY, 255, 48); K.disc(pb, 0, 0.026, 0, 3.8, 0x424c54, 255, 48);
+    for (const x of [-1.5, 1.5]) K.floor(pb, x - 0.3, -2.1, x + 0.3, 2.1, 0.04, 0xf4f4f0); K.floor(pb, -1.2, -0.3, 1.2, 0.3, 0.04, 0xf4f4f0); for (const s of [-1, 1]) { K.hazard(pb, -Lf.w / 2 + 0.2, s * (Lf.d / 2 - 0.4) - 0.2, Lf.w / 2 - 0.2, s * (Lf.d / 2 - 0.4) + 0.2, 0.03); for (let k = 0; k < 7; k++) pb.cyl(-Lf.w / 2 + 1 + k * (Lf.w - 2) / 6, 0.02, s * (Lf.d / 2 - 0.85), 0.09, 0.05, 12, k % 2 ? 0x3dff8b : 0xfff4d8, F.EMIT); }
     this.lift = add(new THREE.Mesh(pb.build(), MAT.lite)); this.lift.userData.deck = 2;
     this.lift.position.set(Lf.x, 0, Lf.z);
     // the roof doors over the lift: two leaves that slide apart into the ceiling
