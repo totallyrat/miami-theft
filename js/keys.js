@@ -15,7 +15,7 @@ import * as MS from './mainstreet.js';
 import * as FN from './furniture.js';
 import { stall } from './piers.js';
 
-const { Site, N, rod, rn, pickn, shade, at, rbox, PASTEL } = KT;
+const { Site, sub, parked, lawnChair, N, rod, rn, pickn, shade, at, rbox, PASTEL } = KT;
 const PI = Math.PI, M = F.METAL, E = F.EMIT, WD = F.WOOD, BT = { bottom: true }, NT = { top: false, bottom: false };
 const GRASS = 0x5d7d43, SAND = 0xead6a4, WET = 0xcdb57f, MUD = 0x75704f, ASPH = 0x42413e, WALK = 0xc9c1b2, ROCK = 0xbdb39a, PLANK = 0xb08d64, WHITE = 0xfbf9f2;
 const inR = (r, x, z, m = 0) => x > r.x0 - m && x < r.x1 + m && z > r.z0 - m && z < r.z1 + m;
@@ -27,7 +27,7 @@ export const KEYS_LIFE = [], KEYS_DO = {};
 const life = (S, lx, lz, a, act, o = {}) => { const [x, z] = S.W(lx, lz); KEYS_LIFE.push(Object.assign({ x, z, yaw: S.yaw + a, act }, o)); };
 
 // somebody in a folding lawn chair (the chair stays when they get up)
-const sitter = (S, x, z, a, o = {}) => { const { d } = S, c = pickn([0x2aa6a4, 0xf0568f, 0xf2c230, 0x3f6fb8], S.n + x); at(d, x, 0, z, a, () => { for (const s of [-1, 1]) { rod(d, [s * 0.29, 0, 0.26], [s * 0.29, 0.6, -0.26], 0.03, 0xd8dcde, M); rod(d, [s * 0.29, 0, -0.3], [s * 0.29, 0.6, 0.22], 0.03, 0xd8dcde, M); d.boxMM(s * 0.29 - 0.03, 0.6, -0.28, s * 0.29 + 0.03, 0.64, 0.24, WHITE); rod(d, [s * 0.29, 0.38, -0.22], [s * 0.29, 0.95, -0.42], 0.03, 0xd8dcde, M); } for (let k = 0; k < 4; k++) d.boxMM(-0.28, 0.39, -0.22 + k * 0.12, 0.28, 0.41, -0.13 + k * 0.12, k % 2 ? WHITE : c, F.CLOTH, BT); for (let k = 0; k < 4; k++) d.boxMM(-0.28, 0.47 + k * 0.12, -0.27 - k * 0.043, 0.28, 0.56 + k * 0.12, -0.25 - k * 0.043, k % 2 ? WHITE : c, F.CLOTH, BT); }); life(S, x, z, a, 'sit', o); };
+const sitter = (S, x, z, a, o = {}) => { lawnChair(S.d, x, z, a, S.n + x); life(S, x, z, a, 'sit', o); };
 
 // ------------------------------------------------------------------ the ground
 // what the coast is like along the way: 0 sand, 1 mangrove, 2 rock. [x, z, radius, kind, beach width]
@@ -138,8 +138,6 @@ function home(S, w, d, kind, o = {}) {
   if (KT.lod()) { const k = Math.floor(rn(q + 21) * 6), x = -px * 0.8, z = front - 2.2; if (k === 0) KT.bike(D, x, z, 0.8, 0xf0568f); else if (k === 1) KT.kayak(D, x, 0, z, 1.4, 0xe8662a); else if (k === 2) KT.traps(D, x - 0.6, z, 5, q); else if (k === 3) KT.banana(D, x, z, 3, q); else if (k === 4) flamingos(D, x, z, q); else D.boxMM(x - 0.35, 0, z - 0.35, x + 0.35, 1.0, z + 0.35, 0x2f6f5e); }
 }
 const flamingos = (d, x, z, q) => { for (let k = 0; k < 3; k++) at(d, x + k * 0.8 - 0.8, 0, z + rn(q + k) * 0.8, rn(q + k * 2) * 6, () => { d.cyl(-0.06, 0, 0, 0.012, 0.55, 5, 0x4a4a4a, M); d.cyl(0.06, 0, 0, 0.012, 0.55, 5, 0x4a4a4a, M); d.sphere(0, 0.72, 0, 0.13, 0.17, 0.27, 9, 6, 0xff6fa8); rod(d, [0, 0.8, 0.2], [0, 1.08, 0.3], 0.05, 0xff6fa8, 255); rod(d, [0, 1.08, 0.3], [0, 1.14, 0.42], 0.05, 0xff6fa8, 255); rod(d, [0, 1.13, 0.42], [0, 1.02, 0.5], 0.035, 0x2a2224, 255); }); };
-// a second frame inside a Site
-function sub(S, lx, lz, a = 0) { const [x, z] = S.W(lx, lz); S.end(); const T = new Site(S.city, x, z, S.yaw + a), end = T.end.bind(T); T.end = () => { end(); S.b.push(S.m); S.d.push(S.m); }; return T; }
 const HWY = (at0, ax = 'x') => ({ ax, at: at0, w: 14 }), ST = (at0, ax) => ({ ax, at: at0, w: 10 });
 
 // ------------------------------------------------------------------ KEY LARGO: the way in, a motel, the marina, canals
@@ -174,9 +172,6 @@ function welcome(S) { const { b, d } = S; b.boxMM(-7, 0, -0.8, 7, 0.8, 0.8, ROCK
 const yard = (S, x0, z0, x1, z1, c = 0xd8c79c) => { const b = S.b, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, w = (x1 - x0) / 2, h = (z1 - z0) / 2, n = 28, p = (k) => { const a = k / n * PI * 2, C0 = Math.cos(a), S0 = Math.sin(a), q = Math.pow(Math.pow(Math.abs(C0), 4) + Math.pow(Math.abs(S0), 4), -0.25) * (0.94 + 0.08 * rn(k % n + S.n)); return [cx + C0 * w * q, 0.0115, cz + S0 * h * q]; }; for (let k = 0; k < n; k++) b.tri([cx, 0.0115, cz], p(k + 1), p(k), c, F.SAND); }; // raked sand, with an edge nobody keeps
 const lane = (S, x, z0, z1, w = 6) => S.b.boxMM(x - w / 2, 0, z0, x + w / 2, 0.0145, z1, 0xb9b1a0, F.STONE);
 function parking(S, x0, z0, x1, z1, n) { const { b, d } = S; b.boxMM(x0, 0, z0, x1, 0.016, z1, 0xb9b1a0, F.STONE); for (let i = 0; i <= n; i++) { const x = x0 + (x1 - x0) * i / n; d.quad([x - 0.06, 0.022, z0 + 5], [x + 0.06, 0.022, z0 + 5], [x + 0.06, 0.022, z0 + 0.2], [x - 0.06, 0.022, z0 + 0.2], WHITE); } for (let i = 0; i < n; i++) { const x = x0 + (x1 - x0) * (i + 0.5) / n; d.boxMM(x - 0.85, 0.016, z0 + 0.3, x + 0.85, 0.15, z0 + 0.5, 0xd8d0be); if (rn(S.n + i * 7) < 0.45) parked(S, x, z0 + 2.9, rn(S.n + i) < 0.5 ? 0 : PI, S.n + i); } }
-export function parked(S, x, z, a, q) { // a simple car (scenery: it doesn't drive)
-  const { d } = S, c = pickn([0xf6f3ec, 0x2f5f8a, 0xc83a2c, 0x9ad0c0, 0x33363c, 0xe9b23a, 0xb9bec4], q), w = 0.92; at(d, x, 0, z, a, () => { rbox(d, -w, 0.32, -2.15, w, 0.88, 2.15, 0.16, c); d.taper(0, 0.86, -0.2, 1.66, 2.5, 0.56, 1.36, 1.5, 0x22303a, F.GLASS); d.boxMM(-0.68, 1.41, -0.92, 0.68, 1.45, 0.5, c); for (const s of [-1, 1]) { for (const t of [-1.32, 1.32]) { d.cyl(s * 0.86 - 0.1, 0.34, t, 0.34, 0.2, 14, 0x1a1a1c, F.RUBBER, 'x'); d.cyl(s * 0.97 - 0.01, 0.34, t, 0.2, 0.02, 10, 0xc4c9ce, M, 'x'); } d.boxMM(s * 0.62 - 0.2, 0.6, 2.12, s * 0.62 + 0.2, 0.74, 2.17, 0xfff2d8, E); d.boxMM(s * 0.66 - 0.18, 0.62, -2.17, s * 0.66 + 0.18, 0.76, -2.13, 0xc8281e, E); } }); const r = Math.abs(Math.cos(a)) > 0.7; S.col(x - (r ? 0.95 : 2.2), z - (r ? 2.2 : 0.95), x + (r ? 0.95 : 2.2), z + (r ? 2.2 : 0.95), 1.4);
-}
 function canalDock(S, w) { // planks along the canal wall behind the house, a boat on its lines, crab traps, a light
   const { b, d, city } = S, z = -14.1; b.boxMM(-w / 2 + 2, 0.05, z - 1.7, w / 2 - 2, 0.12, z + 0.4, PLANK, WD, BT); for (let x = -w / 2 + 2.4; x < w / 2 - 2; x += 3) b.cyl(x, -2.8, z - 1.6, 0.13, 3.6, 8, 0x6a4d33, WD); S.plat(-w / 2 + 2, z - 1.7, w / 2 - 2, z + 0.4, 0.12); N.slabs(b, 0, z + 0.6, 0, -9.6, 1.1, 0.02, 0xd9cdb6, S.n, 0.9);
   const q = rn(S.n + 5), k = q < 0.16 ? 'house' : q < 0.4 ? 'skiff' : q < 0.75 ? 'console' : 'bay', [x, y] = S.W(1, z - 1.9 - { house: 2.5, skiff: 1.15, console: 1.6, bay: 1.6 }[k]); if (q > 0.08) S.out(() => KT.moor(city, x, y, S.yaw + (q < 0.5 ? PI / 2 : -PI / 2), k, S.n)); KT.traps(d, -w / 2 + 3.6, z + 1.3, 3, S.n); N.gardenLight(d, w / 2 - 2.4, z + 0.9, 0.9);

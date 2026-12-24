@@ -1,12 +1,13 @@
-// Life in the Keys (keys.js builds the place and says who stands where): people at the bars, on the piers, round the camp
+// Life in the Keys and in Fuera Streets (keys.js and fuerahood.js build the places and say who stands where): people at the bars, on the piers, round the camp
 // fires and in front of the southernmost buoy; everybody claps when the sun goes down at the Sunset Pier; the way up the
 // lighthouse; the small deer of Big Pine, and the roosters that own Key West. Only what's near you exists.
 import * as THREE from './three.js';
 import { G, rand, clamp, angDiff } from './game.js';
 import { GeoBuilder, F } from './models.js';
 import { MAT } from './render.js';
-import { Character, randomPedLook } from './characters.js';
+import { Character, randomPedLook, fueraLook } from './characters.js';
 import { KEYS_LIFE, KEYS_DO } from './keys.js';
+import { HOOD_LIFE } from './fuerahood.js';
 import { rod } from './bridges.js';
 
 const PI = Math.PI, _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vector3(1, 1, 1), _up = new THREE.Vector3(0, 1, 0), _rt = new THREE.Vector3(1, 0, 0);
@@ -69,16 +70,30 @@ class Herd {
   }
 }
 
+// everybody in one part of town: `list` says who stands where; only the nearest of them exist
+export class Folk {
+  constructor(list, look = randomPedLook) { this.list = list; this.look = look; this.on = new Map(); this.tick = 0; }
+  update(dt, pc, here) { if ((here || this.on.size) && (this.tick -= dt) <= 0) { this.tick = 0.5; this.people(pc, here); } }
+  people(pc, here) {
+    const q = G.R.q, low = !G.R.ultra && q.draw < 260, max = low ? 5 : G.R.ultra ? 18 : 10, far = low ? 60 : 95, want = [];
+    if (here) for (const s of this.list) { const d = Math.hypot(s.x - pc.x, s.z - pc.z); if (d < far && !(low && s.rare)) want.push([d + (s.act === 'keeper' || s.act === 'sing' ? -30 : s.rare ? 25 : 0), s]); }
+    want.sort((a, b) => a[0] - b[0]); const keep = new Set(want.slice(0, max).map((w) => w[1]));
+    for (const [s, c] of this.on) { const d = Math.hypot(s.x - pc.x, s.z - pc.z); if (c.removed || c.dead || !c.brain.home) { if (d > 130 || !here) { if (!c.removed) G.npc.remove(c); this.on.delete(s); } } else if (!keep.has(s) && (d > far * 0.8 || !here)) { G.npc.remove(c); this.on.delete(s); } }
+    if (this.on.size >= max + 4) return;
+    for (const s of keep) { if (this.on.has(s)) continue; const k = this.look(), c = new Character(k.model, s.x, s.z, s.yaw); Object.assign(c, { paint: k.paint, paint2: k.paint2, skin: k.skin, hat: k.hat, keep: true, noCash: s.act === 'keeper' }); if (k.gang) c.gang = 'fuera'; c.y = s.y || 0; if (s.style === undefined) s.style = (Math.random() * 4) | 0; c.brain = new Idler(c, s); G.npc.add(c); this.on.set(s, c); }
+  }
+}
+
 export class KeysLife {
   constructor(scene) {
-    this.on = new Map(); this.tick = 0; this.up = false;
+    this.folk = new Folk(KEYS_LIFE); this.hood = new Folk(HOOD_LIFE, fueraLook);
     this.deer = new Herd(scene, { n: 9, x: -2215, z: 3990, r: 95, geo: deerGeo, legs: [[-0.09, 0.62, 0.24], [0.09, 0.62, 0.24], [-0.09, 0.62, -0.26], [0.09, 0.62, -0.26]], neck: [0, 0.74, 0.3], horns: true, size: 1.05, shy: 6, walk: 0.7, run: 6.5, step: 1.3, hop: 0.34, dip: 1.75 });
     this.birds = new Herd(scene, { n: 12, x: -2668, z: 4352, r: 70, geo: roosterGeo, legs: [[-0.05, 0.19, 0], [0.05, 0.19, 0]], neck: [0, 0.4, 0.13], size: 1.15, shy: 2.4, walk: 0.6, run: 3.6, step: 4, hop: 0.12, dip: 1.5 });
     this.birds.free = (x, z) => G.map.onKey(x, z, -12) && !(road(x, z) && Math.abs(x + 2660) < 5) && G.city.topAt(x, z, 0.6) < 0.3;
   }
   update(dt) {
     const P = G.player, pc = P.char; if (!pc) return; const here = pc.z > 2150 && !P.interior;
-    if (here || this.on.size) { if ((this.tick -= dt) <= 0) { this.tick = 0.5; this.people(pc, here); } }
+    this.folk.update(dt, pc, here); this.hood.update(dt, pc, !P.interior && pc.x < -1130 && pc.x > -1810 && Math.abs(pc.z) < 680);
     this.deer.update(dt, pc, here && Math.hypot(pc.x + 2215, pc.z - 3990) < 260); this.birds.update(dt, pc, here && Math.hypot(pc.x + 2668, pc.z - 4352) < 170);
     const L = KEYS_DO.light; if (L && here && !P.vehicle && !pc.dead) {
       if (pc.y < 1 && Math.hypot(pc.x - L.foot[0], pc.z - L.foot[1]) < 1.9) G.places.setPrompt('🗼 Climb the lighthouse (88 steps)', () => this.go(L.x, L.z, L.y, L.yaw, true));
@@ -86,12 +101,4 @@ export class KeysLife {
     }
   }
   go(x, z, y, yaw, top) { const c = G.player.char; G.ui.fade(); setTimeout(() => { c.vx = c.vz = c.vy = 0; c.x = x; c.z = z; c.y = y; c.yaw = yaw; c.grounded = true; if (top && !this.seen) { this.seen = true; G.ui.toast('🗼 Key West from the top', 'On a clear day you can see the next island with a bar on it.'); } }, 300); }
-  people(pc, here) {
-    const q = G.R.q, low = !G.R.ultra && q.draw < 260, max = low ? 5 : G.R.ultra ? 18 : 10, far = low ? 60 : 95, want = [];
-    if (here) for (const s of KEYS_LIFE) { const d = Math.hypot(s.x - pc.x, s.z - pc.z); if (d < far && !(low && s.rare)) want.push([d + (s.act === 'keeper' || s.act === 'sing' ? -30 : s.rare ? 25 : 0), s]); }
-    want.sort((a, b) => a[0] - b[0]); const keep = new Set(want.slice(0, max).map((w) => w[1]));
-    for (const [s, c] of this.on) { const d = Math.hypot(s.x - pc.x, s.z - pc.z); if (c.removed || c.dead || !c.brain.home) { if (d > 130 || !here) { if (!c.removed) G.npc.remove(c); this.on.delete(s); } } else if (!keep.has(s) && (d > far * 0.8 || !here)) { G.npc.remove(c); this.on.delete(s); } }
-    if (this.on.size >= max + 4) return;
-    for (const s of keep) { if (this.on.has(s)) continue; const k = randomPedLook(), c = new Character(k.model, s.x, s.z, s.yaw); Object.assign(c, { paint: k.paint, paint2: k.paint2, skin: k.skin, hat: k.hat, keep: true, noCash: s.act === 'keeper' }); c.y = s.y || 0; if (s.style === undefined) s.style = (Math.random() * 4) | 0; c.brain = new Idler(c, s); G.npc.add(c); this.on.set(s, c); }
-  }
 }

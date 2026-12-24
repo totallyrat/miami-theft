@@ -932,24 +932,26 @@ function makeSpans(rng, buildings, roads) {
   return spans;
 }
 
-// Fuera Streets: small run-down houses with fenced yards, a few corner stores, empty lots with burnt-out cars
+// Fuera Streets (built by fuerahood.js): two rows of narrow lots back to back with an alley between them. Houses behind a
+// yard, walk-up apartments, stores on the corners, now and then an empty lot; some blocks are a basketball court
+let hoodNo = 0;
 function fueraBlock(rng, b, st, buildings, parks, overlaps) {
-  // (soft reservations still roll every die, so squeezing a store in never moves anything else)
-  const hard = b.reserved.filter((r) => !r.soft);
-  if (!hard.length && rng.chance(0.12)) { b.park = true; b.court = true; parks.push(b); return; } // basketball court / dirt lot
-  const lw = (b.x1 - b.x0) / st.nx, ld = (b.z1 - b.z0) / st.nz;
-  for (let i = 0; i < st.nx; i++) for (let j = 0; j < st.nz; j++) {
-    const lot = { x0: b.x0 + i * lw, x1: b.x0 + (i + 1) * lw, z0: b.z0 + j * ld, z1: b.z0 + (j + 1) * ld };
-    if (hard.some((r) => overlaps(lot, r, 2))) continue;
-    const soft = b.reserved.some((r) => r.soft && overlaps(lot, r, 2));
-    if (rng.chance(0.14)) { if (!soft) { b.lots = b.lots || []; b.lots.push(lot); } continue; } // empty lot
-    const g = st.gap / 2;
-    const fp = { x0: lot.x0 + g, x1: lot.x1 - g, z0: lot.z0 + g, z1: lot.z1 - g };
-    if (fp.x1 - fp.x0 < 7 || fp.z1 - fp.z0 < 7) continue;
-    const bd = makeBuilding(rng, 'fuera', fp, b);
-    if (soft) continue;
-    bd.lot = lot;
-    buildings.push(bd);
+  const W = b.x1 - b.x0, D = b.z1 - b.z0, res = b.reserved;
+  if (!res.length && W > 40 && rng.chance(0.11)) { b.park = true; b.court = true; parks.push(b); return; } // basketball court
+  const deep = D > 60, al = 2.2, rows = deep ? [['N', b.z0, b.cz - al], ['S', b.cz + al, b.z1]] : [[b.cz < 0 ? 'S' : 'N', b.z0, b.z1]]; b.alley = deep ? al : 0; b.lots = []; b.pads = [];
+  for (const [face, z0, z1] of rows) {
+    const n = Math.max(1, Math.round(W / 15.2)), lw = W / n, L = (i, k = 1) => ({ x0: b.x0 + i * lw, x1: b.x0 + (i + k) * lw, z0, z1, face }), free = (q) => !res.some((r) => overlaps(q, r, 1.5)), S = face === 'S' ? 1 : -1;
+    for (let i = 0; i < n; i++) {
+      const lot = L(i), k = rng.next(), seed = rng.next(), edge = n > 1 && (i === 0 || i === n - 1), cx = (lot.x0 + lot.x1) / 2;
+      if (!free(lot)) { b.pads.push(lot); continue; }
+      const add = (type, q, w, d, set, h, x = (q.x0 + q.x1) / 2) => { const zf = S > 0 ? q.z1 - set : q.z0 + set, bd = { kind: 'fuera', style: 'fuera', type, x0: x - w / 2, x1: x + w / 2, z0: S > 0 ? zf - d : zf, z1: S > 0 ? zf : zf + d, h, col: 0xd9c9b0, seed, lot: q, face, no: hoodNo++, front: { [face]: 1 } }; buildings.push(bd); };
+      if (edge && k < 0.46) add('store', lot, lw - 1.2, 12.5, 0.6, 4.6);
+      else if (i + 1 < n && k < 0.62 && k > 0.47 && free(L(i + 1)) && !(edge && i)) { add('flats', L(i, 2), lw * 2 - 7, 8, 7.5, k < 0.53 ? 9.6 : 6.4, L(i, 2).x0 + lw - 1.9); i++; }
+      else if (k > 0.89) b.lots.push(lot);
+      else if (seed < 0.4) add('shotgun', lot, 6.8, 11.5, 6.4, 4.6, cx - 1.2);
+      else if (seed < 0.6) add('duplex', lot, Math.min(11.4, lw - 3), 9.5, 6.2, 3.6);
+      else add('box', lot, Math.min(9.4, lw - 4.6), 9, 6, 3.4, cx - (seed < 0.8 ? 1 : -1) * 1.4);
+    }
   }
 }
 

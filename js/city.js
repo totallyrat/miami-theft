@@ -9,7 +9,8 @@ import { MAT } from './render.js';
 import { street, pavement, nameSigns, overheads } from './roads.js';
 import { Rng, G } from './game.js';
 import { poiToWorld, WORLD, HIDEOUT, JEWEL } from './map.js';
-import { buildFueraHouse, buildFueraBlock, buildFueraEdge, buildPatio, buildTaco, buildHopCity, buildHideout, buildReserve } from './fuera.js';
+import { buildHideout, buildReserve } from './fuera.js';
+import { buildFueraHouse, buildFueraBlock, buildFueraEdge, buildPatio, buildTaco, buildHopCity } from './fuerahood.js';
 import { buildHomeExterior } from './buildings.js';
 import { buildCasinoExterior, dressShop, dressBank, dressQBank, buildPolice, buildHospital, buildParking, dressDealer, buildSpray, buildClub, buildHotelMark, buildCafeMark, buildChop, shopRoom, forecourt, colL, tellerGlass, chandelierAt } from './venues.js';
 import { buildArch, buildPlaza, buildSpan, text, textPx } from './archi.js';
@@ -355,9 +356,9 @@ export class City {
     const y = 0.15;
     pavement(this, bk);
     const d = bk.district;
-    const gcol = d === 'fuera' ? 0x8a8070 : bk.park ? GRASS : d === 'havana' || d === 'grove' ? 0x7aa35a : d === 'beach' ? 0xd8d0bf : d === 'wynwood' || d === 'industrial' ? 0x8f8b84 : 0xa9a59c;
+    if (bk.land === 'fuera') { buildFueraBlock(this, bk); return; } // yards, courts, empty lots, the alley
+    const gcol = bk.park ? GRASS : d === 'havana' || d === 'grove' ? 0x7aa35a : d === 'beach' ? 0xd8d0bf : d === 'wynwood' || d === 'industrial' ? 0x8f8b84 : 0xa9a59c;
     this.groundRect(bk.x0, bk.z0, bk.x1, bk.z1, y, gcol);
-    if (bk.land === 'fuera') { buildFueraBlock(this, bk); return; } // courts, empty lots, burnt-out cars
     if (bk.park) this.park(bk);
     if (bk.plazas) for (const lot of bk.plazas) buildPlaza(this, bk, lot);
   }

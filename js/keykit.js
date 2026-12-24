@@ -22,25 +22,27 @@ export const TIN = [0xd3d8d9, 0xc4cbcd, 0xb9a99a, 0x9fb3ad, 0xdcdcd6];
 const WHITE = 0xfbf9f2, DK = 0x24262c, PLANK = 0xb08d64, WARM = 0xffe0a8;
 
 export class Site {
-  constructor(city, x, z, yaw = 0) {
-    this.city = city; this.x = x; this.z = z; this.yaw = yaw; this.c = Math.round(Math.cos(yaw) * 1e6) / 1e6; this.s = Math.round(Math.sin(yaw) * 1e6) / 1e6;
-    this.b = city.B(x, z); this.d = city.D(x, z); const m = new THREE.Matrix4().makeTranslation(x, 0, z).multiply(new THREE.Matrix4().makeRotationY(yaw)); this.b.push(m); this.d.push(m); this.m = m; this.n = x * 1.37 + z * 2.11;
+  constructor(city, x, z, yaw = 0, y = 0) { // (y: how high the ground is here: city blocks stand 15 cm up)
+    this.city = city; this.x = x; this.z = z; this.y = y; this.yaw = yaw; this.c = Math.round(Math.cos(yaw) * 1e6) / 1e6; this.s = Math.round(Math.sin(yaw) * 1e6) / 1e6;
+    this.b = city.B(x, z); this.d = city.D(x, z); const m = new THREE.Matrix4().makeTranslation(x, y, z).multiply(new THREE.Matrix4().makeRotationY(yaw)); this.b.push(m); this.d.push(m); this.m = m; this.n = x * 1.37 + z * 2.11;
   }
   W(lx, lz) { return [this.x + lx * this.c + lz * this.s, this.z - lx * this.s + lz * this.c]; }
   box(x0, z0, x1, z1) { const [a, b] = this.W(x0, z0), [c, d] = this.W(x1, z1); return { x0: Math.min(a, c), x1: Math.max(a, c), z0: Math.min(b, d), z1: Math.max(b, d) }; }
   col(x0, z0, x1, z1, h, kind = 'wall', y0 = -5) { const r = this.box(x0, z0, x1, z1); return this.city.collider(r.x0, r.z0, r.x1, r.z1, h, kind, y0); }
-  plat(x0, z0, x1, z1, y) { this.city.map.plats.add(Object.assign(this.box(x0, z0, x1, z1), { y })); }
+  plat(x0, z0, x1, z1, y) { this.city.map.plats.add(Object.assign(this.box(x0, z0, x1, z1), { y: y + this.y })); }
   ramp(x0, za, ya, x1, zb, yb) { // a slope along local z
-    const r = this.box(x0, za, x1, zb), p = this.W(0, za), q = this.W(0, zb), ax = Math.abs(q[0] - p[0]) > Math.abs(q[1] - p[1]) ? 'x' : 'z', i = ax === 'x' ? 0 : 1; this.city.map.plats.add(Object.assign(r, { ax, y0: p[i] < q[i] ? ya : yb, y1: p[i] < q[i] ? yb : ya }));
+    ya += this.y; yb += this.y; const r = this.box(x0, za, x1, zb), p = this.W(0, za), q = this.W(0, zb), ax = Math.abs(q[0] - p[0]) > Math.abs(q[1] - p[1]) ? 'x' : 'z', i = ax === 'x' ? 0 : 1; this.city.map.plats.add(Object.assign(r, { ax, y0: p[i] < q[i] ? ya : yb, y1: p[i] < q[i] ? yb : ya }));
   }
-  rampX(xa, ya, z0, xb, yb, z1) { const r = this.box(xa, z0, xb, z1), p = this.W(xa, 0), q = this.W(xb, 0), ax = Math.abs(q[0] - p[0]) > Math.abs(q[1] - p[1]) ? 'x' : 'z', i = ax === 'x' ? 0 : 1; this.city.map.plats.add(Object.assign(r, { ax, y0: p[i] < q[i] ? ya : yb, y1: p[i] < q[i] ? yb : ya })); }
+  rampX(xa, ya, z0, xb, yb, z1) { ya += this.y; yb += this.y; const r = this.box(xa, z0, xb, z1), p = this.W(xa, 0), q = this.W(xb, 0), ax = Math.abs(q[0] - p[0]) > Math.abs(q[1] - p[1]) ? 'x' : 'z', i = ax === 'x' ? 0 : 1; this.city.map.plats.add(Object.assign(r, { ax, y0: p[i] < q[i] ? ya : yb, y1: p[i] < q[i] ? yb : ya })); }
   out(fn) { this.b.pop(); this.d.pop(); fn(); this.b.push(this.m); this.d.push(this.m); } // draw something in world coordinates (the same chunk builders carry this plot's frame)
   palm(lx, lz, h) { const [x, z] = this.W(lx, lz); this.out(() => this.city.palmAt(x, z, h)); }
   tree(lx, lz, h, col = 0x4c8f3e) { const [x, z] = this.W(lx, lz); this.out(() => tree(this.city.D(x, z), x, z, h, col)); this.city.collider(x - 0.3, z - 0.3, x + 0.3, z + 0.3, h, 'pole'); }
-  light(lx, y, lz) { const [x, z] = this.W(lx, lz); this.city.lampPos.push(x, y, z); }
+  light(lx, y, lz) { const [x, z] = this.W(lx, lz); this.city.lampPos.push(x, y + this.y, z); }
   end() { this.b.pop(); this.d.pop(); }
 }
 export const lod = () => NATURE.lod;
+// a second frame inside a Site (end() it before you go on with the first)
+export function sub(S, lx, lz, a = 0) { const [x, z] = S.W(lx, lz); S.end(); const T = new Site(S.city, x, z, S.yaw + a, S.y), end = T.end.bind(T); T.end = () => { end(); S.b.push(S.m); S.d.push(S.m); }; return T; }
 
 // ------------------------------------------------------------------ roofs
 // a thick sheet through four points (seen from above, anticlockwise)
@@ -229,3 +231,8 @@ export function banana(d, x, z, h, q) { rod(d, [x, 0, z], [x, h * 0.55, z], 0.09
 
 export const lampKeys = (city, x, z) => { N.lantern(city.D(x, z), x, z, 3.3); city.lampPos.push(x, 3.5, z); city.collider(x - 0.12, z - 0.12, x + 0.12, z + 0.12, 3.6, 'pole'); };
 export const night = () => G.R && (G.R.hour < 6.5 || G.R.hour > 19);
+// a parked car, scenery only (o: { rust, blocks: no wheels, up on bricks, cover: under a tarpaulin })
+export function parked(S, x, z, a, q, o = {}) { // a simple car (scenery: it doesn't drive)
+  const { d } = S, c = o.rust ? pickn([0x8a5236, 0x9c6a48, 0x6f5a4a], q) : pickn([0xf6f3ec, 0x2f5f8a, 0xc83a2c, 0x9ad0c0, 0x33363c, 0xe9b23a, 0xb9bec4], q), w = 0.92; if (o.cover) { at(d, x, 0, z, a, () => loft(d, [[-2.25, 0.8, 0.1, 0.7], [-1.9, 0.98, 0.05, 0.98], [-1.0, 0.98, 0.05, 1.4], [0.5, 0.98, 0.05, 1.45], [1.2, 0.98, 0.05, 1.05], [2.25, 0.8, 0.1, 0.74]], pickn([0xb9bec4, 0x8fa8b8, 0xc9b894], q), F.CLOTH, 2, 12, true)); const r = Math.abs(Math.cos(a)) > 0.7; S.col(x - (r ? 0.95 : 2.2), z - (r ? 2.2 : 0.95), x + (r ? 0.95 : 2.2), z + (r ? 2.2 : 0.95), 1.4); return; } at(d, x, 0, z, a, () => { rbox(d, -w, 0.32, -2.15, w, 0.88, 2.15, 0.16, c); d.taper(0, 0.86, -0.2, 1.66, 2.5, 0.56, 1.36, 1.5, 0x22303a, F.GLASS); d.boxMM(-0.68, 1.41, -0.92, 0.68, 1.45, 0.5, c); for (const s of [-1, 1]) { for (const t of [-1.32, 1.32]) { if (o.blocks) { d.boxMM(s * 0.75 - 0.2, 0, t - 0.2, s * 0.75 + 0.2, 0.34, t + 0.2, 0xb9b1a0, F.STONE); continue; } d.cyl(s * 0.86 - 0.1, 0.34, t, 0.34, 0.2, 14, 0x1a1a1c, F.RUBBER, 'x'); d.cyl(s * 0.97 - 0.01, 0.34, t, 0.2, 0.02, 10, 0xc4c9ce, M, 'x'); } d.boxMM(s * 0.62 - 0.2, 0.6, 2.12, s * 0.62 + 0.2, 0.74, 2.17, 0xfff2d8, E); d.boxMM(s * 0.66 - 0.18, 0.62, -2.17, s * 0.66 + 0.18, 0.76, -2.13, 0xc8281e, E); } }); const r = Math.abs(Math.cos(a)) > 0.7; S.col(x - (r ? 0.95 : 2.2), z - (r ? 2.2 : 0.95), x + (r ? 0.95 : 2.2), z + (r ? 2.2 : 0.95), 1.4);
+}
+export function lawnChair(d, x, z, a, q) { const c = pickn([0x2aa6a4, 0xf0568f, 0xf2c230, 0x3f6fb8], q); at(d, x, 0, z, a, () => { for (const s of [-1, 1]) { rod(d, [s * 0.29, 0, 0.26], [s * 0.29, 0.6, -0.26], 0.03, 0xd8dcde, M); rod(d, [s * 0.29, 0, -0.3], [s * 0.29, 0.6, 0.22], 0.03, 0xd8dcde, M); d.boxMM(s * 0.29 - 0.03, 0.6, -0.28, s * 0.29 + 0.03, 0.64, 0.24, WHITE); rod(d, [s * 0.29, 0.38, -0.22], [s * 0.29, 0.95, -0.42], 0.03, 0xd8dcde, M); } for (let k = 0; k < 4; k++) d.boxMM(-0.28, 0.39, -0.22 + k * 0.12, 0.28, 0.41, -0.13 + k * 0.12, k % 2 ? WHITE : c, F.CLOTH, BT); for (let k = 0; k < 4; k++) d.boxMM(-0.28, 0.47 + k * 0.12, -0.27 - k * 0.043, 0.28, 0.56 + k * 0.12, -0.25 - k * 0.043, k % 2 ? WHITE : c, F.CLOTH, BT); }); }
