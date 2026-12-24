@@ -31,6 +31,7 @@ export class Concierge {
       const h = AIRPORT.hangars.find((q) => q.id === id), v = A.hangarPlanes[id];
       out.push({ key: 'mia:' + id, type: h.plane, where: 'MIA ' + h.name.replace(/ \(.*\)/, ''), out: !!(v && !v.removed && !v.destroyed && v.driver) });
     }
+    const Fs = G.airfields; if (Fs) for (const id of Fs.ids()) Fs.planes(id).forEach((rec, i) => { const o = Fs.out.get(rec); out.push({ key: `field:${id}:${i}`, type: rec.type, paint: rec.paint, where: AIRFIELDS.find((q) => q.id === id).name, out: !!(o && !o.removed && !o.destroyed && o.driver) }); });
     if (Bs) for (const B of Bs.list) {
       if (!Bs.owned(B) || !Bs.ups(B.id).includes('hangar')) continue;
       for (const t of HOUSE) out.push({ key: `house:${B.id}:${t}`, type: t, where: B.name });
@@ -58,6 +59,10 @@ export class Concierge {
       if (cur && !cur.removed && !cur.destroyed && cur.driver) return 'Somebody\'s flying that one right now.';
       if (cur && !cur.removed) G.vehicles.remove(cur);
       type = h.plane; link = (v) => { v.airport = true; v.hangar = a; G.airport.hangarPlanes[a] = v; };
+    } else if (kind === 'field') {
+      const rec = G.airfields.planes(a)[+b], o = rec && G.airfields.out.get(rec); if (!rec) return 'Can\'t find that one.';
+      if (o && !o.removed && !o.destroyed && o.driver) return 'That one\'s already in the air.'; if (o && !o.removed) G.vehicles.remove(o);
+      type = rec.type; paint = rec.paint; link = (v) => { v.field = a; G.airfields.out.set(rec, v); };
     } else if (kind === 'house') { type = b; link = (v) => { v.housePlane = b; }; }
     else {
       const B = G.bases.byId(a), rec = B && G.bases.myPlanes(B)[+b];

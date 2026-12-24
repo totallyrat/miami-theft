@@ -6,7 +6,7 @@ import { hasPic } from './goods.js';
 import { ZSHOPS, itemOwned, hasExpress, carEta, EXPRESS_PRICE, EXPRESS_ITEM, EXPRESS_CAR } from './drones.js';
 import { VEH } from './vehicles.js';
 import { gfxHtml } from './gfx.js';
-import { AIRPORT, PORT } from './map.js';
+import { AIRPORT, AIRFIELDS, PORT } from './map.js';
 import { GYM_PRICE } from './buildings.js';
 import { isRaceEligible, upgradesFor, RACE_CARS, piClass, tuneValue } from './tuning.js';
 import { ALL_ROUTES, routeLen, fmtTime } from './races.js';
@@ -397,7 +397,8 @@ export const SCREENS = {
     if (tab === 'gyms') {
       return big('Gyms', bal) + '<p class="lead">Resident gyms that take members. Training raises your strength and stamina.</p>' + G.map.homes.filter((x) => x.gym).map((h) => { const m = G.homes && G.homes.member(h); return card(pic(h), E(h.name), '', E(G.map.districtAt(h.cx, h.cz)), chip('Treadmills') + chip('Weights') + chip('Bags'), line('<b>Membership</b>', m ? got('Member') : buyBtn(this, 'g:' + h.id, GYM_PRICE, 'egym', null, `data-h="${h.id}"`)), route(h.doorX, h.doorZ, h.name, 'Route', 'q wide'), m); }).join('');
     }
-    return big('Hangars', bal) + '<p class="lead">At Miami International. Any hangar opens the airfield gates, comes with a plane and lets you start Plane Races. Short on cash? Ask Tony nicely in Messages.</p>' + AIRPORT.hangars.map((h) => {
+    return big('Hangars', bal) + '<p class="lead">The airfields: one enormous hangar each, with three aircraft stands, a mezzanine, catwalks and a lift to somewhere Pixel likes. A plane comes with it.</p>' + AIRFIELDS.map((A) => { const m = (d.airfields || []).includes(A.id); return card(`<div class="pic air">${PI.plane}</div>`, E(A.name), '', '3 stands · office · lounge · bunks', chip(`${A.hangar.w} × ${A.hangar.d} m`) + chip(PI.gauge + `${A.x1 - A.x0} m runway`), line(m ? '<b>Your hangar</b>' : '<b>Buy</b>', m ? got('Yours') : buyBtn(this, 'af:' + A.id, A.price, 'eafield', A.id)), route((A.drive.x0 + A.drive.x1) / 2, (A.drive.z0 + A.drive.z1) / 2, A.name)); }).join('')
+      + '<p class="lead">At Miami International. Any hangar opens the airfield gates, comes with a plane and lets you start Plane Races. Short on cash? Ask Tony nicely in Messages.</p>' + AIRPORT.hangars.map((h) => {
       const m = hang.includes(h.id), pl = VEH[h.plane];
       return card(`<div class="pic air">${PI.plane}</div>`, E(h.name), '', `Comes with a ${E(pl ? pl.name : h.plane)}`, chip(`${h.w} × ${h.d} m`) + (pl ? chip(PI.gauge + Math.round(pl.max * 3.6) + ' km/h') : ''), line(m ? '<b>Your hangar</b>' : '<b>Buy</b>', m ? got('Yours') : buyBtn(this, 'h:' + h.id, h.price, 'ehangar', h.id)), route(AIRPORT.gates[0].x, AIRPORT.gates[0].z + 12, 'MIA airfield gate', 'Route to the gate', 'q wide'), m);
     }).join('');

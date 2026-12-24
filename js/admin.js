@@ -3,7 +3,7 @@
 // Everything here only changes your own save (online, other players are unaffected).
 import { G, bus, fmtMoney, escapeHtml } from './game.js';
 import { VEH } from './vehicles.js';
-import { AIRPORT } from './map.js';
+import { AIRPORT, AIRFIELDS } from './map.js';
 import { UPGRADES } from './bases.js';
 import { CHAPTERS } from './milops.js';
 import { eotrSave } from './tonytower.js';
@@ -107,6 +107,7 @@ export class Admin {
     return row('homes', '🏙️ Apartments', units.filter((u) => d.homes.owned.includes(u.id)).length, units.length, 'Every unit in every tower, penthouses and private garages included')
       + row('gyms', '💪 Gym memberships', gyms.filter((h) => d.homes.gyms.includes(h.id)).length, gyms.length, 'Every resident gym')
       + row('hangars', '🛩️ Hangars', AIRPORT.hangars.filter((h) => (d.hangars || []).includes(h.id)).length, AIRPORT.hangars.length, 'All five MIA hangars, each with its plane (opens the airfield, Plane Races)')
+      + row('airfields', '🛫 Airfields', (d.airfields || []).length, AIRFIELDS.length, 'All four big hangars, and the lift to the planning room')
       + row('warehouses', '📦 Warehouses', whs.filter((w) => (d.warehouses || []).includes(w.id)).length, whs.length, 'All the heist HQs')
       + row('bases', '⛁ Underground Bases', (G.map.bases || []).filter((B) => (d.bases || []).includes(B.id)).length, (G.map.bases || []).length, 'Both bunkers, with their 5-car garages and the planning board')
       + row('baseups', '🛸 Base upgrades', (G.map.bases || []).reduce((s, B) => s + ((d.baseUps || {})[B.id] || []).length, 0), (G.map.bases || []).length * UPGRADES.length, 'Drone Room, Underground Hangar, Living Area, Gym and the tunnels, in both bases')
@@ -249,6 +250,7 @@ export class Admin {
     if (what === 'homes' || what === 'all') for (const h of G.map.homes) for (const u of h.units) if (!d.homes.owned.includes(u.id)) { d.homes.owned.push(u.id); n++; }
     if (what === 'gyms' || what === 'all') for (const h of G.map.homes) if (h.gym && !d.homes.gyms.includes(h.id)) { d.homes.gyms.push(h.id); n++; }
     if (what === 'hangars' || what === 'all') { d.hangars = d.hangars || []; for (const h of AIRPORT.hangars) if (!d.hangars.includes(h.id)) { d.hangars.push(h.id); n++; bus.emit('hangarBought', h.id); } }
+    if (what === 'airfields' || what === 'all') for (const A of AIRFIELDS) if (G.airfields && G.airfields.give(A.id)) n++;
     if (what === 'warehouses' || what === 'all') { d.warehouses = d.warehouses || []; for (const w of G.map.pois) if (w.type === 'warehouse' && !d.warehouses.includes(w.id)) { d.warehouses.push(w.id); n++; } }
     if (what === 'bases' || what === 'all') { d.bases = d.bases || []; for (const B of G.map.bases || []) if (!d.bases.includes(B.id)) { d.bases.push(B.id); n++; } bus.emit('basesChanged'); }
     if (what === 'baseups' || what === 'all') {

@@ -115,7 +115,7 @@ export class Minimap {
     for (const K of m.keys || []) { rect(K, '#c9b27a'); rect({ x0: K.x0 + 7, z0: K.z0 + 7, x1: K.x1 - 7, z1: K.z1 - 7 }, '#3f6b3a'); }
     for (const r of m.keysDocks || []) rect(r, '#8a6a48');
     for (const A of m.airfields || []) {
-      rect(A.apron, '#5d6068'); rect({ x0: A.x0, z0: A.z - A.w / 2, x1: A.x1, z1: A.z + A.w / 2 }, '#9aa0aa');
+      rect(A.taxi, '#4a4d55'); rect(A.drive, '#5d6068'); rect(A.apron, '#5d6068'); rect({ x0: A.x0, z0: A.z - A.w / 2, x1: A.x1, z1: A.z + A.w / 2 }, '#9aa0aa');
       rect({ x0: A.hangar.x - A.hangar.w / 2, z0: A.hangar.z - A.hangar.d / 2, x1: A.hangar.x + A.hangar.w / 2, z1: A.hangar.z + A.hangar.d / 2 }, '#6f7884');
     }
     if (m.keys) {
@@ -182,7 +182,7 @@ export class Minimap {
     { const t = AIRPORT.terminal; add({ key: 'mia', sub: 'airport', name: 'Miami International (MIA)', x: (t.x0 + t.x1) / 2, z: (t.z0 + t.z1) / 2, gx: (t.x0 + t.x1) / 2, gz: t.z1 + 14 }); }
     if (m.newPort) add({ key: 'cutler', sub: 'ports', name: m.newPort.name, x: m.newPort.gate[0] + 50, z: m.newPort.gate[1], gx: m.newPort.gate[0], gz: m.newPort.gate[1] });
     add({ key: 'pom', sub: 'ports', name: 'Port of Miami', x: 420, z: 405, gx: 420, gz: 365 });
-    for (const A of m.airfields || []) add({ key: 'af:' + A.id, sub: 'airfields', name: A.name, x: (A.x0 + A.x1) / 2, z: A.z, gx: A.hangar.x, gz: A.apron.z1 < A.z ? A.apron.z0 - 4 : A.apron.z1 + 4 });
+    for (const A of m.airfields || []) add({ key: 'af:' + A.id, sub: 'airfields', name: A.name, x: (A.x0 + A.x1) / 2, z: A.z, gx: (A.drive.x0 + A.drive.x1) / 2, gz: (A.drive.z0 + A.drive.z1) / 2 });
     if (G.sea) for (const sp of G.sea.shopsList()) add({ key: 'ks:' + sp.id, sub: 'keyshops', name: sp.name, x: sp.x, z: sp.z, gx: sp.door[0], gz: sp.door[1], ic: sp.ic });
     if (G.marina) for (const p of G.marina.pins()) add(p);
     if (G.estates && G.estates.pins) for (const p of G.estates.pins()) add(p);

@@ -169,7 +169,7 @@ export class AirRaces {
   // Plane Races are for people with a hangar: one at MIA, or a bunker with the Underground Hangar
   hasHangar() {
     const d = G.save.data, B = G.bases;
-    return (d.hangars || []).length > 0 || !!(B && B.list.some((b) => B.owned(b) && B.ups(b.id).includes('hangar')));
+    return (d.hangars || []).length > 0 || (d.airfields || []).length > 0 || !!(B && B.list.some((b) => B.owned(b) && B.ups(b.id).includes('hangar')));
   }
   online() { return !!(G.net && G.net.connected); }
   myName() { return G.save.data.name || 'Pilot'; }

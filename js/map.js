@@ -70,11 +70,11 @@ export const KEYS = [
   { id: 'largo', name: 'Key Largo', x0: -580, x1: -400, z0: 2290, z1: 3010 },
   { id: 'islamorada', name: 'Islamorada', x0: -1090, x1: -700, z0: 2900, z1: 3030 },
   { id: 'longkey', name: 'Long Key', x0: -1080, x1: -940, z0: 3330, z1: 3480 },
-  { id: 'marathon', name: 'Marathon', x0: -1770, x1: -1230, z0: 3300, z1: 3500 },
+  { id: 'marathon', name: 'Marathon', x0: -1770, x1: -1230, z0: 3200, z1: 3500 },
   { id: 'bahia', name: 'Bahia Honda', x0: -1800, x1: -1640, z0: 3880, z1: 4000 },
   { id: 'bigpine', name: 'Big Pine Key', x0: -2380, x1: -1900, z0: 3860, z1: 4080 },
   { id: 'sugarloaf', name: 'Sugarloaf Key', x0: -2380, x1: -2260, z0: 4180, z1: 4380 },
-  { id: 'keywest', name: 'Key West', x0: -2860, x1: -2480, z0: 4200, z1: 4600 },
+  { id: 'keywest', name: 'Key West', x0: -2860, x1: -2480, z0: 4200, z1: 4704 },
 ];
 // the Overseas Highway (continuing the Dixie Highway from the south coast) + Key West's two streets
 export const KEYS_ROADS = [
@@ -82,13 +82,23 @@ export const KEYS_ROADS = [
   { name: 'Duval Street', w: 10, pts: [[-2660, 4215], [-2660, 4330], [-2660, 4500]] },
   { name: 'Truman Avenue', w: 10, pts: [[-2845, 4450], [-2660, 4450], [-2495, 4450]] },
 ];
-// airfields you can land on and have your planes brought to (Concierge): runway from x0 to x1 along z, w wide
+// The airfields (airfields.js): a runway along x with a taxiway, an apron, a tower and one huge hangar you can buy. side:
+// which way the hangar lies from the runway (+1 = towards +z). hx: the hangar's middle. road: how you drive there.
+export const HANGAR = { w: 68, d: 56, h: 15 };
 export const AIRFIELDS = [
-  { id: 'marathon', name: 'Marathon Airfield', x0: -1700, x1: -1300, z: 3340, w: 26, apron: { x0: -1560, x1: -1440, z0: 3356, z1: 3400 }, hangar: { x: -1500, z: 3386, w: 34, d: 22 } },
-  { id: 'keywest', name: 'Key West International', x0: -2845, x1: -2495, z: 4572, w: 26, apron: { x0: -2640, x1: -2540, z0: 4510, z1: 4556 }, hangar: { x: -2590, z: 4524, w: 36, d: 22 } },
-  { id: 'redland', name: 'Redland Field', x0: -1660, x1: -1300, z: 2100, w: 24, apron: { x0: -1420, x1: -1330, z0: 2060, z1: 2086 }, hangar: { x: -1375, z: 2066, w: 30, d: 18 } },
-  { id: 'glades', name: 'Glades Airpark', x0: -2760, x1: -2380, z: -1450, w: 24, apron: { x0: -2500, x1: -2410, z0: -1490, z1: -1464 }, hangar: { x: -2455, z: -1484, w: 30, d: 18 } },
+  { id: 'marathon', name: 'Marathon Airfield', short: 'Marathon', price: 1450000, x0: -1745, x1: -1255, z: 3232, w: 32, side: 1, hx: -1530, accent: 0x29a3d6, code: 'MTH' },
+  { id: 'keywest', name: 'Key West International', short: 'Key West', price: 1950000, x0: -2845, x1: -2495, z: 4672, w: 32, side: -1, hx: -2600, accent: 0xff5fa2, code: 'EYW' },
+  { id: 'redland', name: 'Redland Field', short: 'Redland', price: 950000, x0: -1660, x1: -1230, z: 2110, w: 32, side: -1, hx: -1400, accent: 0xe8542f, code: 'RDL', road: { dir: 'EW', at: 1934, from: -1440, to: -490, w: 12, name: 'Redland Road' } },
+  { id: 'glades', name: 'Glades Airpark', short: 'Glades', price: 1150000, x0: -2790, x1: -2330, z: -1470, w: 32, side: 1, hx: -2470, accent: 0x3dbb6a, code: 'GLD', road: { dir: 'NS', at: -2400, from: -1294, to: 0, w: 12, name: 'Airpark Road' } },
 ];
+for (const A of AIRFIELDS) {
+  const s = A.side, z = (a, b) => ({ z0: Math.min(A.z + s * a, A.z + s * b), z1: Math.max(A.z + s * a, A.z + s * b) });
+  A.taxi = { x0: A.x0 + 12, x1: A.x1 - 12, ...z(35, 49) };
+  A.apron = { x0: A.hx - 78, x1: Math.min(A.hx + 104, A.x1 + 4), ...z(49, 92) };
+  A.hangar = { x: A.hx, z: A.z + s * (92 + HANGAR.d / 2), w: HANGAR.w, d: HANGAR.d, yaw: s > 0 ? Math.PI : 0 }; // (its front looks at the runway)
+  { const end = { marathon: 181, keywest: 217 }[A.id] || 182, q = z(140, end); A.drive = { x0: A.hx + 63, x1: A.hx + 77, ...q }; }                       // from its car park to the road
+  A.lot = { x0: A.apron.x0 - 6, x1: A.apron.x1 + 6, ...z(-22, 92 + HANGAR.d + 10) };             // everything that belongs to it, runway aside
+}
 // the shops down there (doors face the highway)
 export const KEYS_SHOPS = {
   tackle: { id: 'tackle', name: 'Reel Deal Tackle & Marine', x: -860, z: 2994, door: [-860, 2983], dock: [-860, 3060], key: 'islamorada' },
@@ -734,7 +744,7 @@ export function buildMap() {
     const last = h.dir === 'EW' ? [h.from, h.at] : [h.at, h.to];
     if (Math.hypot(pts[pts.length - 1][0] - last[0], pts[pts.length - 1][1] - last[1]) > 1) pts.push(last);
     // the base access roads join the highway at their own junction
-    for (const b of BASES) { const r = b.road, jx = r.dir === 'NS' ? r.at : r.to, jz = r.dir === 'NS' ? r.to : r.at; if ((h.dir === 'EW' && jz === h.at) || (h.dir === 'NS' && jx === h.at)) { pts.push([jx, jz]); } }
+    for (const b of [...BASES, ...AIRFIELDS.filter((q) => q.road)]) { const r = b.road, jx = r.dir === 'NS' ? r.at : r.to, jz = r.dir === 'NS' ? r.to : r.at; if ((h.dir === 'EW' && jz === h.at) || (h.dir === 'NS' && jx === h.at)) { pts.push([jx, jz]); } }
     if (h.id === 'dixie') { for (let i = pts.length - 1; i >= 0; i--) if (Math.abs(pts[i][1] - PORT.road.at) < 15) pts.splice(i, 1); pts.push([PORT.road.from, PORT.road.at]); } // Cutler Point Road
     pts.sort((a, b) => (h.dir === 'EW' ? b[0] - a[0] : a[1] - b[1]));
     link(road, pts.filter((p, i) => i === 0 || Math.hypot(p[0] - pts[i - 1][0], p[1] - pts[i - 1][1]) > 1));
@@ -743,6 +753,7 @@ export function buildMap() {
     const r = addRoad(Object.assign({ highway: true, service: true }, b.road));
     link(r, r.dir === 'NS' ? [[r.at, r.from], [r.at, r.to]] : [[r.from, r.at], [r.to, r.at]]);
   }
+  for (const A of AIRFIELDS) if (A.road) { const r = addRoad(Object.assign({ highway: true, country: true }, A.road)), L = r.to - r.from, n = Math.round(L / 240), pts = []; for (let k = 0; k <= n; k++) { const t = r.from + L * k / n; pts.push(r.dir === 'NS' ? [r.at, t] : [t, r.at]); } link(r, pts); }
   { const r = addRoad(Object.assign({ highway: true, service: true }, PORT.road)); link(r, [[r.from, r.at], [r.to, r.at]]); }
   // the Keys: the Overseas Highway + Key West's streets, nodes every ~220 m and wherever another Keys road meets the
   // leg; a bridge over every stretch that leaves the land

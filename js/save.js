@@ -29,6 +29,7 @@ function defaults() {
     tutorial: true,
     named: false,
     homes: { owned: [], gyms: [] },   // apartment unit ids, gym membership building ids
+    airfields: [], fieldPlanes: {},   // airfield hangars you own (airfields.js) and the planes on their stands
     hangars: [],                       // MIA hangar ids (Zamazama Estates)
     warehouses: [],                    // Warehouse (heist HQ) ids (Dark Estates)
     bases: [],                         // Underground Base ids (Dark Estates)

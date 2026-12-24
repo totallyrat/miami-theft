@@ -9,8 +9,9 @@ import * as FN from './furniture.js';
 import * as K from './inkit.js';
 import { Rng } from './game.js';
 import { F } from './models.js';
+import { airfield } from './airfields.js';
 import { WILD, HIGHWAYS, BASES, BASE_R, VOSS, PORT, HOLLOW, AIRFIELDS } from './map.js';
-import { buildKeys, airfield } from './keys.js';
+import { buildKeys } from './keys.js';
 import { buildVossExterior } from './vossbunker.js';
 import { buildPort, buildIsland } from './island.js';
 import { text, textPx } from './archi.js';
@@ -41,7 +42,7 @@ export function buildOutskirts(city) {
   const HH = [HOLLOW.pad, HOLLOW.lift].map(([ox, oz, h]) => ({ x0: HOLLOW.x + ox - h, x1: HOLLOW.x + ox + h, z0: HOLLOW.z + oz - h, z1: HOLLOW.z + oz + h }));
   const inHollow = (x, z, m = 0) => Math.hypot(x - HOLLOW.x, z - HOLLOW.z) < HOLLOW.r + m;
   const HOLES = HH.concat(BASES.map((B) => ({ x0: B.x - BASE_R, x1: B.x + BASE_R, z0: B.z - BASE_R, z1: B.z + BASE_R })));
-  const onStrip = (x, z, pad) => BASES.some((B) => B.strip && inR({ x0: B.strip.x0 - 14, x1: B.strip.x1, z0: B.strip.z0, z1: B.strip.z1 }, x, z, pad)) || AIRFIELDS.some((A) => inR({ x0: A.x0 - 30, x1: A.x1 + 30, z0: Math.min(A.z - A.w / 2, A.apron.z0) - 6, z1: Math.max(A.z + A.w / 2, A.apron.z1) + 6 }, x, z, pad));
+  const onStrip = (x, z, pad) => BASES.some((B) => B.strip && inR({ x0: B.strip.x0 - 14, x1: B.strip.x1, z0: B.strip.z0, z1: B.strip.z1 }, x, z, pad)) || AIRFIELDS.some((A) => inR({ x0: A.x0 - 40, x1: A.x1 + 40, z0: Math.min(A.z - A.w / 2 - 8, A.lot.z0), z1: Math.max(A.z + A.w / 2 + 8, A.lot.z1) }, x, z, pad));
 
   // ---- ground: a patchwork of greens and dirt, sand along the water
   for (const W of WILD) {
@@ -98,6 +99,7 @@ export function buildOutskirts(city) {
   // ---- highways
   for (const h of HIGHWAYS) highway(city, h, rng);
   for (const B of BASES) serviceRoad(city, B.road);
+  for (const A of AIRFIELDS) if (A.road) countryRoad(city, A.road);
   for (const B of BASES) compound(city, B);
   for (const B of BASES) if (B.strip) airstrip(city, B);
   buildVossExterior(city);
@@ -212,6 +214,12 @@ function highway(city, h, rng) {
     for (let k = 1; k < 8; k++) city.groundRect(ex + dx * k * 6 - (ns ? w / 2 : 0) - (ns ? 0 : 3), ez + dz * k * 6 - (ns ? 3 : w / 2), ex + dx * k * 6 + (ns ? w / 2 : 0), ez + dz * k * 6 + (ns ? 0 : w / 2), 0.006, k % 2 ? 0x4a4d52 : 0x55583e);
   }
   void rng;
+}
+// a two-lane country road out to an airfield: asphalt, gravel shoulders, delineator posts, a sign where it leaves the highway
+function countryRoad(city, r) {
+  const ns = r.dir === 'NS', lo = Math.min(r.from, r.to), hi = Math.max(r.from, r.to) - 11, R = (o0, o1, y, c, f) => (ns ? city.groundRect(r.at + o0, lo, r.at + o1, hi, y, c, f) : city.groundRect(lo, r.at + o0, hi, r.at + o1, y, c, f));
+  R(-r.w / 2 - 1.6, r.w / 2 + 1.6, 0.013, 0x8d8268, F.SAND); R(-r.w / 2, r.w / 2, 0.018, ASPH, F.ASPH);
+  for (let t = lo + 12; t < hi - 14; t += 24) for (const s of [-1, 1]) { const o = r.at + s * (r.w / 2 + 1), x = ns ? o : t, z = ns ? t : o, d = city.D(x, z); d.box(x, 0, z, 0.1, 0.95, 0.1, 0xf0eee6); d.box(x, 0.72, z, 0.11, 0.12, 0.11, s > 0 ? 0xffb21a : 0xff4030, F.EMIT); }
 }
 function serviceRoad(city, r) {
   if (r.dir === 'NS') city.groundRect(r.at - r.w / 2, Math.min(r.from, r.to) - 2, r.at + r.w / 2, Math.max(r.from, r.to) - 11, 0.011, ASPH);

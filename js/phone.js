@@ -534,6 +534,7 @@ export class Phone {
         this.render();
         break;
       }
+      case 'eafield': { if (!G.airfields || G.airfields.owned(v) || !this.estateConfirm('af:' + v)) break; G.airfields.buy(v); this.render(); break; }
       case 'ehangar': {
         const h = AIRPORT.hangars.find((x) => x.id === v), d = G.save.data;
         d.hangars = d.hangars || [];

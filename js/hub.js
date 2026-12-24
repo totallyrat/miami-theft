@@ -133,6 +133,7 @@ export class Hub {
     for (const id of d.warehouses || []) { const p = poi(id); out.push({ ic: 'mask', name: p ? p.name : 'Warehouse', sub: 'Heist headquarters', ...(p ? at(p) : {}) }); }
     for (const id of d.bases || []) { const b = (M.bases || []).find((q) => q.id === id), p = b && G.bases ? G.bases.byId(id) : null; out.push({ ic: 'lock', name: (b && b.name) || 'Underground base', sub: `Underground base, ${pl((d.baseUps[id] || []).length, 'upgrade')}`, ...(p && Number.isFinite(p.x) ? { x: p.x, z: p.z } : {}) }); }
     for (const id of d.hangars || []) { const p = poi(id); out.push({ ic: 'flag', name: p ? p.name : 'Hangar', sub: 'Hangar at the airport', ...(p ? at(p) : {}) }); }
+    for (const id of d.airfields || []) { const A = (M.airfields || []).find((q) => q.id === id); if (A) out.push({ ic: 'flag', name: A.name, sub: 'Your airfield hangar', ...at({ x: A.hangar.x, z: A.hangar.z }) }); }
     if (d.port) out.push({ ic: 'flag', name: 'Cutler Point Port', sub: 'Your own submarine dock', ...(M.port ? at(M.port) : {}) });
     for (const id of d.homes.gyms || []) { const h = M.homes.find((q) => q.id === id); if (h) out.push({ ic: 'bolt', name: `${h.name} gym`, sub: 'Membership', ...at(h) }); }
     const cars = {}; for (const r of d.garage || []) cars[r.type] = (cars[r.type] || 0) + 1;

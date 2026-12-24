@@ -6,6 +6,7 @@ import * as THREE from './three.js';
 import { Rng } from './game.js';
 import { F } from './models.js';
 import { KEYS, KEYS_DOCKS, KEYS_SHOPS, AIRFIELDS } from './map.js';
+import { airfield } from './airfields.js';
 import { text, textPx } from './archi.js';
 
 const GRASS = [0x6f9a4e, 0x739d50, 0x6a964b, 0x78a055], SAND = 0xeedcaa, ASPH = 0x42413e, ROCK = 0xbdb39a;
@@ -20,7 +21,7 @@ export function buildKeys(city) {
   const dens = city.ultra ? 1 : (city.q.palms || 0.45) > 0.6 ? 0.75 : 0.55;
   const roads = m.roadRects.filter((r) => r.road.keys);
   const nearRoad = (x, z, pad) => roads.some((r) => inR(r, x, z, pad));
-  const fields = AIRFIELDS.filter((A) => A.z > 2200).map((A) => ({ x0: A.x0 - 25, x1: A.x1 + 25, z0: Math.min(A.z - A.w / 2, A.apron.z0) - 8, z1: Math.max(A.z + A.w / 2, A.apron.z1) + 8 }));
+  const fields = AIRFIELDS.filter((A) => A.z > 2200).map((A) => ({ x0: A.x0 - 25, x1: A.x1 + 25, z0: Math.min(A.z - A.w / 2 - 8, A.lot.z0), z1: Math.max(A.z + A.w / 2 + 8, A.lot.z1) })).concat(AIRFIELDS.filter((A) => A.z > 2200).map((A) => A.drive));
   const shops = Object.values(KEYS_SHOPS).map((s) => ({ x0: s.x - 22, x1: s.x + 22, z0: s.z - 16, z1: s.z + 16 })).concat([{ x0: LOUS.x - 16, x1: LOUS.x + 16, z0: LOUS.z - 12, z1: LOUS.z + 14 }]);
   const inSite = (x, z, pad) => fields.some((r) => inR(r, x, z, pad)) || shops.some((r) => inR(r, x, z, pad)) || KEYS_DOCKS.some((r) => inR(r, x, z, pad + 6));
   const blocked = (x, z, pad) => nearRoad(x, z, pad) || inSite(x, z, pad);
@@ -238,28 +239,3 @@ function lous(city) {
 }
 
 // an airfield: runway with markings + edge lights, an apron, a hangar, a windsock and a name board
-export function airfield(city, A) {
-  const z0 = A.z - A.w / 2, z1 = A.z + A.w / 2;
-  city.groundRect(A.x0 - 6, z0 - 6, A.x1 + 6, z1 + 6, 0.025, 0x8f9a7a);
-  city.groundRect(A.x0, z0, A.x1, z1, 0.03, 0x34373c);
-  for (let x = A.x0 + 40; x < A.x1 - 40; x += 30) city.groundRect(x, A.z - 0.3, x + 15, A.z + 0.3, 0.04, 0xf0f0ea);
-  for (const x of [A.x0 + 4, A.x1 - 22]) for (let k = 0; k < 6; k++) { const z = z0 + 2.5 + k * (A.w - 5) / 6; city.groundRect(x, z, x + 18, z + (A.w - 5) / 6 - 1.2, 0.04, 0xf0f0ea); }
-  for (const z of [z0 + 0.6, z1 - 1.1]) city.groundRect(A.x0 + 2, z, A.x1 - 2, z + 0.5, 0.04, 0xf0f0ea);
-  for (let x = A.x0; x <= A.x1; x += 40) for (const z of [z0 - 1.2, z1 + 1.2]) { const d = city.D(x, z); d.box(x, 0, z, 0.25, 0.3, 0.25, 0x222222); d.box(x, 0.3, z, 0.22, 0.14, 0.22, 0xfff2cc, F.EMIT); }
-  // the apron + a taxi link to the runway
-  const ap = A.apron, nz = ap.z1 < A.z ? [ap.z1, z0] : [z1, ap.z0];
-  city.groundRect(ap.x0, ap.z0, ap.x1, ap.z1, 0.035, 0x9a978f);
-  city.groundRect((ap.x0 + ap.x1) / 2 - 9, nz[0], (ap.x0 + ap.x1) / 2 + 9, nz[1], 0.035, 0x43464b);
-  // the hangar: walls, an arched roof, an open door facing the runway
-  { const H = A.hangar, b = city.B(H.x, H.z), x0 = H.x - H.w / 2, x1 = H.x + H.w / 2, hz0 = H.z - H.d / 2, hz1 = H.z + H.d / 2, h = 6.5, open = ap.z1 < A.z ? hz0 : hz1, back = open === hz0 ? hz1 : hz0;
-    b.boxMM(x0, 0, Math.min(back, back + (back > open ? -0.3 : 0.3)), x1, h, Math.max(back, back + (back > open ? -0.3 : 0.3)), 0xb8bec5, F.METAL);
-    b.boxMM(x0, 0, hz0, x0 + 0.3, h, hz1, 0xb8bec5, F.METAL); b.boxMM(x1 - 0.3, 0, hz0, x1, h, hz1, 0xb8bec5, F.METAL);
-    b.cyl(x0, h, H.z, H.d / 2 + 0.3, H.w, 12, 0x9aa2ab, F.METAL, 'x', H.d / 2 + 0.3);
-    b.boxMM(x0, h, Math.min(open, open + (open > back ? -0.3 : 0.3)), x1, h + 3.2, Math.max(open, open + (open > back ? -0.3 : 0.3)), 0xd8dde2);
-    text(b, A.name.toUpperCase(), H.x, h + 1.2, open + (open > back ? 0.04 : -0.04), textPx(A.name.toUpperCase(), H.w - 3, 1.4), 0x1d3f8a, 255);
-    city.collider(x0, hz0, x0 + 0.3, hz1, h, 'wall'); city.collider(x1 - 0.3, hz0, x1, hz1, h, 'wall');
-    city.collider(x0, Math.min(back, back + (back > open ? -0.3 : 0.3)), x1, Math.max(back, back + (back > open ? -0.3 : 0.3)), h, 'wall');
-  }
-  // the windsock
-  { const wx = A.x1 - 30, wz = (A.apron.z1 < A.z ? z0 - 14 : z1 + 14), d = city.D(wx, wz); d.box(wx, 0, wz, 0.15, 6, 0.15, 0x9aa0a6, F.METAL); d.cyl(wx - 0.2, 5.6, wz, 0.35, 2.2, 8, 0xff6a1a, F.EMIT, 'x', 0.15); city.collider(wx - 0.1, wz - 0.1, wx + 0.1, wz + 0.1, 6, 'pole'); }
-}
