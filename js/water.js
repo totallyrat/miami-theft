@@ -13,7 +13,7 @@ export function buildLandMask(map) {
   const x0 = WORLD.minX - PAD, z0 = WORLD.minZ - PAD;
   const W = Math.ceil((WORLD.maxX + PAD - x0) / S), H = Math.ceil((WORLD.maxZ + PAD - z0) / S);
   let a = new Float32Array(W * H), b = new Float32Array(W * H);
-  for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) a[j * W + i] = map.groundY(x0 + (i + 0.5) * S, z0 + (j + 0.5) * S) > -1 ? 1 : 0;
+  for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) a[j * W + i] = map.dry(x0 + (i + 0.5) * S, z0 + (j + 0.5) * S) ? 1 : 0;
   // a separable box blur, twice: about a 35 m falloff out from the shore
   const R = 3, n = 2 * R + 1;
   for (let pass = 0; pass < 2; pass++) {

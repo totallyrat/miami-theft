@@ -253,7 +253,7 @@ export class PedBrain {
       return;
     }
     const tx = A.x + dx * (this.t + 1.2) + rx * off, tz = A.z + dz * (this.t + 1.2) + rz * off;
-    if (far) { c.x = tx; c.z = tz; c.y = Math.max(0, m.groundY(tx, tz)); c.yaw = Math.atan2(dx, dz); c.vx = dx * this.speed; c.vz = dz * this.speed; return; }
+    if (far) { c.x = tx; c.z = tz; c.y = Math.max(0, m.groundY(tx, tz, c.keepY ? c.y : undefined)); c.yaw = Math.atan2(dx, dz); c.vx = dx * this.speed; c.vz = dz * this.speed; return; }
     let wx = tx - c.x, wz = tz - c.z;
     const l = Math.hypot(wx, wz);
     if (l > 0.01) { wx /= l; wz /= l; }

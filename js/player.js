@@ -58,7 +58,7 @@ export class Player {
     c.x = x; c.z = z; c.y = Math.max(0, G.map.groundY(x, z)); c.yaw = yaw; c.vx = c.vz = c.vy = 0;
     if (c.dead || this.state !== 'alive' || c.health <= 0) c.health = this.maxHealth(); // respawns heal, walking through doors doesn't
     c.dead = false; c.pose.state = 'stand'; c.pose.fall = 0; c.hidden = false;
-    c.floorRef = null; this.activity = null; c.pose.activity = null;
+    c.floorRef = null; this.activity = null; this.vault = null; c.sneaking = false; c.pose.sneak = 0; c.pose.activity = null;
     this.camYaw = yaw; this.camPitch = 0.12;
     this.state = 'alive';
   }
@@ -161,6 +161,7 @@ export class Player {
       if (c.knockT <= 0 && !c.dead) { P.state = 'stand'; P.fall = 0; }
       return;
     }
+    if (this.vault) { this.vaultStep(dt); return; }
     const mv = input.move;
     const yaw = this.camYaw;
     // camera-relative movement (camera looks along +Z rotated by camYaw)
@@ -172,15 +173,19 @@ export class Player {
     const wantAim = !lim && (input.aimHeld || input.fireHeld) && this.equipped !== 'drill' && !c.swimming;
     this.aiming = wantAim && this.isGun();
     const sprint = input.held.sprint && !this.aiming && !lim;
-    const speed = lim ? 1.9 : c.swimming ? 2.2 : this.aiming ? 2.4 : sprint ? 7.2 + this.fit().sta * 0.012 : 4.6;
+    const speed = lim ? 1.9 : c.swimming ? 2.2 : c.sneaking && !this.aiming ? 2.3 : this.aiming ? 2.4 : sprint ? 7.2 + this.fit().sta * 0.012 : 4.6;
     if (mag > 0.01) { wx /= Math.max(mag, 1e-3); wz /= Math.max(mag, 1e-3); }
     const tv = speed * mag;
     c.physics(dt, wx * tv, wz * tv, c.grounded ? 14 : 2);
     // facing
     if (this.aiming || (wantAim && this.equipped === 'fist')) c.yaw += angDiff(this.camYaw, c.yaw) * Math.min(1, dt * 18);
     else if (mag > 0.1) c.yaw += angDiff(Math.atan2(wx, wz), c.yaw) * Math.min(1, dt * 12);
-    // jump
-    if (input.pressed.jump && c.grounded && !c.swimming && !lim) { c.vy = 6.2; c.grounded = false; }
+    // sneaking: quieter, lower, slower (sprinting, jumping or swimming ends it)
+    if (input.pressed.lookBack && !lim) c.sneaking = !c.sneaking;
+    if (c.sneaking && (sprint && mag > 0.1 || c.swimming || lim)) c.sneaking = false;
+    P.sneak = smooth(P.sneak || 0, c.sneaking ? 1 : 0, 10, dt);
+    // jump: over a fence or a railing if there's one in front of you
+    if (input.pressed.jump && c.grounded && !lim && (c.swimming || !this.startVault())) if (!c.swimming) { c.vy = 6.2; c.grounded = false; c.sneaking = false; }
     P.jumpY = 0;
     // fall damage
     if (c.grounded && (this.lastVy || 0) < -13) { this.hurt((-this.lastVy - 13) * 9, null); }
@@ -205,6 +210,24 @@ export class Player {
     else if (input.pressed.enter && G.ride) { const rc = G.ride.candidate(); if (rc) G.ride.join(rc); }
     if (input.slot >= 0) G.ui.useSlot(input.slot);
     c.animate(dt);
+  }
+
+  // a fence, a wall, a railing up to 2.6 m high: hands on top, up and over (or up onto it when it's wide)
+  startVault() {
+    const c = this.char; if (this.interior || c.floorRef || c.vehicle) return false;
+    const m = Math.hypot(c.vx, c.vz) > 0.6, a = m ? Math.atan2(c.vx, c.vz) : c.yaw, dx = Math.sin(a), dz = Math.cos(a), C = G.city;
+    const hit = Math.min(C.raycast(c.x, c.y + 0.5, c.z, dx, 0, dz, 1.1), C.raycast(c.x, c.y + 0.9, c.z, dx, 0, dz, 1.1)); if (hit >= 1.1) return false;
+    const at = (d) => C.topAt(c.x + dx * d, c.z + dz * d, 0.02, c.y + 3.4), top = at(hit + 0.12), h = top - c.y; if (h < 0.55 || h > 2.65) return false;
+    if (C.collideCircle(c.x + dx * (hit + 0.15), c.z + dz * (hit + 0.15), 0.2, top + 0.05, { })) return false; // something on top of it
+    let far = hit + 0.12; while (far < hit + 1.3 && at(far) > top - 0.35) far += 0.1;
+    const thin = far < hit + 1.25, end = thin ? far + 0.45 : hit + 0.5; if (thin && C.collideCircle(c.x + dx * end, c.z + dz * end, 0.3, top + 0.05, { })) return false;
+    this.vault = { t: 0, T: 0.42 + h * 0.24, h, dx, dz, x: c.x, z: c.z, y: c.y, near: Math.max(0, hit - 0.34), end, top, thin }; c.yaw = a; c.sneaking = false; c.pose.sneak = 0; return true;
+  }
+  vaultStep(dt) {
+    const v = this.vault, c = this.char, P = c.pose; v.t += dt; const u = Math.min(1, v.t / v.T), s = (q) => q * q * (3 - 2 * q), up = s(Math.min(1, u / 0.66)), over = s(Math.max(0, (u - 0.5) / 0.5)), d = v.near * Math.min(1, u * 4) + (v.end - v.near) * over;
+    c.x = v.x + v.dx * d; c.z = v.z + v.dz * d; c.y = v.y + (v.top + (v.thin ? 0.05 : 0.02) - v.y) * up; c.vx = c.vy = c.vz = 0; c.grounded = true; c.weapon = null; this.aiming = P.aim = false; this.lastVy = 0;
+    c.animate(dt); P.walk = P.run = 0; P.activity = v.h > 1.2 && u < 0.5 ? 'climb' : 'vault'; P.actT = P.activity === 'climb' ? v.t * 1.7 : over;
+    if (u >= 1 || this.state !== 'alive') { this.vault = null; P.activity = null; c.vx = v.dx * (v.thin ? 2.6 : 1); c.vz = v.dz * (v.thin ? 2.6 : 1); c.grounded = false; c.y = v.top + 0.02; }
   }
 
   // workouts, sleeping, dancing, drinking: stand still and play the animation; move/jump/F to stop
@@ -446,10 +469,10 @@ export class Player {
     const S = tr.seat, D = tr.door;
     if (v.kind === 'bike' && k < 1) { v.roll = (v.roll || 0) + ((v.fallen > 0 ? v.roll : 0.25) - (v.roll || 0)) * Math.min(1, dt * 6); mount(c, v, 1 - k); return; }
     if (v.kind === 'bike' && tr.t < dur + 0.26) { // a step away from it
-      if (!tr.off) tr.off = { x: c.x, z: c.z }; const a = ease((tr.t - dur) / 0.26); P.state = 'stand'; P.rootPitch = P.rootRoll = P.rootY = 0; c.y = Math.max(G.map.groundY(D.x, D.z), v.y);
+      if (!tr.off) tr.off = { x: c.x, z: c.z }; const a = ease((tr.t - dur) / 0.26); P.state = 'stand'; P.rootPitch = P.rootRoll = P.rootY = 0; c.y = Math.max(G.map.groundY(D.x, D.z, v.y), v.y);
       c.x = tr.off.x + (D.x - tr.off.x) * a; c.z = tr.off.z + (D.z - tr.off.z) * a; c.vx = (D.x - tr.off.x) * 2.5; c.vz = (D.z - tr.off.z) * 2.5; c.animate(dt); return;
     }
-    const gy = Math.max(G.map.groundY(D.x, D.z), v.y);
+    const gy = Math.max(G.map.groundY(D.x, D.z, v.y), v.y);
     c.x = S.x + (D.x - S.x) * e; c.z = S.z + (D.z - S.z) * e;
     c.y = S.y + (gy - S.y) * e;
     P.state = v.kind === 'bike' ? 'bike' : 'sit';
@@ -502,7 +525,7 @@ export class Player {
       if (!G.city.collideCircle(x, z, 0.4, v.y, out)) { c.x = x; c.z = z; placed = true; break; }
     }
     if (!placed) { c.x = tryPos[0][0]; c.z = tryPos[0][1]; }
-    c.y = Math.max(G.map.groundY(c.x, c.z), v.y);
+    c.y = Math.max(G.map.groundY(c.x, c.z, v.y), v.y);
     c.yaw = v.yaw;
     if (v.kind === 'bike') { if (Math.abs(v.speed) < 3 && v.fallen <= 0) { v.fallen = 0; v.roll = 0.25; v.static = false; } }
     if (bail) { c.knock(v.vx * 0.8, v.vz * 0.8, 1.4); this.hurt(Math.min(40, Math.abs(v.speed) * 1.5), null); }
@@ -734,7 +757,7 @@ export class Player {
     } else {
       const aim = this.aiming;
       dist = aim ? 2.1 : [4.4, 3.0, 7.0][this.camMode];
-      height = 1.62;
+      height = 1.62 - (c.pose.sneak || 0) * 0.42;
       const P = c.pose;
       const lying = P.state === 'ragdoll' || P.state === 'dead';
       tx = c.x; ty = c.y + (lying ? 0.6 : height); tz = c.z;
@@ -743,6 +766,7 @@ export class Player {
       }
     }
     if (this.interior) dist = Math.min(dist, this.interior.camMax || 3.2);
+    else if (!v && G.R.indoorZone && G.R.indoorZone.estate) dist = Math.min(dist, 3.1); // in a mansion
     // riding a base lift: in close, looking down at you, inside the shaft and never under the platform
     const lh = G.bases && G.bases.camHint;
     if (lh) { dist = Math.min(dist, lh.dist); if (this.lookIdle > 0.6) this.camPitch = smooth(this.camPitch, lh.pitch, lh.rate || 0.6 + lh.k * 2.4, dt); }
@@ -771,7 +795,7 @@ export class Player {
       const ex = cx - lh.center[0], ez = cz - lh.center[1], rr = Math.hypot(ex, ez), lim = lh.r + (1 - lh.k) * 30;
       if (rr > lim) { cx = lh.center[0] + ex / rr * lim; cz = lh.center[1] + ez / rr * lim; }
     }
-    const g = lh ? lh.floor : fl ? fl.y : G.map.groundY(cx, cz);
+    const g = lh ? lh.floor : fl ? fl.y : G.map.groundY(cx, cz, v ? v.y + 1 : c.y + 0.6);
     if (cy < g + 0.4) cy = g + 0.4;
     if (fl && !fl.open && cy > fl.y + 2.75) cy = fl.y + 2.75; // under the ceiling
     const iz = this.interior;

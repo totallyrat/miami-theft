@@ -39,10 +39,11 @@ export class Net {
     this.vprox = new Map(); this.cprox = new Map(); this.npcChars = []; this.taken = new Set();
     this.npcT = 0;
     bus.on('hitChar', (c, dmg, from, w, dx, dz) => {
+      if (c.estFoe) { if (from && from.isPlayer) G.estates.hitFoe(c, dmg, w, dx, dz); return; }
       if (c.coopFoe) { if (from && from.isPlayer) G.coop.hitFoe(c, dmg, w, dx, dz); return; }
       if (c.npcProxy) { if (from && from.isPlayer) this.send({ t: 'nhit', toAuth: true, id: c.proxyId, dmg, kind: w, dx, dz }); return; }
       if (!c.remote) return;
-      if (from && from.mission && !from.isPlayer && G.coop.isHelper(c.remoteId)) { this.send({ t: 'nhitp', to: c.remoteId, dmg }); return; } // my mission's enemies shot a helper
+      if (from && from.mission && !from.isPlayer && (G.coop.isHelper(c.remoteId) || from.estate)) { this.send({ t: 'nhitp', to: c.remoteId, dmg }); return; } // my mission's enemies shot a helper
       if (this.isAuthority && (!from || (!from.isPlayer && !from.remote))) { this.send({ t: 'nhitp', to: c.remoteId, dmg }); return; } // our cops shot them
       if (!from || !from.isPlayer) return;
       if (this.sameGang(c.remoteId)) return;
@@ -237,6 +238,7 @@ export class Net {
       case 'st': this.onState(m); break;
       case 'look': { const r = this.remotes.get(m.id); if (r && m.look) { const L = r.look = m.look; r.char.setModel(L.model || 'male'); r.char.paint = L.shirt; r.char.paint2 = L.pants; r.char.skin = L.skin; r.char.hat = L.hat || null; } break; }
       case 'name': { const r = this.remotes.get(m.id); if (r) { r.name = m.name; this.refreshGangColors(); } break; }
+      case 'est': if (G.estates) G.estates.onNet(m); break;
       case 'heist': if (G.heists) G.heists.onNet(m); break;
       case 'air': if (G.airRaces) G.airRaces.onNet(m); break;
       case 'qbpay': if (G.qb) G.qb.onNet(m); break;
@@ -587,7 +589,7 @@ export class Net {
     G.vehicles.remove(v);
   }
 
-  chars() { const out = []; for (const r of this.remotes.values()) out.push(r.char); for (const c of this.npcChars) out.push(c); if (G.coop) for (const c of G.coop.list) out.push(c); return out; }
+  chars() { const out = []; for (const r of this.remotes.values()) out.push(r.char); for (const c of this.npcChars) out.push(c); if (G.coop) for (const c of G.coop.list) out.push(c); if (G.estates) for (const c of G.estates.foes) out.push(c); return out; }
   renderVehicles() { /* remote vehicles live in G.vehicles.list and render with everything else */ }
   traceRemote() { return null; }
 }

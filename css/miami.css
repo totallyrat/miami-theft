@@ -143,13 +143,13 @@ body.ingame #hud { display: block; }
 #trick.air .gauge { display: none; } #trick.air .tl { margin-top: 0; }
 
 /* ---- job panels (heists, raids, races) share one shell */
-#heisthud, #isleHud, #vanHud, #bunkerHud, #eotrHud { top: calc(96px + var(--sat)); right: calc(16px + var(--sar)); }
+#heisthud, #isleHud, #vanHud, #bunkerHud, #eotrHud, #estHud { top: calc(96px + var(--sat)); right: calc(16px + var(--sar)); }
 #racehud, #airhud { top: calc(14px + var(--sat)); }
-#heisthud, #isleHud, #vanHud, #bunkerHud, #eotrHud, #airhud, #racehud, #metroHud, #dronehud { background: linear-gradient(100deg, rgba(70, 18, 84, 0.72), rgba(14, 7, 22, 0.9) 62%); border: 0; padding: 10px 14px 11px 17px; border-left: 3px solid; border-image: var(--duskv) 1; }
-#heisthud .hh-t, #isleHud .hh-t, #vanHud .hh-t, #bunkerHud .hh-t, #eotrHud .hh-t { font-family: var(--head); color: #ff9ccb; font-weight: 600; font-size: 14px; letter-spacing: 0; }
-#heisthud .hh-o, #isleHud .hh-o, #vanHud .hh-o, #bunkerHud .hh-o, #eotrHud .hh-o { font-size: 17px; font-weight: 600; line-height: 1.24; }
-#heisthud .hh-v, #isleHud .hh-v, #vanHud .hh-v, #bunkerHud .hh-v, #eotrHud .hh-v { font-family: var(--head); font-weight: 600; }
-#heisthud .hh-c.bad, #isleHud .hh-c.bad, #vanHud .hh-c.bad, #bunkerHud .hh-c.bad, #eotrHud .hh-c.bad { color: #ff9aa4; font-weight: 700; }
+#heisthud, #isleHud, #vanHud, #bunkerHud, #eotrHud, #estHud , #airhud, #racehud, #metroHud, #dronehud { background: linear-gradient(100deg, rgba(70, 18, 84, 0.72), rgba(14, 7, 22, 0.9) 62%); border: 0; padding: 10px 14px 11px 17px; border-left: 3px solid; border-image: var(--duskv) 1; }
+#heisthud .hh-t, #isleHud .hh-t, #vanHud .hh-t, #bunkerHud .hh-t, #eotrHud .hh-t, #estHud .hh-t { font-family: var(--head); color: #ff9ccb; font-weight: 600; font-size: 14px; letter-spacing: 0; }
+#heisthud .hh-o, #isleHud .hh-o, #vanHud .hh-o, #bunkerHud .hh-o, #eotrHud .hh-o, #estHud .hh-o { font-size: 17px; font-weight: 600; line-height: 1.24; }
+#heisthud .hh-v, #isleHud .hh-v, #vanHud .hh-v, #bunkerHud .hh-v, #eotrHud .hh-v, #estHud .hh-v { font-family: var(--head); font-weight: 600; }
+#heisthud .hh-c.bad, #isleHud .hh-c.bad, #vanHud .hh-c.bad, #bunkerHud .hh-c.bad, #eotrHud .hh-c.bad, #estHud .hh-c.bad { color: #ff9aa4; font-weight: 700; }
 #racehud .rh-pos b, #airhud .rh-pos b { font-family: var(--head); font-weight: 600; color: #fff; } #racehud .rh-bar i { background: var(--dusk); }
 #talksub { background: var(--p1); font-size: 18px; font-weight: 500; backdrop-filter: none; -webkit-backdrop-filter: none; } #talksub b { font-size: 15px; letter-spacing: 0; text-transform: none; color: #ff9ccb; }
 #cutsub { font-size: clamp(17px, 2.2vw, 23px); } #cutsub b { color: #ffa6d0; }
@@ -217,7 +217,7 @@ body.touch #speedo { right: auto; left: calc(50% + 8px); bottom: calc(14px + var
 body.touch #speedo b { font-size: 40px; } body.touch #speedo .pl { white-space: normal; max-width: 128px; line-height: 1.15; }
 @media (min-width: 901px) and (min-height: 501px) {
   .qbar { gap: 8px; } .qbar button { width: 50px; height: 50px; } .qbar .ico { width: 26px; height: 26px; }
-  body.touch #mission, body.touch #heisthud, body.touch #isleHud, body.touch #vanHud, body.touch #bunkerHud, body.touch #eotrHud { top: calc(120px + var(--sat)); }
+  body.touch #mission, body.touch #heisthud, body.touch #isleHud, body.touch #vanHud, body.touch #bunkerHud, body.touch #eotrHud, body.touch #estHud { top: calc(120px + var(--sat)); }
 }
 
 @media (max-width: 900px), (max-height: 500px) {
@@ -229,14 +229,14 @@ body.touch #speedo b { font-size: 40px; } body.touch #speedo .pl { white-space: 
   #ms-title { font-size: 17px; } #objective { font-size: 15.5px; } #ms-steps, #ms-foot { margin-top: 6px; }
   #toasts { width: min(420px, 46vw); top: auto; bottom: calc(136px + var(--sab)); flex-direction: column-reverse; }
   .toast { font-size: 15px; padding: 6px 12px 7px 14px; }
-  #heisthud, #isleHud, #vanHud, #bunkerHud, #eotrHud { right: auto; left: calc(var(--mm) + 28px + var(--sal)); top: calc(12px + var(--sat)); width: min(320px, calc(100vw - var(--mm) - 282px - var(--sal) - var(--sar))); min-width: 190px; padding: 7px 12px 8px 14px; }
-  #heisthud .hh-o, #isleHud .hh-o, #vanHud .hh-o, #bunkerHud .hh-o, #eotrHud .hh-o { font-size: 15.5px; }
+  #heisthud, #isleHud, #vanHud, #bunkerHud, #eotrHud, #estHud { right: auto; left: calc(var(--mm) + 28px + var(--sal)); top: calc(12px + var(--sat)); width: min(320px, calc(100vw - var(--mm) - 282px - var(--sal) - var(--sar))); min-width: 190px; padding: 7px 12px 8px 14px; }
+  #heisthud .hh-o, #isleHud .hh-o, #vanHud .hh-o, #bunkerHud .hh-o, #eotrHud .hh-o, #estHud .hh-o { font-size: 15.5px; }
   body.touch #talksub { bottom: calc(76px + var(--sab)); max-width: min(560px, 62vw); }
 }
 /* a phone held upright: the map on the left, everything about you on the right, the job underneath, thumbs at the bottom */
 @media (max-width: 560px) and (orientation: portrait) {
   :root { --mm: 40vw; }
-  #mission, #heisthud, #isleHud, #vanHud, #bunkerHud, #eotrHud { left: calc(12px + var(--sal)); right: calc(12px + var(--sar)); width: auto; top: calc(var(--mm) * 0.667 + 66px + var(--sat)); }
+  #mission, #heisthud, #isleHud, #vanHud, #bunkerHud, #eotrHud, #estHud { left: calc(12px + var(--sal)); right: calc(12px + var(--sar)); width: auto; top: calc(var(--mm) * 0.667 + 66px + var(--sat)); }
   body.touch #stars { position: static; } .qbar { top: calc(74px + var(--sat)); gap: 5px; } .qbar button { width: 42px; height: 42px; }
   .tbtns { bottom: calc(86px + var(--sab)); right: calc(10px + var(--sar)); }
   #stick.rest { left: calc(18px + 64px + var(--sal)) !important; top: calc(100% - 156px - var(--sab)) !important; } #touch.m-bar #stick { width: 158px; margin-left: -79px; } #touch.m-bar #stick.rest { left: calc(92px + var(--sal)) !important; top: calc(100% - 128px - var(--sab)) !important; }
@@ -490,3 +490,8 @@ input[type=range]::-moz-range-thumb { width: 14px; height: 24px; background: #ff
 .cl-sw { display: flex; flex-wrap: wrap; gap: 8px; } #dialog .cl-sw button { width: 48px; height: 48px; border: 0; cursor: pointer; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.2); } #dialog .cl-sw button.on { box-shadow: 0 0 0 3px var(--p1), 0 0 0 5px var(--pink); }
 /* the elevator's one line of help */
 .elevhint { position: absolute; left: 50%; bottom: calc(18px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); padding: 9px 20px; background: rgba(18, 12, 28, 0.82); color: #fff; font: 600 20px/1.2 "Barlow Condensed", "Arial Narrow", system-ui, sans-serif; white-space: nowrap; transition: opacity 0.2s; pointer-events: none; }
+
+/* the mansions: the dial of a safe, the eye on the detection bar */
+#safedial { position: absolute; left: 50%; bottom: calc(132px + var(--sab, 0px)); width: min(240px, 44vh); height: min(240px, 44vh); transform: translateX(-50%); z-index: 6; pointer-events: none; }
+#estHud .eye { width: 18px; height: 11px; border: 2px solid currentColor; border-radius: 60% / 90%; display: inline-block; position: relative; }
+#estHud .eye::after { content: ''; position: absolute; left: 50%; top: 50%; width: 5px; height: 5px; margin: -2.5px; border-radius: 50%; background: currentColor; }

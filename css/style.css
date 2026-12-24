@@ -112,19 +112,19 @@ body.cutscene #hud > *:not(#toasts):not(#bigtext):not(#tags), body.cutscene #tou
 .ar-why { color: #ff8a8a; font-weight: 700; }
 
 /* ---------- Heists */
-#heisthud, #isleHud, #vanHud , #bunkerHud, #eotrHud { position: absolute; top: 64px; right: 12px; width: min(320px, 46vw); background: rgba(14, 10, 18, 0.78); border: 1px solid rgba(255, 47, 160, 0.45); border-radius: 0; padding: 8px 12px; color: #fff; pointer-events: none; z-index: 5; font-size: 12px; }
-#heisthud .hh-t, #isleHud .hh-t, #vanHud .hh-t, #bunkerHud .hh-t, #eotrHud .hh-t { font-weight: 900; color: #ff5fb4; font-size: 12px; letter-spacing: 0.02em; }
-#heisthud .hh-o, #isleHud .hh-o, #vanHud .hh-o, #bunkerHud .hh-o, #eotrHud .hh-o { font-size: 14px; font-weight: 700; margin-top: 3px; line-height: 1.25; }
-#heisthud .hh-v, #isleHud .hh-v, #vanHud .hh-v, #bunkerHud .hh-v, #eotrHud .hh-v { margin-top: 6px; font-size: 22px; font-weight: 900; color: #3dff8b; }
-#heisthud .hh-v.hot, #isleHud .hh-v.hot, #vanHud .hh-v.hot, #bunkerHud .hh-v.hot, #eotrHud .hh-v.hot { color: #ff4d4d; animation: blink 0.5s steps(2) infinite; }
-#heisthud .hh-b, #isleHud .hh-b, #vanHud .hh-b, #bunkerHud .hh-b, #eotrHud .hh-b, #heisthud .hh-m, #isleHud .hh-m, #vanHud .hh-m, #bunkerHud .hh-m, #eotrHud .hh-m { margin-top: 4px; opacity: 0.9; }
-#heisthud .hh-l, #isleHud .hh-l, #vanHud .hh-l, #bunkerHud .hh-l, #eotrHud .hh-l { margin-top: 4px; font-size: 12px; letter-spacing: 1px; }
-#heisthud .hh-l small, #isleHud .hh-l small, #vanHud .hh-l small, #bunkerHud .hh-l small, #eotrHud .hh-l small { letter-spacing: 0; opacity: 0.7; font-size: 10px; text-transform: uppercase; }
-#heisthud .hh-s, #isleHud .hh-s, #vanHud .hh-s, #bunkerHud .hh-s, #eotrHud .hh-s, #heisthud .hh-c, #isleHud .hh-c, #vanHud .hh-c, #bunkerHud .hh-c, #eotrHud .hh-c { display: flex; align-items: center; gap: 6px; margin-top: 6px; flex-wrap: wrap; }
-#heisthud .hh-s i, #isleHud .hh-s i, #vanHud .hh-s i, #bunkerHud .hh-s i, #eotrHud .hh-s i, #heisthud .hh-c i, #isleHud .hh-c i, #vanHud .hh-c i, #bunkerHud .hh-c i, #eotrHud .hh-c i { flex: 1; min-width: 80px; height: 6px; background: rgba(255, 255, 255, 0.15); border-radius: 0; overflow: hidden; display: block; }
-#heisthud .hh-s i b, #isleHud .hh-s i b, #vanHud .hh-s i b, #bunkerHud .hh-s i b, #eotrHud .hh-s i b { display: block; height: 100%; background: #ffd23f; }
-#heisthud .hh-c i b, #isleHud .hh-c i b, #vanHud .hh-c i b, #bunkerHud .hh-c i b, #eotrHud .hh-c i b { display: block; height: 100%; background: #3dff8b; }
-#heisthud .hh-s small, #isleHud .hh-s small, #vanHud .hh-s small, #bunkerHud .hh-s small, #eotrHud .hh-s small { width: 100%; color: #ffb3b3; }
+#heisthud, #isleHud, #vanHud , #bunkerHud, #eotrHud, #estHud { position: absolute; top: 64px; right: 12px; width: min(320px, 46vw); background: rgba(14, 10, 18, 0.78); border: 1px solid rgba(255, 47, 160, 0.45); border-radius: 0; padding: 8px 12px; color: #fff; pointer-events: none; z-index: 5; font-size: 12px; }
+#heisthud .hh-t, #isleHud .hh-t, #vanHud .hh-t, #bunkerHud .hh-t, #eotrHud .hh-t, #estHud .hh-t { font-weight: 900; color: #ff5fb4; font-size: 12px; letter-spacing: 0.02em; }
+#heisthud .hh-o, #isleHud .hh-o, #vanHud .hh-o, #bunkerHud .hh-o, #eotrHud .hh-o, #estHud .hh-o { font-size: 14px; font-weight: 700; margin-top: 3px; line-height: 1.25; }
+#heisthud .hh-v, #isleHud .hh-v, #vanHud .hh-v, #bunkerHud .hh-v, #eotrHud .hh-v, #estHud .hh-v { margin-top: 6px; font-size: 22px; font-weight: 900; color: #3dff8b; }
+#heisthud .hh-v.hot, #isleHud .hh-v.hot, #vanHud .hh-v.hot, #bunkerHud .hh-v.hot, #eotrHud .hh-v.hot, #estHud .hh-v.hot { color: #ff4d4d; animation: blink 0.5s steps(2) infinite; }
+#heisthud .hh-b, #isleHud .hh-b, #vanHud .hh-b, #bunkerHud .hh-b, #eotrHud .hh-b, #estHud .hh-b , #heisthud .hh-m, #isleHud .hh-m, #vanHud .hh-m, #bunkerHud .hh-m, #eotrHud .hh-m, #estHud .hh-m { margin-top: 4px; opacity: 0.9; }
+#heisthud .hh-l, #isleHud .hh-l, #vanHud .hh-l, #bunkerHud .hh-l, #eotrHud .hh-l, #estHud .hh-l { margin-top: 4px; font-size: 12px; letter-spacing: 1px; }
+#heisthud .hh-l small, #isleHud .hh-l small, #vanHud .hh-l small, #bunkerHud .hh-l small, #eotrHud .hh-l small, #estHud .hh-l small { letter-spacing: 0; opacity: 0.7; font-size: 10px; text-transform: uppercase; }
+#heisthud .hh-s, #isleHud .hh-s, #vanHud .hh-s, #bunkerHud .hh-s, #eotrHud .hh-s, #estHud .hh-s , #heisthud .hh-c, #isleHud .hh-c, #vanHud .hh-c, #bunkerHud .hh-c, #eotrHud .hh-c, #estHud .hh-c { display: flex; align-items: center; gap: 6px; margin-top: 6px; flex-wrap: wrap; }
+#heisthud .hh-s i, #isleHud .hh-s i, #vanHud .hh-s i, #bunkerHud .hh-s i, #eotrHud .hh-s i, #estHud .hh-s i , #heisthud .hh-c i, #isleHud .hh-c i, #vanHud .hh-c i, #bunkerHud .hh-c i, #eotrHud .hh-c i, #estHud .hh-c i { flex: 1; min-width: 80px; height: 6px; background: rgba(255, 255, 255, 0.15); border-radius: 0; overflow: hidden; display: block; }
+#heisthud .hh-s i b, #isleHud .hh-s i b, #vanHud .hh-s i b, #bunkerHud .hh-s i b, #eotrHud .hh-s i b, #estHud .hh-s i b { display: block; height: 100%; background: #ffd23f; }
+#heisthud .hh-c i b, #isleHud .hh-c i b, #vanHud .hh-c i b, #bunkerHud .hh-c i b, #eotrHud .hh-c i b, #estHud .hh-c i b { display: block; height: 100%; background: #3dff8b; }
+#heisthud .hh-s small, #isleHud .hh-s small, #vanHud .hh-s small, #bunkerHud .hh-s small, #eotrHud .hh-s small, #estHud .hh-s small { width: 100%; color: #ffb3b3; }
 
 /* ---------- Admin cheats (tap the phone's dynamic island 10 times) */
 .adm-tabs { display: flex; gap: 6px; flex-wrap: wrap; margin: 6px 0 10px; }

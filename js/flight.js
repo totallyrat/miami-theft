@@ -152,7 +152,7 @@ function step(v, a, h, pitchIn, rollIn, yawIn, braking, wings, assist) {
   const k = Math.min(1, h * 4);
   w.x += (tx - w.x) * k; w.y += (ty - w.y) * k; w.z += (tz - w.z) * k;
   // ---- ground: wheels (or belly)
-  const gyRaw = G.map.groundY(v.x, v.z), water = gyRaw < -1, gy = water ? -1.3 : Math.max(gyRaw, 0);
+  const gyRaw = G.map.groundY(v.x, v.z, v.y), water = gyRaw < -1, gy = water ? -1.3 : Math.max(gyRaw, 0);
   const onGround = v.y <= gy + 0.03 && vel.y <= 0.5;
   if (onGround && !water) {
     if (!v.grounded) { v.grounded = true; touchdown(v, a, Math.max(0, -vel.y)); if (v.destroyed) return; }
@@ -208,7 +208,7 @@ function guided(v, dt, k) {
   const dl = _gd.length();
   if (dl > 1) _gd.multiplyScalar(1 / dl); else _gd.copy(_gf);
   _gd.y = clamp(_gd.y, -0.45, 0.45);
-  if (v.y - Math.max(G.map.groundY(v.x, v.z), 0) < 15) _gd.y = Math.max(_gd.y, 0.2); // never dive into the ground
+  if (v.y - Math.max(G.map.groundY(v.x, v.z, v.y), 0) < 15) _gd.y = Math.max(_gd.y, 0.2); // never dive into the ground
   _gd.normalize();
   // turn the flight path towards it at no more than 3.2 g (a target right behind: turn flat, round the vertical)
   const ang = Math.acos(clamp(_gf.dot(_gd), -1, 1)), wmax = GR * 3.2 / V;
@@ -227,8 +227,8 @@ function guided(v, dt, k) {
   v.q.setFromEuler(_e.set(pit - 0.05, yaw, v.kroll, 'YXZ'));
   v.w.set(0, 0, 0); v.aoa = 0.05;
   v.thr = clamp(0.6 + (k.speed - V) * 0.1, 0.2, 1);
-  const gy = Math.max(G.map.groundY(v.x, v.z), 0);
-  if (v.y <= gy + 0.5) { v.y = gy; v.crashPlane(G.map.groundY(v.x, v.z) < -1); }
+  const gy = Math.max(G.map.groundY(v.x, v.z, v.y), 0);
+  if (v.y <= gy + 0.5) { v.y = gy; v.crashPlane(G.map.groundY(v.x, v.z, v.y) < -1); }
 }
 
 // a hard landing hurts, a very hard (or sideways / gear-up at speed) one breaks things

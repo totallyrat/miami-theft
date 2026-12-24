@@ -1,5 +1,6 @@
 // Stylised Miami. Everything here is plain data (no three.js) so it can be reused anywhere.
 // The layout is generated from a fixed seed: every player in a multiplayer session gets the same city.
+import { ISLES as BAY_ISLES, isleAt, BAY_ROADS, RAISED, raisedAt, DECK, ESTATES, MARINAS, onPier } from './bay.js';
 import { Rng } from './game.js';
 
 export const WORLD = { minX: -2900, maxX: 1180, minZ: -1760, maxZ: 4800 }; // (south of z 2200: the Keys)
@@ -203,17 +204,34 @@ export const OFFICE_TIERS = {
 export const UNIT_SIZE = { S: [11, 9], M: [15, 11], L: [21, 14], XL: null };
 export const SIDEWALK = 3;
 
+// floors above the ground (upstairs in the mansions, their stairs, decks): flat rects, or slopes from y0 to y1 along ax
+export class Plats {
+  constructor() { this.grid = new Map(); }
+  add(r) { // { x0, z0, x1, z1, y } or { ..., ax: 'x' | 'z', y0, y1 } (y0 at the low coordinate)
+    for (let i = Math.floor(r.x0 / 16); i <= Math.floor(r.x1 / 16); i++) for (let j = Math.floor(r.z0 / 16); j <= Math.floor(r.z1 / 16); j++) { const k = i * 100000 + j, a = this.grid.get(k); if (a) a.push(r); else this.grid.set(k, [r]); }
+    return r;
+  }
+  at(x, z, top) { // the highest one no higher than `top`
+    const a = this.grid.get(Math.floor(x / 16) * 100000 + Math.floor(z / 16)); let best = -Infinity;
+    if (a) for (const r of a) {
+      if (x < r.x0 || x > r.x1 || z < r.z0 || z > r.z1) continue;
+      const h = r.ax ? r.y0 + (r.y1 - r.y0) * (r.ax === 'x' ? (x - r.x0) / (r.x1 - r.x0) : (z - r.z0) / (r.z1 - r.z0)) : r.y;
+      if (h <= top && h > best) best = h;
+    }
+    return best;
+  }
+}
+
 const LAND = [
   { name: 'mainland', x0: -1200, z0: -900, x1: 140, z1: 900 },
   { name: 'beach', x0: 660, z0: -900, x1: 1120, z1: 900 },
-  { name: 'star', x0: 330, z0: 25, x1: 470, z1: 115 },
   { name: 'port', x0: 250, z0: 262, x1: 560, z1: 470 },
-  { name: 'ven1', x0: 250, z0: -292, x1: 330, z1: -208 },
-  { name: 'ven2', x0: 400, z0: -292, x1: 480, z1: -208 },
-  { name: 'ven3', x0: 545, z0: -292, x1: 610, z1: -208 },
   { name: 'fuera', x0: -1740, z0: -600, x1: -1200, z1: 600 },
   { name: 'airport', x0: -1740, z0: -1720, x1: -320, z1: -900 },
 ];
+// the bay islands as they used to be: the city still rolls its dice over these (so not one building moves), then
+// throws the result away. The real ones are in bay.js.
+const OLD_ISLES = [{ name: 'star', x0: 330, z0: 25, x1: 470, z1: 115 }, { name: 'ven1', x0: 250, z0: -292, x1: 330, z1: -208 }, { name: 'ven2', x0: 400, z0: -292, x1: 480, z1: -208 }, { name: 'ven3', x0: 545, z0: -292, x1: 610, z1: -208 }];
 const SAND = { x0: 1030, z0: -900, x1: 1120, z1: 900 };
 
 function buildRoads() {
@@ -262,7 +280,7 @@ export function district(x, z) {
   if (x < -1200) return 'fuera';
   if (x > 650) return 'beach';
   if (x > 245 && z > 255 && z < 480) return 'port';
-  if (x > 320 && x < 480 && z > 20 && z < 120) return 'star';
+  if (x > 270 && x < 530 && z > -95 && z < 135) return 'star';
   if (x > 240) return 'island';
   if (x > -270 && z > -330 && z < 330) return 'downtown';
   if (x > -270 && z >= 330 && z < 660) return 'brickell';
@@ -423,7 +441,7 @@ export function buildMap() {
 
   // ------------------------------------------------ land / water helpers
   const inRect = (r, x, z, m = 0) => x >= r.x0 - m && x <= r.x1 + m && z >= r.z0 - m && z <= r.z1 + m;
-  const onLandRect = (x, z) => LAND.some((r) => inRect(r, x, z));
+  const onLandRect = (x, z) => { for (let i = 0; i < LAND.length; i++) if (inRect(LAND[i], x, z)) return true; return !!isleAt(x, z); };
   // road rects for bridges + driving surface
   const roadRects = roads.map((r) => (r.dir === 'NS'
     ? { x0: r.at - r.w / 2, x1: r.at + r.w / 2, z0: r.from - r.w / 2, z1: r.to + r.w / 2, road: r }
@@ -444,6 +462,11 @@ export function buildMap() {
         start = null;
       }
     }
+  }
+
+  for (const br of RAISED) {
+    const r = roads.find((q) => q.name === br.name); br.half = r.w / 2; br.road = r;
+    for (const b of bridges) if (b.road === r) b.raised = br;
   }
 
   // ------------------------------------------------ blocks
@@ -573,8 +596,7 @@ export function buildMap() {
     }
   }
   // Venetian + Star island mansions, port containers
-  for (const land of LAND.slice(2)) {
-    if (land.name === 'port' || land.name === 'fuera' || land.name === 'airport') continue;
+  for (const land of OLD_ISLES) {
     const roadZ = land.name === 'star' ? 70 : -250;
     for (let x = land.x0 + 12; x < land.x1 - 12; x += 26) {
       for (const side of [-1, 1]) {
@@ -672,6 +694,8 @@ export function buildMap() {
     spots[S.id] = spot;
   }
 
+  for (let i = buildings.length - 1; i >= 0; i--) if (buildings[i].mansion) buildings.splice(i, 1); // (estates.js builds the real ones)
+
   // ramps for bike stunts + jumps
   const ramps = [
     { x: 1075, z: -300, yaw: 0, w: 5, len: 9, h: 2.4 }, { x: 1075, z: 250, yaw: Math.PI, w: 5, len: 9, h: 2.4 },
@@ -681,16 +705,27 @@ export function buildMap() {
 
   // ------------------------------------------------ the outskirts: appended after the city is generated, so nothing in it moves
   const addRoad = (r) => { const road = Object.assign({ id: roads.length }, r); roads.push(road); return road; };
-  const link = (road, pts) => {
+  const link = (road, pts, highway = true) => {
     for (let i = 0; i < pts.length - 1; i++) {
       const A = getNode(pts[i][0], pts[i][1]), B = getNode(pts[i + 1][0], pts[i + 1][1]);
       const len = Math.hypot(B.x - A.x, B.z - A.z);
-      const e = { id: edges.length, a: A.id, b: B.id, road, w: road.w, len, dx: (B.x - A.x) / len, dz: (B.z - A.z) / len, lanes: road.w >= 18 ? 2 : 1, highway: true };
+      const e = { id: edges.length, a: A.id, b: B.id, road, w: road.w, len, dx: (B.x - A.x) / len, dz: (B.z - A.z) / len, lanes: road.w >= 18 ? 2 : 1, highway };
       edges.push(e); A.edges.push(e.id); B.edges.push(e.id);
       for (const n of [A, B]) n.size = Math.max(...n.edges.map((id) => edges[id].w)) / 2 + 1.5;
     }
     roadRects.push(road.dir === 'NS' ? { x0: road.at - road.w / 2, x1: road.at + road.w / 2, z0: road.from - road.w / 2, z1: road.to + road.w / 2, road } : { x0: road.from - road.w / 2, x1: road.to + road.w / 2, z0: road.at - road.w / 2, z1: road.at + road.w / 2, road });
   };
+  // the bay islands' streets: one down each Venetian island across the causeway, the loop round Star Island
+  for (const r of BAY_ROADS) {
+    const road = addRoad({ dir: r.dir, at: r.at, from: r.from, to: r.to, w: r.w, name: r.name, isle: r.isle });
+    if (r.cross !== undefined) { // it crosses the causeway: a junction in the middle of that stretch of road
+      const e = edges.find((q) => q.road.dir === 'EW' && q.road.at === r.cross && Math.min(nodes[q.a].x, nodes[q.b].x) < r.at - 1 && Math.max(nodes[q.a].x, nodes[q.b].x) > r.at + 1), N = getNode(r.at, r.cross), B2 = nodes[e.b];
+      const e2 = Object.assign({}, e, { id: edges.length, a: N.id, b: B2.id, len: Math.hypot(B2.x - N.x, B2.z - N.z) });
+      e.b = N.id; e.len = Math.hypot(N.x - nodes[e.a].x, N.z - nodes[e.a].z);
+      B2.edges[B2.edges.indexOf(e.id)] = e2.id; N.edges.push(e.id, e2.id); edges.push(e2);
+    }
+    link(road, r.dir === 'NS' ? (r.cross !== undefined ? [[r.at, r.from], [r.at, r.cross], [r.at, r.to]] : [[r.at, r.from], [r.at, r.to]]) : [[r.from, r.at], [r.to, r.at]], false);
+  }
   for (const h of HIGHWAYS) {
     const road = addRoad(Object.assign({ highway: true }, h));
     const pts = [];
@@ -742,7 +777,7 @@ export function buildMap() {
   };
   // ------------------------------------------------ queries
   // x > 4500 is the "interior dimension" (garage interiors live out there)
-  map.onLand = (x, z) => x > 4500 || onLandRect(x, z) || bridges.some((r) => inRect(r, x, z)) || WILD.some((r) => inRect(r, x, z)) || ISLES.some((r) => inRect(r, x, z)) || onCayo(x, z) || (z > 2200 && (KEYS.some((r) => inRect(r, x, z)) || KEYS_DOCKS.some((r) => inRect(r, x, z))));
+  map.onLand = (x, z) => x > 4500 || onLandRect(x, z) || bridges.some((r) => inRect(r, x, z)) || WILD.some((r) => inRect(r, x, z)) || ISLES.some((r) => inRect(r, x, z)) || (x > 136 && x < 664 && !!onPier(x, z)) || onCayo(x, z) || (z > 2200 && (KEYS.some((r) => inRect(r, x, z)) || KEYS_DOCKS.some((r) => inRect(r, x, z))));
   map.keys = KEYS; map.keysBridges = KEYS_BRIDGES; map.airfields = AIRFIELDS; map.keysDocks = KEYS_DOCKS;
   map.onKey = (x, z, m = 0) => KEYS.some((r) => inRect(r, x, z, m));
   map.keyAt = (x, z, m = 0) => KEYS.find((r) => inRect(r, x, z, m)) || null;
@@ -759,11 +794,28 @@ export function buildMap() {
     }
     return null;
   };
-  map.groundY = (x, z) => {
+  // y (optional) = where whoever is asking is: under a raised bridge that means the water, on the first floor of a house
+  // that floor. Without it you get the top: the bridge's deck, the ground.
+  map.plats = new Plats();
+  map.pools = [];   // garden pools { x0, z0, x1, z1, y } (y = the water)
+  map.poolAt = (x, z) => { if (x < 200 || x > 600) return null; for (const p of map.pools) if (x > p.x0 && x < p.x1 && z > p.z0 && z < p.z1) return p; return null; };
+  map.raisedAt = raisedAt; map.isles2 = BAY_ISLES; map.marinas = MARINAS; map.estates = ESTATES;
+  // land you can stand on that isn't a raised bridge (the water's edge: foam, shallows, where a boat may go)
+  map.dry = (x, z) => { const u = raisedAt(x, z); return u ? u.h < 0.5 && map.onLand(x, z) : map.onLand(x, z); };
+  // how high something on the water may stick up here (Infinity: open sky)
+  map.headroom = (x, z) => { const u = raisedAt(x, z); return u ? u.h - DECK : Infinity; };
+  map.groundY = (x, z, y) => {
     if (x > 4500) { const F = map.inFloors; if (F) for (const f of F) if (x > f.x0 && x < f.x1 && z > f.z0 && z < f.z1) return f.fn(x, z); return 0; } // (interiors: flat, unless a room brings its own floors)
     const rp = ramps.length ? map.rampAt(x, z) : null;
     if (rp) return rp.h;
-    return map.onLand(x, z) ? 0 : -1.6;
+    let g;
+    const u = raisedAt(x, z);
+    if (u && u.h > 0) g = y !== undefined && y < u.h - 1.45 ? -1.6 : u.h;
+    else g = map.onLand(x, z) ? 0 : -1.6;
+    if (y === undefined) return g;
+    if (g === 0 && map.pools.length && map.poolAt(x, z)) g = -1.6;
+    const p = map.plats.at(x, z, y + 0.55);
+    return p > g ? p : g;
   };
   map.nearestNode = (x, z) => {
     let best = null, bd = 1e18;

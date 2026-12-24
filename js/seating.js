@@ -183,7 +183,7 @@ export class Boarding {
       if (t < T0) { // hand on the handle, the door swings past you, step round into the opening
         if (!this.skip && !this.opened && t > 0.13) { this.opened = true; Vs.door(v, 1, 0, seat); }
         const [sx, sz] = stepAt(v, seat), k = this.skip ? ease(t / T0) : span(t, 0.26, T0), face = v.yaw - o.s * lerp(1.35, 1.0, k), oy = c.y;
-        c.x = lerp(this.from[0], sx, k); c.z = lerp(this.from[1], sz, k); c.y = lerp(oy, Math.max(G.map.groundY(c.x, c.z), v.y), 0.3); c.yaw += wrap(face - c.yaw) * Math.min(1, dt * 13);
+        c.x = lerp(this.from[0], sx, k); c.z = lerp(this.from[1], sz, k); c.y = lerp(oy, Math.max(G.map.groundY(c.x, c.z, v.y), v.y), 0.3); c.yaw += wrap(face - c.yaw) * Math.min(1, dt * 13);
         c.vx = 0; P.state = 'stand'; P.sitBlend = 0; const mv = this.skip ? 1 : Math.sin(clamp((t - 0.26) / (T0 - 0.26), 0, 1) * Math.PI); P.walk = mv * 0.8; P.run = 0; P.phase += dt * 8 * mv; P.idleT += dt;
         if (!this.skip) reach(c, v, seat, span(t, 0, 0.13) * (1 - span(t, 0.36, 0.5)), Vs.doorOpen(v, seat)); return false;
       }
@@ -197,7 +197,7 @@ export class Boarding {
     // out and standing: a step clear of the door while it swings shut
     if (!this.shut && !this.skip) { this.shut = true; Vs.door(v, 0, 0.12, seat); }
     const j = clamp((t - T0 - OUT) / AWAY, 0, 1), [ax, az] = stepAt(v, seat), to = this.to || stepAt(v, seat, 0.95), e = ease(j);
-    c.x = lerp(ax, to[0] !== undefined ? to[0] : to.x, e); c.z = lerp(az, to[1] !== undefined ? to[1] : to.z, e); c.y = Math.max(G.map.groundY(c.x, c.z), v.y); P.rootPitch = P.rootRoll = 0;
+    c.x = lerp(ax, to[0] !== undefined ? to[0] : to.x, e); c.z = lerp(az, to[1] !== undefined ? to[1] : to.z, e); c.y = Math.max(G.map.groundY(c.x, c.z, v.y), v.y); P.rootPitch = P.rootRoll = 0;
     P.state = 'stand'; P.sitBlend = 0; P.walk = Math.sin(j * Math.PI) * 0.7; P.phase += dt * 8; if (j >= 1) { P.walk = 0; P.sitBlend = 1; return true; } return false;
   }
 }

@@ -72,6 +72,7 @@ import { buildLandMask, Wake } from './water.js';
 import { SkyRide } from './skyride.js';
 import { Ryder } from './ryder.js';
 import { Sea } from './sea.js';
+import { Estates } from './estateraid.js';
 import { Loot } from './loot.js';
 import { Concierge } from './concierge.js';
 import { Weather } from './weather.js';
@@ -192,6 +193,7 @@ async function boot() {
   G.skyride = new SkyRide();             // Captain Ruiz's helicopter: ride in the back
   G.ryder = new Ryder();                 // the Ryder app: a car to wherever you're going
   G.sea = new Sea(R.scene);              // the Keys: Reel Deal (fishing), Doubloon Dive (wrecks)
+  G.estates = new Estates(R.scene);       // the mansions on the bay islands: guards, alarms, safes
   G.loot = new Loot();                   // robbery money: yours once the cops have lost you
   G.concierge = new Concierge();         // the office's Concierge app
   G.admin = new Admin();
@@ -363,7 +365,7 @@ function indoorZone() {
   if (P.interior) return P.interior;                                   // garages, UNDR
   const at = G.homes && G.homes.at;
   if (at) return at.dest.k === 'roof' ? null : at.fl;                    // flats + gyms (the roof is outside)
-  for (const r of G.indoors) if (pc.x > r.x0 && pc.x < r.x1 && pc.z > r.z0 && pc.z < r.z1 && pc.y < r.h) return r;
+  for (const r of G.indoors) if (pc.x > r.x0 && pc.x < r.x1 && pc.z > r.z0 && pc.z < r.z1 && pc.y < r.h && (!r.test || r.test(pc.x, pc.z))) return r;
   return null;
 }
 
@@ -429,6 +431,7 @@ function frame(now) {
     G.aitakedown.update(dt);
     G.port.update(dt);
     G.sea.update(dt);
+    G.estates.update(dt);
     G.loot.update(dt);
     G.islandRaid.update(dt);
     G.secVan.update(dt);

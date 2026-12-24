@@ -1,5 +1,8 @@
 // Turns the map data into geometry. Everything static is merged per 200 m chunk:
 // the whole city renders in ~10-20 draw calls. Also owns the static collision grid.
+import { raisedBridge, buildIsles } from './bridges.js';
+import { deckAt } from './bay.js';
+import { buildEstates, estateGround } from './estates.js';
 import * as THREE from './three.js';
 import { GeoBuilder, F, palm, tree, lamp, NATURE } from './models.js';
 import { MAT } from './render.js';
@@ -262,7 +265,8 @@ export class City {
     for (const p of m.pois) this.poi(p);
     // roads: markings, bridges, furniture
     for (const e of m.edges) this.markings(e);
-    for (const br of m.bridges) this.bridge(br);
+    for (const br of m.bridges) if (br.raised) raisedBridge(this, br); else this.bridge(br);
+    buildEstates(this); buildIsles(this, estateGround);
     buildMetro(this);
     buildAirport(this);
     this.furniture();
@@ -451,8 +455,14 @@ export class City {
     const s0 = A.size + 1.5, s1 = e.len - B.size - 1.5;
     if (s1 - s0 < 4) return;
     const px = -e.dz, pz = e.dx; // perpendicular
-    const y = 0.02;
+    let y = 0.02;
     const line = (off, t0, t1, wdt, col) => {
+      const xa = A.x + e.dx * t0, xc = A.x + e.dx * t1; // up and over a raised bridge: in short pieces that follow the deck
+      if (Math.abs(e.dx) > 0.5 && m.raisedAt((xa + xc) / 2, A.z) || Math.abs(e.dx) > 0.5 && t1 - t0 > 20 && m.raisedAt(A.x + e.dx * e.len / 2, A.z)) {
+        const br = m.raisedAt((xa + xc) / 2, A.z) || m.raisedAt(A.x + e.dx * e.len / 2, A.z), n = Math.max(1, Math.ceil((t1 - t0) / 3)), hw = wdt / 2;
+        for (let i = 0; i < n; i++) { const p = A.x + e.dx * (t0 + (t1 - t0) * i / n), q = A.x + e.dx * (t0 + (t1 - t0) * (i + 1) / n), z = A.z + pz * off, x0 = Math.min(p, q), x1 = Math.max(p, q); if (Math.abs(z - A.z) > 0.01 || off === 0 || Math.abs(off) < 1) this.D((p + q) / 2, z).quad([x0, deckAt(br.br, x0) + 0.02, z + hw], [x1, deckAt(br.br, x1) + 0.02, z + hw], [x1, deckAt(br.br, x1) + 0.02, z - hw], [x0, deckAt(br.br, x0) + 0.02, z - hw], col); }
+        return;
+      }
       const ax = A.x + e.dx * t0 + px * off, az = A.z + e.dz * t0 + pz * off;
       const bx = A.x + e.dx * t1 + px * off, bz = A.z + e.dz * t1 + pz * off;
       const hw = wdt / 2;

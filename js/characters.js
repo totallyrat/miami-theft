@@ -461,6 +461,11 @@ function computeAngles(c, P) {
     if (P.punch > 0) { const k = Math.sin(P.punch * Math.PI); set(3, -1.5 * k, 0, -0.1); set(4, -0.2 * (1 - k), 0, 0); }
     if (P.drill) { set(3, -1.3, 0, -0.1); set(4, -0.3, 0, 0); set(1, -1.2, 0, 0.3); set(2, -0.6, 0, 0); }
     if (P.reach > 0) { const k = Math.sin(P.reach * Math.PI); mixA(1, -1.3, 0, 0.5, k); mixA(2, -0.3, 0, 0, k); } // opening a car door
+    const sn = P.sneak || 0;
+    if (sn > 0.01 && !P.activity) { // crouched: hips down, knees bent, leaning into it, arms in
+      const st = s * 0.42 * w; mixA(5, -1.0 - st, 0, 0.1, sn); mixA(7, -1.0 + st, 0, -0.1, sn); mixA(6, 1.35 + Math.max(0, cph) * 0.45 * w, 0, 0, sn); mixA(8, 1.35 + Math.max(0, -cph) * 0.45 * w, 0, 0, sn);
+      POSE[0] += (0.55 - POSE[0]) * sn; P.rootY = P.rootY * (1 - sn) - 0.29 * sn; if (!(P.aimT > 0.1)) { mixA(1, -0.75 + s * 0.12 * w, 0, 0.2, sn); mixA(2, -1.15, 0, 0, sn); if (!(P.holdT > 0.3)) { mixA(3, -0.75 - s * 0.12 * w, 0, -0.2, sn); mixA(4, -1.15, 0, 0, sn); } }
+    }
     if (P.activity) activityPose(P, set);
   }
   if (sb > 0) {
@@ -542,6 +547,11 @@ function activityPose(P, set) {
       set(3, -2.5 + b * 0.45, 0, -0.18); set(4, -0.5 - Math.max(0, -b) * 0.9, 0, 0);
       set(5, -0.9 - b * 0.5, 0, 0.08); set(6, 1.1 + b * 0.5, 0, 0); set(7, -0.9 - a * 0.5, 0, -0.08); set(8, 1.1 + a * 0.5, 0, 0);
       set(0, -0.08, 0, 0); P.rootPitch = 0.04;
+      break;
+    }
+    case 'vault': { // hands on top, legs swinging over to the side
+      const k = t; set(0, 0.5 - k * 0.3, 0, 0.12); set(1, -0.75 + k * 0.9, 0, 0.3); set(2, -0.2, 0, 0); set(3, -0.75 + k * 0.4, 0, -0.35); set(4, -0.3, 0, 0);
+      set(5, -1.35 + k * 0.5, 0, 0.55 * (1 - k)); set(6, 1.1 - k * 0.5, 0, 0); set(7, -1.15 + k * 0.2, 0, 0.35 * (1 - k)); set(8, 1.35 - k * 0.7, 0, 0); P.rootRoll = -0.22 * Math.sin(k * Math.PI); P.rootY = -0.35 * (1 - k);
       break;
     }
     case 'kneel': set(5, -1.5, 0, 0.1); set(6, 1.55, 0, 0); set(7, -0.2, 0, -0.1); set(8, 1.45, 0, 0); P.rootY = -0.42; set(1, -0.9, 0, 0.15); set(2, -0.8, 0, 0); set(3, -0.9, 0, -0.15); set(4, -0.8 + s(t * 13) * 0.06, 0, 0); set(0, 0.35, 0, 0); break;
@@ -633,8 +643,9 @@ export class Character {
     // gravity / ground
     this.vy -= 24 * dt;
     let ny = this.y + this.vy * dt;
-    let gy = map.groundY(nx, nz);
+    let gy = map.groundY(nx, nz, this.y);
     let water = gy < -1, swimY = -1.3;
+    if (water && map.pools.length) { const pl = map.poolAt(nx, nz); if (pl) swimY = pl.y - 0.12; } // a garden pool
     // upper floors of apartment towers, gyms, rooftops (+ the rooftop pools)
     const fr = this.floorRef;
     if (fr) { if (fr.swim) { water = true; swimY = fr.y; } else { gy = fr.y; water = false; } }

@@ -10,6 +10,7 @@ import { MAT, U } from './render.js';
 import { car, hasCar, carSize, carBody, carGlass, carLod, carMid, doorGeo, steerGeo } from './cars.js';
 import { sit, straddle, standAt, seatInfo, doorMatrix } from './seating.js';
 import { WORLD } from './map.js';
+import { deckAt } from './bay.js';
 
 const C = (h) => h;
 const CAR_COLS = [0xd62828, 0xf77f00, 0xfcbf49, 0x2a9d8f, 0x264653, 0xe9edf2, 0x1d1d1f, 0x8d99ae, 0x3a86ff, 0xff006e, 0x8338ec, 0x06d6a0, 0xb5838d, 0x6d6875, 0xa3c4f3];
@@ -239,7 +240,7 @@ export class Vehicle {
     // integrate position
     let nx = this.x + this.vx * dt, nz = this.z + this.vz * dt;
     // ground + ramps + water
-    const gy = G.map.groundY(nx, nz);
+    const gy = G.map.groundY(nx, nz, this.y);
     this.vy -= 22 * dt;
     let ny = this.y + this.vy * dt;
     if (gy < -1) { // over water
@@ -248,7 +249,8 @@ export class Vehicle {
     } else if (ny <= gy + 0.02) {
       if (!this.grounded && this.vy < -6) { this.damage(Math.max(0, -this.vy - 8) * 30, null); bus.emit('land', this, -this.vy); }
       // ramps launch: keep vertical speed from the slope (curbs just snap)
-      const onRamp = G.map.rampAt(nx, nz);
+      const up = G.map.raisedAt(nx, nz), onRamp = G.map.rampAt(nx, nz) || (up && this.kind !== 'boat' && Math.abs(vF) > 27 && up.br.style === 'deco');
+      this.slope = up ? -Math.atan((deckAt(up.br, nx + 1.5) - deckAt(up.br, nx - 1.5)) / 3 * nfx) : 0; // nose up going up the bridge
       const slopeVy = onRamp ? (gy - this.y) / Math.max(dt, 1e-3) : 0;
       ny = gy; this.vy = Math.max(0, Math.min(slopeVy, 14)); this.grounded = true;
     } else {
@@ -287,10 +289,10 @@ export class Vehicle {
       this.updateWheelie(dt, thr, vF);
       const lean = clamp(-this.yawRate * Math.abs(vF) * 0.075, -0.75, 0.75);
       this.roll = this.fallen > 0 ? smooth(this.roll, 1.45 * Math.sign(this.roll || 1), 6, dt) : smooth(this.roll, lean, 8, dt);
-      if (this.fallen > 0 && this.driver === null && Math.abs(vF) < 0.5) {} // stays down until picked up
+      this.pitch = smooth(this.pitch, this.slope || 0, 9, dt);
     } else {
       const rk = this.kind === 'car' ? this.spec.rollMul : 1;
-      this.pitch = smooth(this.pitch, clamp(-accel * 0.0055, -0.075, 0.075), 5, dt);
+      this.pitch = smooth(this.pitch, clamp(-accel * 0.0055, -0.075, 0.075) + (this.slope || 0), this.slope ? 9 : 5, dt);
       this.roll = smooth(this.roll, clamp(this.yawRate * vF * 0.011 * rk, -0.09 * rk, 0.09 * rk), 4.5, dt);
       if (!this.grounded) this.pitch = smooth(this.pitch, clamp(-this.vy * 0.03, -0.35, 0.35), 3, dt);
     }
@@ -536,7 +538,7 @@ export class Vehicle {
       if (!this.grounded) {
         this.vel.y -= 16 * dt; this.x += this.vel.x * dt; this.y += this.vel.y * dt; this.z += this.vel.z * dt;
         this.roll += dt * 1.4; this.pitch = Math.min(1.2, this.pitch + dt * 0.7);
-        const gy = Math.max(-1.6, G.map.groundY(this.x, this.z));
+        const gy = Math.max(-1.6, G.map.groundY(this.x, this.z, this.y));
         if (this.y <= gy) { this.y = gy; this.grounded = true; this.vel.set(0, 0, 0); if (G.weapons) G.weapons.explode(this.x, this.y + 1, this.z, 10, 160, null); }
       }
       this.fireT += dt;
@@ -571,7 +573,7 @@ export class Vehicle {
     for (const [s, part] of [[1, 'wingL'], [-1, 'wingR']]) if (this.parts[part]) { pts.push([s * a.span * 0.46, a.wy, 0.2, part]); pts.push([s * a.span * 0.25, a.wy, 0.2, part]); }
     for (const [lx, ly, lz, part] of pts) {
       const px = this.x + _lf.x * lx + _upv.x * ly + _fw.x * lz, py = this.y + _lf.y * lx + _upv.y * ly + _fw.y * lz, pz = this.z + _lf.z * lx + _upv.z * ly + _fw.z * lz;
-      if (py < G.map.groundY(px, pz) + 0.3 && part && !this.grounded && V > 12) { this.breakPart(part, V); continue; } // wingtip into the ground
+      if (py < G.map.groundY(px, pz, py) + 0.3 && part && !this.grounded && V > 12) { this.breakPart(part, V); continue; } // wingtip into the ground
       if (!G.city.collideCircle(px, pz, part ? 0.5 : this.circR, py - 0.5, _col)) continue;
       const vn = -(this.vel.x * _col.nx + this.vel.z * _col.nz);
       if (part) { if (V > 5) this.breakPart(part, V); continue; }
@@ -587,7 +589,7 @@ export class Vehicle {
     if (this.destroyed) return;
     this.destroyed = true; this.health = 0; this.fireT = 0; this.thr = 0;
     this.paint.setRGB(0.12, 0.11, 0.1);
-    const gy = G.map.groundY(this.x, this.z);
+    const gy = G.map.groundY(this.x, this.z, this.y);
     this.grounded = this.y <= Math.max(gy, -1.2) + 1;
     if (this.vel) { if (water) this.vel.multiplyScalar(0.2); if (this.grounded) this.vel.set(0, 0, 0); }
     if (water) bus.emit('splash', this);
@@ -769,7 +771,7 @@ export class Vehicle {
   }
   // what the skids come down on under you: a roof just below, the ground, or the water's surface
   flyFloor() {
-    const gy = G.map.groundY(this.x, this.z);
+    const gy = G.map.groundY(this.x, this.z, this.y);
     const roof = G.city.topAt(this.x, this.z, 1.1, this.y + 0.9);
     return Math.max(gy < -1 ? -0.25 : gy, roof);
   }
@@ -1361,7 +1363,7 @@ export class Vehicles {
       d.vy -= 18 * dt; d.x += d.vx * dt; d.y += d.vy * dt; d.z += d.vz * dt;
       const wl = d.w.length();
       if (wl > 1e-3) d.q.multiply(_dq.setFromAxisAngle(_dax.copy(d.w).multiplyScalar(1 / wl), wl * dt));
-      const gy = Math.max(G.map.groundY(d.x, d.z), -2);
+      const gy = Math.max(G.map.groundY(d.x, d.z, d.y), -2);
       if (d.y < gy + 0.25) {
         d.y = gy + 0.25;
         if (d.vy < -2) { d.vy *= -0.35; bus.emit('sound', 'crash', d.x, d.z); } else d.vy = 0;
@@ -1474,7 +1476,7 @@ export class SkidMarks {
     this.head = (this.head + 1) % SKID_MAX; this.n = Math.min(this.n + 1, SKID_MAX); this.dirty = true;
   }
   add(v, x1, z1, x2, z2, vy) {
-    const y = Math.max(G.map.groundY(x1, z1), vy) + 0.02;
+    const y = Math.max(G.map.groundY(x1, z1, vy), vy) + 0.02;
     const L = v.skidLast;
     if (L) { this.quad(L[0], L[1], x1, z1, y); this.quad(L[2], L[3], x2, z2, y); }
     v.skidLast = [x1, z1, x2, z2];

@@ -27,7 +27,7 @@ export class Loot {
   update(dt) {
     if (!this.held) return;
     if (this.t > 0) { this.t -= dt; return; }
-    if (G.police.stars > 0 || G.player.state !== 'alive') return;
+    if (G.police.stars > 0 || G.player.state !== 'alive' || (G.estates && G.estates.inside)) return; // (still on their property)
     const n = this.held; this.held = 0;
     G.save.addMoney(n); G.ui.moneyPop(n); bus.emit('sound', 'cash');
     if (G.qb && G.qb.log) G.qb.log(n, 'Cash', 'Clean getaway', 'in');

@@ -58,6 +58,7 @@ export class Doors {
     this.place(d); this.list.push(d);
     return d;
   }
+  remove(d) { const i = this.list.indexOf(d); if (i < 0) return; this.list.splice(i, 1); for (const l of d.leaves) this.scene.remove(l.m); for (const c of d.cols) G.city.removeCollider(c); }
   place(d) {
     const e = d.k * d.k * (3 - 2 * d.k);
     if (d.swing) for (const l of d.leaves) { // hinged at its outer edge; way 1 = out to the street, -1 = into the room
@@ -82,7 +83,7 @@ export class Doors {
       if (d.friend) return d.friend();
       return false;
     }
-    if (lock) return folk(d, d.cops ? 1.6 : 0.9).some((c) => !c.dead && !c.vehicle && (d.k > 0.1 || (d.cops && (c.isCop || (c.x - d.x) * d.fx + (c.z - d.z) * d.fz < 0)))); // (the police have a key, and nobody gets locked in)
+    if (lock) return folk(d, d.cops ? 1.6 : 0.9).some((c) => !c.dead && !c.vehicle && (d.k > 0.1 || (d.cops && (c.isCop || c.estate || (c.x - d.x) * d.fx + (c.z - d.z) * d.fz < 0)))); // (the police have a key, and nobody gets locked in)
     for (const c of folk(d, d.npcR || d.reach * 0.8)) if (!c.dead && !c.vehicle && Math.abs(c.y - d.y) < 2) return true;
     if (G.net && G.net.connected) for (const r of G.net.remotes.values()) if (!r.char.hidden && Math.hypot(r.char.x - d.x, r.char.z - d.z) < d.reach) return true;
     return false;

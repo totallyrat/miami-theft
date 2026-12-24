@@ -111,7 +111,7 @@ export class Ride {
       this.cur = null;
       P.endDriveBy();
       c.pose.state = 'stand'; c.pose.sitBlend = 0; c.pose.rootPitch = 0; c.pose.rootRoll = 0;
-      c.x = dx; c.z = dz; c.y = Math.max(0, G.map.groundY(dx, dz)); c.vx = v.vx * 0.3; c.vz = v.vz * 0.3;
+      c.x = dx; c.z = dz; c.y = Math.max(0, G.map.groundY(dx, dz, v.y)); c.vx = v.vx * 0.3; c.vz = v.vz * 0.3;
       if (v.kind === 'car') G.vehicles.door(v, 0, 0.25, R.seat);
       if (Math.hypot(v.vx, v.vz) > 9) { c.knock(v.vx * 0.6, v.vz * 0.6, 1.2); P.hurt(Math.min(35, Math.hypot(v.vx, v.vz) * 1.2), null); }
     }

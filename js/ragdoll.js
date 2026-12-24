@@ -218,7 +218,7 @@ function stick(p, a, b, L, k) {
 function groundAt(c, x, z) {
   const fr = c.floorRef;
   if (fr && !fr.swim && x > fr.x0 - 1 && x < fr.x1 + 1 && z > fr.z0 - 1 && z < fr.z1 + 1) return fr.y;
-  const g = G.map.groundY(x, z);
+  const g = G.map.groundY(x, z, c.rag && c.rag.p ? c.rag.p[1] + 0.4 : c.y);
   return g < -1 ? g : g + (c.rag ? c.rag.gOff || 0 : 0);
 }
 void clamp;
