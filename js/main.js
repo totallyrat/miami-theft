@@ -45,7 +45,7 @@ import { Airport } from './airport.js';
 import { Airfields } from './airfields.js';
 import { Takedown } from './takedown.js';
 import { Traffic } from './mia.js';
-import { Terminal } from './terminalin.js';
+import { Terminal } from './terminallive.js';
 import { AutoShops } from './autoshop.js';
 import { Races } from './races.js';
 import { Groups } from './groups.js';

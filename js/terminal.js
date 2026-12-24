@@ -63,7 +63,7 @@ export function terminal(city, refs) {
   const ramp = (x0, z0, x1, z1, ax, y0, y1) => city.map.plats.add({ x0, z0, x1, z1, ax, y0, y1 }), both = (fn) => { fn((x) => x, 1); fn(mir, -1); }, span = (a, b) => (a < b ? [a, b] : [b, a]);
   // ================================================================ ground
   const g = (x0, z0, x1, z1, y, c, f) => city.groundRect(x0, z0, x1, z1, y, c, f);
-  g(HX0, ZN, HX1, ZS, 0.04, 0xece4d7, F.STONE); g(T.x0, ZN, HX0, ZW, 0.04, 0xe6ddd0, F.STONE); g(HX1, ZN, T.x1, ZW, 0.04, 0xe6ddd0, F.STONE);
+  g(HX0, ZN, HX1, ZS, 0.04, 0xd3c4ab, F.STONE); g(T.x0, ZN, HX0, ZW, 0.04, 0xc7b89f, F.STONE); g(HX1, ZN, T.x1, ZW, 0.04, 0xb98d5e, F.WOOD);
   g(HX0, ZS, HX1, -999.5, 0.05, 0xcfc8bb, F.STONE); g(T.x0 - 0.5, ZW, HX0, -999.5, 0.045, 0xd8cfc1, F.STONE); g(HX1, ZW, T.x1 + 0.5, -999.5, 0.045, 0xd8cfc1, F.STONE);
   shell(city); walls(city, R, wall); floors(city, { wall, plat, ramp, both, span }); wings(city, R, wall, both, span); bridges(city, wall, plat, ramp); link(city, R, wall, plat); gardens(city, wall, both); avenue(city);
   // light: two rows of lamps on each floor
@@ -189,7 +189,7 @@ function link(city, R, wall, plat) {
 
 // ---------------------------------------------------------------- the gardens in front of the wings, and the letters
 const LET = { M: [[0, 0, 0.24, 1], [0.76, 0, 1, 1], ['/', 0.18, 1, 0.42, 1, 0.38, 0.36, 0.6, 0.36], ['/', 0.58, 1, 0.82, 1, 0.4, 0.36, 0.62, 0.36]], I: [[0.36, 0, 0.64, 1]], A: [['/', 0.36, 1, 0.62, 1, 0, 0, 0.26, 0], ['/', 0.38, 1, 0.64, 1, 0.74, 0, 1, 0], [0.24, 0.24, 0.76, 0.42]] };
-function letter(b, ch, x, y, z, w, h, d, face, side) { for (const q of LET[ch]) { if (q[0] === '/') { const [, a, ya, c, yc, e, ye, f, yf] = q, P = (u, v, k) => [x + u * w, y + v * h, z + k]; b.hexa([P(e, ye, d), P(f, yf, d), P(f, yf, 0), P(e, ye, 0), P(a, ya, d), P(c, yc, d), P(c, yc, 0), P(a, ya, 0)], side); b.quad(P(e, ye, d + 0.02), P(f, yf, d + 0.02), P(c, yc, d + 0.02), P(a, ya, d + 0.02), face, F.EMIT); } else { const [a, c, e, f] = q; b.boxMM(x + a * w, y + c * h, z, x + e * w, y + f * h, z + d, side); b.quad([x + a * w, y + c * h, z + d + 0.02], [x + e * w, y + c * h, z + d + 0.02], [x + e * w, y + f * h, z + d + 0.02], [x + a * w, y + f * h, z + d + 0.02], face, F.EMIT); } } }
+export function letter(b, ch, x, y, z, w, h, d, face, side) { for (const q of LET[ch]) { if (q[0] === '/') { const [, a, ya, c, yc, e, ye, f, yf] = q, P = (u, v, k) => [x + u * w, y + v * h, z + k]; b.hexa([P(e, ye, 0), P(f, yf, 0), P(f, yf, d), P(e, ye, d), P(a, ya, 0), P(c, yc, 0), P(c, yc, d), P(a, ya, d)], side); b.quad(P(e, ye, d + 0.02), P(f, yf, d + 0.02), P(c, yc, d + 0.02), P(a, ya, d + 0.02), face, F.EMIT); } else { const [a, c, e, f] = q; b.boxMM(x + a * w, y + c * h, z, x + e * w, y + f * h, z + d, side); b.quad([x + a * w, y + c * h, z + d + 0.02], [x + e * w, y + c * h, z + d + 0.02], [x + e * w, y + f * h, z + d + 0.02], [x + a * w, y + f * h, z + d + 0.02], face, F.EMIT); } } }
 function gardens(city, wall, both) {
   both((m, s) => {
     const X = (a, c) => (s > 0 ? [a, c] : [m(c), m(a)]), zb0 = -1016.5, B = city.B(m(-852), -1010), D = city.D(m(-852), -1010);

@@ -398,7 +398,7 @@ export class Metro {
     pc.x = c.x; pc.z = c.z; pc.y = PLAT_Y + 0.02; pc.vx = pc.vz = pc.vy = 0; pc.hidden = false;
     pc.yaw = Math.atan2(-c.dz * t.d, c.dx * t.d); // facing away from the train
     P.camYaw = pc.yaw; P.camPitch = 0.25;
-    G.ui.toast(`🚇 ${stationName(s.name)}. The lift down to the street is by the glass bridge.`);
+    G.ui.toast(s.name === 'MIA AIRPORT' ? '🚇 MIA Airport. Walk off the end of the platform, straight into the terminal' : `🚇 ${stationName(s.name)}. The lift down to the street is by the glass bridge.`);
   }
   // off the train without a stop (wasted, respawned, warped somewhere)
   leave() {
