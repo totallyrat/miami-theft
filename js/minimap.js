@@ -136,6 +136,7 @@ export class Minimap {
       rect(A.taxiway, '#4a4d55');
       for (const lx of A.links) rect({ x0: lx - 11, z0: A.runways[1].z - 29, x1: lx + 11, z1: A.taxiway.z1 }, '#4a4d55');
       for (const r of A.runways) rect({ x0: r.x0, z0: r.z - r.w / 2, x1: r.x1, z1: r.z + r.w / 2 }, '#9aa0aa');
+      { const N = A.north; for (const lx of [-1640, -440]) rect({ x0: lx - 13, x1: lx + 13, z0: N.runway.z, z1: -1583 }, '#4a4d55'); rect(N.cargoApron, '#565961'); rect(N.apron, '#5d6068'); rect(N.twyS, '#4a4d55'); rect(N.twyN, '#4a4d55'); rect({ x0: N.runway.x0, x1: N.runway.x1, z0: N.runway.z - 25, z1: N.runway.z + 25 }, '#9aa0aa'); rect(N.concourse, '#7d8796'); rect(N.cargo, '#6f7884'); rect({ x0: N.tower[0] - 15, x1: N.tower[0] + 15, z0: N.tower[1] - 11, z1: N.tower[1] + 11 }, '#7d8796'); }
       rect(A.terminal, '#7d8796');
       for (const h of A.hangars) rect({ x0: h.x - h.w / 2, z0: h.z - h.d / 2, x1: h.x + h.w / 2, z1: h.z + h.d / 2 }, '#6f7884');
       x.strokeStyle = '#c9ced6'; x.lineWidth = Math.max(1, S * 1.5); x.setLineDash([4, 3]);

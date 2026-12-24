@@ -278,35 +278,32 @@ const PLANES = {
     b.box(0, 5.6, -8.6, 0.12, 0.12, 0.3, 0xff2020, F.EMIT);
     gear(b, 1.4, 0.4, 0.38, 1.2, 0.25); gear(b, -1.4, 0.4, 0.38, 1.2, 0.25); gear(b, 0, 5.2, 0.3, 1.25, 0.18);
   },
-  airliner(b) {
-    // round-ish fuselage: octagonal hull lofted along z
-    const R = 2.0, yc = 3.6, L0 = -17, L1 = 16;
-    const ring = (z, r, y) => { const p = []; for (let i = 0; i < 10; i++) { const a = i / 10 * Math.PI * 2; p.push([Math.cos(a) * r, y + Math.sin(a) * r * 1.05, z]); } return p; };
-    const secs = [[L0 - 4, 0.35, yc + 1.2], [L0, 1.4, yc + 0.5], [L0 + 4, R, yc], [L1 - 3, R, yc], [L1, 1.5, yc - 0.15], [L1 + 2.2, 0.35, yc - 0.4]];
-    for (let i = 0; i < secs.length - 1; i++) {
-      const A = ring(...secs[i]), B = ring(...secs[i + 1]);
-      for (let k = 0; k < 10; k++) { const k2 = (k + 1) % 10; b.quad(A[k], A[k2], B[k2], B[k], W_); }
-    }
-    { const A = ring(...secs[0]), E = ring(...secs[secs.length - 1]); for (let k = 1; k < 9; k++) { b.tri(A[0], A[k + 1], A[k], W_); b.tri(E[0], E[k], E[k + 1], W_); } }
-    // windows + cheat line + cockpit
+  airliner(b) { // a twin-jet: 38 m long, 34 m across, real rows of little windows, winglets, big engines
+    const S = [[-21, 0.22, 4.55, 5.05], [-18.5, 0.85, 3.7, 5.5], [-15, 1.5, 2.55, 5.68], [-10.5, 2.0, 1.62, 5.72], [11.5, 2.0, 1.55, 5.72], [14.2, 1.86, 1.66, 5.5], [16.1, 1.45, 1.95, 4.95], [17.4, 0.9, 2.35, 4.25], [18.3, 0.25, 2.85, 3.45]], E = 0.98;
+    KIT.loft(b, S, W_, 255, E, 24);
+    KIT.onSide(b, S, E, -10.4, 13.6, 2.05, 2.75, 0xffffff, F.PAINT); KIT.onSide(b, S, E, -13.6, 14.3, 2.85, 2.95, 0x20262e);
+    for (let z = -13.2; z < 12.6; z += 1.02) KIT.onSide(b, S, E, z, z + 0.42, 3.92, 4.4, GLASS, F.EMIT, 0.02);
+    for (const z of [13.2, -14.6]) { KIT.onSide(b, S, E, z, z + 0.95, 2.95, 4.75, 0xd5d9dd, F.METAL, 0.025); KIT.onSide(b, S, E, z + 0.32, z + 0.62, 4.0, 4.4, GLASS, 255, 0.04); }
+    for (const z of [-0.6, 0.6]) KIT.onSide(b, S, E, z, z + 0.7, 3.3, 4.6, 0xe2e5e8, F.METAL, 0.012);
+    KIT.onSide(b, S, E, 15.0, 15.9, 4.05, 4.72, GLASS, 255, 0.03, 0.1); KIT.onSide(b, S, E, 16.0, 16.75, 3.98, 4.5, GLASS, 255, 0.03, 0.12);
+    b.hexa([[-0.8, 4.05, 16.55], [0.8, 4.05, 16.55], [0.55, 3.9, 17.25], [-0.55, 3.9, 17.25], [-0.85, 4.72, 15.95], [0.85, 4.72, 15.95], [0.6, 4.22, 16.95], [-0.6, 4.22, 16.95]], GLASS);
+    b.boxMM(-1.7, 1.25, -3.6, 1.7, 2.2, 4.4, 0xdfe2e5, 255, { bottom: true });                    // the fairing under the wing
+    wing(b, 0.6, 2.05, 34, 7.0, 1.7, 7.0, 0xdcdfe3, F.METAL, 0.45, 1.5, true);
     for (const s of [1, -1]) {
-      const x = s * (R + 0.02);
-      const q = (z0, z1, ya, yb, col, fl = 255) => s > 0 ? b.quad([x, ya, z1], [x, ya, z0], [x, yb, z0], [x, yb, z1], col, fl) : b.quad([x, ya, z0], [x, ya, z1], [x, yb, z1], [x, yb, z0], col, fl);
-      q(L0 + 4, L1 - 3, yc + 0.25, yc + 0.75, 0xffffff, F.PAINT);
-      for (let z = L0 + 5; z < L1 - 4; z += 2.2) q(z, z + 1.3, yc + 0.9, yc + 1.35, GLASS, F.EMIT);
-      q(L1 - 5.5, L1 - 4.4, yc - 0.9, yc + 1.2, 0xd8d8d8, F.METAL); // door
+      const w = side(b, s), x = s * 6.1, T = (z, r) => [z, r];
+      const rings = [T(-2.6, 0.72), T(-1.2, 1.05), T(1.6, 1.28), T(3.0, 1.22), T(3.35, 1.1)]; // the engine: a cowl that swells and tucks in
+      for (let i = 0; i < rings.length - 1; i++) { const [za, ra] = rings[i], [zb, rb] = rings[i + 1]; w.cyl(x, 1.55, za, ra, zb - za, 18, i === 2 ? 0xffffff : 0xe4e7ea, i === 2 ? F.PAINT : F.METAL, 'z', rb); }
+      w.cyl(x, 1.55, 3.36, 1.02, 0.03, 18, 0x14161a, 255, 'z'); w.cyl(x, 1.55, 3.38, 0.3, 0.12, 12, 0xc8ccd2, F.METAL, 'z', 0.05); w.cyl(x, 1.55, -3.4, 0.35, 0.9, 12, 0x55595e, F.METAL, 'z', 0.6);
+      w.hexa([[x - 0.18, 2.4, -1.8], [x + 0.18, 2.4, -1.8], [x + 0.18, 2.6, 2.2], [x - 0.18, 2.6, 2.2], [x - 0.18, 2.95, -2.6], [x + 0.18, 2.95, -2.6], [x + 0.18, 2.85, 1.4], [x - 0.18, 2.85, 1.4]], 0xdcdfe3, F.METAL);
+      w.hexa([[s * 16.9 - 0.08, 3.6, -7.3], [s * 16.9 + 0.08, 3.6, -7.3], [s * 16.9 + 0.08, 3.6, -5.7], [s * 16.9 - 0.08, 3.6, -5.7], [s * 17.35 - 0.05, 5.6, -8.3], [s * 17.35 + 0.05, 5.6, -8.3], [s * 17.35 + 0.05, 5.6, -7.5], [s * 17.35 - 0.05, 5.6, -7.5]], 0xffffff, F.PAINT); // winglet
+      w.box(s * 16.75, 3.72, -5.65, 0.3, 0.2, 0.25, s > 0 ? 0xff2020 : 0x20ff40, F.EMIT); w.box(s * 2.5, 2.1, 4.12, 0.5, 0.3, 0.08, 0xfff8e0, F.EMIT);
     }
-    b.hexa([[-1.0, yc + 0.6, L1 - 0.2], [1.0, yc + 0.6, L1 - 0.2], [0.6, yc + 0.6, L1 + 1.0], [-0.6, yc + 0.6, L1 + 1.0], [-1.1, yc + 1.4, L1 - 0.6], [1.1, yc + 1.4, L1 - 0.6], [0.6, yc + 0.95, L1 + 0.8], [-0.6, yc + 0.95, L1 + 0.8]], GLASS);
-    wing(b, 0, 2.4, 34, 7.0, 2.0, 7.5, 0xdcdfe3, F.METAL, 0.45, 1.4, true);
-    for (const s of [1, -1]) {
-      const w = side(b, s);
-      w.cyl(s * 6.2, 1.6, -0.6, 1.25, 4.2, 12, 0xc8ccd2, F.METAL, 'z'); w.cyl(s * 6.2, 1.6, 3.58, 1.0, 0.04, 12, 0x2a2a2a, 255, 'z');
-      w.box(s * 6.2, 2.4, 0.6, 0.35, 0.6, 3.0, 0xdcdfe3, F.METAL);
-      w.box(s * 16.8, 3.85, -7.6, 0.25, 0.25, 0.4, s > 0 ? 0xff2020 : 0x20ff40, F.EMIT);
-    }
-    finV(b, L0 - 4, L0 + 2, yc + 1.0, 7.5, 4.5, W_, F.PAINT, 0.22);
-    wing(b, L0 - 2, yc + 0.8, 12, 3.6, 1.4, 3.2, 0xdcdfe3, F.METAL, 0.18, 0.5);
-    gear(b, 3.0, -1.0, 0.65, 2.4, 0.5); gear(b, -3.0, -1.0, 0.65, 2.4, 0.5); gear(b, 0, L1 - 2, 0.45, 2.2, 0.35);
+    finV(b, -20.4, -14.4, 5.3, 7.2, 3.8, 0xffffff, F.PAINT, 0.24);
+    for (const s of [1, -1]) { const x = s * 0.27, P = (cy, cz, r, c) => { for (let k = 0; k < 14; k++) { const a = k / 14 * Math.PI * 2, e = (k + 1) / 14 * Math.PI * 2, A = [x, cy, cz], B = [x, cy + Math.sin(a) * r, cz + Math.cos(a) * r], C = [x, cy + Math.sin(e) * r, cz + Math.cos(e) * r]; if (s > 0) b.tri(A, C, B, c); else b.tri(A, B, C, c); } }; P(8.2, -18.6, 1.25, 0xffffff); }
+    for (const s of [1, -1]) { const x = s * 0.3, y = 8.2, z = -18.6; const Q = [[x, y - 0.5, z - 0.8], [x, y - 0.1, z + 0.85], [x, y + 0.25, z + 0.85], [x, y + 0.6, z - 0.8]]; b.quad(...(s > 0 ? Q.slice().reverse() : Q), 0xffffff, F.PAINT); }
+    wing(b, -17.2, 4.7, 12.4, 3.6, 1.3, 3.2, 0xdcdfe3, F.METAL, 0.2, 0.7);
+    b.box(0, 5.75, 2, 0.24, 0.16, 0.5, 0xff2020, F.EMIT); b.box(0, 5.0, -21.05, 0.2, 0.2, 0.12, 0xffffff, F.EMIT);
+    for (const q of [0.35, -0.35]) { gear(b, 3.0 + q, -1.6, 0.62, 2.3, 0.34); gear(b, -3.0 + q, -1.6, 0.62, 2.3, 0.34); } gear(b, 0.2, 13.4, 0.42, 1.9, 0.22); gear(b, -0.2, 13.4, 0.42, 1.9, 0.22);
   },
   prop(b) {
     b.box(0, -1.0, 0, 0.16, 2.0, 0.05, 0x2a2a2a);
@@ -426,6 +423,8 @@ const GEO = {};
 const BIKE_INFO = {};
 // plane wings + landing gear (drawn separately: wings break off, gear retracts)
 const PLANEPARTS = {};
+// a whole plane in one piece, wheels down (scenery: mia.js)
+export function planeWhole(name) { const b = new GeoBuilder(); PLANES[name](b); return b.build(); }
 export function planeParts(name) { if (!PLANEPARTS[name]) vehicleGeo(name); return PLANEPARTS[name]; }
 
 // wheels that spin + steer: [{key, pivot:[x,y,z], front, left, r, geo}] for imported (wheel* parts) and procedural cars

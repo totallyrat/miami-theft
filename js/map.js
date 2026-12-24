@@ -3,7 +3,7 @@
 import { ISLES as BAY_ISLES, isleAt, BAY_ROADS, RAISED, raisedAt, DECK, ESTATES, MARINAS, onPier } from './bay.js';
 import { Rng } from './game.js';
 
-export const WORLD = { minX: -2900, maxX: 1180, minZ: -1760, maxZ: 4800 }; // (south of z 2200: the Keys)
+export const WORLD = { minX: -2900, maxX: 1180, minZ: -2310, maxZ: 4800 }; // (south of z 2200: the Keys)
 // Outside the city: the Everglades to the west and South Dade to the south. Grass, cypress, swamp ponds and two
 // highways (the Tamiami Trail ends at a ROAD CLOSED barrier; the Dixie Highway runs on into the Keys), plus the two
 // Underground Bases.
@@ -147,14 +147,21 @@ export const RAIL = {
 };
 
 export const AIRPORT = {
-  land: { x0: -1740, z0: -1720, x1: -320, z1: -900 },
+  land: { x0: -1740, z0: -2270, x1: -320, z1: -900 },
   fenceZ: -1066,
-  terminal: { x0: -860, x1: -560, z0: -1062, z1: -1000 },
+  terminal: { x0: -905, x1: -515, z0: -1062, z1: -1000 },
   gates: [{ id: 'west', x: -930, z: -1066 }, { id: 'east', x: -490, z: -1066 }],
   apron: { x0: -1700, x1: -350, z0: -1200, z1: -1066 },
   taxiway: { x0: -1690, x1: -390, z0: -1240, z1: -1214 },
   runways: [{ name: '09/27', x0: -1680, x1: -380, z: -1300, w: 46 }, { name: '08/26', x0: -1600, x1: -450, z: -1560, w: 46 }],
   links: [-1640, -1000, -440],                   // N-S taxiways joining the runways
+  // the north field (mia.js): the long third runway, two more taxiways, Concourse N with 26 gates, cargo, the new tower
+  north: {
+    runway: { name: '10/28', x0: -1650, x1: -430, z: -2110, w: 50 }, twyS: { x0: -1653, x1: -427, z0: -1663, z1: -1637 }, twyN: { x0: -1653, x1: -427, z0: -2043, z1: -2017 },
+    apron: { x0: -1365, x1: -590, z0: -1995, z1: -1663 }, cargoApron: { x0: -1625, x1: -1365, z0: -1995, z1: -1663 }, concourse: { x0: -1300, x1: -640, z0: -1845, z1: -1805 },
+    gates: 13, gate0: -1270, gateStep: 50, standN: -1870, standS: -1780, laneN: -1927, laneNin: -1967, laneS: -1723, laneSin: -1685, in: -610, out: -1345,
+    cargo: { x0: -1605, x1: -1405, z0: -1850, z1: -1795, door: [-1470, -1794], stand: [-1500, -1745] }, tower: [-545, -1830], fire: [-505, -1745],
+  },
   hangars: [
     { id: 'h1', name: 'Hangar 1 (small)', price: 150000, plane: 'cessna', x: -1640, z: -1105, w: 30, d: 26 },
     { id: 'h2', name: 'Hangar 2 (small)', price: 220000, plane: 'cessna', x: -1590, z: -1105, w: 30, d: 26 },
@@ -238,7 +245,7 @@ const LAND = [
   { name: 'beach', x0: 660, z0: -900, x1: 1120, z1: 900 },
   { name: 'port', x0: 250, z0: 262, x1: 560, z1: 470 },
   { name: 'fuera', x0: -1740, z0: -600, x1: -1200, z1: 600 },
-  { name: 'airport', x0: -1740, z0: -1720, x1: -320, z1: -900 },
+  { name: 'airport', x0: -1740, z0: -2270, x1: -320, z1: -900 },
 ];
 // the bay islands as they used to be: the city still rolls its dice over these (so not one building moves), then
 // throws the result away. The real ones are in bay.js.

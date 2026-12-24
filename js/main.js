@@ -43,6 +43,7 @@ import { Ragdolls } from './ragdoll.js';
 import { Metro } from './metro.js';
 import { Airport } from './airport.js';
 import { Airfields } from './airfields.js';
+import { Traffic } from './mia.js';
 import { AutoShops } from './autoshop.js';
 import { Races } from './races.js';
 import { Groups } from './groups.js';
@@ -174,6 +175,7 @@ async function boot() {
   G.metro = new Metro(R.scene);
   G.airport = new Airport(R.scene);
   G.airfields = new Airfields(R.scene);
+  G.skies = new Traffic(R.scene);
   G.autoshops = new AutoShops();
   G.races = new Races(R.scene);
   G.groups = new Groups();
@@ -415,7 +417,7 @@ function frame(now) {
     G.vehicles.update(dt);
     G.decks.carry(dt);
     G.metro.update(dt);
-    G.airport.update(dt); G.airfields.update(dt);
+    G.airport.update(dt); G.airfields.update(dt); G.skies.update(dt);
     G.races.update(dt);
     G.groups.update(dt);
     G.airRaces.update(dt);

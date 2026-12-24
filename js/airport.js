@@ -8,12 +8,12 @@ import { F, GeoBuilder } from './models.js';
 import { AIRPORT, WHANGAR } from './map.js';
 import { MAT } from './render.js';
 import { text, textPx, buildArch, buildPlaza } from './archi.js';
+import { GATE_X, buildNorth, terminalFlair } from './mia.js';
 
 const A = AIRPORT, T = A.terminal, FZ = A.fenceZ;
 const GRASS = 0x6f9a4e, APRON = 0xaaa79f, TWY = 0x43464b, RWY = 0x35383d, YEL = 0xf2c230, WHITE = 0xf0f0ea;
 const Y_GRASS = 0.02, Y_APRON = 0.05, Y_TWY = 0.08, Y_RWY = 0.11, Y_MARK = 0.14;
 const TH = 14;                // terminal wall height
-const GATE_X = [-830, -770, -710, -650, -590];
 const AIRLINES = ['SUNJET', 'VICE AIR', 'GATOR EXP', 'PALMAIR', 'FLAMINGO', 'TROPICANA', 'CORAL AIR', 'BAYWAY'];
 const FLIGHTS = [
   ['SJ 305', 'NEW YORK', '14:20', 'ON TIME'], ['VA 707', 'HAVANA', '14:45', 'BOARDING'], ['GX 101', 'ORLANDO', '15:05', 'DELAYED'],
@@ -49,6 +49,8 @@ export function buildAirport(city) {
   tower(city, -362, -1100);
   extras(city);
   landside(city);
+  buildNorth(city);
+  terminalFlair(city, T, TH);
 }
 
 function surfaces(city) {
@@ -215,13 +217,8 @@ function terminal(city, refs) {
     else { b.quad([x, TH, zb], [x, TH, za], [x, hy(ta), za], [x, hy(tb), zb], 0xf4f4f0); b.quad([x - 0.3, TH, za], [x - 0.3, TH, zb], [x - 0.3, ib, zb], [x - 0.3, ia, za], 0xdcdad4); }
   }
   city.collider(x0 - 1.5, rz0, x1 + 1.5, rz1, TH + 3.2, 'building', TH - 0.5);
-  // curbside canopy + columns
-  b.boxMM(x0, 5.6, z1, x1, 5.9, z1 + 7.5, 0xe8e8ea, 255, { bottom: true });
-  for (let x = x0 + 10; x < x1; x += 20) { b.box(x, 0, z1 + 7, 0.6, 5.6, 0.6, MET, F.METAL); city.collider(x - 0.3, z1 + 6.7, x + 0.3, z1 + 7.3, 5.6, 'pole'); }
-  for (let x = x0 + 5; x < x1; x += 10) d.box(x, 5.5, z1 + 3.5, 3, 0.1, 0.5, 0xfff6e0, F.EMIT, { top: false });
-
   // ---- check-in hall (landside half)
-  const islands = [-830, -790, -750, -670, -630, -590];
+  const islands = [-852, -820, -788, -756, -664, -632, -600, -568];
   islands.forEach((ix, n) => {
     const za = z1 - 24, zb = z1 - 8;
     b.boxMM(ix - 0.25, 0, za, ix + 0.25, 2.8, zb, 0x2a5a8a);                 // back wall
@@ -244,7 +241,7 @@ function terminal(city, refs) {
     if (city.extra) for (let k = 0; k < 4; k++) { const qz = zb + 1.2 + k * 1.2; for (const s of [-1, 1]) d.box(ix + s * 1.6, 0, qz, 0.06, 0.95, 0.06, 0xc8ccd2, F.METAL, { bottom: false }); d.boxMM(ix - 1.6, 0.85, qz - 0.02, ix + 1.6, 0.9, qz + 0.02, 0x1d3f8a); }
   });
   // departure boards over the hall
-  for (const bx of [-760, -660]) {
+  for (const bx of [-772, -648]) {
     const by = 5.6, bz = z1 - 26, w = 13, h = FLIGHTS.length * 0.62 + 1.2;
     b.boxMM(bx - w / 2, by, bz - 0.2, bx + w / 2, by + h, bz + 0.2, 0x111316);
     for (const s of [-1, 1]) d.box(bx + s * (w / 2 - 1), by + h, bz, 0.08, TH + 2 - by - h, 0.08, 0x555555);
@@ -296,20 +293,18 @@ function terminal(city, refs) {
       }
     }
     // jet bridge out to the airliner's door
-    const dx = gx + 2.3, dz = -1081, sx = gx + 5;
+    const dx = gx + 2.6, dz = -1079.3, sx = gx + 8;
     const len = Math.hypot(dx - sx, dz - z0), yaw = Math.atan2(dx - sx, dz - z0);
     const bb = city.B(sx, z0 - 8);
     bb.push(new THREE.Matrix4().makeTranslation((sx + dx) / 2, 0, (z0 + dz) / 2).multiply(new THREE.Matrix4().makeRotationY(yaw)));
-    bb.box(0, 2.55, 0, 2.8, 2.7, len, 0xd8dce2, F.METAL, { bottom: true });
-    bb.box(1.42, 3.4, 0, 0.02, 0.6, len - 1, 0x2b3d4f, F.EMIT);
-    bb.box(-1.42, 3.4, 0, 0.02, 0.6, len - 1, 0x2b3d4f, F.EMIT);
-    bb.box(0, 0, len / 2 - 3, 0.5, 2.55, 0.5, 0x8a8f96, F.METAL); bb.box(0, 0, len / 2 - 3, 2.2, 0.5, 1.2, 0x333333);
+    bb.boxMM(-1.35, 2.85, -len / 2, 1.35, 5.4, len * 0.1, 0xe4e7ea, 255, { bottom: true }); bb.boxMM(-1.2, 2.95, len * 0.1, 1.2, 5.25, len / 2 - 1.3, 0xd5d9dd, 255, { bottom: true }); bb.boxMM(-1.7, 2.8, len / 2 - 1.5, 1.7, 5.5, len / 2 + 0.2, 0x20324f, 255, { bottom: true });
+    for (const e of [-1, 1]) { bb.boxMM(e * 1.36 - 0.02, 3.7, -len / 2 + 1, e * 1.36 + 0.02, 4.7, len * 0.1 - 0.4, 0x35566c, F.EMIT); bb.boxMM(e * 1.1 - 0.2, 0, len * 0.26, e * 1.1 + 0.2, 2.9, len * 0.26 + 0.4, 0x8a8f96, F.METAL); } bb.boxMM(-1.8, 0, len * 0.26 - 0.5, 1.8, 0.7, len * 0.26 + 0.9, 0xf2b51d);
     bb.pop();
     city.collider(Math.min(sx, dx) - 1.5, Math.min(z0, dz), Math.max(sx, dx) + 1.5, Math.max(z0, dz), 5.3, 'building', 2.5);
   });
-  const shops = [['DUTY FREE', 0x8a4ad9], ['CAFE CUBANO', 0x6b4a2e], ['NEWS', 0x1d6fd8], ['SUNGLASSES', 0xff7b1a], ['SOUVENIRS', 0x2bb24c], ['BURGERS', 0xd62828]];
+  const shops = [['VICE VINYL', 0xff4f9a], ['DUTY FREE', 0x8a4ad9], ['CAFE CUBANO', 0x6b4a2e], ['NEWS', 0x1d6fd8], ['SUNGLASSES', 0xff7b1a], ['SOUVENIRS', 0x2bb24c], ['BURGERS', 0xd62828]];
   shops.forEach(([nm, col], i) => {
-    const kx = -840 + i * 50 + 25, kz = z0 + 18;
+    const kx = -872.5 + i * 54, kz = z0 + 18;
     b.boxMM(kx - 4, 0, kz - 2.5, kx + 4, 3.2, kz + 2.5, 0xf2f0ea, 255, { bottom: false });
     zq(b, kx - 4, 2.4, kx + 4, 3.2, kz + 2.52, col); zq(b, kx - 4, 2.4, kx + 4, 3.2, kz - 2.52, col, 255, -1);
     text(d, nm, kx, 2.55, kz + 2.54, textPx(nm, 7, 0.5), 0xffffff, F.EMIT);
@@ -317,12 +312,12 @@ function terminal(city, refs) {
     d.boxMM(kx - 4.6, 0, kz + 2.5, kx + 4.6, 1.0, kz + 3.2, 0xffffff, 255, { bottom: false });
     city.collider(kx - 4.6, kz - 2.5, kx + 4.6, kz + 3.2, 3.2, 'wall');
     // palms in planters between shops
-    const px = kx + 25;
+    const px = kx + 27;
     if (i < shops.length - 1) { d.box(px, 0, kz, 1.6, 0.7, 1.6, 0xd8d2c4, 255, { bottom: false }); d.cyl(px, 0.7, kz, 0.15, 3.2, 5, 0x7a5a3a); d.cyl(px, 3.6, kz, 1.4, 1.2, 6, 0x3f8f3a, 255, 'y', 0.2); city.collider(px - 0.8, kz - 0.8, px + 0.8, kz + 0.8, 0.7, 'pole'); }
   });
   // lights for the indoor-lighting zone
   const lights = [];
-  for (const x of [-820, -760, -700, -640, -580]) lights.push(x, 10, z1 - 15, x, 10, z0 + 12);
+  for (const x of [-870, -790, -710, -630, -550]) lights.push(x, 10, z1 - 15, x, 10, z0 + 12);
   city.airportIndoor = { x0, x1, z0, z1, lights, h: TH };
   refs.lights = lights;
 }
@@ -500,9 +495,8 @@ export class Airport {
       scene.add(L); scene.add(R);
       return { ...dr, L, R, pw, open: 0 };
     });
-    // planes: airliners at the gates (scenery), a GA ramp and a remote stand anyone can steal
+    // planes: a GA ramp and a remote stand anyone can steal
     this.planes = [];
-    GATE_X.forEach((x, i) => { const v = G.vehicles.spawn('airliner', x, -1092, 0, [0x1d6fd8, 0xff7b1a, 0x2bb24c, 0xd62828, 0x6b2d8a][i]); v.static = true; v.noEnter = true; v.airport = true; });
     for (const [type, x, z, yaw] of [['cessna', -1290, -1160, Math.PI], ['cessna', -1270, -1160, Math.PI], ['stunt', -1250, -1160, Math.PI], ['airliner', -1040, -1170, -Math.PI / 2]]) {
       const v = G.vehicles.spawn(type, x, z, yaw); v.airport = true; this.planes.push({ v, type, x, z, yaw, home: true });
     }
