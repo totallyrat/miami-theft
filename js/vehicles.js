@@ -11,6 +11,7 @@ import { car, hasCar, carSize, carBody, carGlass, carLod, carMid, doorGeo, steer
 import { sit, straddle, standAt, seatInfo, doorMatrix } from './seating.js';
 import { WORLD } from './map.js';
 import { deckAt } from './bay.js';
+import { ROTOR, FAN, blurDisc } from './heli.js';
 
 const C = (h) => h;
 const CAR_COLS = [0xd62828, 0xf77f00, 0xfcbf49, 0x2a9d8f, 0x264653, 0xe9edf2, 0x1d1d1f, 0x8d99ae, 0x3a86ff, 0xff006e, 0x8338ec, 0x06d6a0, 0xb5838d, 0x6d6875, 0xa3c4f3];
@@ -703,12 +704,12 @@ export class Vehicle {
     let thr = 0, steer = 0, up = 0;
     if (this.auto) [thr, steer, up] = this.autoPilot(vF);
     else if (pilot) { thr = clamp(c.throttle, -1, 1); steer = clamp(c.steer, -1, 1); up = (c.wheelie ? 1 : 0) - (c.stoppie ? 1 : 0); }
-    const lift = this.spool > 0.78 && !this.broken;
+    const lift = this.spool > 0.78 && !this.broken; const hands = pilot && !this.auto && this.driver.isPlayer;
     const floor = this.flyFloor(), h = this.y - floor;
     // up / down
     if (this.broken && !this.grounded) this.vy -= 11 * dt; // the engine's gone: it autorotates down, hard
     else {
-      let want = !lift ? (this.grounded ? 0 : -6) : !pilot && !this.auto ? -3.5 : up > 0 ? d.climb : up < 0 ? -(this.auto ? 22 : d.sink) : 0;
+      let want = !lift ? (this.grounded ? 0 : -6) : !pilot && !this.auto ? -3.5 : up > 0 ? d.climb * (hands ? 1.05 + 0.3 * clamp(vF / 25, 0, 1) : 1) : up < 0 ? -(this.auto ? 22 : d.sink) : 0;
       if (want < 0) want = Math.max(want, -(1.6 + h * 0.85)); // the flare
       if (this.grounded && want < 0) want = 0;
       this.vy = smooth(this.vy, want, this.grounded ? 6 : 2.2, dt);
@@ -716,8 +717,10 @@ export class Vehicle {
     // forward / turn: in the air the velocity follows the nose; on the skids it doesn't roll
     if (!this.grounded) {
       const top = d.max * (thr >= 0 ? 1 : 0.35) * (lift ? 1 : 0.3);
-      vF = smooth(vF, thr * top, thr ? 0.75 : 0.5, dt);
-      vL = smooth(vL, 0, 1.4, dt);
+      if (hands) { // it goes where the disc is tilted: lean on it and it gathers way, let go and it flares and stops in a hover
+        const tilt = Math.tan(this.pitch), k = FLY_ACC * Math.tan(FLY_TILT) / (d.max * d.max * 1.25); vF += (FLY_ACC * tilt * (lift ? 1 : 0.4) - k * vF * Math.abs(vF) - vF * (thr ? 0.03 : 0.22)) * dt; if (vF < -top && thr < 0) vF = smooth(vF, -top, 2, dt);
+        vL = smooth(vL, 0, 0.55 + 0.5 * clamp(Math.abs(vF) / 20, 0, 1), dt); // it slides out of a turn a little
+      } else { vF = smooth(vF, thr * top, thr ? 0.75 : 0.5, dt); vL = smooth(vL, 0, 1.4, dt); }
       const turn = this.broken ? 3 : -steer * (1.45 - 0.55 * clamp(Math.abs(vF) / d.max, 0, 1));
       this.yawRate = smooth(this.yawRate, turn, this.broken ? 1.2 : 4, dt);
     } else {
@@ -763,8 +766,15 @@ export class Vehicle {
     } else if (h > 0.25 || this.vy > 0.5) this.grounded = false;
     // the nose dips as you speed up, it banks into turns
     const air = !this.grounded;
-    this.pitch = smooth(this.pitch, air ? clamp(thr * 0.16 + (thr * d.max - vF) * 0.0035, -0.25, 0.3) : 0, 2.6, dt);
-    this.roll = smooth(this.roll, air ? clamp(steer * (0.08 + 0.24 * clamp(Math.abs(vF) / 25, 0, 1)) + vL * 0.01, -0.38, 0.38) : 0, 2.6, dt);
+    if (hands) {
+      const brake = thr ? 0 : clamp(-vF * 0.018, -0.24, 0.16), t = (G.t || 0) + (this.x & 7), hang = air ? clamp(1 - Math.abs(vF) / 9, 0, 1) : 0; // hanging in a hover it's never quite still
+      this.pitch = smooth(this.pitch, air ? (thr > 0 ? thr * FLY_TILT : thr * 0.24) + brake + Math.sin(t * 1.3) * 0.009 * hang : 0, air ? 2.4 : 4, dt);
+      this.roll = smooth(this.roll, air ? clamp(steer * (0.09 + 0.42 * clamp(Math.abs(vF) / 30, 0, 1)) + vL * 0.012 + Math.sin(t * 0.9 + 2) * 0.012 * hang, -0.52, 0.52) : 0, air ? 2.3 : 4, dt);
+    } else {
+      this.pitch = smooth(this.pitch, air ? clamp(thr * 0.16 + (thr * d.max - vF) * 0.0035, -0.25, 0.3) : 0, 2.6, dt);
+      this.roll = smooth(this.roll, air ? clamp(steer * (0.08 + 0.24 * clamp(Math.abs(vF) / 25, 0, 1)) + vL * 0.01, -0.38, 0.38) : 0, 2.6, dt);
+    }
+    if (this.spool > 0.6 && h < 13) this.wash(dt, f2, h);
     this.speed = vF; this.alt = h;
     if (this.health <= 0 && !this.broken) {
       this.broken = true; bus.emit('vehicleBroken', this);
@@ -772,6 +782,14 @@ export class Vehicle {
     }
     if (this.broken && this.grounded) this.breakdown(dt);
     else if (this.broken && Math.random() < dt * 10 && G.weapons) G.weapons.smoke(this.x, this.y + 2, this.z, 1.3, true);
+  }
+  // the downwash: a ring of dust blown out along the ground, or of spray on the water
+  wash(dt, floor, h) {
+    const W = G.weapons, k = (1 - h / 13) * (0.3 + 0.7 * this.spool); if (!W || !G.quality || G.nearestPlayerD2(this.x, this.z) > 120 * 120) return; const wet = floor < -0.1, sand = !wet && floor < 0.4 && this.x > G.map.sand.x0 && this.x < G.map.sand.x1 && this.z > G.map.sand.z0 && this.z < G.map.sand.z1;
+    this.washT = (this.washT || 0) + dt * k * (wet ? 46 : sand ? 34 : 13); for (; this.washT > 1; this.washT--) {
+      const a = Math.random() * 6.283, r = 2.2 + Math.random() * 3.2, c = Math.cos(a), s = Math.sin(a), v = 6 + Math.random() * 7 * k; if (wet) W.emit(this.x + c * r, -1.0, this.z + s * r, c * v, 0.7 + Math.random() * 1.8, s * v, 0.5 + Math.random() * 0.5, 0.1 + Math.random() * 0.14, 0.86, 0.94, 0.98, 0.3 * k, 5, 1.1);
+      else W.emit(this.x + c * r, floor + 0.12, this.z + s * r, c * v, 0.25 + Math.random() * 0.7, s * v, 0.6 + Math.random() * 0.5, 0.35 + Math.random() * 0.4, 0.74, 0.69, 0.6, (sand ? 0.32 : 0.16) * k, 0.4, 2.6);
+    }
   }
   // what the skids come down on under you: a roof just below, the ground, or the water's surface
   flyFloor() {
@@ -1059,6 +1077,18 @@ export class VehicleRenderer {
     m.count++;
     return true;
   }
+  // a rotor on its shaft, and its blur once it's up to speed
+  spin(v, at, name, axis, k) {
+    const s = v.spool === undefined ? 1 : v.spool, q = axis === 'y' ? 'makeRotationY' : 'makeRotationX'; _tmp.makeTranslation(at[0], at[1], at[2]);
+    const fast = s > 0.8, part = fast && axis === 'y' ? 'rotorhub' : name;
+    this.pushRaw(part, () => vehicleGeo(part), 8, _wm.copy(this.m).multiply(_tmp).multiply(_tmp2[q](v.rotor * k)), _white);
+    if (fast) this.blur(_wm.copy(this.m).multiply(_tmp).multiply(_tmp2[q](v.rotor * 0.21)), axis); // (it seems to creep round, like on film)
+  }
+  blur(matrix, axis) {
+    const key = 'blur:' + axis; let m = this.meshes[key];
+    if (!m) { const [g, mat] = blurDisc(axis); m = this.meshes[key] = new THREE.InstancedMesh(g, mat, 8); m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.frustumCulled = false; m.renderOrder = 4; m.count = 0; m.cap = 8; this.scene.add(m); }
+    if (m.count < m.cap) m.setMatrixAt(m.count++, matrix);
+  }
   push(v) {
     const d = v.def;
     const dx = v.x - this.cam.x, dz = v.z - this.cam.z;
@@ -1074,10 +1104,7 @@ export class VehicleRenderer {
     if (d.fly) { // flyable: the generic body path below, plus the main + tail rotors
       const sp = this.split(d.model, this.modelGeo(d.model, false));
       this.pushRaw(key, () => sp.body, 4, this.m, v.broken && !v.destroyed && Math.floor((G.t || 0) * 6) % 2 ? _warn : v.paint); this.glass(key + ':g', () => sp.glass, 4, this.m);
-      const r = _wm.copy(this.m).multiply(_tmp.makeTranslation(0, 2.86, -0.35)).multiply(_tmp2.makeRotationY(v.rotor));
-      this.pushRaw('rotor', () => vehicleGeo('rotor'), 8, r, _white);
-      const t = _wm.copy(this.m).multiply(_tmp.makeTranslation(0.12, 2.25, -6.75)).multiply(_tmp2.makeRotationX(v.rotor * 1.4)).multiply(_tmp.makeScale(0.15, 0.15, 0.15)).multiply(_tmp2.makeRotationZ(Math.PI / 2));
-      this.pushRaw('rotor', () => vehicleGeo('rotor'), 8, t, _white);
+      this.spin(v, ROTOR, 'mainrotor', 'y', 1); this.spin(v, FAN, 'tailfan', 'x', 1.9);
       return;
     }
     if (v.kind === 'heli' && MODELS.copter) {
@@ -1087,6 +1114,7 @@ export class VehicleRenderer {
       if (rp) {
         const r = new THREE.Matrix4().makeTranslation(rp.pivot[0], rp.pivot[1], rp.pivot[2]).multiply(new THREE.Matrix4().makeRotationY(v.rotor));
         this.pushRaw('copterRotor', () => rp.geo, 4, this.m.clone().multiply(r), _white);
+        this.blur(_wm.copy(this.m).multiply(_tmp.makeTranslation(rp.pivot[0], rp.pivot[1], rp.pivot[2])).multiply(_tmp2.makeRotationY(v.rotor * 0.21)), 'y');
       }
       return;
     }
@@ -1206,6 +1234,7 @@ export class VehicleRenderer {
     }
   }
 }
+const FLY_ACC = 45, FLY_TILT = 0.36; // how hard a tilted rotor pulls (m/s²), how far it tilts flat out
 const _tmp = new THREE.Matrix4(), _tmp2 = new THREE.Matrix4(), _wm = new THREE.Matrix4();
 const _dq = new THREE.Quaternion(), _dax = new THREE.Vector3(), _dv = new THREE.Vector3(), _gm = new THREE.Matrix4();
 const _warn = new THREE.Color(1.8, 0.08, 0.06);
