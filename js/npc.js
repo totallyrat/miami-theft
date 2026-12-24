@@ -380,7 +380,7 @@ export class NPCs {
       const off = (e.w / 2 - 1.3) * side;
       const x = A.x + e.dx * t - e.dz * off, z = A.z + e.dz * t + e.dx * off;
       const d = Math.hypot(x - px, z - pz);
-      if (d < 70 || d > 170 || !m.onLandRect(x, z)) continue;
+      if (d < 70 || d > 170 || !(m.onLandRect(x, z) || m.keysTown(x, z))) continue;
       if (G.vehicles.near(x, z, 8, tmp).length) continue;
       const type = chance(0.18) ? pick(['dirt', 'scooter', 'naked', 'sport', 'chopper', 'bmx']) : randomTrafficType();
       const yaw = Math.atan2(e.dx * side, e.dz * side);
@@ -403,10 +403,10 @@ export class NPCs {
       const off = (e.w / 2 + 1.5) * side;
       const x = A.x + dx * t - dz * off, z = A.z + dz * t + dx * off;
       const d = Math.hypot(x - px, z - pz);
-      if (d < 28 || d > 95 || !m.onLandRect(x, z)) continue;
+      if (d < 28 || d > 95 || !(m.onLandRect(x, z) || m.keysTown(x, z))) continue;
       const vx = x - cam.x, vz = z - cam.z;
       if (d < 60 && (vx * cam.fx + vz * cam.fz) / (Math.hypot(vx, vz) || 1) > 0.5) continue;
-      const look = x < -1200 ? fueraLook() : randomPedLook();
+      const look = x < -1200 && z < 2000 ? fueraLook() : randomPedLook();
       const c = new Character(look.model, x, z, Math.atan2(dx, dz));
       Object.assign(c, { paint: look.paint, paint2: look.paint2, skin: look.skin, hat: look.hat });
       if (look.gang) c.gang = 'fuera';

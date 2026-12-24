@@ -112,7 +112,7 @@ export class Minimap {
       x.textAlign = 'left';
     }
     // the Keys: sand-rimmed islands, docks, the airfields (the highway + bridges come with the road rects below)
-    for (const K of m.keys || []) { rect(K, '#c9b27a'); rect({ x0: K.x0 + 7, z0: K.z0 + 7, x1: K.x1 - 7, z1: K.z1 - 7 }, '#3f6b3a'); }
+    for (const K of m.keys || []) { for (const [d, col] of [[0, '#c9b27a'], [9, '#3f6b3a']]) { x.fillStyle = col; x.beginPath(); for (let i = 0; i < K.pts.length; i++) x.lineTo(X(K.pts[i][0] - K.nor[i][0] * d), Z(K.pts[i][1] - K.nor[i][1] * d)); x.fill(); } for (const c of K.cuts || []) { x.save(); x.beginPath(); for (const p of K.pts) x.lineTo(X(p[0]), Z(p[1])); x.clip(); rect(c, '#0d5f7a'); x.restore(); } }
     for (const r of m.keysDocks || []) rect(r, '#8a6a48');
     for (const A of m.airfields || []) {
       rect(A.taxi, '#4a4d55'); rect(A.drive, '#5d6068'); rect(A.apron, '#5d6068'); rect({ x0: A.x0, z0: A.z - A.w / 2, x1: A.x1, z1: A.z + A.w / 2 }, '#9aa0aa');

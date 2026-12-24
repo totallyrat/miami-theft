@@ -1,5 +1,6 @@
 // Stylised Miami. Everything here is plain data (no three.js) so it can be reused anywhere.
 // The layout is generated from a fixed seed: every player in a multiplayer session gets the same city.
+import { shape, BEACH, LOW } from './shores.js';
 import { ISLES as BAY_ISLES, isleAt, BAY_ROADS, RAISED, raisedAt, DECK, ESTATES, MARINAS, onPier } from './bay.js';
 import { Rng } from './game.js';
 
@@ -67,20 +68,38 @@ for (let z = ISLAND.z0; z < ISLAND.z1; z += 5) { const z1 = Math.min(ISLAND.z1, 
 // key in axis-aligned legs; every stretch of it over water is a bridge (the Seven Mile Bridge is the long one).
 // Towns, marinas, the tackle store and the dive shop are built by keys.js; fishing + diving live in sea.js.
 export const KEYS = [
-  { id: 'largo', name: 'Key Largo', x0: -580, x1: -400, z0: 2290, z1: 3010 },
-  { id: 'islamorada', name: 'Islamorada', x0: -1090, x1: -700, z0: 2900, z1: 3030 },
-  { id: 'longkey', name: 'Long Key', x0: -1080, x1: -940, z0: 3330, z1: 3480 },
-  { id: 'marathon', name: 'Marathon', x0: -1770, x1: -1230, z0: 3200, z1: 3500 },
-  { id: 'bahia', name: 'Bahia Honda', x0: -1800, x1: -1640, z0: 3880, z1: 4000 },
-  { id: 'bigpine', name: 'Big Pine Key', x0: -2380, x1: -1900, z0: 3860, z1: 4080 },
-  { id: 'sugarloaf', name: 'Sugarloaf Key', x0: -2380, x1: -2260, z0: 4180, z1: 4380 },
-  { id: 'keywest', name: 'Key West', x0: -2860, x1: -2480, z0: 4200, z1: 4704 },
+  // what has to stay dry (x0..z1), then the coast round it: how far it grows, how much it wanders, capes and coves
+  // (mods), dredged canals (cuts). shores.js turns that into the shoreline.
+  { id: 'largo', name: 'Key Largo', x0: -580, x1: -400, z0: 2290, z1: 3010, r: 70, seed: 3, amp: 9, mods: [{ x: -384, z: 2560, r: 46, d: -14 }, { x: -600, z: 2470, r: 60, d: 16 }, { x: -600, z: 2790, r: 40, d: -10 }, { x: -388, z: 2400, r: 60, d: 18 }],
+    cuts: [2655, 2735, 2815].map((z) => ({ x0: -468, x1: -340, z0: z - 7, z1: z + 7 })) },
+  { id: 'islamorada', name: 'Islamorada', x0: -1090, x1: -700, z0: 2900, z1: 3030, r: 60, seed: 7, amp: 8, mods: [{ x: -860, z: 3046, r: 44, d: -13 }, { x: -760, z: 3046, r: 50, d: 14 }, { x: -980, z: 2884, r: 50, d: 12 }, { x: -1010, z: 2884, r: 20, d: 0 }] },
+  { id: 'longkey', name: 'Long Key', x0: -1080, x1: -940, z0: 3330, z1: 3480, r: 60, seed: 11, amp: 9, mods: [{ x: -925, z: 3400, r: 40, d: 18 }, { x: -1040, z: 3496, r: 34, d: -10 }] },
+  { id: 'marathon', name: 'Marathon', x0: -1770, x1: -1230, z0: 3200, z1: 3500, r: 60, seed: 5, amp: 7, mods: [{ x: -1500, z: 3516, r: 42, d: -13 }, { x: -1300, z: 3516, r: 60, d: 16 }, { x: -1640, z: 3516, r: 50, d: 12 }] },
+  { id: 'bahia', name: 'Bahia Honda', x0: -1800, x1: -1640, z0: 3880, z1: 4000, r: 60, seed: 13, amp: 8, grow: 24, mods: [{ x: -1720, z: 4030, r: 46, d: -14 }, { x: -1805, z: 4010, r: 40, d: 18 }, { x: -1640, z: 4010, r: 36, d: 20 }, { x: -1620, z: 3890, r: 36, d: 12 }] },
+  { id: 'bigpine', name: 'Big Pine Key', x0: -2380, x1: -1900, z0: 3860, z1: 4080, r: 70, seed: 17, amp: 10, mods: [{ x: -2150, z: 3842, r: 60, d: 22 }, { x: -2060, z: 4098, r: 44, d: -12 }] },
+  { id: 'sugarloaf', name: 'Sugarloaf Key', x0: -2380, x1: -2260, z0: 4180, z1: 4380, r: 55, seed: 19, amp: 8, mods: [{ x: -2242, z: 4260, r: 40, d: 16 }] },
+  { id: 'keywest', name: 'Key West', x0: -2860, x1: -2480, z0: 4200, z1: 4704, r: 50, seed: 23, amp: 5, grow: 15, mods: [{ x: -2560, z: 4185, r: 40, d: -10 }, { x: -2875, z: 4560, r: 50, d: 6 }, { x: -2466, z: 4420, r: 60, d: 14 }] },
 ];
+KEYS.forEach(shape);
 // the Overseas Highway (continuing the Dixie Highway from the south coast) + Key West's two streets
 export const KEYS_ROADS = [
   { name: 'Overseas Highway', w: 14, pts: [[-490, 2200], [-490, 2960], [-1010, 2960], [-1010, 3420], [-1720, 3420], [-1720, 3960], [-2320, 3960], [-2320, 4330], [-2840, 4330]] },
-  { name: 'Duval Street', w: 10, pts: [[-2660, 4215], [-2660, 4330], [-2660, 4500]] },
-  { name: 'Truman Avenue', w: 10, pts: [[-2845, 4450], [-2660, 4450], [-2495, 4450]] },
+  { name: 'Duval Street', w: 10, town: true, pts: [[-2660, 4215], [-2660, 4250], [-2660, 4330], [-2660, 4390], [-2660, 4500]] },
+  { name: 'Truman Avenue', w: 10, town: true, pts: [[-2845, 4450], [-2760, 4450], [-2660, 4450], [-2600, 4450], [-2495, 4450]] },
+  { name: 'Whitehead Street', w: 10, town: true, pts: [[-2760, 4215], [-2760, 4250], [-2760, 4330], [-2760, 4390], [-2760, 4450], [-2760, 4505]] },
+  { name: 'Caroline Street', w: 10, town: true, pts: [[-2845, 4250], [-2760, 4250], [-2660, 4250], [-2612, 4250]] },
+  { name: 'Fleming Street', w: 10, town: true, pts: [[-2845, 4390], [-2760, 4390], [-2660, 4390], [-2600, 4390], [-2495, 4390]] },
+  { name: 'Simonton Street', w: 10, town: true, pts: [[-2600, 4330], [-2600, 4390], [-2600, 4450]] },
+  // Key Largo: the streets between the canals, the marina, and the bay side
+  { name: 'Marina Road', w: 10, town: true, pts: [[-572, 2560], [-490, 2560], [-408, 2560]] },
+  { name: 'Snook Lane', w: 10, town: true, pts: [[-490, 2695], [-412, 2695]] },
+  { name: 'Tarpon Lane', w: 10, town: true, pts: [[-490, 2775], [-412, 2775]] },
+  { name: 'Bonefish Lane', w: 10, town: true, pts: [[-572, 2855], [-490, 2855], [-412, 2855]] },
+  // Marathon: down to the water
+  { name: 'Sombrero Road', w: 10, town: true, pts: [[-1330, 3420], [-1330, 3492]] },
+  { name: 'Boatyard Lane', w: 10, town: true, pts: [[-1600, 3420], [-1600, 3492]] },
+  // Big Pine: a back road through the pines
+  { name: 'Deer Run', w: 10, pts: [[-2140, 3872], [-2140, 3960], [-2140, 4068]] },
 ];
 // The airfields (airfields.js): a runway along x with a taxiway, an apron, a tower and one huge hangar you can buy. side:
 // which way the hangar lies from the runway (+1 = towards +z). hx: the hangar's middle. road: how you drive there.
@@ -128,10 +147,16 @@ export const WRECKS = [
 const KEYS_BRIDGES = [];
 // wooden piers out over the water (walkable): the shops' docks + a marina in Key Largo and Marathon
 export const KEYS_DOCKS = [
-  { x0: -864, x1: -856, z0: 3030, z1: 3090 }, { x0: -900, x1: -820, z0: 3082, z1: 3090 },     // Reel Deal's dock (T)
-  { x0: -2564, x1: -2556, z0: 4140, z1: 4200 }, { x0: -2600, x1: -2520, z0: 4140, z1: 4148 }, // Doubloon's pier (T)
-  { x0: -400, x1: -340, z0: 2556, z1: 2564 }, { x0: -348, x1: -340, z0: 2520, z1: 2600 },     // Key Largo marina
-  { x0: -1504, x1: -1496, z0: 3500, z1: 3560 }, { x0: -1540, x1: -1460, z0: 3552, z1: 3560 }, // Marathon marina
+  { x0: -864, x1: -856, z0: 3026, z1: 3090 }, { x0: -900, x1: -820, z0: 3082, z1: 3090 },     // Reel Deal's dock (T)
+  { x0: -2564, x1: -2556, z0: 4140, z1: 4206 }, { x0: -2600, x1: -2520, z0: 4140, z1: 4148 }, // Doubloon's pier (T)
+  { x0: -404, x1: -340, z0: 2556, z1: 2564 }, { x0: -348, x1: -340, z0: 2520, z1: 2600 },     // Key Largo marina
+  { x0: -1504, x1: -1496, z0: 3494, z1: 3560 }, { x0: -1540, x1: -1460, z0: 3552, z1: 3560 }, // Marathon marina
+  { x0: -2760, x1: -2700, z0: 4166, z1: 4204, deck: 'sunset' },                                // the Sunset Pier (Key West)
+  { x0: -2640, x1: -2636, z0: 4150, z1: 4206 }, { x0: -2676, x1: -2636, z0: 4164, z1: 4167 },  // the harbour walk
+  { x0: -606, x1: -598, z0: 2560, z1: 2562.5 }, { x0: -650, x1: -590, z0: 2558, z1: 2564 }, { x0: -668, x1: -650, z0: 2550, z1: 2572 }, // the restaurant on stilts, Key Largo's bay side
+  { x0: -1022, x1: -1019, z0: 2858, z1: 2896 }, { x0: -1034, x1: -1007, z0: 2850, z1: 2858 },  // the tiki bar's jetty, Islamorada
+  { x0: -766, x1: -763, z0: 3050, z1: 3100 },                                                 // a fishing pier
+  { x0: -1786, x1: -1783, z0: 4014, z1: 4058 },                                               // Bahia Honda's jetty
 ];
 const ISLES = [...PORT.piers, ISLAND.dock];
 // (one strip lookup instead of trying them all)
@@ -765,11 +790,11 @@ export function buildMap() {
   // the Keys: the Overseas Highway + Key West's streets, nodes every ~220 m and wherever another Keys road meets the
   // leg; a bridge over every stretch that leaves the land
   {
-    const onKey = (x, z) => KEYS.some((r) => inRect(r, x, z)) || WILD.some((r) => inRect(r, x, z));
+    const onKey = (x, z) => KEYS.some((K) => K.has(x, z, BEACH + 2)) || WILD.some((r) => inRect(r, x, z)); // (a bridge reaches in over the beach)
     const all = KEYS_ROADS.flatMap((R) => R.pts);
     for (const R of KEYS_ROADS) for (let i = 0; i < R.pts.length - 1; i++) {
       const [ax, az] = R.pts[i], [bx, bz] = R.pts[i + 1], ns = ax === bx;
-      const road = addRoad({ name: R.name, dir: ns ? 'NS' : 'EW', at: ns ? ax : az, from: ns ? Math.min(az, bz) : Math.min(ax, bx), to: ns ? Math.max(az, bz) : Math.max(ax, bx), w: R.w, highway: true, keys: true });
+      const road = addRoad({ name: R.name, town: R.town, dir: ns ? 'NS' : 'EW', at: ns ? ax : az, from: ns ? Math.min(az, bz) : Math.min(ax, bx), to: ns ? Math.max(az, bz) : Math.max(ax, bx), w: R.w, highway: true, keys: true });
       const L = Math.hypot(bx - ax, bz - az), n = Math.max(1, Math.round(L / 220)), ts = [];
       for (let k = 0; k <= n; k++) ts.push(k / n);
       for (const [px, pz] of all) {
@@ -796,10 +821,19 @@ export function buildMap() {
   };
   // ------------------------------------------------ queries
   // x > 4500 is the "interior dimension" (garage interiors live out there)
-  map.onLand = (x, z) => x > 4500 || onLandRect(x, z) || bridges.some((r) => inRect(r, x, z)) || WILD.some((r) => inRect(r, x, z)) || ISLES.some((r) => inRect(r, x, z)) || (x > 136 && x < 664 && !!onPier(x, z)) || onCayo(x, z) || (z > 2200 && (KEYS.some((r) => inRect(r, x, z)) || KEYS_DOCKS.some((r) => inRect(r, x, z))));
+  map.onLand = (x, z) => x > 4500 || onLandRect(x, z) || bridges.some((r) => inRect(r, x, z)) || WILD.some((r) => inRect(r, x, z)) || ISLES.some((r) => inRect(r, x, z)) || (x > 136 && x < 664 && !!onPier(x, z)) || onCayo(x, z) || (z > 2200 && (KEYS.some((K) => K.has(x, z)) || KEYS_DOCKS.some((r) => inRect(r, x, z))));
   map.keys = KEYS; map.keysBridges = KEYS_BRIDGES; map.airfields = AIRFIELDS; map.keysDocks = KEYS_DOCKS;
-  map.onKey = (x, z, m = 0) => KEYS.some((r) => inRect(r, x, z, m));
-  map.keyAt = (x, z, m = 0) => KEYS.find((r) => inRect(r, x, z, m)) || null;
+  map.onKey = (x, z, m = 0) => KEYS.some((K) => K.has(x, z, -m));
+  map.keyAt = (x, z, m = 0) => KEYS.find((K) => K.has(x, z, -m)) || null;
+  // the beach slopes into the water (not under roads and docks)
+  const keyRoads = roadRects.filter((r) => r.road.keys);
+  map.beachY = (x, z) => {
+    for (const K of KEYS) { if (x < K.bx0 || x > K.bx1 || z < K.bz0 || z > K.bz1) continue; const d = K.sd(x, z); if (d <= 0 || d >= BEACH) continue; for (const r of keyRoads) if (inRect(r, x, z, 0.4)) return 0; for (const r of KEYS_DOCKS) if (inRect(r, x, z)) return 0; return LOW * (1 - d / BEACH); }
+    return 0;
+  };
+  // town streets down there have pavements and people
+  const towns = keyRoads.filter((r) => r.road.town || (r.road.name === 'Overseas Highway' && r.road.dir === 'EW'));
+  map.keysTown = (x, z) => z > 2280 && towns.some((r) => inRect(r, x, z, 4)) && KEYS.some((K) => K.has(x, z, BEACH));
   map.wild = WILD; map.highways = HIGHWAYS; map.bases = BASES; map.isles = ISLES; map.port = PORT; map.island = ISLAND;
   map.newPort = { name: PORT.name, gate: [PORT.x0 - 6, PORT.road.at] }; // Car Service drops you at the gate
   map.onIsland = (x, z, m = 0) => onCayo(x, z, m) || inRect(ISLAND.dock, x, z, m);
@@ -817,7 +851,7 @@ export function buildMap() {
   // that floor. Without it you get the top: the bridge's deck, the ground.
   map.plats = new Plats();
   map.pools = [];   // garden pools { x0, z0, x1, z1, y } (y = the water)
-  map.poolAt = (x, z) => { if (x < 200 || x > 600) return null; for (const p of map.pools) if (x > p.x0 && x < p.x1 && z > p.z0 && z < p.z1) return p; return null; };
+  map.poolAt = (x, z) => { if ((x < 200 || x > 600) && z < 2200) return null; for (const p of map.pools) if (x > p.x0 && x < p.x1 && z > p.z0 && z < p.z1) return p; return null; };
   map.raisedAt = raisedAt; map.isles2 = BAY_ISLES; map.marinas = MARINAS; map.estates = ESTATES;
   // land you can stand on that isn't a raised bridge (the water's edge: foam, shallows, where a boat may go)
   map.dry = (x, z) => { const u = raisedAt(x, z); return u ? u.h < 0.5 && map.onLand(x, z) : map.onLand(x, z); };
@@ -830,7 +864,7 @@ export function buildMap() {
     let g;
     const u = raisedAt(x, z);
     if (u && u.h > 0) g = y !== undefined && y < u.h - 1.45 ? -1.6 : u.h;
-    else g = map.onLand(x, z) ? 0 : -1.6;
+    else g = map.onLand(x, z) ? (z > 2270 ? map.beachY(x, z) : 0) : -1.6;
     if (y === undefined) return g;
     if (g === 0 && map.pools.length && map.poolAt(x, z)) g = -1.6;
     const p = map.plats.at(x, z, y + 0.55);
