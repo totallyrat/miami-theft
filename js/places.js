@@ -160,6 +160,7 @@ export class Places {
     if (G.heists) G.heists.prompt();
     if (G.bases) G.bases.prompt();
     if (G.estates) G.estates.prompt();
+    G.decks.prompt();
     if (G.ride) G.ride.prompt();
     if (G.metro) G.metro.prompt();
     // the bank vault drill

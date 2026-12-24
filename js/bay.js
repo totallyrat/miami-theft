@@ -41,7 +41,7 @@ const span = (a, b, H, up) => ({ a, b, H, up });
 export const RAISED = [
   { name: 'Julia Tuttle Causeway', z: -700, style: 'cable', spans: [span(143, 657, 9, 165)] },
   { name: 'Venetian Causeway', z: -250, style: 'deco', spans: [span(141, 204, 2.5, 30), span(302, 351, 2.2, 24), span(449, 498, 2.2, 24), span(596, 659, 2.5, 30)] },
-  { name: 'MacArthur Causeway', z: 150, style: 'arch', spans: [span(144, 384, 6.6, 96), span(416, 656, 6.6, 96)] },
+  { name: 'MacArthur Causeway', z: 150, style: 'arch', spans: [span(144, 384, 9.6, 112), span(416, 656, 9.6, 112)] },
   { name: 'Port Boulevard', z: 365, style: 'port', spans: [span(143, 248, 4.2, 46)] },
 ];
 export const DECK = 0.7; // how thick a deck is

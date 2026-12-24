@@ -60,7 +60,7 @@ export const VEH = {
   // ---------------------------------------------------- helicopters you can fly (your receptionist sends one: offices.js)
   secvan: { name: 'Sentinel Armored Truck', model: 'armored', kind: 'car', cls: 'Utility', price: 0, max: 30, acc: 7, grip: 6.6, steer: 0.5, len: 6.2, wid: 2.3, hp: 3400, traffic: 0, cols: [0x9aa0a6, 0xe9e7e1], seat: [0.5, 1.0, 1.95], armored: true },
   // ---------------------------------------------------- boats (the Moray's tender lives in her moon pool: moray.js / port.js)
-  speedboat: { name: 'Riptide 32', model: 'speedboat', kind: 'boat', cls: 'Boats', price: 0, max: 31, acc: 8.5, grip: 1, steer: 1, len: 7.4, wid: 2.6, hp: 1400, traffic: 0, cols: [0x1d3f8a, 0x14161c, 0xd62828, 0x0f7a6a], open: true, seat: [0.5, 0.86, -1.3] },
+  speedboat: { name: 'Riptide 32', model: 'riptide', kind: 'boat', cls: 'Boats', price: 0, max: 31, acc: 8.5, grip: 1, steer: 1, len: 7.4, wid: 2.6, hp: 1400, traffic: 0, cols: [0x1d3f8a, 0x14161c, 0xd62828, 0x0f7a6a], open: true, seat: [0.52, 0.86, -1.32], air: 2.4 },
   halcyon: { name: 'Halcyon AH-4', model: 'exheli', kind: 'heli', fly: true, cls: 'Aircraft', price: 0, max: 46, acc: 9, grip: 1, steer: 1, len: 9.6, wid: 2.4, hp: 1800, traffic: 0, cols: [0x14161c, 0xf4f6f5, 0x1d3f8a, 0x7a1f2b], seat: [0.45, 1.22, 0.72], climb: 9, sink: 8 },
   // imported low-poly cars (assets/models_sf.bin, credits in the README); alt = the stand-in if that pack didn't load.
   // Kept at the end: the network sends vehicle types by their index in VEH
@@ -70,7 +70,11 @@ export const VEH = {
   liftback: { name: 'Kendall Liftback', model: 'sf_car4', alt: 'sedan', kind: 'car', cls: 'Economy', price: 6800, max: 37, acc: 9, grip: 7, steer: 0.6, len: 4.75, wid: 1.8, hp: 800, traffic: 6, cols: CAR_COLS, seat: [0.4, 0.52, 0.0] },
   // the Keys: boats from Reel Deal Tackle & Marine (sea.js)
   skiff: { name: 'Flats Skiff 18', model: 'skiff', kind: 'boat', cls: 'Boats', price: 0, max: 24, acc: 7.5, grip: 1, steer: 1.25, len: 5.6, wid: 2.1, hp: 900, traffic: 0, cols: [0x9fd8e6, 0x1d3f8a, 0xf2efe6, 0x2f6f5e], open: true, seat: [0, 0.85, -0.75] },
-  sportfish: { name: 'Conch Republic 38', model: 'sportfish', kind: 'boat', cls: 'Boats', price: 0, max: 26, acc: 5.5, grip: 1, steer: 0.8, len: 11.6, wid: 3.8, hp: 2600, traffic: 0, cols: [0x14233a, 0xf2efe6, 0x0f7a6a, 0x8a1c1c], open: true, seat: [0, 3.45, -0.3] },
+  sportfish: { name: 'Conch Republic 38', model: 'sportfish', kind: 'boat', cls: 'Boats', price: 0, max: 26, acc: 5.5, grip: 1, steer: 0.8, len: 11.6, wid: 3.8, hp: 2600, traffic: 0, cols: [0x14233a, 0xf2efe6, 0x0f7a6a, 0x8a1c1c], open: true, seat: [0, 3.45, -0.3], air: 7.2 },
+  // the yachts (marina.js sells them, yachts.js builds them, decks.js lets you walk on them)
+  bahia: { name: 'Bahía 48', model: 'bahia', kind: 'boat', cls: 'Boats', price: 0, max: 24, acc: 5.2, grip: 1, steer: 0.7, len: 15.2, wid: 4.3, hp: 3400, traffic: 0, cols: [0x14233a, 0xf2efe6, 0x5a6a72, 0x8a1c1c, 0x0f5a5a, 0x1a1a1c], open: true, seat: [0.5, 1.45, 0.42], air: 3.7 },
+  azucena: { name: 'Azucena 72', model: 'azucena', kind: 'boat', cls: 'Boats', price: 0, max: 19, acc: 3.2, grip: 1, steer: 0.5, len: 23.4, wid: 5.7, hp: 6000, traffic: 0, cols: [0xf2efe6, 0x14233a, 0x5a6a72, 0x0f5a5a, 0x1a1a1c, 0x6a3a2a], open: true, seat: [0.3, 4.52, 0.32], air: 6.5 },
+  leviathan: { name: 'Leviathan 115', model: 'leviathan', kind: 'boat', cls: 'Boats', price: 0, max: 15, acc: 2, grip: 1, steer: 0.34, len: 36, wid: 7.8, hp: 14000, traffic: 0, cols: [0x14233a, 0xf2efe6, 0x5a6a72, 0x1a1a1c, 0x0f5a5a, 0x5a1a22], open: true, seat: [0, 5.76, 2.2], air: 9.9 },
 };
 // the car factory knows how big each car is and where you sit in it
 for (const k in VEH) { const z = carSize(VEH[k].model); if (z) { VEH[k].seat = z.seat; VEH[k].len = z.len; VEH[k].wid = z.wid; } }
@@ -864,8 +868,9 @@ export class Vehicle {
     const wantY = gy > -1 ? gy - 0.35 : -1.1 + swell + plane * 0.12;
     this.y = smooth(this.y, wantY, 5, dt); this.vy = 0;
     const slap = av > 12 ? Math.sin(this.bt * 9.3) * 0.012 * plane : 0;
-    this.pitch = smooth(this.pitch, -0.085 * hump - 0.025 * plane + Math.cos(this.bt * 1.3 + this.x * 0.07) * 0.02 + slap, 3, dt);
-    this.roll = smooth(this.roll, clamp(-this.yawRate * vF * 0.016, -0.2, 0.2) + Math.sin(this.bt * 1.7) * 0.015, 3, dt);
+    const big = Math.min(1, 9 / d.len); // the longer the boat, the less she moves
+    this.pitch = smooth(this.pitch, (-0.085 * hump - 0.025 * plane + Math.cos(this.bt * 1.3 + this.x * 0.07) * 0.02 + slap) * big, 3, dt);
+    this.roll = smooth(this.roll, (clamp(-this.yawRate * vF * 0.016, -0.2, 0.2) + Math.sin(this.bt * 1.7) * 0.015) * big, 3, dt);
     this.grounded = !afloat;
     // spray off the bow + the wake at the stern
     if (afloat && av > 4 && G.weapons && G.quality.name !== 'Low' && Math.random() < dt * (av * 1.4)) {

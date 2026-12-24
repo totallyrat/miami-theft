@@ -1,4 +1,5 @@
 // The player: on-foot controller, driving, camera, weapons, tricks, death.
+import { deckOf } from './decks.js';
 import * as THREE from './three.js';
 import { G, clamp, lerp, smooth, angWrap, angDiff, bus, fmtMoney, rand } from './game.js';
 import { Character } from './characters.js';
@@ -58,7 +59,7 @@ export class Player {
     c.x = x; c.z = z; c.y = Math.max(0, G.map.groundY(x, z)); c.yaw = yaw; c.vx = c.vz = c.vy = 0;
     if (c.dead || this.state !== 'alive' || c.health <= 0) c.health = this.maxHealth(); // respawns heal, walking through doors doesn't
     c.dead = false; c.pose.state = 'stand'; c.pose.fall = 0; c.hidden = false;
-    c.floorRef = null; this.activity = null; this.vault = null; c.sneaking = false; c.pose.sneak = 0; c.pose.activity = null;
+    c.floorRef = null; c.deck = null; if (G.decks) G.decks.hop = null; this.activity = null; this.vault = null; c.sneaking = false; c.pose.sneak = 0; c.pose.activity = null;
     this.camYaw = yaw; this.camPitch = 0.12;
     this.state = 'alive';
   }
@@ -122,6 +123,7 @@ export class Player {
     if (G.bases && G.bases.riding) { c.animate(dt); return; } // riding a base lift
     if (G.elevator && G.elevator.active) return; // in an elevator cabin (elevator.js stands us at the panel)
     if (G.metro && G.metro.riding) return; // aboard a Metrorail train (metro.js carries us)
+    if (G.decks.hop) { G.decks.step(dt); return; } // climbing aboard, jumping off (decks.js)
     if (G.ride && G.ride.active) { G.ride.update(dt, input); return; } // a passenger in a friend's car
     if (this.trans) { this.updateTransition(dt); this.char.weapon = null; return; }
     if (this.activity && !c.vehicle) { this.updateActivity(dt, input); return; }
@@ -205,8 +207,9 @@ export class Player {
       if (wantFire && this.fireCd <= 0) this.shoot(w);
     }
     // interactions
-    this.nearVehicle = lim ? null : this.findVehicle();
+    this.nearVehicle = lim || c.deck ? null : this.findVehicle();
     if (input.pressed.enter && this.nearVehicle) this.beginEnter(this.nearVehicle);
+    else if (input.pressed.enter && !lim && G.decks.key()) { /* aboard, at the wheel, or up from a seat */ }
     else if (input.pressed.enter && G.ride) { const rc = G.ride.candidate(); if (rc) G.ride.join(rc); }
     if (input.slot >= 0) G.ui.useSlot(input.slot);
     c.animate(dt);
@@ -214,7 +217,7 @@ export class Player {
 
   // a fence, a wall, a railing up to 2.6 m high: hands on top, up and over (or up onto it when it's wide)
   startVault() {
-    const c = this.char; if (this.interior || c.floorRef || c.vehicle) return false;
+    const c = this.char; if (this.interior || c.floorRef || c.vehicle || c.deck) return false;
     const m = Math.hypot(c.vx, c.vz) > 0.6, a = m ? Math.atan2(c.vx, c.vz) : c.yaw, dx = Math.sin(a), dz = Math.cos(a), C = G.city;
     const hit = Math.min(C.raycast(c.x, c.y + 0.5, c.z, dx, 0, dz, 1.1), C.raycast(c.x, c.y + 0.9, c.z, dx, 0, dz, 1.1)); if (hit >= 1.1) return false;
     const at = (d) => C.topAt(c.x + dx * d, c.z + dz * d, 0.02, c.y + 3.4), top = at(hit + 0.12), h = top - c.y; if (h < 0.55 || h > 2.65) return false;
@@ -346,7 +349,7 @@ export class Player {
     const c = this.char;
     let best = null, bd = 3.2;
     for (const v of G.vehicles.list) {
-      if ((v.static && !v.npcProxy) || v.destroyed || v.kind === 'heli' && !v.def.fly || v.noEnter || v.auto) continue;
+      if ((v.static && !v.npcProxy) || v.destroyed || v.kind === 'heli' && !v.def.fly || v.noEnter || v.auto || deckOf(v)) continue; // (boats: decks.js)
       const dx = c.x - v.x, dz = c.z - v.z;
       const cs = Math.cos(v.yaw), sn = Math.sin(v.yaw);
       const lx = dx * cs - dz * sn, lz = dx * sn + dz * cs;
@@ -550,6 +553,7 @@ export class Player {
     if (input.pressed.horn) { v.horn = 0.4; bus.emit('horn', v); }
     if (input.pressed.gear && v.kind === 'plane') v.toggleGear();
     if (v.police && input.pressed.horn) v.siren = !v.siren;
+    if (input.pressed.enter && G.decks.stand()) return; // up from a boat's wheel: you're on her deck
     if (input.pressed.enter) {
       if (Math.abs(v.speed) > 9) this.exitVehicle(true);
       else if (Math.abs(v.speed) > 3) this.exitVehicle(false);
@@ -770,6 +774,7 @@ export class Player {
     // riding a base lift: in close, looking down at you, inside the shaft and never under the platform
     const lh = G.bases && G.bases.camHint;
     if (lh) { dist = Math.min(dist, lh.dist); if (this.lookIdle > 0.6) this.camPitch = smooth(this.camPitch, lh.pitch, lh.rate || 0.6 + lh.k * 2.4, dt); }
+    const dkF = !v && c.deck && c.deck.f; if (dkF && dkF[7]) dist = Math.min(dist, 2.5); // below deck, in the saloon
     const fl = c.floorRef;
     if (fl && !fl.open) dist = Math.min(dist, 2.9);
     const foc = this.camFocus;
@@ -798,6 +803,7 @@ export class Player {
     const g = lh ? lh.floor : fl ? fl.y : G.map.groundY(cx, cz, v ? v.y + 1 : c.y + 0.6);
     if (cy < g + 0.4) cy = g + 0.4;
     if (fl && !fl.open && cy > fl.y + 2.75) cy = fl.y + 2.75; // under the ceiling
+    if (!v && c.deck) { cy = Math.max(cy, -0.75, c.y + 0.25); if (dkF && dkF[7]) cy = Math.min(cy, c.y + dkF[7] - 0.2); }
     const iz = this.interior;
     if (iz && iz.ceil && !lh) { const top = iz.ceil(cx, cz) - 0.25; if (cy > top) cy = Math.max(top, g + 0.4); } // under the room's own ceiling
     if (lh && lh.ceil !== undefined && cy > lh.ceil) cy = Math.max(lh.ceil, g + 0.4); // under a base lift's blast doors

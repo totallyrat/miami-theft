@@ -280,10 +280,14 @@ const BUILD = {
 };
 // a V hull: stations from the transom to the stem, the paint below the stripe, white topsides
 function plan(o, t) { return o.B * (t < 0.45 ? 1 - 0.05 * Math.pow(1 - t / 0.45, 2) : Math.sqrt(Math.max(0, 1 - Math.pow((t - 0.45) / 0.555, 2.6)))); }
+// how far out the topsides are at a height, and a dark window lying on them
+const hullX = (o, z, y) => { const t = clamp((z - o.L0) / (o.L1 - o.L0), 0, 1), B = plan(o, t), k = Math.pow(Math.max(0, (t - 0.5) / 0.5), 2.2), sh = o.sheer + o.rise * t * t, cy = mid(o.chine, o.sheer * 0.7, k * 0.8), cb = B * mid(0.86, 0.5, k), q = clamp((y - cy) / (sh - cy), 0, 1), P = [[0, 0], [0.38, 0.55], [0.62, 0.86], [0.67, 0.89], [1, 1]]; let i = 0; while (i < 3 && q > P[i + 1][0]) i++; return mid(cb, B, mid(P[i][1], P[i + 1][1], (q - P[i][0]) / (P[i + 1][0] - P[i][0]))); };
+function hullWindow(b, o, z0, z1, y0, y1, col = 0x16212c, flag = F.GLASS, out = 0.025) { const n = Math.max(1, Math.round((z1 - z0) / 0.7)), m = Math.max(1, Math.round((y1 - y0) / 0.25)); for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) { const p = (a, c) => { const z = mid(z0, z1, a / n), y = mid(y0, y1, c / m); return [hullX(o, z, y) + out, y, z]; }, q = [p(i, j), p(i, j + 1), p(i + 1, j + 1), p(i + 1, j)], r = q.map((v) => [-v[0], v[1], v[2]]); b.quad(q[0], q[1], q[2], q[3], col, flag); b.quad(r[3], r[2], r[1], r[0], col, flag); } }
+export { hullX, hullWindow, plan, hull, deck, helm, outboard, cleats, lamp };
 function hull(b, o, top) {
   const H = new GeoBuilder(), n = 22, S = [];
   for (let i = 0; i <= n; i++) {
-    const t = i / n, B = Math.max(0.03, plan(o, t)), k = Math.pow(Math.max(0, (t - 0.5) / 0.5), 2.2), z = mid(o.L0, o.L1, t), sh = o.sheer + o.rise * t * t, ky = mid(o.keel, o.sheer * 0.55, k), cy = mid(o.chine, o.sheer * 0.7, k * 0.8), cb = B * mid(0.86, 0.5, k), zz = (y) => z + (t > 0.8 ? (t - 0.8) * 1.4 * ((y - o.keel) / (sh - o.keel) - 0.6) : 0), p = (x, y) => [x, y, zz(y)];
+    const t = i / n, B = Math.max(0.03, plan(o, t)), k = Math.pow(Math.max(0, (t - 0.5) / 0.5), 2.2), z = mid(o.L0, o.L1, t), sh = o.sheer + o.rise * t * t, ky = mid(o.keel, o.sheer * 0.55, k), cy = mid(o.chine, o.sheer * 0.7, k * 0.8), cb = B * mid(0.86, 0.5, k), zz = (y) => z + (t > 0.8 ? (t - 0.8) * 1.4 * ((y - o.keel) / (sh - o.keel) - 0.6) : 0) + (o.rake && t > 0.55 ? Math.pow((t - 0.55) / 0.45, 2) * o.rake * ((y - o.keel) / (sh - o.keel) - 1) : 0), p = (x, y) => [x, y, zz(y)];
     S.push([p(0, ky), p(cb * 0.5, mid(ky, cy, 0.5)), p(cb, cy), p(cb + 0.02, cy + 0.03), p(mid(cb, B, 0.55), mid(cy, sh, 0.38)), p(mid(cb, B, 0.86), mid(cy, sh, 0.62)), p(mid(cb, B, 0.89), mid(cy, sh, 0.67)), p(B, sh)]);
   }
   patch(S, (i, j) => [H, j === 5 ? 0x1a1c20 : j > 5 ? top : 0xffffff, j < 5 ? P : 255], false); const e = S[0]; for (let j = 0; j < 7; j++) H.quad([0, e[j][1], e[j][2]], [0, e[j + 1][1], e[j + 1][2]], e[j + 1], e[j], j > 5 ? top : 0xffffff, j < 5 ? P : 255);

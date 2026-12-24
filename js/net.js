@@ -380,7 +380,8 @@ export class Net {
       const f = (n, k = 100) => Math.round(n * k) / k;
       const msg = { t: 'st', p: [f(c.x), f(c.y), f(c.z), f(c.yaw)], a: [STATES.indexOf(ps.state), f(ps.walk), f(ps.run), ps.aim ? 1 : 0, f(ps.aimPitch || 0), ps.handsUp ? 1 : 0, f(ps.fall || 0), f(ps.phase, 10), f(ps.aim ? ps.aimTwist || 0 : 0)], h: Math.round(c.health), s: G.police.stars, i: this.roomKey() };
       if (G.ride && G.ride.active) msg.r = G.ride.netField();
-      if (v) msg.c = [TYPES.indexOf(v.type), v.paint.getHex(), f(v.x), f(v.y), f(v.z), f(v.yaw), f(v.wheelie), f(v.roll), f(v.pitch), v.siren ? 1 : 0, f(v.speed), v.destroyed ? 1 : 0, f(v.turret || 0)];
+      const own = v || G.decks.shared(), dk = G.decks.field(); if (dk) msg.k = dk; if (own && !v) msg.d = 1; // (my boat, with nobody at the wheel)
+      if (own) msg.c = (([v]) => [TYPES.indexOf(v.type), v.paint.getHex(), f(v.x), f(v.y), f(v.z), f(v.yaw), f(v.wheelie), f(v.roll), f(v.pitch), v.siren ? 1 : 0, f(v.speed), v.destroyed ? 1 : 0, f(v.turret || 0)])([own]);
       if (G.weather && this.ownsClock() && !((this.clockN = (this.clockN || 0) + 1) % 20)) msg.w = G.weather.clock();
       this.send(msg);
     }
@@ -424,9 +425,10 @@ export class Net {
         if (v.kind === 'car' || v.kind === 'bike') v.rollWheels(dt, v.speed || 0);
         if (v.def.fly) { v.spool = 1; v.rotor += dt * 30; v.alt = 0; }
         if (C[11] && !v.destroyed) { v.destroyed = true; v.paint.setRGB(0.12, 0.11, 0.1); }
+        if (c2.d) { if (v.driver === ch) v.driver = null; ch.vehicle = null; } else {
         v.driver = ch; ch.vehicle = v;
-        v.placeDriver(ch);
-        ch.hidden = ch.hidden || !seatsShow(v) && !P.aim; // (leaning out for a drive-by: visible)
+        v.placeDriver(ch); }
+        ch.hidden = ch.hidden || !c2.d && !seatsShow(v) && !P.aim; // (leaning out for a drive-by: visible)
       } else if (r.veh) { G.vehicles.remove(r.veh); r.veh = null; ch.vehicle = null; }
       // riding along in somebody's car (maybe mine): sit them in that seat, open + shut that seat's door
       const ride = c2.r || null, key = ride ? ride.join(':') : '';
@@ -441,6 +443,7 @@ export class Net {
       }
       ch.rideVeh = null;
       if (ride) { const ov = rideV(ride); if (ov && !ov.destroyed) { placePassenger(ch, ov, ov.kind === 'bike' ? 0 : ride[1]); ch.hidden = !!c2.i && c2.i !== this.roomKey(); ch.rideVeh = ov; P.aim = !!A[3]; } }
+      r.dk = c2.k || null; if (r.dk) G.decks.place(r, r.dk); else if (ch.onDeck) { ch.onDeck = null; r.dkS = null; P.activity = null; }
       // name tag
       const tagVis = !ch.hidden && dist(ch.x, ch.z, G.camera.position.x, G.camera.position.z) < 120;
       const pv = this._pv || (this._pv = new THREE.Vector3());
@@ -475,7 +478,7 @@ export class Net {
     const P = G.player;
     const v = [], c = [];
     for (const o of G.vehicles.list) {
-      if (o.remote || o.npcProxy || o.owned || o.inGarage || o.carried || o.noSync || (o.static && o.noEnter && !o.police) || o === P.vehicle) continue;
+      if (o.remote || o.npcProxy || o.owned || o.inGarage || o.carried || o.noSync || (o.static && o.noEnter && !o.police) || o === P.vehicle || o === G.decks.mine) continue;
       if (G.nearestPlayerD2(o.x, o.z) > 260 * 260) continue;
       v.push([o.id, TYPES.indexOf(o.type), o.paint.getHex(), f(o.x), f(o.y), f(o.z), f(o.yaw), f(o.pitch), f(o.roll), f(o.wheelie), (o.siren ? 1 : 0) | (o.destroyed ? 2 : 0), f(o.turret || 0)]);
     }

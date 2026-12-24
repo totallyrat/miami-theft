@@ -73,6 +73,8 @@ import { SkyRide } from './skyride.js';
 import { Ryder } from './ryder.js';
 import { Sea } from './sea.js';
 import { Estates } from './estateraid.js';
+import { Decks } from './decks.js';
+import './yachts.js';
 import { Loot } from './loot.js';
 import { Concierge } from './concierge.js';
 import { Weather } from './weather.js';
@@ -193,6 +195,7 @@ async function boot() {
   G.skyride = new SkyRide();             // Captain Ruiz's helicopter: ride in the back
   G.ryder = new Ryder();                 // the Ryder app: a car to wherever you're going
   G.sea = new Sea(R.scene);              // the Keys: Reel Deal (fishing), Doubloon Dive (wrecks)
+  G.decks = new Decks();                  // walking about on boats
   G.estates = new Estates(R.scene);       // the mansions on the bay islands: guards, alarms, safes
   G.loot = new Loot();                   // robbery money: yours once the cops have lost you
   G.concierge = new Concierge();         // the office's Concierge app
@@ -406,6 +409,7 @@ function frame(now) {
   if (!paused) {
     G.player.update(dt, input);
     G.vehicles.update(dt);
+    G.decks.carry(dt);
     G.metro.update(dt);
     G.airport.update(dt);
     G.races.update(dt);
