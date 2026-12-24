@@ -123,6 +123,8 @@ export class Player {
     if (G.bases && G.bases.riding) { c.animate(dt); return; } // riding a base lift
     if (G.elevator && G.elevator.active) return; // in an elevator cabin (elevator.js stands us at the panel)
     if (G.metro && G.metro.riding) return; // aboard a Metrorail train (metro.js carries us)
+    if (G.sea.dive) { G.sea.dive.step(dt, input); return; } // under water (dive.js)
+    if (G.sea.fish && G.sea.stand(dt, input)) return; // a line in the water (sea.js)
     if (G.decks.hop) { G.decks.step(dt); return; } // climbing aboard, jumping off (decks.js)
     if (G.ride && G.ride.active) { G.ride.update(dt, input); return; } // a passenger in a friend's car
     if (this.trans) { this.updateTransition(dt); this.char.weapon = null; return; }
@@ -187,6 +189,7 @@ export class Player {
     if (c.sneaking && (sprint && mag > 0.1 || c.swimming || lim)) c.sneaking = false;
     P.sneak = smooth(P.sneak || 0, c.sneaking ? 1 : 0, 10, dt);
     // jump: over a fence or a railing if there's one in front of you
+    if (input.pressed.jump && c.deck && !lim && G.decks.edge(0.95) && G.decks.dive()) return; // off the edge of the deck: a header
     if (input.pressed.jump && c.grounded && !lim && (c.swimming || !this.startVault())) if (!c.swimming) { c.vy = 6.2; c.grounded = false; c.sneaking = false; }
     P.jumpY = 0;
     // fall damage

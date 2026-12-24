@@ -463,7 +463,8 @@ function frame(now) {
     G._lastHour = R.hour;
   } else input.consumeLook();
   G.player.lateUpdate(paused ? 0 : dt, input);
-  if (G.endRoad && G.endRoad.mode) G.endRoad.camera(dt);
+  if (G.sea.dive) G.sea.dive.camera();
+  else if (G.endRoad && G.endRoad.mode) G.endRoad.camera(dt);
   else if (G.heists && G.heists.lobby.open) G.heists.lobby.camera(dt);
   else if (G.bases) G.bases.camera(dt);
   // interior lighting: fade to steady warm indoor light when you're inside anything

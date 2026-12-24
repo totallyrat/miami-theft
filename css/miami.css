@@ -495,3 +495,33 @@ input[type=range]::-moz-range-thumb { width: 14px; height: 24px; background: #ff
 #safedial { position: absolute; left: 50%; bottom: calc(132px + var(--sab, 0px)); width: min(240px, 44vh); height: min(240px, 44vh); transform: translateX(-50%); z-index: 6; pointer-events: none; }
 #estHud .eye { width: 18px; height: 11px; border: 2px solid currentColor; border-radius: 60% / 90%; display: inline-block; position: relative; }
 #estHud .eye::after { content: ''; position: absolute; left: 50%; top: 50%; width: 5px; height: 5px; margin: -2.5px; border-radius: 50%; background: currentColor; }
+
+/* ================================================================ under water (dive.js) */
+#diveui { position: fixed; inset: 0; z-index: 6; pointer-events: none; color: var(--tx); text-shadow: 0 1px 3px rgba(0, 10, 20, 0.8); }
+#diveui .dtop { position: absolute; left: 50%; top: calc(12px + var(--sat)); transform: translateX(-50%); display: flex; align-items: center; gap: 18px; padding: 9px 16px 10px; background: rgba(4, 22, 34, 0.62); border: 1px solid rgba(160, 225, 245, 0.2); }
+#diveui .dair { display: flex; align-items: center; gap: 9px; font-family: var(--head); font-size: 17px; }
+#diveui .dair b { font-weight: 500; font-size: 14px; color: #a9dbe8; }
+#diveui .dair > div { width: min(168px, 20vw); height: 8px; background: rgba(190, 235, 250, 0.16); overflow: hidden; }
+#diveui .dair i { display: block; height: 100%; width: 100%; background: linear-gradient(90deg, #4fc3e0, #c8f4ff); transition: width 0.2s linear; }
+#diveui .dair i.low { background: var(--bad); animation: blink 0.5s steps(2) infinite; }
+#diveui .dair span { min-width: 38px; font-variant-numeric: tabular-nums; }
+#diveui .ddep b, #diveui .dbag b { display: block; white-space: nowrap; font-family: var(--head); font-weight: 600; font-size: 19px; line-height: 1.1; font-variant-numeric: tabular-nums; }
+#diveui .dbag b { color: var(--gold); }
+#diveui small { display: block; font-size: 13px; line-height: 1.1; color: #a9dbe8; white-space: nowrap; }
+#diveui .dmsg { position: absolute; left: 50%; top: 23%; transform: translateX(-50%); width: min(560px, 80vw); text-align: center; font-family: var(--head); font-weight: 500; font-size: clamp(17px, 2.3vw, 23px); line-height: 1.25; }
+#diveui .dmsg.bad { color: #ffb0a4; }
+#diveui .dhold { position: absolute; left: 50%; top: 60%; width: 150px; height: 6px; margin-left: -75px; background: rgba(4, 22, 34, 0.7); opacity: 0; transition: opacity 0.15s; }
+#diveui .dhold.on { opacity: 1; } #diveui .dhold i { display: block; height: 100%; background: var(--gold); }
+#diveui .dway { position: absolute; left: 50%; top: calc(74px + var(--sat)); transform: translateX(-50%); display: flex; align-items: center; gap: 8px; font-size: 16px; font-weight: 600; }
+#diveui .dway i { width: 0; height: 0; border: 6px solid transparent; border-top: 0; border-bottom: 13px solid #ffb066; }
+#diveui .dup { position: absolute; right: calc(16px + var(--sar)); top: calc(60px + var(--sat)); pointer-events: auto; border: 1px solid rgba(160, 225, 245, 0.35); border-radius: 0; padding: 10px 16px; font: 600 17px "Barlow Condensed", sans-serif; color: #eafaff; background: rgba(4, 22, 34, 0.7); cursor: pointer; }
+#diveui .dup:hover { background: rgba(20, 70, 92, 0.85); }
+#diveui .dvig { position: absolute; inset: 0; opacity: 0; box-shadow: inset 0 0 22vmin 9vmin #000a12; z-index: -1; } #diveui .dvig.red { box-shadow: inset 0 0 22vmin 7vmin rgba(150, 10, 10, 0.75); }
+body.diving #topright, body.diving #mission, body.diving #invbar { visibility: hidden; }
+@media (max-width: 640px) { #diveui .dtop { gap: 11px; padding: 7px 10px; left: auto; right: calc(10px + var(--sar)); transform: none; } #diveui .dair > div { width: 74px; } #diveui .dup { top: calc(66px + var(--sat)); right: calc(10px + var(--sar)); } }
+
+/* ---- the line in the water */
+#fishui { border-radius: 0; border: 0; border-left: 3px solid #4fc3e0; background: linear-gradient(100deg, rgba(8, 44, 62, 0.86), rgba(8, 12, 24, 0.92) 70%); padding: 12px 14px 13px; box-shadow: 0 8px 26px rgba(4, 4, 12, 0.5); }
+#fishui .fhead { font-family: var(--head); font-weight: 500; font-size: 18px; } #fishui .fhead small { font: 600 15px "Barlow Condensed", sans-serif; opacity: 0.85; color: #a9dbe8; }
+#fishui .fbar, #fishui .fzone, #fishui .fprog, #fishui .freel, #fishui .fquit { border-radius: 0; }
+#fishui .freel { font-family: var(--head); font-weight: 600; font-size: 19px; box-shadow: none; } #fishui .fquit { font-size: 17px; font-weight: 600; }

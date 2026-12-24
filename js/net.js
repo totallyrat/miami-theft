@@ -381,6 +381,8 @@ export class Net {
       const msg = { t: 'st', p: [f(c.x), f(c.y), f(c.z), f(c.yaw)], a: [STATES.indexOf(ps.state), f(ps.walk), f(ps.run), ps.aim ? 1 : 0, f(ps.aimPitch || 0), ps.handsUp ? 1 : 0, f(ps.fall || 0), f(ps.phase, 10), f(ps.aim ? ps.aimTwist || 0 : 0)], h: Math.round(c.health), s: G.police.stars, i: this.roomKey() };
       if (G.ride && G.ride.active) msg.r = G.ride.netField();
       const own = v || G.decks.shared(), dk = G.decks.field(); if (dk) msg.k = dk; if (own && !v) msg.d = 1; // (my boat, with nobody at the wheel)
+      if (ps.diveP !== undefined && ps.diveP !== null) msg.u = [f(ps.diveP), f(ps.kick || 0), f(ps.jab || 0)]; // under water
+      if (G.sea.fish && !dk) msg.f = 1; if (ps.activity === 'leap') msg.j = [f(ps.leap || 0), f(ps.leapA || 0), f(ps.leapIn || 0)]; // fishing off a pier; going in head first
       if (own) msg.c = (([v]) => [TYPES.indexOf(v.type), v.paint.getHex(), f(v.x), f(v.y), f(v.z), f(v.yaw), f(v.wheelie), f(v.roll), f(v.pitch), v.siren ? 1 : 0, f(v.speed), v.destroyed ? 1 : 0, f(v.turret || 0)])([own]);
       if (G.weather && this.ownsClock() && !((this.clockN = (this.clockN || 0) + 1) % 20)) msg.w = G.weather.clock();
       this.send(msg);
@@ -402,6 +404,8 @@ export class Net {
       else if (!down) { G.ragdolls.stop(ch, false); ch.x = c2.p[0]; ch.y = c2.p[1]; ch.z = c2.p[2]; }
       const P = ch.pose, A = c2.a;
       P.state = st; P.walk = A[1]; P.run = A[2]; P.aim = !!A[3]; P.aimPitch = A[4]; P.aimTwist = A[8] || 0; P.handsUp = !!A[5]; P.fall = A[6]; P.phase = lerp(a.a[7], A[7], t);
+      const U = c2.u, wasA = r.netAct; P.diveP = U ? lerp(a.u ? a.u[0] : U[0], U[0], t) : null; if (U) { P.kick = U[1]; P.jab = U[2]; }
+      r.netAct = c2.j ? 'leap' : c2.f ? 'fish' : null; if (c2.j) { P.leap = c2.j[0]; P.leapA = c2.j[1]; P.leapIn = c2.j[2]; } if (r.netAct) P.activity = r.netAct; else if (wasA) P.activity = null;
       ch.dead = P.state === 'dead'; ch.health = c2.h;
       ch.hidden = !!c2.i && c2.i !== this.roomKey(); // inside somewhere else: don't draw them (same room: you see each other)
       r.room = c2.i || 0; // (a passenger in their car follows them in and out: ride.js)

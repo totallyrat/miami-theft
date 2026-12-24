@@ -240,15 +240,3 @@ body.scope::before { content: ''; position: fixed; left: 50%; top: 50%; width: 5
 #fishui.st-wait .freel { background: rgba(255, 255, 255, 0.12); color: rgba(255, 255, 255, 0.6); box-shadow: none; }
 #fishui .fquit { border: 0; border-radius: 14px; padding: 14px 16px; font: inherit; font-weight: 700; color: #fff; background: rgba(255, 255, 255, 0.12); }
 
-/* ---------- treasure dive (full-screen side view) */
-#diveui { position: fixed; inset: 0; z-index: 60; background: #02121c; touch-action: none; user-select: none; -webkit-user-select: none; }
-#diveui canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
-#diveui .dhud { position: absolute; left: calc(14px + var(--sal)); right: calc(14px + var(--sar)); top: calc(12px + var(--sat)); display: flex; align-items: center; gap: 12px; color: #fff; font-weight: 700; pointer-events: none; text-shadow: 0 1px 3px #000; }
-#diveui .dair { position: relative; width: min(220px, 36vw); height: 18px; border-radius: 9px; background: rgba(255, 255, 255, 0.15); overflow: hidden; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.25); }
-#diveui .dair i { display: block; height: 100%; background: linear-gradient(90deg, #3fb6e6, #9be8ff); transition: width 0.2s; }
-#diveui .dair i.low { background: linear-gradient(90deg, #ff3b3b, #ff8a65); animation: fbite 0.4s infinite alternate; }
-#diveui .dair span { position: absolute; inset: 0; display: grid; place-items: center; font-size: 11px; letter-spacing: 1px; }
-#diveui .dinfo { margin-left: auto; font-size: 13px; opacity: 0.9; }
-#diveui .dup { pointer-events: auto; position: fixed; right: calc(16px + var(--sar)); bottom: calc(16px + var(--sab)); border: 0; border-radius: 999px; padding: 14px 20px; font: inherit; font-weight: 800; color: #04202e; background: linear-gradient(180deg, #9be8ff, #3fb6e6); box-shadow: 0 6px 16px rgba(0, 0, 0, 0.4); }
-#diveui .dmsg { position: absolute; left: 50%; top: 22%; transform: translateX(-50%); color: #fff; font-weight: 800; font-size: 18px; text-shadow: 0 2px 6px #000; pointer-events: none; text-align: center; transition: opacity 0.3s; }
-#diveui .dmsg.bad { color: #ff7a7a; }

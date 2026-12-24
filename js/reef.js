@@ -15,50 +15,62 @@ const mid = (a, b, t) => a + (b - a) * t;
 // ------------------------------------------------------------------ light under water
 // Sun from above that loses its red first, a net of caustics moving over everything that faces up, fog the colour of
 // the sea, and your lamp, which brings the real colours back where you point it.
-export const SU = { uCam: { value: new THREE.Vector3() }, uLampP: { value: new THREE.Vector3() }, uLampD: { value: new THREE.Vector3(0, 0, 1) }, uLamp: { value: 1 }, uDay: { value: 1 }, uLin: { value: 0 } };
+export const SU = { uCam: { value: new THREE.Vector3() }, uLampP: { value: new THREE.Vector3() }, uLampD: { value: new THREE.Vector3(0, 0, 1) }, uLamp: { value: 1 }, uDay: { value: 1 }, uYou: { value: new THREE.Vector3() }, uLin: { value: 0 } };
 const WATER = `
   uniform float uDay; uniform float uLin; uniform float uTime;
   vec3 sea(vec3 d, float y) { // what the water looks like in a direction, from a depth
     float up = clamp(d.y * 0.5 + 0.5, 0.0, 1.0), k = exp(y * 0.022);
-    vec3 deep = vec3(0.012, 0.075, 0.12), blue = vec3(0.03, 0.25, 0.36), lit = vec3(0.22, 0.62, 0.70);
+    vec3 deep = vec3(0.02, 0.17, 0.27), blue = vec3(0.06, 0.40, 0.55), lit = vec3(0.34, 0.80, 0.88);
     vec3 c = mix(deep, blue, smoothstep(0.12, 0.62, up)); c = mix(c, lit, pow(smoothstep(0.45, 1.0, up), 2.2)); return c * mix(0.62, 1.0, k) * mix(0.28, 1.0, uDay);
   }
-  vec3 outc(vec3 c) { return uLin > 0.5 ? pow(max(c, 0.0), vec3(2.2)) * 1.25 : c; }`;
+  vec3 outc(vec3 c) { return uLin > 0.5 ? pow(max(c, 0.0), vec3(2.2)) * 1.7 : c; }`;
 const CAUST = `
   float net(vec2 p, float t) { float a = 0.0; vec2 q = p; for (int i = 0; i < 3; i++) { float f = float(i); q += vec2(sin(q.y * 1.3 + t * 0.9 + f * 1.7), cos(q.x * 1.2 - t * 0.8 + f * 2.3)) * 0.55; a += 1.0 / (0.06 + abs(sin(q.x + f) + cos(q.y * 1.1 - f))); q *= 1.35; } return clamp(a * 0.085 - 0.12, 0.0, 1.0); }`;
-export function seaMat(o = {}) {
+export function seaMat(o = {}) { // o: bend + len (a swimming body), sway (plants: an attribute, 0 at the root .. 1 at the tip), tint, double
+  const L = (o.len || 1).toFixed(2);
   return new THREE.ShaderMaterial({
-    side: o.double ? THREE.DoubleSide : THREE.FrontSide, uniforms: { uTime: U.uTime, uBend: { value: o.bend || 0 }, uTint: { value: new THREE.Color(o.tint === undefined ? 0xffffff : o.tint) }, uGlow: { value: 0 }, ...SU },
+    side: o.double ? THREE.DoubleSide : THREE.FrontSide, defines: o.sway ? { SWAY: 1, CUT: 1 } : {}, uniforms: { uTime: U.uTime, uBend: { value: o.bend || 0 }, uTint: { value: new THREE.Color(o.tint === undefined ? 0xffffff : o.tint) }, uGlow: { value: 0 }, ...SU },
     vertexShader: `
       attribute vec4 col; varying vec3 vC; varying vec3 vN; varying vec3 vW; varying float vE; uniform float uTime; uniform float uBend; uniform vec3 uTint;
+      #ifdef SWAY
+        attribute float sway;
+      #endif
       void main() {
-        vec3 p = position; float fl = floor(col.w * 255.0 + 0.5); vC = col.rgb; if (fl < 32.0) vC *= uTint; vE = fl > 120.0 && fl < 160.0 ? 1.0 : 0.0; float ph = 0.0;
+        vec3 p = position; float fl = floor(col.w * 255.0 + 0.5); vC = col.rgb; vE = fl > 120.0 && fl < 160.0 ? 1.0 : 0.0; float ph = 0.0;
+        if (fl < 32.0) {
+          vC *= uTint;
+          #ifdef USE_INSTANCING_COLOR
+            vC *= instanceColor;
+          #endif
+        }
         #ifdef USE_INSTANCING
           ph = instanceMatrix[3].x * 1.7 + instanceMatrix[3].z;
-          #ifdef USE_INSTANCING_COLOR
-            if (fl < 32.0) vC *= instanceColor;
-          #endif
         #endif
-        if (uBend > 0.0) p.x += sin(uTime * uBend + p.z * 3.2 / max(0.3, ${(o.len || 1).toFixed(2)}) + ph) * 0.11 * ${(o.len || 1).toFixed(2)} * smoothstep(0.35, -0.55, p.z / ${(o.len || 1).toFixed(2)});
+        if (uBend > 0.0) p.x += sin(uTime * uBend + p.z * 3.2 / ${L} + ph) * 0.11 * ${L} * smoothstep(0.35, -0.55, p.z / ${L});
         vec4 w = vec4(p, 1.0); vec3 n = normal;
         #ifdef USE_INSTANCING
           w = instanceMatrix * w; n = mat3(instanceMatrix) * n;
         #endif
         w = modelMatrix * w; n = mat3(modelMatrix) * n;
-        if (fl > 244.5 && fl < 245.5) { float h = clamp(uv_h(position), 0.0, 1.0); w.x += sin(uTime * 0.9 + w.z * 0.35 + w.x * 0.2) * 0.34 * h; w.z += cos(uTime * 0.7 + w.x * 0.3) * 0.24 * h; }
+        #ifdef SWAY
+          w.x += sin(uTime * 0.9 + w.z * 0.35 + w.x * 0.2) * 0.36 * sway; w.z += cos(uTime * 0.7 + w.x * 0.3) * 0.26 * sway;
+        #endif
         vN = normalize(n); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w;
-      }`.replace('void main() {', 'float uv_h(vec3 p) { return fract(col.w * 255.0 + 0.001) < 2.0 ? clamp((p.y - floorY) * 0.4, 0.0, 1.0) : 0.0; }\n      void main() {').replace(/floorY/g, o.local ? '0.0' : '(position.y - 1.6)'),
+      }`,
     fragmentShader: `
-      varying vec3 vC; varying vec3 vN; varying vec3 vW; varying float vE; uniform vec3 uCam; uniform vec3 uLampP; uniform vec3 uLampD; uniform float uLamp; uniform float uGlow; ${WATER} ${CAUST}
+      varying vec3 vC; varying vec3 vN; varying vec3 vW; varying float vE; uniform vec3 uCam; uniform vec3 uLampP; uniform vec3 uLampD; uniform float uLamp; uniform float uGlow; uniform vec3 uYou; ${WATER} ${CAUST}
       void main() {
+        #ifdef CUT
+          { vec3 ax = uYou - uCam, q = vW - uCam; float t = dot(q, ax) / dot(ax, ax); if (t < 0.8 && length(q - ax * clamp(t, 0.0, 1.0)) < 0.42 + 0.4 * fract(sin(dot(floor(gl_FragCoord.xy), vec2(12.9898, 78.233))) * 43758.5453)) discard; } // timbers between the camera and you
+        #endif
         vec3 N = normalize(vN); if (!gl_FrontFacing) N = -N; float depth = max(0.0, -vW.y), sun = 0.34 + 0.66 * max(0.0, dot(N, normalize(vec3(0.25, 1.0, 0.18))));
-        vec3 pass = exp(-depth * vec3(0.066, 0.017, 0.012));
-        float c = net(vW.xz * 0.42 + vW.y * 0.12, uTime) * max(0.0, N.y * 0.85 + 0.15) * exp(-depth * 0.018);
-        vec3 light = pass * (sun * 0.95 + c * 0.95) * mix(0.2, 1.0, uDay) + vec3(0.03, 0.07, 0.09);
+        vec3 pass = exp(-depth * vec3(0.029, 0.008, 0.006));
+        float dc = distance(uCam, vW), c = net(vW.xz * 0.95 + vW.y * 0.2, uTime * 1.1) * max(0.0, N.y * 0.85 + 0.15) * exp(-depth * 0.012) / (1.0 + dc * 0.045);
+        vec3 light = pass * (sun * 1.02 + c * 0.62) * mix(0.2, 1.0, uDay) + vec3(0.03, 0.07, 0.09);
         vec3 L = uLampP - vW; float dl = length(L); L /= max(dl, 0.001); float cone = smoothstep(0.78, 0.96, dot(-L, uLampD)) * uLamp;
         light += cone * vec3(1.0, 0.93, 0.8) * (0.25 + 0.75 * max(0.0, dot(N, L))) * 2.1 / (1.0 + dl * dl * 0.028);
         vec3 c0 = vC * light + vC * vE * 1.2 + vec3(1.0, 0.8, 0.35) * uGlow;
-        float d = distance(uCam, vW), f = 1.0 - exp(-pow(d * 0.021, 1.35)); gl_FragColor = vec4(outc(mix(c0, sea(normalize(vW - uCam), uCam.y), f)), 1.0);
+        float d = dc, f = 1.0 - exp(-pow(d * 0.019, 1.35)); gl_FragColor = vec4(outc(mix(c0, sea(normalize(vW - uCam), uCam.y), f)), 1.0);
       }`,
   });
 }
@@ -87,9 +99,15 @@ export function ground(seed, flat) { // height at a point, relative to the middl
   };
 }
 const shade = (c, k) => { const q = (v) => Math.max(0, Math.min(255, Math.round(v * k))); return (q(c >> 16) << 16) | (q((c >> 8) & 255) << 8) | q(c & 255); };
-function seabed(b, H, low) {
-  const n = low ? 62 : 104, s = SIZE / n, V = []; for (let i = 0; i <= n; i++) { V.push([]); for (let j = 0; j <= n; j++) { const x = -SIZE / 2 + i * s, z = -SIZE / 2 + j * s; V[i].push([x, H(x, z), z]); } }
-  for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) { const a = V[i][j], y = a[1], slope = Math.abs(V[i + 1][j][1] - y) + Math.abs(V[i][j + 1][1] - y), rip = Math.sin((a[0] * 0.8 + a[2] * 0.35) * 2.2) * 0.5 + 0.5, w = Math.sin(a[0] * 0.31) * Math.cos(a[2] * 0.27) * 0.5 + 0.5; let c = slope > 1.1 ? shade(0x7d8068, 0.8 + rip * 0.3) : shade(w > 0.8 ? 0xb9b487 : 0xe0cfa0, 0.86 + rip * 0.14); if (y > -22 && slope <= 1.1) c = shade(0x8f9a6c, 0.85 + rip * 0.2); b.quad(V[i][j], V[i][j + 1], V[i + 1][j + 1], V[i + 1][j], c, 255); }
+function seabed(H, low) {
+  const n = low ? 84 : 168, s = SIZE / n, m = n + 1, P = new Float32Array(m * m * 3), N = new Int8Array(m * m * 3), C = new Uint8Array(m * m * 4), I = new Uint32Array(n * n * 6), a = new THREE.Color(), c = new THREE.Color(), sm = (x, e0, e1) => { const t = clamp((x - e0) / (e1 - e0), 0, 1); return t * t * (3 - 2 * t); };
+  const sand = new THREE.Color(0xf0dfb4), weed = new THREE.Color(0x8d9a62), dark = new THREE.Color(0xc2b083), rockc = new THREE.Color(0x857f6c), moss = new THREE.Color(0x7f9468);
+  for (let i = 0, k = 0; i < m; i++) for (let j = 0; j < m; j++, k++) {
+    const x = -SIZE / 2 + i * s, z = -SIZE / 2 + j * s, y = H(x, z), dx = (H(x + 0.5, z) - H(x - 0.5, z)), dz = (H(x, z + 0.5) - H(x, z - 0.5)), l = Math.hypot(dx, 1, dz), slope = Math.hypot(dx, dz), rip = Math.sin((x * 0.8 + z * 0.35) * 2.2 + Math.sin(z * 0.4) * 1.5) * 0.5 + 0.5, w = Math.sin(x * 0.17 + 1) * Math.cos(z * 0.15) + Math.sin((x - z) * 0.31) * 0.35;
+    P.set([x, y, z], k * 3); N.set([-dx / l * 127, 127 / l, -dz / l * 127], k * 3); a.copy(sand).lerp(dark, rip * 0.35).lerp(weed, sm(w, 0.55, 0.95) * 0.75); c.copy(rockc).lerp(moss, sm(w, -0.4, 0.5)); a.lerp(c, sm(slope, 0.42, 0.8)); C.set([a.r * 255, a.g * 255, a.b * 255, 255], k * 4);
+  }
+  for (let i = 0, q = 0; i < n; i++) for (let j = 0; j < n; j++) { const k = i * m + j; I.set([k, k + 1, k + m + 1, k, k + m + 1, k + m], q); q += 6; }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(N, 3, true)); g.setAttribute('col', new THREE.BufferAttribute(C, 4, true)); g.setIndex(new THREE.BufferAttribute(I, 1)); g.computeBoundingSphere(); return g;
 }
 // coral, sponges, fans, grass: every one a few hundred triangles at most
 const CORAL = [0xe8647a, 0xf0914a, 0x9a5fd0, 0xf2c04a, 0x4fb8a8, 0xe48fb8, 0xd8d0b0];
@@ -117,7 +135,7 @@ function woodWreck(b, R, o) {
   plank(b, [0, 0.1, -L / 2], [0, 0.1, L / 2 + 1], 0.7, 0.6, OLD[3]);
   const N = Math.round(L / 1.25); for (let i = 0; i <= N; i++) { const t = i / N, top = [0.62 + R() * 0.38, 0.7 + R() * 0.3]; if (R() < 0.08 && i > 3) continue; for (const s of [-1, 1]) { const e = i > N * 0.75 ? 1 : top[s > 0 ? 0 : 1], n = 6; let p = at(t, 0); for (let k = 1; k <= n; k++) { const q = at(t, s * e * k / n); plank(b, p, q, 0.3, 0.3, OLD[(i + k) % 4], [0, 0, 1]); p = q; } } }
   // planking: whole low down on the side she lies on, patchy higher up
-  for (let r = 1; r < 13; r++) for (const s of [-1, 1]) { let run = null; for (let i = 0; i <= N; i++) { const t = i / N, u = s * r / 13, keep = s > 0 ? r < 9 || R() < 0.55 : r < 5 || R() < 0.32; if (keep && i < N) { if (run === null) run = i; } else if (run !== null) { for (let k = run; k < i; k++) { const A = at(k / N, u - 0.036, 1.03), B = at(k / N, u + 0.036, 1.03), C = at((k + 1) / N, u + 0.036, 1.03), D = at((k + 1) / N, u - 0.036, 1.03), c = shade(OLD[(r + k) % 4], 0.85 + (r * 7 % 5) * 0.07); b.quad(A, B, C, D, c); b.quad(D, C, B, A, shade(c, 0.75)); } run = null; } } }
+  for (let r = 1; r < 13; r++) for (const s of [-1, 1]) { let run = null, left = 0, on = true; for (let i = 0; i <= N; i++) { const u = s * r / 13, solid = s > 0 ? r < 9 : r < 5; if (--left <= 0) { on = !on || solid; left = on ? 4 + R() * 9 : 1 + R() * (s > 0 ? 3 : r - 2); } if (on && i < N) { if (run === null) run = i; } else if (run !== null) { for (let k = run; k < i; k++) { const A = at(k / N, u - 0.0384, 1.03), B = at(k / N, u + 0.0384, 1.03), C = at((k + 1) / N, u + 0.0384, 1.03), D = at((k + 1) / N, u - 0.0384, 1.03), c = shade(OLD[(r + k) % 4], 0.85 + (r * 7 % 5) * 0.07); b.quad(A, B, C, D, c); b.quad(D, C, B, A, shade(c, 0.75)); } run = null; } } }
   // what's left of a deck, and the beams that held it
   for (let i = 2; i < N - 1; i++) { const t = i / N; if (R() < 0.25) continue; const A = at(t, -0.72), B = at(t, 0.72); if (R() < 0.7) plank(b, A, B, 0.26, 0.26, OLD[i % 4]); else plank(b, A, [mid(A[0], B[0], 0.6), 0.5, A[2] + 0.8], 0.24, 0.24, OLD[2]); }
   for (let i = Math.round(N * 0.12); i < N * 0.42; i++) for (let k = 0; k < 7; k++) { if (R() < 0.22) continue; const A = at(i / N, -0.72), B = at(i / N, 0.72), C = at((i + 1) / N, -0.72), D = at((i + 1) / N, 0.72), p = (P, Q, u) => [mid(P[0], Q[0], u), mid(P[1], Q[1], u) + 0.17, mid(P[2], Q[2], u)], a = p(A, B, k / 7), c = p(A, B, (k + 0.94) / 7), d = p(C, D, (k + 0.94) / 7), e = p(C, D, k / 7); b.quad(e, d, c, a, shade(OLD[(i + k) % 4], 1.05)); b.quad(a, c, d, e, OLD[3]); }
@@ -144,7 +162,7 @@ function steelWreck(b, R, o) {
   for (const [t0, t1, off] of parts) {
     b.push(T(off, o.broken && t0 > 0 ? -0.6 : 0, o.broken && t0 > 0 ? 4 : 0).multiply(RY(o.broken && t0 > 0 ? 0.42 : 0)).multiply(RZ(-roll)).multiply(T(0, 0.3, 0)));
     const n = Math.round((t1 - t0) * L / 1.5), m = 7, P = (i, j, s) => { const t = mid(t0, t1, i / n), k = shape(t), y = j / m * H * (1 + Math.max(0, t) * 0.5), u = Math.min(1, Math.pow(j / 2.1, 0.5)); return [s * Math.max(0.06, W * k * (0.55 + 0.45 * u) * (j === 0 ? 0.55 : 1)), y, t * L]; };
-    for (const s of [-1, 1]) for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) { const hole = R() < 0.05 || (o.broken && (t0 < 0 ? i > n - 2 : i < 1) && R() < 0.6) || (s > 0 && j > 1 && j < 5 && Math.abs(i - n * 0.55) < 1.6); if (hole) continue; const A = P(i, j, s), B = P(i, j + 1, s), C = P(i + 1, j + 1, s), D = P(i + 1, j, s), c = shade(j < 3 ? RUST[(i * 3 + j) % 4] : [0x6a6a60, 0x5c5a52, 0x74604e, 0x5a6a5c][(i + j * 2) % 4], 0.85 + R() * 0.3); if (s > 0) { b.quad(A, B, C, D, c); b.quad(D, C, B, A, shade(c, 0.55)); } else { b.quad(D, C, B, A, c); b.quad(A, B, C, D, shade(c, 0.55)); } }
+    for (const s of [-1, 1]) for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) { const hole = R() < 0.05 || (o.broken && (t0 < 0 ? i > n - 2 : i < 1) && R() < 0.6) || (s > 0 && j > 1 && j < 5 && Math.abs(i - n * 0.55) < 1.6); if (hole) continue; const A = P(i, j, s), B = P(i, j + 1, s), C = P(i + 1, j + 1, s), D = P(i + 1, j, s), q = Math.sin(i * 0.55 + j * 0.9 + s) * 0.5 + Math.sin(i * 0.23 - j * 0.6) * 0.5, c = shade(j < 2 || q > 0.45 ? 0x7d4f38 : q > 0.1 ? 0x75594a : 0x6b665c, 0.94 + R() * 0.12); if (s > 0) { b.quad(A, B, C, D, c); b.quad(D, C, B, A, shade(c, 0.55)); } else { b.quad(D, C, B, A, c); b.quad(A, B, C, D, shade(c, 0.55)); } }
     for (let i = 0; i < n; i++) { const A = P(i, 0, -1), B = P(i, 0, 1), C = P(i + 1, 0, 1), D = P(i + 1, 0, -1); b.quad(D, C, B, A, RUST[3]); b.quad(A, B, C, D, RUST[1]); if (i % 2 === 0) for (const s of [-1, 1]) for (let j = 0; j < m; j++) plank(b, P(i, j, s * 0.985), P(i, j + 1, s * 0.985), 0.14, 0.2, RUST[1], [0, 0, 1]); }
     for (let i = 0; i < n; i++) { const t = mid(t0, t1, (i + 0.5) / n), hatch = t > -0.2 && t < -0.04 || t > 0.14 && t < 0.28, A = P(i, m, -1), B = P(i, m, 1), D = P(i + 1, m, -1), C = P(i + 1, m, 1), dy = -H * 0.14; const strip = (x0, x1, x2, x3) => { const c = shade([0x6a5a48, 0x5a5a50][i % 2], 0.9 + R() * 0.2); b.quad([x3, D[1] + dy, D[2]], [x2, C[1] + dy, C[2]], [x1, B[1] + dy, B[2]], [x0, A[1] + dy, A[2]], c); b.quad([x0, A[1] + dy, A[2]], [x1, B[1] + dy, B[2]], [x2, C[1] + dy, C[2]], [x3, D[1] + dy, D[2]], shade(c, 0.6)); }; if (hatch) { strip(A[0], A[0] * 0.55, D[0] * 0.55, D[0]); strip(B[0] * 0.55, B[0], C[0], C[0] * 0.55); } else if (R() > 0.06) strip(A[0], B[0], C[0], D[0]); }
     b.pop();
@@ -184,7 +202,8 @@ const LOOT = {
   safeL(b) { rbox(b, 0, -0.38, 0, 0.62, 0.38, 0.09, 0.02, 0x5a6a60); b.cyl(0.42, 0.06, 0.09, 0.08, 0.05, 18, BRASS, 255, 'z'); b.boxMM(0.2, -0.12, 0.09, 0.24, 0.12, 0.13, BRASS); },
   mound(b) { const n = 14; for (let i = 0; i < n; i++) { const a = i / n * PI * 2, e = (i + 1) / n * PI * 2, P = (q, r, h) => [Math.cos(q) * r, h, Math.sin(q) * r * 0.85]; b.quad(P(e, 0.62, -0.04), P(a, 0.62, -0.04), P(a, 0.3, 0.17), P(e, 0.3, 0.17), shade(0xe6d5a6, 0.92 + (i % 3) * 0.05)); b.tri([0, 0.24, 0], P(e, 0.3, 0.17), P(a, 0.3, 0.17), 0xeadbb0); } },
 };
-const cache = {}; export const lootGeo = (k) => { if (!cache[k]) { const b = new GeoBuilder(); LOOT[k](b); cache[k] = b.build(); } return cache[k]; };
+const cache = {};
+export const lootGeo = (k) => { if (!cache[k]) { const b = new GeoBuilder(); LOOT[k](b); cache[k] = b.build(); } return cache[k]; };
 
 // ------------------------------------------------------------------ what swims (nose at +z, about 1 unit long)
 function body(b, prof, c, belly, sides = 10) { const G0 = prof.map(([z, w, h, yo = 0]) => Array.from({ length: sides + 1 }, (_, k) => { const a = k / sides * PI * 2; return [Math.cos(a) * w, yo + Math.sin(a) * h, z]; })); patch(G0, (i, j) => { const a = (j + 0.5) / sides; const top = a < 0.5; return [b, typeof c === 'function' ? c(i, a, top) : top ? c : belly, typeof c === 'function' ? 255 : top ? 0 : 255]; }, false, true); }
@@ -192,7 +211,7 @@ const fin = (b, p, c) => { for (let i = 1; i < p.length - 1; i++) { b.tri(p[0], 
 export const FISH = {
   small(b) { body(b, [[-0.42, 0.012, 0.03], [-0.25, 0.05, 0.11], [0.05, 0.085, 0.19], [0.3, 0.07, 0.15], [0.46, 0.03, 0.05], [0.5, 0.004, 0.01]], 0xffffff, 0xf4f0e0, 8); fin(b, [[0, 0, -0.38], [0, 0.17, -0.6], [0, 0, -0.5], [0, -0.17, -0.6]], 0xffffff); fin(b, [[0, 0.17, 0.12], [0, 0.29, -0.08], [0, 0.1, -0.26]], 0xffffff); for (const s of [-1, 1]) b.sphere(s * 0.058, 0.04, 0.34, 0.012, 0.02, 0.02, 6, 4, 0x101010); },
   grouper(b) { body(b, [[-0.42, 0.03, 0.06], [-0.2, 0.1, 0.15], [0.1, 0.16, 0.22], [0.32, 0.14, 0.18], [0.46, 0.07, 0.08], [0.5, 0.02, 0.02]], (i, a, t) => (((i * 5 + a * 30) | 0) % 3 ? (t ? 0x7a5a42 : 0xb09a80) : 0x5a3f30), 0, 12); fin(b, [[0, 0, -0.38], [0, 0.14, -0.55], [0, -0.14, -0.55]], 0x6a4a36); fin(b, [[0, 0.19, 0.2], [0, 0.3, 0], [0, 0.22, -0.25], [0, 0.1, -0.25]], 0x6a4a36); for (const s of [-1, 1]) { b.sphere(s * 0.12, 0.07, 0.33, 0.02, 0.03, 0.03, 6, 4, 0x101010); fin(b, [[s * 0.14, -0.02, 0.14], [s * 0.3, -0.1, 0.02], [s * 0.14, -0.1, 0.02]], 0x7a5a42); } },
-  shark(b) { body(b, [[-0.42, 0.018, 0.025, 0.02], [-0.25, 0.045, 0.06], [0, 0.085, 0.1], [0.22, 0.09, 0.1], [0.38, 0.065, 0.065], [0.47, 0.03, 0.03, 0.012], [0.5, 0.006, 0.006, 0.014]], (i, a, t) => (t || a < 0.56 || a > 0.94 ? 0x5f7078 : 0xdfe4e2), 0, 14); fin(b, [[0, 0.03, -0.38], [0, 0.23, -0.56], [0, 0.04, -0.46], [0, -0.1, -0.52]], 0x54646c); fin(b, [[0, 0.09, 0.1], [0, 0.24, -0.04], [0, 0.09, -0.06]], 0x54646c); for (const s of [-1, 1]) { fin(b, [[s * 0.07, -0.04, 0.2], [s * 0.3, -0.11, 0.02], [s * 0.08, -0.05, 0.06]], 0x54646c); b.sphere(s * 0.055, 0.025, 0.385, 0.008, 0.012, 0.012, 6, 4, 0x050505); for (let k = 0; k < 4; k++) b.boxMM(s > 0 ? 0.084 : -0.092, -0.03, 0.235 + k * 0.016, s > 0 ? 0.092 : -0.084, 0.03, 0.239 + k * 0.016, 0x3a4a50); } b.boxMM(-0.04, -0.045, 0.36, 0.04, -0.038, 0.42, 0x5a1a1a, 255, BT); },
+  shark(b) { body(b, [[-0.42, 0.018, 0.025, 0.02], [-0.25, 0.045, 0.06], [0, 0.085, 0.1], [0.22, 0.09, 0.1], [0.38, 0.065, 0.065], [0.47, 0.03, 0.03, 0.012], [0.5, 0.006, 0.006, 0.014]], (i, a, t) => (t || a < 0.56 || a > 0.94 ? 0x5f7078 : 0xdfe4e2), 0, 14); fin(b, [[0, 0.03, -0.38], [0, 0.23, -0.56], [0, 0.04, -0.46], [0, -0.1, -0.52]], 0x54646c); fin(b, [[0, 0.09, 0.1], [0, 0.24, -0.04], [0, 0.09, -0.06]], 0x54646c); for (const s of [-1, 1]) { fin(b, [[s * 0.07, -0.04, 0.2], [s * 0.3, -0.11, 0.02], [s * 0.08, -0.05, 0.06]], 0x54646c); b.sphere(s * 0.063, 0.018, 0.365, 0.005, 0.008, 0.009, 6, 4, 0x050505); for (let k = 0; k < 4; k++) b.boxMM(s > 0 ? 0.084 : -0.092, -0.03, 0.235 + k * 0.016, s > 0 ? 0.092 : -0.084, 0.03, 0.239 + k * 0.016, 0x3a4a50); } for (const [w, z, c] of [[0.045, 0.385, 0x2c2226], [0.034, 0.388, 0xd8dcd8], [0.03, 0.391, 0x1c1214]]) b.boxMM(-w, -0.046, z - 0.05, w, -0.036, z, c, 255, BT); },
   cuda(b) { body(b, [[-0.44, 0.012, 0.02], [-0.2, 0.035, 0.05], [0.15, 0.045, 0.058], [0.35, 0.035, 0.045], [0.5, 0.012, 0.012]], 0x8fa6b3, 0xe4ecee, 10); fin(b, [[0, 0, -0.42], [0, 0.11, -0.55], [0, 0, -0.48], [0, -0.11, -0.55]], 0x3a4a54); fin(b, [[0, 0.05, -0.12], [0, 0.12, -0.22], [0, 0.04, -0.25]], 0x4a5a64); for (const s of [-1, 1]) b.sphere(s * 0.033, 0.015, 0.36, 0.008, 0.013, 0.013, 6, 4, 0x101010); },
   turtle(b) { for (let j = 0; j < 5; j++) for (let i = 0; i < 12; i++) { const P = (q, e) => { const a = q / 12 * PI * 2, k = e / 5 * PI / 2; return [Math.cos(a) * Math.cos(k) * 0.3, Math.sin(k) * 0.16, Math.sin(a) * Math.cos(k) * 0.38]; }; b.quad(P(i + 1, j), P(i, j), P(i, j + 1), P(i + 1, j + 1), (i + j) % 2 ? 0x6a5a34 : 0x4f5a34); } b.cyl(0, -0.05, 0, 0.28, 0.05, 12, 0xd8cc9a, 255, 'y', 0.3); b.sphere(0, 0.03, 0.46, 0.075, 0.07, 0.1, 8, 6, 0x7a7a4a); for (const s of [-1, 1]) { fin(b, [[s * 0.24, 0, 0.22], [s * 0.66, 0.06, 0.02], [s * 0.6, 0.04, -0.08], [s * 0.26, 0, 0.06]], 0x5f6a3f); fin(b, [[s * 0.16, 0, -0.3], [s * 0.34, 0, -0.5], [s * 0.14, 0, -0.4]], 0x5f6a3f); } },
   ray(b) { const c = 0x3a4650, W = [[0, 0.09, 0.42], [0.3, 0.05, 0.2], [0.62, 0.02, -0.08], [0.3, 0.03, -0.2], [0, 0.06, -0.34]]; for (const s of [-1, 1]) { const q = W.map(([x, , z]) => [s * x, 0, z]), up = [0, 0.09, 0.05]; for (let i = 0; i < 4; i++) { const A = q[i], B = q[i + 1]; if (s > 0) { b.tri(up, A, B, c); b.tri([0, -0.06, 0.05], B, A, 0xe8ecec); } else { b.tri(up, B, A, c); b.tri([0, -0.06, 0.05], A, B, 0xe8ecec); } } } pipe(b, [[0, 0.01, -0.3], [0, 0.03, -1.0]], 0.012, 5, c); for (const s of [-1, 1]) fin(b, [[s * 0.05, 0, 0.4], [s * 0.1, 0, 0.53], [s * 0.1, 0, 0.4]], c); },
@@ -203,12 +222,14 @@ export const fishGeo = (k) => { const n = 'f:' + k; if (!cache[n]) { const b = n
 const KINDS = { pelican: ['steel', { L: 21, W: 3.1, H: 3.4, house: 0.13, hd: 4.4, floors: 1, masts: [[-0.16, 6.5]] }], liberty: ['steel', { L: 52, W: 6.2, H: 7.4, house: -0.27, hd: 8.5, floors: 2, masts: [[-0.04, 10], [0.2, 9]], broken: true }], garza: ['wood', { L: 28, W: 4.4, H: 5.0, guns: 8 }], thornbury: ['wood', { L: 34, W: 4.9, H: 5.6, guns: 20 }], benito: ['wood', { L: 32, W: 5.2, H: 5.8, guns: 12 }], marquesa: ['wood', { L: 38, W: 5.6, H: 6.4, guns: 24 }] };
 export function buildSite(id, low) {
   const seed = id.split('').reduce((a, c) => a * 31 + c.charCodeAt(0), 7) >>> 0, R = rnd(seed), [kind, o] = KINDS[id] || KINDS.garza, H = ground(seed + 5, o.L * 0.58), b = new GeoBuilder(), yaw = R() * 6.28;
-  seabed(b, H, low); const wb = new GeoBuilder(), W = kind === 'steel' ? steelWreck(wb, R, o) : woodWreck(wb, R, o), base = -27.3, cy = Math.cos(yaw), sy = Math.sin(yaw), at = (x, y, z) => [x * cy + z * sy, base + y, -x * sy + z * cy], inv = (x, z) => [x * cy - z * sy, x * sy + z * cy];
-  b.push(T(0, base, 0).multiply(RY(yaw))); b.merge(wb); b.pop();
+  const base = -27.3, cy = Math.cos(yaw), sy = Math.sin(yaw), at = (x, y, z) => [x * cy + z * sy, base + y, -x * sy + z * cy], inv = (x, z) => [x * cy - z * sy, x * sy + z * cy];
+  b.push(T(0, base, 0).multiply(RY(yaw))); const W = kind === 'steel' ? steelWreck(b, R, o) : woodWreck(b, R, o); b.pop();
   // growth on and round the wreck, then reefs on the mounds
   const clear = (x, z) => { const [lx, lz] = inv(x, z); return Math.abs(lx) > o.W + 2.2 || Math.abs(lz) > o.L * 0.56; }, thing = (x, z, s) => { const y = H(x, z), c = CORAL[(R() * CORAL.length) | 0], q = R(); if (q < 0.2) brain(b, x, y - 0.1, z, s * 0.55, c); else if (q < 0.4) staghorn(b, x, y, z, s, c, R); else if (q < 0.52) plate(b, x, y, z, s * 0.8, c); else if (q < 0.7) fan(b, x, y, z, s * 1.4, R() * 3, c); else if (q < 0.82) tubes(b, x, y, z, s * 1.2, c, R); else grass(b, x, y - 0.05, z, s * 1.1, R); };
-  const N = low ? 70 : 210; for (let i = 0; i < N; i++) { const a = R() * 6.28, r = 7 + Math.pow(R(), 0.7) * 62, x = Math.cos(a) * r, z = Math.sin(a) * r; if (!clear(x, z)) continue; const y = H(x, z), k = R(); if (k < 0.2) rock(b, x, y + 0.2, z, 0.6 + R() * 1.8, 0.5 + R() * 1.3, 0.6 + R() * 1.6, i + 1, 0x77756a, 8, 5); if (k < 0.75 || y > -24) thing(x + R(), z + R(), 0.6 + R() * 0.9); else if (k < 0.87) grass(b, x, y - 0.05, z, 1.2, R); else if (k < 0.93) star(b, x, y + 0.03, z, 0.22 + R() * 0.15, [0xe06a3a, 0xb03a5a, 0xe8b04a][i % 3]); else kelp(b, x, y, z, 4 + R() * 6, R); }
+  const N = low ? 90 : 330; for (let i = 0; i < N; i++) { const a = R() * 6.28, r = 7 + Math.pow(R(), 1.15) * 60, x = Math.cos(a) * r, z = Math.sin(a) * r; if (!clear(x, z)) continue; const y = H(x, z), k = R(); if (k < 0.2) rock(b, x, y + 0.2, z, 0.6 + R() * 1.8, 0.5 + R() * 1.3, 0.6 + R() * 1.6, i + 1, 0x77756a, 8, 5); if (k < 0.75 || y > -24) thing(x + R(), z + R(), 0.6 + R() * 0.9); else if (k < 0.87) grass(b, x, y - 0.05, z, 1.2, R); else if (k < 0.93) star(b, x, y + 0.03, z, 0.22 + R() * 0.15, [0xe06a3a, 0xb03a5a, 0xe8b04a][i % 3]); else kelp(b, x, y, z, 4 + R() * 6, R); }
   for (let i = 0; i < (low ? 14 : 40); i++) { const s = W.spots[(R() * W.spots.length) | 0], [x, y, z] = at(s[0] + (R() - 0.5) * 5, s[1] + 0.05, s[2] + (R() - 0.5) * 7), g = H(x, z), yy = Math.max(g, y - 1.2), c = CORAL[(R() * CORAL.length) | 0]; if (R() < 0.5) fan(b, x, yy, z, 0.9, R() * 3, c); else tubes(b, x, yy, z, 0.6, c, R); }
-  const mesh = new THREE.Mesh(b.build(), seaMat()); mesh.position.set(X0, 0, Z0);
+  const geo = b.build(), P = geo.attributes.position.array, C = geo.attributes.col.array, sw = new Float32Array(P.length / 3);
+  for (let i = 0; i < sw.length; i++) if (C[i * 4 + 3] === LF) sw[i] = clamp((P[i * 3 + 1] - H(P[i * 3], P[i * 3 + 2])) * 0.45, 0, 1); // rooted at the bottom, free at the tip
+  geo.setAttribute('sway', new THREE.BufferAttribute(sw, 1)); const mesh = new THREE.Mesh(geo, seaMat({ sway: true })), bed = new THREE.Mesh(seabed(H, low), seaMat()); mesh.position.set(X0, 0, Z0); mesh.add(bed);
   return { id, seed, H, yaw, at, inv, base, mesh, spots: W.spots, cols: W.cols, kind, o, R };
 }

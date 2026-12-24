@@ -143,6 +143,8 @@ export class Audio {
       case 'vault': this.tone(t, 'sine', 120, 60, 1.2, 0.5); this.noiseBurst(t, 0.8, 300, 0.5, 0.4, 'lowpass'); break;
       case 'spray': this.noiseBurst(t, 1.0, 5000, 0.5, 0.3, 'highpass'); break;
       case 'splash': this.noiseBurst(t, 0.8, 800, 0.4, 0.6 * vol, 'lowpass'); break;
+      case 'bubbles': for (let i = 0; i < 9; i++) { const f = 240 + Math.random() * 520; this.tone(t + i * 0.045 + Math.random() * 0.04, 'sine', f, f * 1.9, 0.05, 0.07 * vol); } break;
+      case 'breath': this.noiseBurst(t, 0.9, 700, 0.8, 0.05 * vol, 'bandpass'); for (let i = 0; i < 7; i++) { const f = 180 + Math.random() * 300; this.tone(t + 0.9 + i * 0.09 + Math.random() * 0.05, 'sine', f, f * 1.7, 0.06, 0.035 * vol); } break;
       case 'crash': this.noiseBurst(t, 0.3, 400, 0.6, 0.7 * vol, 'lowpass'); this.noiseBurst(t, 0.15, 3000, 1, 0.3 * vol); break;
       case 'drop': this.tone(t, 'sine', 300, 150, 0.2, 0.3); break;
       case 'scream': this.tone(t, 'sawtooth', 900, 1200, 0.4, 0.06 * vol); break;

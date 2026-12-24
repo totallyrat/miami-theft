@@ -341,7 +341,7 @@ export class Port {
       c.brain = { update: (dt) => { t += dt; c.yaw += angDiff(away, c.yaw) * Math.min(1, dt * 4); c.physics(dt, Math.sin(c.yaw) * (t < 0.5 ? 0 : 1.6), Math.cos(c.yaw) * (t < 0.5 ? 0 : 1.6), 10); if (t > 14) { G.npc.remove(c); D.hand = null; } } };
       if (G.ui.speech) G.ui.speech(c, 'She\'s all yours. Fuelled up.');
     }
-    G.ui.toast(v.morayBoat ? '🚤 Your boat is here: hop in (it drives on the water; park it next to the Moray to climb aboard)' : `🚤 Your ${v.def.name} is here: hop in`, 4800);
+    G.ui.toast(v.morayBoat ? '🚤 Your boat is here: climb aboard and take the wheel (park it next to the Moray to climb aboard her)' : `🚤 Your ${v.def.name} is here: climb aboard`, 4800);
     if (G.minimap.route && G.minimap.route.label === '🚤 Your boat') G.minimap.clearRoute();
   }
   updateDelivery(dt) {
@@ -355,7 +355,7 @@ export class Port {
     // left behind somewhere far away: the crew brings her home to the moon pool
     if (Math.floor(this.t) !== Math.floor(this.t - dt)) {
       const pc = G.player.char;
-      for (const v of G.vehicles.list) if ((v.morayBoat || v.morayHeli || v.keysBoat) && !v.removed && !v.driver && !v.auto && !v.static && (v.destroyed || dist(v.x, v.z, pc.x, pc.z) > 950) && !(this.delivery && this.delivery.v === v)) G.vehicles.remove(v);
+      if (!G.sea.dive) for (const v of G.vehicles.list) if ((v.morayBoat || v.morayHeli || v.keysBoat) && !v.removed && !v.driver && !v.auto && !v.static && (v.destroyed || dist(v.x, v.z, pc.x, pc.z) > 950) && !(this.delivery && this.delivery.v === v)) G.vehicles.remove(v);
     }
   }
 

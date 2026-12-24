@@ -387,7 +387,7 @@ export class UI {
     const dr = !!(G.bases && G.bases.drone); // flying a drone: the plane buttons climb/sink, the car button lands
     const rv = G.ride && G.ride.active ? G.ride.vehicle() : null; // riding along in a friend's car
     const vgun = !dr && !!(v || rv) && !!P.driveByGun(v || rv); // drive-by buttons
-G.input.touch.update({ v, drone: dr, pass: !!rv, lim: !!P.limited, swim: !!c.swimming, gun: P.isGun(), vgun, near: !v && !rv && !!P.nearVehicle, use: !!(pr && pr.fn) || P.equipped === 'drill', hold: holdP, police: !!(v && v.police) });
+G.input.touch.update({ v, drone: dr, pass: !!rv, lim: !!P.limited, dive: !!G.sea.dive, swim: !!c.swimming, gun: P.isGun(), vgun, near: !v && !rv && !!P.nearVehicle, use: !!(pr && pr.fn) || P.equipped === 'drill', hold: holdP, police: !!(v && v.police) });
     this.updateSpeech(dt);
   }
 

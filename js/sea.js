@@ -1,14 +1,18 @@
 // The Keys at sea. Reel Deal Tackle & Marine (Islamorada) sells rods, boats and the good fishing spots and buys your
 // catch; Doubloon Dive & Salvage (Key West) sells dive gear and wreck tips and buys what you bring up.
-// Fishing: sit still in a boat with a rod aboard, cast, wait for the bite, tap, then the fight (hold to lift the green
-// zone, keep the fish inside it until the bar fills). Anywhere bites small stuff; your own spots bite what they're
-// known for. Diving: over a wreck you have a tip for, over the side into a side-on dive (a canvas over the game):
-// swim with the stick / WASD, pick up what glints, mind your air and the barracuda, come back up with the bag.
+// Fishing: stand at the edge of your deck (or on a pier) with a rod, cast, wait for the bite, tap, then the fight (hold
+// to lift the green zone, keep the fish inside it until the bar fills). Anywhere bites small stuff; your own spots bite
+// what they're known for. Diving: over a wreck you have a tip for, head first off the deck and down to it (dive.js).
 import * as THREE from './three.js';
 import { G, bus, clamp, dist, rand, pick, fmtMoney, escapeHtml } from './game.js';
 import { KEYS_SHOPS, FISH_SPOTS, WRECKS } from './map.js';
 import { Character } from './characters.js';
 import { VEH } from './vehicles.js';
+import { GeoBuilder, F as FL } from './models.js';
+import { MAT } from './render.js';
+import { DECKS } from './decks.js';
+import { Dive } from './dive.js';
+import { onPier } from './bay.js';
 
 export const RODS = [
   { id: 1, name: 'Spinning rod', price: 800, blurb: 'Flats, channels and bridges. Good for anything up to about 30 lb.' },
@@ -19,10 +23,10 @@ export const BOATS = [
   { type: 'sportfish', price: 185000, cooler: 30, blurb: 'Flybridge, tuna tower, outriggers, a fighting chair. Fish box for 30. Built for the Gulf Stream.' },
 ];
 export const GEAR = [
-  { id: 1, name: 'Dive kit', price: 18000, air: 75, blurb: 'Mask, fins, a BCD and one tank: about 75 seconds on the bottom.' },
-  { id: 2, name: 'Twin tanks', price: 45000, air: 120, blurb: 'Two tanks on a band. Two full minutes down there.' },
+  { id: 1, name: 'Dive kit', price: 18000, air: 110, blurb: 'Mask, fins, a BCD and one tank: about a minute and a half down there.' },
+  { id: 2, name: 'Twin tanks', price: 45000, air: 200, blurb: 'Two tanks on a band. Nearly three minutes to look around.' },
 ];
-const COOLER = { skiff: 12, sportfish: 30, speedboat: 10 };
+const BUCKET = 5; // what you can carry off a pier
 // by tier: [name, min lb, max lb, $ per lb, odds]
 const FISH = [
   [['Pinfish', 0.3, 1, 12, 5], ['Grunt', 0.5, 2, 14, 5], ['Mangrove snapper', 1, 5, 20, 3], ['Hardhead catfish', 1, 4, 8, 3], ['Ladyfish', 1, 4, 15, 2]],
@@ -31,6 +35,7 @@ const FISH = [
   [['Black grouper', 12, 60, 38, 3], ['Hogfish', 4, 14, 58, 3], ['Yellowtail snapper', 2, 6, 50, 4], ['Great barracuda', 10, 45, 15, 3], ['Cobia', 15, 60, 32, 2]],
   [['Mahi-mahi', 10, 45, 44, 4], ['Sailfish', 40, 100, 58, 2], ['Wahoo', 20, 80, 50, 3], ['Yellowfin tuna', 30, 160, 40, 2], ['Blue marlin', 150, 600, 46, 1]],
 ];
+const _tip = new THREE.Vector3();
 const REGEN = 45 * 60e3; // a picked-over wreck silts back up in 45 minutes
 const SKIP = 'cit09', DUTCH = 'cit12';
 
@@ -39,16 +44,20 @@ export class Sea {
     this.scene = scene;
     this.fish = null; this.dive = null; this.keepers = {};
     // the rod + line + bobber you see while fishing (re-used)
-    const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.045, 2.6, 5), new THREE.MeshLambertMaterial({ color: 0x1b1d22 }));
-    rod.geometry.translate(0, 1.3, 0);
+    const rb = new GeoBuilder(); // butt at the hip, tip at y 2.6, the reel hanging underneath
+    rb.cyl(0, -0.2, 0, 0.017, 0.05, 10, 0x15171b); rb.cyl(0, -0.16, 0, 0.0155, 0.26, 10, 0xc39a63); rb.cyl(0, 0.1, 0, 0.012, 0.14, 10, 0x24272d, FL.METAL); rb.cyl(0, 0.24, 0, 0.0155, 0.24, 10, 0xc39a63, 255, 'y', 0.011);
+    rb.cyl(0, 0.48, 0, 0.0085, 1.0, 8, 0x1e3a5c, 255, 'y', 0.0055); rb.cyl(0, 1.48, 0, 0.0055, 1.12, 6, 0x1e3a5c, 255, 'y', 0.002);
+    rb.boxMM(-0.006, 0.12, 0.01, 0.006, 0.21, 0.075, 0x8f979d, FL.METAL); rb.cyl(0, 0.1, 0.1, 0.036, 0.075, 14, 0xc8ced2, FL.METAL); rb.cyl(0, 0.175, 0.1, 0.03, 0.045, 14, 0xe6e2cf); rb.cyl(0, 0.22, 0.1, 0.034, 0.012, 14, 0xc8ced2, FL.METAL); rb.cyl(0.036, 0.135, 0.1, 0.005, 0.07, 6, 0x8f979d, FL.METAL, 'x'); rb.cyl(0.1, 0.11, 0.1, 0.011, 0.05, 8, 0x15171b);
+    for (const [y, r] of [[0.75, 0.02], [1.15, 0.015], [1.55, 0.012], [1.95, 0.009], [2.3, 0.007]]) for (let i = 0; i < 8; i++) { const a = i / 8 * 6.2832, e = (i + 1) / 8 * 6.2832, q = r + 0.008; rb.quad([Math.cos(a) * r, y - 0.002, q + Math.sin(a) * r], [Math.cos(e) * r, y - 0.002, q + Math.sin(e) * r], [Math.cos(e) * r, y + 0.004, q + Math.sin(e) * r], [Math.cos(a) * r, y + 0.004, q + Math.sin(a) * r], 0xb8c0c6, FL.METAL); }
+    const rod = new THREE.Mesh(rb.build(), MAT.liteDouble);
     const bob = new THREE.Mesh(new THREE.SphereGeometry(0.13, 8, 6), new THREE.MeshLambertMaterial({ color: 0xff3b2f, emissive: 0x551100 }));
     const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]), new THREE.LineBasicMaterial({ color: 0xe8ecf0, transparent: true, opacity: 0.8 }));
     line.frustumCulled = false;
-    this.gear = { rod, bob, line };
+    this.gear = { rod, bob, line }; this.rods = []; // (rods: friends fishing near you)
     for (const o of [rod, bob, line]) { o.visible = false; scene.add(o); }
-    addEventListener('keydown', (e) => { if (this.fish && (e.code === 'Space' || e.code === 'KeyE')) { this.press(true); e.preventDefault(); e.stopPropagation(); } if (this.dive) this.diveKey(e.code, true); }, true);
-    addEventListener('keyup', (e) => { if (this.fish && (e.code === 'Space' || e.code === 'KeyE')) this.press(false); if (this.dive) this.diveKey(e.code, false); }, true);
-    bus.on('playerBusted', () => this.stopFishing());
+    addEventListener('keydown', (e) => { if (this.fish && (e.code === 'Space' || e.code === 'KeyE')) { this.press(true); e.preventDefault(); e.stopPropagation(); } }, true);
+    addEventListener('keyup', (e) => { if (this.fish && (e.code === 'Space' || e.code === 'KeyE')) this.press(false); }, true);
+    const stop = () => { this.stopFishing(); }; bus.on('playerBusted', stop); bus.on('playerWasted', stop); bus.on('playerRespawn', () => { if (this.dive) this.dive.close(false); });
   }
   get d() { const d = G.save.data; if (!d.sea) d.sea = {}; const s = d.sea; s.spots = s.spots || []; s.tips = s.tips || []; s.cooler = s.cooler || []; s.bag = s.bag || []; s.wrecks = s.wrecks || {}; s.rod = s.rod || 0; s.gear = s.gear || 0; return s; }
   shopsList() { return [Object.assign({ ic: '🎣' }, KEYS_SHOPS.tackle), Object.assign({ ic: '🤿' }, KEYS_SHOPS.dive)]; }
@@ -68,7 +77,8 @@ export class Sea {
     const P = G.player, pc = P.char, v = pc.vehicle;
     this.keeperTick = (this.keeperTick || 0) - dt;
     if (this.keeperTick <= 0) { this.keeperTick = 1; this.manageKeepers(); }
-    if (this.dive) { this.updateDive(dt); return; }
+    this.friendRods();
+    if (this.dive) { this.dive.update(dt); return; }
     if (this.fish) { this.updateFish(dt); return; }
     if ((G.cutscene && G.cutscene.active) || P.interior || P.state !== 'alive' || G.uiOpen) return;
     if (!v) {
@@ -80,21 +90,36 @@ export class Sea {
         const dk = sh.id === 'tackle' ? [-860, 3086] : [-2560, 4144];
         if (this.d.boat && dist(pc.x, pc.z, dk[0], dk[1]) < 7 && !this.boatLive()) { G.places.setPrompt(`🚤 Have your ${VEH[this.d.boat.type].name} brought to the dock`, () => this.spawnAtDock(sh.id)); return; }
       }
-      return;
+      this.atWater(pc); return;
     }
-    if (v.kind !== 'boat' || v.driver !== pc) return;
-    if (Math.abs(v.speed) > 1.6) return;
-    // over a wreck you know about: dive; otherwise: fish
-    const w = WRECKS.find((q) => this.d.tips.includes(q.id) && dist(q.x, q.z, v.x, v.z) < 45);
-    if (w) {
-      if (!this.d.gear) G.places.setPrompt(`⚓ ${w.name} is right under you. Dive gear: Doubloon Dive, Key West`, null);
-      else if (this.left(w) < 0.08) G.places.setPrompt(`⚓ ${w.name}: picked clean for now. Give it a while`, null);
-      else G.places.setPrompt(`🤿 Dive on the ${w.name}`, () => this.startDive(w, v));
-      return;
+    // at the wheel, stopped over something good: a nudge to get up
+    if (v.kind !== 'boat' || v.driver !== pc || !DECKS[v.type] || Math.abs(v.speed) > 1.6) return;
+    const w = this.wreckAt(v.x, v.z), sp = !w && this.spotAt(v.x, v.z);
+    if (w) G.places.setPrompt(`⚓ The ${w.name} is right under you. Get up to dive`, () => G.decks.stand());
+    else if (sp && sp.own && this.d.rod) G.places.setPrompt(`🎣 ${sp.s.name}. Get up to fish`, () => G.decks.stand());
+  }
+  wreckAt(x, z) { return WRECKS.find((q) => this.d.tips.includes(q.id) && dist(q.x, q.z, x, z) < 45); }
+  // on my feet with water in front of me: off a deck, or off a pier. { v, x, z, yaw } or null
+  ahead() {
+    const c = G.player.char, M = G.map; if (c.deck) { const e = G.decks.edge(1.35); return e && Math.abs(c.deck.v.speed) < 1.6 ? { v: c.deck.v, x: e.x, z: e.z } : null; }
+    if (!c.grounded || c.swimming || c.floorRef || c.y > 3 || !(onPier(c.x, c.z) || (M.keysDocks || []).some((r) => c.x > r.x0 && c.x < r.x1 && c.z > r.z0 && c.z < r.z1))) return null;
+    const fx = Math.sin(c.yaw), fz = Math.cos(c.yaw), wet = (d) => M.groundY(c.x + fx * d, c.z + fz * d, c.y) < -1; let d = 0.4; while (d < 1.7 && !wet(d)) d += 0.15; if (d >= 1.7 || !wet(d + 1.2) || !wet(d + 3)) return null;
+    return { v: null, x: c.x + fx * d, z: c.z + fz * d };
+  }
+  wants() { const e = this.ahead(); return !!e && (this.d.rod || this.d.gear && this.wreckAt(e.v.x, e.v.z)); }
+  atWater(pc) {
+    const e = this.ahead(); if (!e || G.decks.hop || G.player.activity || (pc.deck && pc.deck.seat)) return; const s = this.d, v = e.v;
+    if (v) { // over a wreck? With a friend at the wheel you can go down on the ones they know, too
+      const x = v.x, z = v.z, w = this.wreckAt(x, z) || (v.remote && WRECKS.find((q) => dist(q.x, q.z, x, z) < 45));
+      if (w) {
+        if (!s.gear) G.places.setPrompt(`⚓ The ${w.name} is right under you. Dive gear: Doubloon Dive, Key West`, null);
+        else if (this.left(w) < 0.08) G.places.setPrompt(`⚓ ${w.name}: picked clean for now. Give it a while`, null);
+        else G.places.setPrompt(`🤿 Dive down to the ${w.name}`, () => this.startDive(w));
+        return;
+      }
     }
-    if (!this.d.rod) { G.places.setPrompt('🎣 No rod aboard: Reel Deal Tackle in Islamorada sells them', null); return; }
-    const sp = this.spotAt(v.x, v.z);
-    G.places.setPrompt(sp && sp.own ? `🎣 Cast a line: ${sp.s.name}` : sp ? `🎣 Cast a line (${sp.s.name} isn't yours: small fry only)` : '🎣 Cast a line', () => this.cast(v));
+    if (!s.rod) { if (v) G.places.setPrompt('🎣 No rod aboard: Reel Deal Tackle in Islamorada sells them', null); return; }
+    const sp = this.spotAt(e.x, e.z); G.places.setPrompt(sp && sp.own ? `🎣 Cast a line: ${sp.s.name}` : sp ? `🎣 Cast a line (${sp.s.name} isn't yours: small fry only)` : '🎣 Cast a line', () => this.cast());
   }
   spotAt(x, z) { const s = FISH_SPOTS.find((q) => dist(q.x, q.z, x, z) < q.r); return s ? { s, own: this.d.spots.includes(s.id) } : null; }
 
@@ -145,7 +170,7 @@ export class Sea {
     const s = this.d, d = G.save.data, [k, v] = what.split(':');
     const pay = (n, label) => { if (!G.save.spend(n)) { G.ui.toast(`You need ${fmtMoney(n)}`); return false; } if (G.qb) G.qb.log(n, 'Reel Deal Tackle', label, 'out'); bus.emit('sound', 'cash'); return true; };
     if (k === 'rod') { const r = RODS[+v - 1]; if (s.rod < r.id && pay(r.price, r.name)) { s.rod = r.id; this.say('tackle', r.id === 2 ? 'Now you\'re fishing. Go find a marlin.' : 'Keep the drag loose and the tip up.'); } }
-    else if (k === 'spot') { const sp = FISH_SPOTS.find((q) => q.id === v); if (sp && !s.spots.includes(sp.id) && pay(sp.price, sp.name)) { s.spots.push(sp.id); G.ui.toast(`📍 ${sp.name} is on your map. Sit still in your boat there and cast`, 4000); this.say('tackle', 'Don\'t tell anybody I gave you that one.'); } }
+    else if (k === 'spot') { const sp = FISH_SPOTS.find((q) => q.id === v); if (sp && !s.spots.includes(sp.id) && pay(sp.price, sp.name)) { s.spots.push(sp.id); G.ui.toast(`📍 ${sp.name} is on your map. Stop your boat there, get up and cast from the edge`, 4000); this.say('tackle', 'Don\'t tell anybody I gave you that one.'); } }
     else if (k === 'boat') {
       const b = BOATS.find((q) => q.type === v), cost = b.price - this.tradeIn();
       if (!b || (s.boat && s.boat.type === v)) return;
@@ -186,7 +211,7 @@ export class Sea {
     const s = this.d, d = G.save.data, bagV = s.bag.reduce((a, f) => a + f.v, 0);
     const tabs = [['gear', 'Gear'], ['tips', 'Wreck tips'], ['sell', `Sell finds${s.bag.length ? ` (${s.bag.length})` : ''}`]];
     let body = '';
-    if (tab === 'gear') body = GEAR.map((g) => `<div class="kitem"><div><b>${g.name}</b><small>${g.blurb}</small></div>${s.gear >= g.id ? '<em>Owned</em>' : `<button class="primary" data-buy="gear:${g.id}" ${d.money < g.price || s.gear < g.id - 1 ? 'disabled' : ''}>${fmtMoney(g.price)}</button>`}</div>`).join('') + '<p class="muted">You dive from a boat: sit right over a wreck you have a tip for, stopped, and go over the side.</p>';
+    if (tab === 'gear') body = GEAR.map((g) => `<div class="kitem"><div><b>${g.name}</b><small>${g.blurb}</small></div>${s.gear >= g.id ? '<em>Owned</em>' : `<button class="primary" data-buy="gear:${g.id}" ${d.money < g.price || s.gear < g.id - 1 ? 'disabled' : ''}>${fmtMoney(g.price)}</button>`}</div>`).join('') + '<p class="muted">You dive from a boat: stop right over a wreck you have a tip for, get up from the wheel and go off the edge of the deck.</p>';
     else if (tab === 'tips') body = WRECKS.map((w) => { const known = s.tips.includes(w.id), l = this.left(w); return `<div class="kitem"><div><b>${known ? escapeHtml(w.name) : 'A wreck nobody talks about'}</b><small>${known ? `${escapeHtml(w.what)} · ${l > 0.85 ? 'untouched' : l > 0.3 ? 'partly salvaged' : 'picked over, give it time'}` : `Worth maybe ${fmtMoney(Math.round(w.value * 0.8 / 1000) * 1000)}+ if you're thorough`}</small></div>${known ? '<em>On your map</em>' : `<button class="primary" data-buy="tip:${w.id}" ${d.money < w.tip ? 'disabled' : ''}>${fmtMoney(w.tip)}</button>`}</div>`; }).join('');
     else body = s.bag.length ? `<div class="klist">${s.bag.map((f) => `<div><span>${escapeHtml(f.n)}</span><b>${fmtMoney(f.v)}</b></div>`).join('')}</div><div class="row"><button class="primary" data-buy="sellbag">Sell it all for ${fmtMoney(bagV)}</button></div>` : '<p class="muted">Nothing in your salvage bag. Find a wreck.</p>';
     G.ui.dialog(`<div class="kshop dive"><div class="khead"><span class="klogo">🤿</span><div><h2>Doubloon Dive &amp; Salvage</h2><small>Key West · "${pick(['Every one of those wrecks has a story. Some of them have gold.', 'Don\'t go deeper than your air. I\'ve buried friends who did.', 'Barracuda don\'t want you. They want the shiny thing in your hand.', 'Bring it up, I\'ll weigh it, I\'ll pay you. Same day.'])}" · Dutch</small></div></div>
@@ -211,14 +236,21 @@ export class Sea {
   }
 
   // ------------------------------------------------------------ fishing
-  cast(v) {
-    if (this.fish || this.dive) return;
-    const cap = COOLER[v.type] || 8;
-    if (this.d.cooler.length >= cap) { G.ui.toast(`🧊 The fish box is full (${cap}). Sell at Reel Deal in Islamorada`, 3500); return; }
-    const sp = this.spotAt(v.x, v.z), tier = sp && sp.own ? sp.s.tier : 0;
-    this.fish = { v, tier, spot: sp && sp.own ? sp.s : null, stage: 'wait', t: 0, bite: rand(3, 8) - tier * 0.5, hold: false, side: Math.random() < 0.5 ? 1 : -1, ox: v.x, oz: v.z };
-    this.ui(true);
+  cap(v) { return v ? (DECKS[v.type] && DECKS[v.type].cooler) || 8 : BUCKET; }
+  cast() {
+    const e = this.ahead(), c = G.player.char; if (this.fish || this.dive || !e) return;
+    const v = e.v, cap = this.cap(v);
+    if (this.d.cooler.length >= cap) { G.ui.toast(v ? `🧊 The fish box is full (${cap}). Sell at Reel Deal in Islamorada` : `🪣 Your bucket is full (${cap}). Sell at Reel Deal in Islamorada, or fish from a boat with a bigger box`, 3500); return; }
+    const sp = this.spotAt(e.x, e.z), tier = sp && sp.own ? sp.s.tier : 0;
+    this.fish = { v, tier, spot: sp && sp.own ? sp.s : null, stage: 'wait', t: 0, bite: rand(3, 8) - tier * 0.5, hold: false, ry: v ? c.yaw - v.yaw : c.yaw, castT: 0, still: 0 };
+    this.ui(true); c.vx = c.vz = 0;
     bus.emit('sound', 'click');
+  }
+  // holding the rod (the player's update hands over to this): walk off, jump or get called away and it's reeled in
+  stand(dt, input) {
+    const F = this.fish, c = G.player.char, p = c.pose; F.still = Math.hypot(input.move.x, input.move.y) > 0.55 ? F.still + dt : 0;
+    if (F.still > 0.18 || input.pressed.jump || input.pressed.enter || (F.v && (!c.deck || c.deck.v !== F.v))) { this.stopFishing(F.stage === 'fight' ? '🎣 You let go. It got away.' : null); return false; }
+    G.player.aiming = false; p.aim = false; c.weapon = null; c.sneaking = false; c.physics(dt, 0, 0, 14); c.yaw = F.v ? F.v.yaw + F.ry : F.ry; c.animate(dt); p.walk = 0; p.activity = 'fish'; p.fishK = F.stage === 'fight' ? 1 : F.stage === 'bite' ? 0.6 : 0; return true;
   }
   press(down) {
     const F = this.fish;
@@ -239,8 +271,8 @@ export class Sea {
   }
   updateFish(dt) {
     const F = this.fish, v = F.v, pc = G.player.char;
-    if (v.removed || v.destroyed || pc.vehicle !== v || G.player.state !== 'alive' || dist(v.x, v.z, F.ox, F.oz) > 6 || Math.abs(v.speed) > 2.5) { this.stopFishing(F.stage === 'fight' ? '🎣 The line went slack. It got away.' : null); return; }
-    F.t += dt;
+    if (v && (v.removed || v.destroyed || Math.abs(v.speed) > 2.5) || pc.vehicle || pc.swimming || G.player.state !== 'alive') { this.stopFishing(F.stage === 'fight' ? '🎣 The line went slack. It got away.' : null); return; }
+    F.t += dt; F.castT += dt;
     if (F.stage === 'wait' && F.t > F.bite) { F.stage = 'bite'; F.t = 0; bus.emit('sound', 'click'); }
     else if (F.stage === 'bite' && F.t > 1.4) { this.stopFishing('🎣 Too slow! It spat the hook.'); return; }
     else if (F.stage === 'fight') {
@@ -268,30 +300,33 @@ export class Sea {
     G.save.dirty();
     bus.emit('sound', v > 2500 ? 'passed' : 'cash');
     if (v > 2500) G.ui.bigText(F.def[0].toUpperCase(), '#29f0ff', `${F.lb} lb · ${fmtMoney(v)}`);
-    G.ui.toast(`🐟 ${F.def[0]} · ${F.lb} lb · worth ${fmtMoney(v)} at Reel Deal (${s.cooler.length}/${COOLER[F.v.type] || 8} in the box)`, 3600);
+    G.ui.toast(`🐟 ${F.def[0]} · ${F.lb} lb · worth ${fmtMoney(v)} at Reel Deal (${s.cooler.length}/${this.cap(F.v)} in the ${F.v ? 'box' : 'bucket'})`, 3600);
     this.stopFishing();
   }
   stopFishing(msg) {
     if (!this.fish) return;
-    this.fish = null;
+    this.fish = null; const p = G.player.char.pose; if (p.activity === 'fish') p.activity = null; p.fishK = 0;
     for (const o of Object.values(this.gear)) o.visible = false;
     if (this.fishEl) this.fishEl.style.display = 'none';
     if (msg) G.ui.toast(msg, 3400);
   }
+  // a rod in somebody's hands: [butt, how far it leans out]; the tip comes back
+  poseRod(rod, c, bend) {
+    const fx = Math.sin(c.yaw), fz = Math.cos(c.yaw), k = c.pose.fishK || 0; rod.visible = true; rod.position.set(c.x + fx * 0.2 - fz * 0.02, c.y + 0.98 - k * 0.06, c.z + fz * 0.2 + fx * 0.02);
+    rod.rotation.order = 'YXZ'; rod.rotation.set(0.72 - k * 0.3 + bend, c.yaw, 0); rod.updateMatrixWorld(); return _tip.set(0, 2.6, 0).applyMatrix4(rod.matrixWorld);
+  }
   drawGear() {
-    const F = this.fish, v = F.v, { rod, bob, line } = this.gear, t = G.t || 0;
-    const fx = Math.sin(v.yaw), fz = Math.cos(v.yaw), rx = -fz * F.side, rz = fx * F.side;
-    const seat = v.def.seat || [0, 0.8, 0], bx = v.x + rx * (v.def.wid / 2 - 0.2) - fx * (v.def.len * 0.2), bz = v.z + rz * (v.def.wid / 2 - 0.2) - fz * (v.def.len * 0.2);
-    rod.visible = bob.visible = line.visible = true;
-    rod.position.set(bx, v.y + seat[1] - 0.2, bz);
-    const bend = F.stage === 'fight' ? 0.35 + Math.sin(t * 9) * 0.08 : F.stage === 'bite' ? 0.2 : 0;
-    rod.rotation.set(0, 0, 0); rod.rotation.order = 'YXZ'; rod.rotation.y = Math.atan2(rx, rz); rod.rotation.x = 0.75 + bend;
-    rod.updateMatrixWorld();
-    const tip = new THREE.Vector3(0, 2.6, 0).applyMatrix4(rod.matrixWorld);
-    const dip = F.stage === 'bite' ? -0.25 + Math.sin(t * 22) * 0.1 : F.stage === 'fight' ? -0.1 + Math.sin(t * 13) * 0.12 : Math.sin(t * 2.2) * 0.05;
-    const out = F.stage === 'fight' ? 9 - F.p * 6 : 11;
-    bob.position.set(v.x + rx * (v.def.wid / 2 + out), -1.55 + dip, v.z + rz * (v.def.wid / 2 + out));
+    const F = this.fish, c = G.player.char, { rod, bob, line } = this.gear, t = G.t || 0, fx = Math.sin(c.yaw), fz = Math.cos(c.yaw), u = Math.min(1, F.castT / 0.9);
+    const bend = u < 0.45 ? -1.1 * Math.sin(u / 0.45 * Math.PI) : F.stage === 'fight' ? 0.28 + Math.sin(t * 9) * 0.07 : F.stage === 'bite' ? 0.2 : 0, tip = this.poseRod(rod, c, bend);
+    const dip = F.stage === 'bite' ? -0.25 + Math.sin(t * 22) * 0.1 : F.stage === 'fight' ? -0.1 + Math.sin(t * 13) * 0.12 : Math.sin(t * 2.2) * 0.05, out = F.stage === 'fight' ? 10.5 - F.p * 6.5 : 12, side = F.stage === 'fight' ? Math.sin(t * 0.9) * 2.2 + (F.f - 0.5) * 2 : 0;
+    const k = clamp((u - 0.35) / 0.65, 0, 1), wx = c.x + fx * out + fz * side, wz = c.z + fz * out - fx * side, wy = -1.08 + dip; bob.visible = line.visible = true; // the cast: out over the water in an arc
+    bob.position.set(tip.x + (wx - tip.x) * k, k < 1 ? tip.y + (wy - tip.y) * k * k + Math.sin(k * Math.PI) * 2.2 : wy, tip.z + (wz - tip.z) * k); if (k >= 1 && !F.plop) { F.plop = true; bus.emit('sound', 'click'); if (G.weapons) for (let i = 0; i < 7; i++) G.weapons.emit(wx, -1.05, wz, rand(-0.6, 0.6), rand(0.8, 1.8), rand(-0.6, 0.6), 0.45, 0.1, 0.9, 0.97, 1, 0.7, 8); }
+    if (F.stage === 'fight' && G.weapons && Math.random() < 0.3) G.weapons.emit(wx + rand(-0.3, 0.3), -1.05, wz + rand(-0.3, 0.3), rand(-1, 1), rand(1, 2.6), rand(-1, 1), 0.5, 0.13, 0.9, 0.97, 1, 0.7, 8);
     const p = line.geometry.attributes.position; p.setXYZ(0, tip.x, tip.y, tip.z); p.setXYZ(1, bob.position.x, bob.position.y, bob.position.z); p.needsUpdate = true;
+  }
+  friendRods() { // friends with a line in the water
+    let n = 0; const pc = G.player.char; if (G.net && G.net.remotes && !this.dive) for (const r of G.net.remotes.values()) { const c = r.char; if (!c || c.hidden || c.pose.activity !== 'fish' || dist(c.x, c.z, pc.x, pc.z) > 70) continue; let m = this.rods[n]; if (!m) { m = this.rods[n] = this.gear.rod.clone(); this.scene.add(m); } n++; this.poseRod(m, c, 0); }
+    for (; n < this.rods.length; n++) this.rods[n].visible = false;
   }
   ui(open) {
     let el = this.fishEl;
@@ -323,194 +358,19 @@ export class Sea {
   }
 
   // ------------------------------------------------------------ diving
-  startDive(w, v) {
-    if (this.dive || this.fish) return;
-    const s = this.d, air = GEAR[s.gear - 1].air, left = this.left(w);
-    // the wreck + what's left on it (a fixed layout per wreck, the values scale with what's left)
-    const steel = w.what.includes('trawler') || w.what.includes('Liberty');
-    const L = 70, seabed = (x) => 26 + Math.sin(x * 0.21) * 0.9 + Math.sin(x * 0.07 + 1.3) * 1.6;
-    const kinds = steel
-      ? [['Ship\'s bell', 1.4, '🔔'], ['Brass porthole', 0.8, '⭕'], ['Compass binnacle', 1.0, '🧭'], ['Crate of whiskey', 0.6, '📦'], ['Captain\'s safe', 3.2, '🔒'], ['Pocket watch', 0.5, '⌚'], ['Silver dollars', 0.5, '🪙']]
-      : [['Gold doubloons', 1.0, '🪙'], ['Silver bar', 1.2, '▬'], ['Gold bar', 2.4, '▬'], ['Emerald', 1.6, '💎'], ['Astrolabe', 2.0, '🧭'], ['Gold chain', 1.1, '📿'], ['Treasure chest', 5.0, '🧰'], ['Pieces of eight', 0.6, '🪙']];
-    let seed = w.id.split('').reduce((a, c) => a * 31 + c.charCodeAt(0), 7) >>> 0;
-    const R = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296);
-    const items = [];
-    const n = 14 + Math.round(R() * 5), pool = w.value * left * rand(0.85, 1.1);
-    for (let i = 0; i < n; i++) {
-      const kd = kinds[i === 0 ? kinds.length - (steel ? 3 : 2) : Math.floor(R() * kinds.length)];
-      const x = 12 + R() * (L - 24), y = seabed(x) - 0.4 - R() * (R() < 0.3 ? 6 : 1.2);
-      items.push({ x, y, n: kd[0], w: kd[1], ic: kd[2], v: 0, got: false, big: kd[1] >= 3, pry: 0 });
-    }
-    const tw = items.reduce((a, it) => a + it.w, 0);
-    for (const it of items) it.v = Math.max(50, Math.round(pool * it.w / tw / 10) * 10);
-    const D = this.dive = {
-      w, v, L, seabed, steel, items, air, airMax: air, x: 8, y: 1.5, vx: 0, vy: 0, t: 0, got: 0, bagV: 0, stage: 'down', fade: 1, keys: {}, stick: null, hurt: 0,
-      cuda: [{ x: 50, y: 14, d: 1, sp: 3.2 }, { x: 20, y: 20, d: -1, sp: 2.4 }].slice(0, w.value > 60000 ? 2 : 1),
-      school: Array.from({ length: 22 }, () => ({ x: rand(0, L), y: rand(4, 22), d: Math.random() < 0.5 ? 1 : -1, ph: rand(0, 6) })),
-      snow: Array.from({ length: 70 }, () => ({ x: rand(0, L), y: rand(0, 30), s: rand(0.5, 1.6) })),
-      bubbles: [], left0: left, pos: { x: v.x, z: v.z, yaw: v.yaw },
-    };
-    G.input.blockKeys = true; G.uiOpen = true;
-    if (G.input.unlock) G.input.unlock();
-    this.diveEl(true);
-    bus.emit('sound', 'splash', v.x, v.z);
-    G.ui.toast(`🤿 Over the side onto the ${w.name}. ${air} seconds of air`, 3000);
-    void D;
+  startDive(w) {
+    const s = this.d; if (this.dive || this.fish || !s.gear) return;
+    G.decks.dive((from) => { this.dive = new Dive(this, w, from, GEAR[s.gear - 1].air, this.left(w)); setTimeout(() => G.ui.black(false), 120); });
   }
-  diveKey(code, down) {
-    const D = this.dive; if (!D) return;
-    const m = { KeyW: 'u', ArrowUp: 'u', KeyS: 'd', ArrowDown: 'd', KeyA: 'l', ArrowLeft: 'l', KeyD: 'r', ArrowRight: 'r', Space: 'u' }[code];
-    if (m) D.keys[m] = down;
-    if (down && code === 'Escape') this.surface();
-  }
-  diveEl(open) {
-    let el = this.dEl;
-    if (!el) {
-      el = this.dEl = document.createElement('div'); el.id = 'diveui';
-      el.innerHTML = '<canvas></canvas><div class="dhud"><div class="dair"><i></i><span></span></div><div class="dinfo"></div><button class="dup">⬆ Surface</button></div><div class="dmsg"></div>';
-      document.body.appendChild(el);
-      const cv = el.querySelector('canvas');
-      cv.addEventListener('pointerdown', (e) => { if (!this.dive) return; cv.setPointerCapture(e.pointerId); this.dive.stick = { id: e.pointerId, x0: e.clientX, y0: e.clientY, x: 0, y: 0 }; });
-      cv.addEventListener('pointermove', (e) => { const st = this.dive && this.dive.stick; if (!st || st.id !== e.pointerId) return; st.x = clamp((e.clientX - st.x0) / 60, -1, 1); st.y = clamp((e.clientY - st.y0) / 60, -1, 1); });
-      const end = (e) => { const st = this.dive && this.dive.stick; if (st && st.id === e.pointerId) this.dive.stick = null; };
-      cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end);
-      el.querySelector('.dup').addEventListener('click', () => this.surface());
-      this.del = { cv, ctx: cv.getContext('2d'), air: el.querySelector('.dair i'), airT: el.querySelector('.dair span'), info: el.querySelector('.dinfo'), msg: el.querySelector('.dmsg') };
-    }
-    el.style.display = open ? '' : 'none';
-  }
-  surface(lost) {
-    const D = this.dive;
-    if (!D || D.stage === 'up') return;
-    D.stage = 'up'; D.t = 0; D.lost = !!lost;
-  }
-  endDive() {
-    const D = this.dive, s = this.d;
-    this.dive = null; this.diveEl(false);
-    G.input.blockKeys = false; G.uiOpen = false;
-    const got = D.items.filter((it) => it.got);
-    if (D.lost || !got.length) { G.ui.toast(D.lost ? '😵 You ran out of air and bolted for the surface. The bag went to the bottom.' : '🤿 Back aboard, empty-handed.', 4200); return; }
+  // back on deck: what came up with you (dive.js calls this when it's over)
+  salvage(D) {
+    const s = this.d, got = D.items.filter((it) => it.got);
+    if (D.lost || !got.length) { G.ui.toast(D.lost ? '😵 You bolted for the surface. The bag went to the bottom.' : '🤿 Back aboard, empty-handed.', 4200); return; }
     for (const it of got) s.bag.push({ n: it.n, v: it.v });
     const tot = got.reduce((a, it) => a + it.v, 0), all = D.items.reduce((a, it) => a + it.v, 0) || 1;
     s.wrecks[D.w.id] = { left: Math.max(0, D.left0 * (1 - tot / all)), t: Date.now() };
-    G.save.dirty();
-    bus.emit('sound', 'passed');
+    G.save.dirty(); bus.emit('sound', 'passed');
     G.ui.bigText('SALVAGE', '#f2c230', `${got.length} piece${got.length > 1 ? 's' : ''} · about ${fmtMoney(tot)}`);
     G.ui.toast('🧰 Dutch at Doubloon Dive (Key West) pays for everything in your salvage bag', 4200);
-  }
-  updateDive(dt) {
-    const D = this.dive, v = D.v;
-    if (!v.removed) { v.x = D.pos.x; v.z = D.pos.z; v.vx = v.vz = 0; v.speed = 0; }
-    D.t += dt;
-    if (D.stage === 'up') {
-      D.vy = -6; D.y += D.vy * dt; D.fade = clamp(D.t / 1.4, 0, 1);
-      if (D.t > 1.5) { this.endDive(); return; }
-    } else {
-      D.fade = Math.max(0, 1 - D.t / 1.2);
-      // swim: stick or keys; slow, floaty, a touch of buoyancy
-      let ix = (D.keys.r ? 1 : 0) - (D.keys.l ? 1 : 0), iy = (D.keys.d ? 1 : 0) - (D.keys.u ? 1 : 0);
-      if (D.stick) { ix = D.stick.x; iy = D.stick.y; }
-      const il = Math.hypot(ix, iy); if (il > 1) { ix /= il; iy /= il; }
-      D.vx += (ix * 5.2 - D.vx) * Math.min(1, dt * 2.4); D.vy += (iy * 4.4 - D.vy - 0.25) * Math.min(1, dt * 2.4);
-      D.x = clamp(D.x + D.vx * dt, 1, D.L - 1); D.y = clamp(D.y + D.vy * dt, 0.6, D.seabed(D.x) - 0.5);
-      if (ix) D.face = Math.sign(ix);
-      D.air -= dt * (1 + D.y / 40);
-      if (D.y < 1.2 && D.t > 3 && iy < -0.2) { this.surface(); }
-      if (D.air <= 0) { D.air = 0; this.surface(true); }
-      // pick-ups (the chest / the safe take a second of prying)
-      for (const it of D.items) {
-        if (it.got || Math.hypot(it.x - D.x, it.y - D.y) > (it.big ? 1.6 : 1.1)) { it.pry = 0; continue; }
-        if (it.big) { it.pry += dt; if (it.pry < 1.2) continue; }
-        it.got = true; D.got++; D.bagV += it.v; D.flash = { t: 1.4, text: `${it.ic} ${it.n} +${fmtMoney(it.v)}` };
-        bus.emit('sound', it.big ? 'cash' : 'click');
-      }
-      // the barracuda: patrols, and lunges if you swim close; a bite costs air
-      for (const c of D.cuda) {
-        const dx = D.x - c.x, dy = D.y - c.y, dd = Math.hypot(dx, dy);
-        if (dd < 7 && D.hurt <= 0) { c.x += dx / dd * c.sp * 2.2 * dt; c.y += dy / dd * c.sp * 1.4 * dt; c.d = Math.sign(dx) || c.d; }
-        else { c.x += c.d * c.sp * dt; c.y += Math.sin(D.t * 0.7 + c.x * 0.1) * 0.6 * dt; if (c.x < 4 || c.x > D.L - 4) c.d *= -1; }
-        if (dd < 1.2 && D.hurt <= 0) { D.air = Math.max(0, D.air - 8); D.hurt = 1.6; D.vx -= Math.sign(dx || 1) * -6; D.flash = { t: 1.4, text: '🩸 Barracuda! -8 s air', bad: true }; bus.emit('sound', 'punch'); }
-      }
-      D.hurt -= dt;
-      if (Math.random() < dt * 3) D.bubbles.push({ x: D.x + (D.face || 1) * 0.4, y: D.y - 0.5, r: rand(0.08, 0.2) });
-    }
-    for (const b of D.bubbles) { b.y -= dt * 2.4; b.x += Math.sin(b.y * 3) * dt * 0.3; }
-    D.bubbles = D.bubbles.filter((b) => b.y > 0);
-    if (D.flash) { D.flash.t -= dt; if (D.flash.t <= 0) D.flash = null; }
-    this.drawDive();
-  }
-  drawDive() {
-    const D = this.dive, E = this.del, cv = E.cv, x = E.ctx, dpr = Math.min(2, devicePixelRatio || 1);
-    const W = innerWidth, H = innerHeight;
-    if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
-    x.setTransform(dpr, 0, 0, dpr, 0, 0);
-    const k = Math.max(W / 26, H / 17), cx = clamp(D.x, W / k / 2, D.L - W / k / 2), cy = clamp(D.y, H / k / 2 - 2, 31 - H / k / 2);
-    const X = (wx) => (wx - cx) * k + W / 2, Y = (wy) => (wy - cy) * k + H / 2;
-    // water: lighter up top, ink-dark at the bottom; god rays from the surface
-    const g = x.createLinearGradient(0, Y(-1), 0, Y(31));
-    g.addColorStop(0, '#2fb6d0'); g.addColorStop(0.35, '#0f6f96'); g.addColorStop(1, '#03203a');
-    x.fillStyle = g; x.fillRect(0, 0, W, H);
-    x.save(); x.globalCompositeOperation = 'lighter';
-    for (let i = 0; i < 6; i++) { const rx = X(i * 13 + Math.sin(D.t * 0.2 + i) * 3); x.fillStyle = 'rgba(180,240,255,0.05)'; x.beginPath(); x.moveTo(rx - 0.8 * k, Y(0)); x.lineTo(rx + 0.8 * k, Y(0)); x.lineTo(rx + 5 * k, Y(30)); x.lineTo(rx + 1 * k, Y(30)); x.fill(); }
-    x.restore();
-    if (Y(0) > 0) { x.fillStyle = 'rgba(220,250,255,0.55)'; x.fillRect(0, Y(0) - 3, W, 3); }
-    // marine snow
-    x.fillStyle = 'rgba(255,255,255,0.35)';
-    for (const p of D.snow) { const sy = (p.y + D.t * 0.3 * p.s) % 30; x.fillRect(X(p.x), Y(sy), p.s * 1.2, p.s * 1.2); }
-    // a school of little fish
-    x.fillStyle = 'rgba(200,230,255,0.55)';
-    for (const f of D.school) { f.x += f.d * 1.2 * 0.016; if (f.x < 0) f.x = D.L; if (f.x > D.L) f.x = 0; const fx = X(f.x), fy = Y(f.y + Math.sin(D.t + f.ph) * 0.3); x.beginPath(); x.ellipse(fx, fy, 0.22 * k, 0.08 * k, 0, 0, 6.29); x.fill(); x.beginPath(); x.moveTo(fx - f.d * 0.2 * k, fy); x.lineTo(fx - f.d * 0.35 * k, fy - 0.08 * k); x.lineTo(fx - f.d * 0.35 * k, fy + 0.08 * k); x.fill(); }
-    // the wreck: a dark broken hull on its side, ribs, a snapped mast (or a steel hull + bridge)
-    const mid = D.L / 2, by = D.seabed(mid);
-    x.fillStyle = '#0b2233'; x.strokeStyle = '#123247'; x.lineWidth = Math.max(2, 0.18 * k);
-    x.save(); x.translate(X(mid), Y(by)); x.rotate(D.steel ? -0.06 : 0.1);
-    if (D.steel) {
-      x.beginPath(); x.moveTo(-16 * k, 0); x.lineTo(-15 * k, -5 * k); x.lineTo(14 * k, -5 * k); x.lineTo(17 * k, -1.5 * k); x.lineTo(15 * k, 0); x.fill();
-      x.fillRect(-6 * k, -9 * k, 7 * k, 4 * k); x.fillRect(-4 * k, -12 * k, 1.2 * k, 3 * k);
-      x.fillStyle = '#16384f'; for (let i = -12; i < 12; i += 3) { x.beginPath(); x.arc(i * k, -3 * k, 0.4 * k, 0, 6.29); x.fill(); }
-    } else {
-      x.beginPath(); x.moveTo(-15 * k, -1 * k); x.quadraticCurveTo(-14 * k, -7 * k, -10 * k, -7.5 * k); x.lineTo(9 * k, -7 * k); x.quadraticCurveTo(13 * k, -6 * k, 15 * k, -2 * k); x.lineTo(13 * k, 0); x.lineTo(-13 * k, 0); x.fill();
-      x.strokeStyle = '#0b2233'; for (let i = -9; i < 10; i += 2.2) { x.beginPath(); x.moveTo(i * k, -7 * k); x.quadraticCurveTo((i + 1) * k, -10 * k, (i + 0.4) * k, -11 * k); x.stroke(); }
-      x.save(); x.rotate(-0.7); x.fillStyle = '#0b2233'; x.fillRect(-2 * k, -16 * k, 0.6 * k, 10 * k); x.restore();
-      x.fillStyle = '#16384f'; for (let i = -10; i < 10; i += 4) x.fillRect(i * k, -4.6 * k, 1.1 * k, 0.8 * k);
-    }
-    x.restore();
-    // the seabed: sand, sea fans, coral heads
-    x.fillStyle = '#c9b27a';
-    x.beginPath(); x.moveTo(X(0), H); for (let wx = 0; wx <= D.L; wx += 1) x.lineTo(X(wx), Y(D.seabed(wx))); x.lineTo(X(D.L), H); x.fill();
-    x.fillStyle = 'rgba(3,32,58,0.45)'; x.fillRect(0, Y(29), W, H);
-    for (let i = 0; i < 18; i++) { const wx = (i * 7.3 + 3) % D.L, wy = D.seabed(wx); x.fillStyle = ['#d65a7a', '#e8a33c', '#7a4fd0', '#3fbf9f'][i % 4]; x.beginPath(); x.ellipse(X(wx), Y(wy), 0.6 * k, 0.9 * k, Math.sin(D.t + i) * 0.1, Math.PI, 0); x.fill(); }
-    // the loot, glinting
-    for (const it of D.items) {
-      if (it.got) continue;
-      const ix = X(it.x), iy = Y(it.y), tw = 0.5 + 0.5 * Math.sin(D.t * 4 + it.x);
-      x.fillStyle = `rgba(255,230,140,${0.18 + tw * 0.25})`; x.beginPath(); x.arc(ix, iy, (it.big ? 1.1 : 0.7) * k, 0, 6.29); x.fill();
-      x.font = `${Math.round((it.big ? 0.95 : 0.7) * k)}px system-ui, sans-serif`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(it.ic, ix, iy);
-      if (it.pry > 0) { x.strokeStyle = '#ffe14d'; x.lineWidth = 3; x.beginPath(); x.arc(ix, iy, 1.2 * k, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * it.pry / 1.2); x.stroke(); }
-    }
-    // the barracuda
-    for (const c of D.cuda) { const bx = X(c.x), by2 = Y(c.y); x.fillStyle = '#8fa6b3'; x.beginPath(); x.ellipse(bx, by2, 1.3 * k, 0.22 * k, 0, 0, 6.29); x.fill(); x.beginPath(); x.moveTo(bx - c.d * 1.2 * k, by2); x.lineTo(bx - c.d * 1.7 * k, by2 - 0.35 * k); x.lineTo(bx - c.d * 1.7 * k, by2 + 0.35 * k); x.fill(); x.fillStyle = '#111'; x.fillRect(bx + c.d * 0.9 * k, by2 - 0.06 * k, 0.1 * k, 0.1 * k); }
-    // you: a diver with a yellow tank, kicking
-    { const dx = X(D.x), dy = Y(D.y), f = D.face || 1, kick = Math.sin(D.t * 7) * 0.25 * k;
-      x.save(); x.translate(dx, dy); x.scale(f, 1);
-      if (D.hurt > 0 && Math.floor(D.t * 12) % 2) x.globalAlpha = 0.5;
-      x.fillStyle = '#ffd23f'; x.fillRect(-0.6 * k, -0.5 * k, 1.0 * k, 0.3 * k);
-      x.fillStyle = '#15181c'; x.beginPath(); x.ellipse(0, 0, 0.9 * k, 0.28 * k, 0, 0, 6.29); x.fill();
-      x.fillStyle = '#e8b48a'; x.beginPath(); x.arc(0.95 * k, -0.05 * k, 0.24 * k, 0, 6.29); x.fill();
-      x.fillStyle = '#29f0ff'; x.fillRect(0.98 * k, -0.15 * k, 0.22 * k, 0.12 * k);
-      x.fillStyle = '#15181c'; x.fillRect(-1.6 * k, -0.08 * k + kick, 0.8 * k, 0.1 * k); x.fillRect(-1.6 * k, 0.05 * k - kick, 0.8 * k, 0.1 * k);
-      x.fillStyle = '#ff6a1a'; x.fillRect(-2.0 * k, -0.12 * k + kick, 0.45 * k, 0.18 * k); x.fillRect(-2.0 * k, 0.02 * k - kick, 0.45 * k, 0.18 * k);
-      x.restore(); }
-    x.fillStyle = 'rgba(220,250,255,0.6)'; for (const b of D.bubbles) { x.beginPath(); x.arc(X(b.x), Y(b.y), b.r * k, 0, 6.29); x.fill(); }
-    // a dark vignette that closes in as the air runs out; the fade in/out
-    const low = 1 - clamp(D.air / 20, 0, 1), vg = x.createRadialGradient(W / 2, H / 2, Math.min(W, H) * (0.6 - low * 0.3), W / 2, H / 2, Math.max(W, H) * 0.75);
-    vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, `rgba(0,0,0,${0.55 + low * 0.35})`); x.fillStyle = vg; x.fillRect(0, 0, W, H);
-    if (D.fade > 0) { x.fillStyle = `rgba(0,20,30,${D.fade})`; x.fillRect(0, 0, W, H); }
-    // HUD
-    E.air.style.width = (D.air / D.airMax * 100) + '%'; E.air.classList.toggle('low', D.air < 15);
-    E.airT.textContent = `AIR ${Math.ceil(D.air)}s`;
-    E.info.innerHTML = `${escapeHtml(D.w.name)} · ${Math.round(D.y)} m · 🧰 ${D.got} · ${fmtMoney(D.bagV)}${D.items.some((it) => it.big && !it.got) ? '<br><small>The big one takes a second to pry loose</small>' : ''}`;
-    E.msg.textContent = D.flash ? D.flash.text : D.y < 3 && D.t > 3 ? '⬆ Swim up to surface' : D.t < 3 ? 'Drag (or WASD) to swim · grab whatever glints' : '';
-    E.msg.className = 'dmsg' + (D.flash && D.flash.bad ? ' bad' : '');
   }
 }

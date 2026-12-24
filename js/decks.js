@@ -90,7 +90,7 @@ export class Decks {
   }
   get on() { const c = G.player.char; return c.deck ? c.deck.v : null; }
   // the boat of mine other people still need to see while nobody drives it
-  shared() { const v = this.mine; if (!v || v.removed || v.remote || v.destroyed) return null; const c = G.player.char; if (v.driver && v.driver !== c) return null; return Math.hypot(c.x - v.x, c.z - v.z) < 260 ? v : null; }
+  shared() { const v = this.mine; if (!v || v.removed || v.remote || v.destroyed) return null; const c = G.player.char; if (v.driver && v.driver !== c) return null; return Math.hypot(c.x - v.x, c.z - v.z) < 260 || G.sea && G.sea.dive && G.sea.dive.from.v === v ? v : null; }
   owner(v) { return v.remote && G.net ? G.net.remotes.get(v.remoteId) : null; }
 
   // ------------------------------------------------------------ getting on, getting off
@@ -121,6 +121,24 @@ export class Decks {
     c.animate(dt); if (!H.link) { c.pose.activity = H.up > 1.1 ? 'climb' : 'vault'; c.pose.actT = H.up > 1.1 ? H.t * 1.6 : u; } else if (H.link === 'ladder') { c.pose.activity = 'climb'; c.pose.actT = H.t; } else { c.pose.walk = 1; }
     if (u >= 1) { c.pose.activity = null; this.hop = null; if (H.v) this.put(c, H.v, H.to[0], H.to[1], H.to[2]); else { c.y = H.at[1]; } }
   }
+  // off the edge, head first: a step up to it, a crouch, over and in. then(from) says what happens under the water
+  dive(then) {
+    const e = this.edge(1.6), c = G.player.char, K = c.deck; if (!e || this.hop) return false;
+    const v = K.v, [lx, , lz] = local(v, e.x - Math.sin(e.yaw) * 0.24, c.y, e.z - Math.cos(e.yaw) * 0.24);
+    this.hop = { v, jump: true, to: [lx, K.y, lz], from: [K.x, K.y, K.z], ry: angDiff(c.yaw, v.yaw), t: 0, T: 9, then, walk: Math.max(0.12, Math.hypot(lx - K.x, lz - K.z) / 2.6) };
+    c.deck = null; c.vx = c.vz = c.vy = 0; c.sneaking = false; G.player.aiming = false; c.pose.aim = false; this.off = v; return true;
+  }
+  jumpStep(dt, H) {
+    const P = G.player, c = P.char, p = c.pose, v = H.v, yaw = v.yaw + H.ry, fx = Math.sin(yaw), fz = Math.cos(yaw), A = H.walk, B = A + 0.46; c.yaw = yaw; c.vx = c.vz = c.vy = 0; c.grounded = true; c.swimming = false; c.weapon = null; P.lastVy = 0; if (p.state === 'swim') p.state = 'stand';
+    if (H.t < B || !H.s) { // to the edge, and down into the crouch
+      const k = clamp(H.t / A, 0, 1), q = clamp((H.t - A) / 0.34, 0, 1); [c.x, c.y, c.z] = world(v, lerp(H.from[0], H.to[0], k), H.to[1], lerp(H.from[2], H.to[2], k)); c.animate(dt); p.walk = k < 1 ? 0.7 : 0; p.activity = k < 1 ? null : 'leap'; p.leap = 0; p.leapA = 0; p.leapIn = q * q * (3 - 2 * q); if (H.t >= B) { H.s = [c.x, c.y, c.z]; H.t0 = H.t; } return;
+    }
+    const t = H.t - H.t0, vu = 3.3, vf = 3.5, g = 12.5, [x0, y0, z0] = H.s, cy = y0 + 0.95 + vu * t - g / 2 * t * t, d = 0.1 + vf * t, vy = vu - g * t, h = y0 + 1.1, tf = (vu + Math.sqrt(vu * vu + 2 * g * (h + 0.95))) / g, m = clamp(t / (tf * 0.62), 0, 1), a = lerp(0.16, PI / 2 + Math.atan2(-vy, vf), m * m * (3 - 2 * m));
+    c.animate(dt); p.walk = 0; p.activity = 'leap'; p.leapIn = 1; p.leap = clamp(t / 0.24, 0, 1); p.leap *= p.leap * (3 - 2 * p.leap); p.leapA = a; const s = d - Math.sin(a) * 0.95; c.x = x0 + fx * s; c.z = z0 + fz * s; c.y = cy - Math.cos(a) * 0.95;
+    if (!H.wet && cy + Math.cos(a) * 1.2 < -1.1) { H.wet = H.t; const hx = x0 + fx * (d + Math.sin(a) * 1.1), hz = z0 + fz * (d + Math.sin(a) * 1.1); this.splash(hx, hz); if (H.then) G.ui.black(true); }
+    if (H.wet && H.t > H.wet + (H.then ? 0.34 : 0.22) || t > 4) { this.hop = null; p.activity = null; p.leapA = 0; p.rootPitch = p.rootY = 0; if (H.then) H.then({ v, spot: H.to, ry: H.ry, yaw, x: c.x, z: c.z, owner: v.remote ? v.remoteId : undefined }); else { c.x += fx * 1.4; c.z += fz * 1.4; c.y = -1.3; c.swimming = true; c.vx = fx * 2.2; c.vz = fz * 2.2; } }
+  }
+  splash(x, z) { bus.emit('sound', 'splash', x, z); const W = G.weapons; if (!W) return; for (let i = 0; i < 46; i++) { const a = Math.random() * 6.28, r = Math.random(), c = i < 12; W.emit(x + Math.cos(a) * 0.3 * r, -1.0, z + Math.sin(a) * 0.3 * r, Math.cos(a) * (0.5 + r * 2.4), (c ? 0.8 : 2) + Math.random() * 3.4 * (1 - r * 0.6), Math.sin(a) * (0.5 + r * 2.4), 0.45 + Math.random() * 0.5, c ? 0.3 : 0.05 + Math.random() * 0.09, 0.86, 0.95, 1, c ? 0.28 : 0.8, 9.8, c ? 0.7 : 0.05); } }
   put(c, v, x, y, z) { c.deck = { v, x, y, z, yaw: v.yaw, f: null, seat: null }; c.vx = c.vz = c.vy = 0; c.grounded = true; c.swimming = false; [c.x, c.y, c.z] = world(v, x, y, z); c.deck.px = c.x; c.deck.pz = c.z; const f = floorAt(DECKS[v.type], x, z, y, 0.4); c.deck.f = f && f.f; }
   // up from the wheel (the boat drifts to a stop), and back to it
   stand() {
@@ -179,6 +197,7 @@ export class Decks {
     for (const l of D.ladders || []) for (const [x, z, y0, tx, tz, y1] of [[l[0], l[1], l[2], l[4], l[5], l[3]], [l[4], l[5], l[3], l[0], l[1], l[2]]]) if (Math.hypot(K.x - x, K.z - z) < 0.8 && Math.abs(K.y - y0) < 0.5) { G.places.setPrompt(y1 > y0 ? 'Climb up' : 'Climb down', () => this.go([tx, y1, tz], 'ladder', 0.5 + Math.abs(y1 - y0) * 0.42)); return; }
     for (const [a, b, t, l4] of D.links || []) for (const [p, q] of [[a, b], [b, a]]) if (this.near(K, p, 0.8)) { G.places.setPrompt(p === a ? t : 'Go back', () => this.go(q, l4 ? null : 'walk', 0.4 + Math.hypot(p[0] - q[0], p[2] - q[2]) * 0.24)); return; }
     let s = null, sd = 1.15; for (const q of D.seats || []) { const d = Math.hypot(K.x - q[0] - Math.sin(q[3]) * 0.3, K.z - q[2] - Math.cos(q[3]) * 0.3); if (d < sd && Math.abs(K.y - q[1]) < 0.7 && !this.taken(K.v, q)) { sd = d; s = q; } }
+    if (s && G.sea && G.sea.wants()) return; // facing the water with a rod or a wreck below: that first (turn round to sit)
     if (s) { G.places.setPrompt(s[4] === 'lie' ? 'Lie in the sun' : 'Sit down', () => this.sit(s)); }
   }
   taken(v, s) { for (const r of (G.net && G.net.remotes.values()) || []) { const k = r.dk; if (k && k[5] && (k[0] === v.remoteId || !v.remote && k[0] === G.net.myId) && Math.hypot(k[1] - s[0], k[3] - s[2]) < 0.3) return true; } return false; }

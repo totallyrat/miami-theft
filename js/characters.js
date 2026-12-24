@@ -2,6 +2,7 @@
 // All characters of one model are drawn in ONE draw call. Each body part's matrix is written into a
 // small float texture and the vertex shader picks it up ("rigid skinning"). No skeletons, no skinning cost.
 import { deckStep } from './decks.js';
+import { diveLegs } from './dive.js';
 import * as THREE from './three.js';
 import { hatGeo, hatOf } from './hats.js';
 import { G, clamp, lerp, angWrap, smooth } from './game.js';
@@ -421,6 +422,11 @@ function computeAngles(c, P) {
     return;
   }
   if (P.state === 'swim') {
+    if (P.diveP !== undefined && P.diveP !== null) { // under water (dive.js): laid out along the way you're going, legs fluttering, turning about the middle of the body
+      const p = P.diveP, h = Math.cos(p) * 0.95, [L, R] = diveLegs(P), j = P.jab || 0, q = Math.sin(P.idleT * 1.3) * 0.08 * (1 - (P.kick || 0)); P.rootPitch = Math.PI / 2 - p; P.rootX = -Math.sin(c.yaw) * h; P.rootZ = -Math.cos(c.yaw) * h; P.rootY = -Math.sin(p) * 0.95;
+      set(0, 0.04 + j * 0.1, 0, 0); set(1, 0.28 + q, 0, 0.3); set(2, -0.35, 0, 0); set(3, 0.28 - q - j * 2.5, 0, -0.3 + j * 0.25); set(4, -0.35 + j * 0.3, 0, 0); set(5, L[0], 0, 0.04); set(6, L[1], 0, 0); set(7, R[0], 0, -0.04); set(8, R[1], 0, 0);
+      return;
+    }
     P.rootPitch = 1.3; P.rootY = 0.55;
     set(1, -2.5 + Math.sin(ph) * 1.2, 0, 0.3); set(3, -2.5 - Math.sin(ph) * 1.2, 0, -0.3);
     set(5, Math.sin(ph * 2) * 0.35, 0, 0); set(7, -Math.sin(ph * 2) * 0.35, 0, 0);
@@ -560,7 +566,7 @@ function activityPose(P, set) {
       break;
     }
     case 'leap': { // off the deck, head first: P.leap 0 crouch, 1 stretched out, arms ahead of you
-      const k = clamp(P.leap || 0, 0, 1), q = 1 - k; set(0, 0.55 * q - 0.05 * k, 0, 0); set(1, 0.7 * q - 2.95 * k, 0, 0.12); set(2, -0.3 * q, 0, 0); set(3, 0.7 * q - 2.95 * k, 0, -0.12); set(4, -0.3 * q, 0, 0); set(5, -1.0 * q + 0.12 * k, 0, 0.05); set(6, 1.5 * q + 0.06 * k, 0, 0); set(7, -1.0 * q + 0.04 * k, 0, -0.05); set(8, 1.5 * q + 0.1 * k, 0, 0); P.rootY = -0.28 * q; P.rootPitch = P.leapA || 0;
+      const k = clamp(P.leap || 0, 0, 1), q = 1 - k; set(0, 0.55 * q - 0.05 * k, 0, 0); set(1, 0.7 * q - 2.95 * k, 0, 0.12); set(2, -0.3 * q, 0, 0); set(3, 0.7 * q - 2.95 * k, 0, -0.12); set(4, -0.3 * q, 0, 0); set(5, -1.0 * q + 0.12 * k, 0, 0.05); set(6, 1.5 * q + 0.06 * k, 0, 0); set(7, -1.0 * q + 0.04 * k, 0, -0.05); set(8, 1.5 * q + 0.1 * k, 0, 0); P.rootY = -0.28 * q; if (P.leapIn < 1) { for (let i = 0; i < 27; i++) POSE[i] *= P.leapIn; P.rootY *= P.leapIn; } P.rootPitch = P.leapA || 0;
       break;
     }
     case 'kneel': set(5, -1.5, 0, 0.1); set(6, 1.55, 0, 0); set(7, -0.2, 0, -0.1); set(8, 1.45, 0, 0); P.rootY = -0.42; set(1, -0.9, 0, 0.15); set(2, -0.8, 0, 0); set(3, -0.9, 0, -0.15); set(4, -0.8 + s(t * 13) * 0.06, 0, 0); set(0, 0.35, 0, 0); break;
