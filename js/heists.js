@@ -33,9 +33,10 @@ export const LINEUPS = [
   { id: 'reba', name: "Reba's People", icon: '💎', desc: 'Knuckles and Pixel, on loan from Reba McReba. Solid all round.', cut: 0.09, speed: 1.0,
     members: [{ id: 'knuckles', name: 'Knuckles', model: 'crew', gun: 'shotgun', at: [470, 380] }, { id: 'pixel', name: 'Pixel', model: 'homie3', gun: 'pistol', at: [-300, -650] }] },
 ];
-const JOBS = { casino: 'The Flamingo Casino Heist', spree: 'Store Spree', gov: 'The Government Raid', mil: 'Military Ops', ai: 'The AI Takedown', island: 'The Island Raid', van: 'Security Van Takedown', eotr: 'End of the Road', bunker: 'The Billionaire Bunker Raid' };
+const JOBS = { casino: 'The Flamingo Casino Heist', spree: 'Store Spree', gov: 'The Government Raid', mil: 'Military Ops', ai: 'The AI Takedown', island: 'The Island Raid', van: 'Security Van Takedown', eotr: 'End of the Road', mia: 'The MIA Infiltration', bunker: 'The Billionaire Bunker Raid' };
 const OFFICE_JOBS = ['island', 'van']; // run by islandraid.js / secvan.js, planned on the screen in your office
-const CREW4 = ['island', 'van', 'bunker', 'eotr']; // crews of up to 4 that run their own copies and keep each other in step (+ bunkerraid.js, planned aboard the Moray)
+const CREW4 = ['island', 'van', 'bunker', 'eotr', 'mia']; // crews of up to 4 that run their own copies and keep each other in step (+ bunkerraid.js, planned aboard the Moray)
+export const MIA_HQ = { id: 'miaplan', name: "Pixel's planning room", office: true }; // (under every airfield hangar, miaplan.js)
 export const MORAY_HQ = { id: 'moray', name: 'The Moray', office: true };
 export const TONY_HQ = { id: 'tony', name: "Tony's Hideout", office: true }; // (End of the Road is planned on the screen in Tony's hideout, endroad.js) // (no warehouse: the Bunker Raid starts aboard the host's sub)
 export { JOBS };
@@ -114,7 +115,7 @@ export class Heists {
   }
   get active() { return !!this.job; }
   owned() { return (G.save.data.warehouses || []).map((id) => this.whs.find((w) => w.id === id)).filter(Boolean); }
-  whById(id) { if (id === 'moray') return MORAY_HQ; if (id === 'tony') return TONY_HQ; return this.whs.find((w) => w.id === id) || (G.bases ? G.bases.sites().find((b) => b.id === id) : null) || (G.offices && G.offices.hqById ? G.offices.hqById(id) : null); }
+  whById(id) { if (id === 'moray') return MORAY_HQ; if (id === 'tony') return TONY_HQ; if (id === 'miaplan') return MIA_HQ; return this.whs.find((w) => w.id === id) || (G.bases ? G.bases.sites().find((b) => b.id === id) : null) || (G.offices && G.offices.hqById ? G.offices.hqById(id) : null); }
   // the casino's levels and the tower's live in two builders; ids never clash
   lvl(id) { return GLEVELS[id] ? this.ensureGov().levels[id] : this.ensureBOH().levels[id]; }
   ensureGov() {
@@ -236,6 +237,7 @@ export class Heists {
     if (plan.kind === 'van') { if (G.secVan) G.secVan.start(w, plan, asMember); return; }
     if (plan.kind === 'bunker') { if (G.bunker) G.bunker.start(plan.approach === 'loud', plan, asMember); return; }
     if (plan.kind === 'eotr') { if (G.endRoad) G.endRoad.start(plan, asMember); return; }
+    if (plan.kind === 'mia') { if (G.miaheist) G.miaheist.start(plan, asMember); return; }
     const d = G.save.data;
     const J = this.job = {
       kind: plan.kind, approach: plan.approach, loud: (plan.kind === 'casino' || plan.kind === 'gov') && plan.approach === 'loud', crew: plan.crew, lineup: plan.lineup, opened: new Set(), picked: new Set(),
@@ -994,6 +996,7 @@ export class Heists {
     if (plan.kind === 'island' && G.islandRaid) return Object.assign({ host, leaderId, leaderName, plan, whName, members }, G.islandRaid.lobbyInfo(plan));
     if (plan.kind === 'van' && G.secVan) return Object.assign({ host, leaderId, leaderName, plan, whName, members }, G.secVan.lobbyInfo(plan));
     if (plan.kind === 'bunker' && G.bunker) return Object.assign({ host, leaderId, leaderName, plan, whName, members }, G.bunker.lobbyInfo(plan));
+    if (plan.kind === 'mia' && G.miaheist) return Object.assign({ host, leaderId, leaderName, plan, whName, members }, G.miaheist.lobbyInfo(plan));
     if (plan.kind === 'eotr' && G.endRoad) return Object.assign({ host, leaderId, leaderName, plan, whName, members }, G.endRoad.lobbyInfo(plan));
     return {
       host, leaderId, leaderName, plan, whName, members,
@@ -1158,6 +1161,7 @@ export class Heists {
     const J = this.job, from = m.from;
     if (m.ev === 'isle') { if (G.islandRaid) G.islandRaid.onNet(m); return; } // Island Raid crews
     if (m.ev === 'svan') { if (G.secVan) G.secVan.onNet(m); return; }       // Security Van crews
+    if (m.ev === 'xmia') { if (G.miaheist) G.miaheist.onNet(m); return; }   // MIA Infiltration crews
     if (m.ev === 'bunk') { if (G.bunker) G.bunker.onNet(m); return; }
     if (m.ev === 'eotr') { if (G.endRoad) G.endRoad.onNet(m); return; }         // End of the Road crews       // Bunker Raid crews
     if (typeof m.ev === 'string' && m.ev[0] === 'm' && m.ev !== 'members' && G.milops && G.milops.onNet(m)) return; // Military Ops crews

@@ -128,7 +128,9 @@ export class UI {
     const M = G.missions && G.missions.active, own = this._card, E = this.el;
     const c = own || (M ? { kick: this.jobOf(M.def), title: M.def.title, text: this._obj, step: Math.max(0, M.step), of: M.def.steps.length } : { text: this._obj });
     const on = !!(c.text || E.mtimer.textContent);
-    if (on !== this._cardOn) { this._cardOn = on; E.mission.classList.toggle('on', on); }
+    // (a raid's own box sits right below this card, however tall it is)
+    if (!this._cardRO) { const fit = () => { const h = this._cardOn ? E.mission.offsetHeight : 0; if (h !== this._cardH) { this._cardH = h; document.documentElement.style.setProperty('--msh', h ? `${h + 8}px` : '0px'); } }; this._fitCard = fit; this._cardRO = typeof ResizeObserver === 'function' ? new ResizeObserver(fit) : { observe() { } }; this._cardRO.observe(E.mission); }
+    if (on !== this._cardOn) { this._cardOn = on; E.mission.classList.toggle('on', on); this._fitCard(); }
     if (!on) { this._cardKey = null; return; }
     const say = c.text || '', key = (c.title || '') + '|' + (c.step || 0) + '|' + say.replace(/[\d.,:%$❤]+/g, '#');
     if (E.obj.textContent !== say) E.obj.textContent = say;

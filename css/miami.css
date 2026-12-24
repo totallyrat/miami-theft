@@ -143,7 +143,7 @@ body.ingame #hud { display: block; }
 #trick.air .gauge { display: none; } #trick.air .tl { margin-top: 0; }
 
 /* ---- job panels (heists, raids, races) share one shell */
-#heisthud, #isleHud, #vanHud, #bunkerHud, #eotrHud, #estHud { top: calc(96px + var(--sat)); right: calc(16px + var(--sar)); }
+#heisthud, #isleHud, #vanHud, #bunkerHud, #eotrHud, #estHud { top: calc(96px + var(--sat)); right: calc(16px + var(--sar)); margin-top: var(--msh, 0px); }
 #racehud, #airhud { top: calc(14px + var(--sat)); }
 #heisthud, #isleHud, #vanHud, #bunkerHud, #eotrHud, #estHud , #airhud, #racehud, #metroHud, #dronehud { background: linear-gradient(100deg, rgba(70, 18, 84, 0.72), rgba(14, 7, 22, 0.9) 62%); border: 0; padding: 10px 14px 11px 17px; border-left: 3px solid; border-image: var(--duskv) 1; }
 #heisthud .hh-t, #isleHud .hh-t, #vanHud .hh-t, #bunkerHud .hh-t, #eotrHud .hh-t, #estHud .hh-t { font-family: var(--head); color: #ff9ccb; font-weight: 600; font-size: 14px; letter-spacing: 0; }
@@ -610,3 +610,8 @@ body.diving #topright, body.diving #mission, body.diving #invbar { visibility: h
 #choke.touch kbd { display: none; } #choke.touch .ck { width: 158px; padding: 16px 14px; }
 #choke.picked .ck { pointer-events: none; opacity: .22; } #choke.picked .ck-ring { opacity: 0; } #choke.picked[data-m=ko] .ko, #choke.picked[data-m=kill] .kill { opacity: 1; transform: scale(1.05); }
 @media (max-width: 760px) { #choke { gap: 8px; bottom: calc(34vh + var(--sab, 0px)); } #choke .ck, #choke.touch .ck { width: 128px; padding: 12px 11px; } #choke .ck b { font-size: 17px; } #choke .ck small { font-size: 11.5px; } #choke .ck kbd { top: -9px; right: 8px; } #choke .ck-ring { width: 48px; height: 48px; } }
+
+/* the MIA Infiltration's part of the job box */
+.mia-cs { display: flex; gap: 7px; margin-top: 8px; }
+.mia-c { width: 34px; height: 21px; border-radius: 4px; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .22); }
+.mia-no { color: #ff9aa4; font-weight: 600; }

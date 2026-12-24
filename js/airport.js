@@ -284,7 +284,7 @@ export class Airport {
     this.t += dt;
     const P = G.player, c = P.char, v = c.vehicle;
     const px = v ? v.x : c.x, pz = v ? v.z : c.z, py = v ? v.y : c.y;
-    const owner = this.owned().length > 0 || !!(G.missions && G.missions.active && /^eqx(8|10)$/.test(G.missions.active.def.id)); // Equalix jobs at Whright's hangar: no trespass heat on top
+    const owner = this.owned().length > 0 || !!(G.missions && G.missions.active && /^(eqx(8|10)|miaheist)$/.test(G.missions.active.def.id)); // Equalix jobs at Whright's hangar: no trespass heat on top
     // gate arms: lift for owners, snap when someone crashes through
     for (const arm of this.arms) {
       const near = Math.hypot(px - arm.g.x, pz - arm.g.z) < 28;

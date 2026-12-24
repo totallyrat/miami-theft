@@ -19,7 +19,7 @@ import { APPS, DOCK, ICONS, PI, btn, route, sec, big, tile, chip, none, li, sq, 
 export const GANG_COLORS = ['#ff2fa0', '#29f0ff', '#3dff8b', '#ffe14d', '#ff7b3a', '#b05cff', '#ff3b3b', '#ffffff'];
 export const RKIND = { car: { name: 'Miami Race', icon: '🏁', ic: 'flag', thread: 'race' }, bike: { name: 'Miami Bike Race', icon: '🏍️', ic: 'bike', thread: 'bikerace' } };
 const SIZE_NAME = { S: 'Studio', M: '1 bed', L: '2 bed', XL: 'Penthouse' };
-const HEIST_NAME = { casino: 'The Flamingo Casino Heist', spree: 'Store Spree', gov: 'The Government Raid', mil: 'Military Ops', island: 'The Island Raid', van: 'Security Van Takedown', bunker: 'The Billionaire Bunker Raid', eotr: 'End of the Road' };
+const HEIST_NAME = { casino: 'The Flamingo Casino Heist', spree: 'Store Spree', gov: 'The Government Raid', mil: 'Military Ops', island: 'The Island Raid', van: 'Security Van Takedown', bunker: 'The Billionaire Bunker Raid', eotr: 'End of the Road', mia: 'The MIA Infiltration' };
 const E = escapeHtml;
 const clockStr = (s) => { s = Math.max(0, Math.ceil(s)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 export const hhmm = (h) => { h = ((h % 24) + 24) % 24; const m = Math.floor((h % 1) * 60); return `${String(Math.floor(h)).padStart(2, '0')}:${String(m).padStart(2, '0')}`; };

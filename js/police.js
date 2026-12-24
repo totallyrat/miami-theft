@@ -375,7 +375,7 @@ export class Police {
     const J = G.heists && G.heists.job;
     if (J) return J.kind !== 'spree';
     const a = G.missions && G.missions.active;
-    return !!((G.islandRaid && G.islandRaid.run) || (G.secVan && G.secVan.run) || (G.bunker && G.bunker.run) || (G.endRoad && G.endRoad.run) || (G.aitakedown && G.aitakedown.run) || (a && a.def && a.def.mil !== undefined));
+    return !!((G.islandRaid && G.islandRaid.run) || (G.secVan && G.secVan.run) || (G.bunker && G.bunker.run) || (G.miaheist && G.miaheist.run) || (G.endRoad && G.endRoad.run) || (G.aitakedown && G.aitakedown.run) || (a && a.def && a.def.mil !== undefined));
   }
   crime(kind, x, z) {
     const P = G.player.char;

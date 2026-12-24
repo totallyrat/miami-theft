@@ -25,7 +25,7 @@ export const SPOTS = [
 export const DOOR = [6.0, 1.9];
 
 const ROOMS = {
-  casino: 'loft', spree: 'garage', gov: 'ops', mil: 'bunker', island: 'office', van: 'office', bunker: 'sub', ai: 'ops',
+  casino: 'loft', spree: 'garage', gov: 'ops', mil: 'bunker', island: 'office', van: 'office', bunker: 'sub', ai: 'ops', mia: 'ops',
 };
 const MOOD = {
   loft: { sky: 0xffb9a6, amb: 0.85, lamp: 0xffa877, pow: 0.85, tint: [1.0, 0.82, 0.86] },
@@ -137,6 +137,8 @@ const MODELS = {
   bunker(b) { b.boxMM(-0.85, 0, -0.44, 0.85, 0.012, 0.44, 0x24343e); rbox(b, -0.5, 0.012, -0.26, 0.5, 0.17, 0.22, 0.01, 0x3a3f46); for (let i = 0; i < 5; i++) b.boxMM(-0.44 + i * 0.18, 0.035, 0.22, -0.3 + i * 0.18, 0.14, 0.224, dim([0xffcf80, 0xff6a5a, 0xffcf80, 0x9fd8ff, 0xffe08a][i]), F.EMIT); b.boxMM(-0.62, 0.17, -0.34, 0.62, 0.19, 0.3, 0x5a6a52); block(b, 0, -0.05, 0.26, 0.24, 0.8, 0x23262c, 0xff8a7a); b.boxMM(-0.85, 0.19, 0.3, -0.62, 0.195, 0.44, 0x145a7a); for (const p of [[-0.42, 0.2], [0.42, 0.2], [0.5, -0.24]]) at(b, 0, 0.18, 0, 0, () => palm(b, p[0], p[1] - 0.02, 1)); b.cyl(-0.8, 0.06, 0.34, 0.035, 0.26, 14, 0x14202a, F.METAL, 'x'); flagPin(b, 0.36, 0.26, 0xffc040, 0.24); },
 };
 MODELS.ai = MODELS.gov;
+// MIA: three runways, the terminal, the cargo shed in orange, planes at the gates
+MODELS.mia = (b) => { b.boxMM(-0.85, 0, -0.44, 0.85, 0.012, 0.44, 0x4d6a44); b.boxMM(-0.78, 0.012, -0.3, 0.78, 0.014, 0.3, 0x8d8b85); for (const z of [-0.37, 0.1, 0.36]) { b.boxMM(-0.8, 0.012, z - 0.035, 0.8, 0.0155, z + 0.035, 0x26282c); for (let i = 0; i < 12; i++) b.boxMM(-0.74 + i * 0.127, 0.0155, z - 0.004, -0.68 + i * 0.127, 0.017, z + 0.004, 0xffffff); for (let i = 0; i < 16; i++) b.boxMM(-0.79 + i * 0.105, 0.0155, z + 0.036, -0.782 + i * 0.105, 0.022, z + 0.042, dim(0xffe9b0), F.EMIT); } rbox(b, -0.2, 0.014, 0.18, 0.5, 0.08, 0.27, 0.02, 0xe8ecef); b.boxMM(-0.18, 0.03, 0.271, 0.48, 0.055, 0.273, dim(0x9fd8ff), F.EMIT); b.boxMM(-0.2, 0.014, -0.16, 0.6, 0.05, -0.11, 0xe8ecef); for (let i = 0; i < 6; i++) for (const s of [-1, 1]) { const x = -0.12 + i * 0.13, z = -0.135 + s * 0.075; b.boxMM(x - 0.007, 0.022, z - 0.035, x + 0.007, 0.036, z + 0.035, 0xffffff); b.boxMM(x - 0.036, 0.025, z - 0.008, x + 0.036, 0.028, z + 0.008, 0xdfe3e6); } rbox(b, -0.7, 0.014, -0.18, -0.38, 0.075, -0.1, 0.006, 0xff8a3a); b.boxMM(-0.7, 0.06, -0.099, -0.38, 0.066, -0.097, dim(0xffd23f), F.EMIT); b.cyl(0.7, 0.014, -0.02, 0.012, 0.24, 10, 0xf4f3ee, 255, 'y', 0.009); b.cyl(0.7, 0.24, -0.02, 0.03, 0.03, 14, dim(0x3fe0ff), F.EMIT); flagPin(b, -0.54, -0.05, 0x3dff8b, 0.2); };
 
 // ---------------------------------------------------------------- the plan on the wall
 const PW = 1408, PH = 704, HEX = (c) => '#' + c.toString(16).padStart(6, '0');
@@ -188,6 +190,10 @@ function drawPlan(c, S) {
       c.fillStyle = 'rgba(255,255,255,0.08)'; c.fillRect(420, 250, 950, 400); c.strokeStyle = line; c.lineWidth = 4; c.strokeRect(860, 40, 170, 210); for (let i = 0; i < 6; i++) for (let j = 0; j < 7; j++) if ((i * 3 + j) % 4) { c.fillStyle = '#ffcf80'; c.fillRect(876 + i * 24, 56 + j * 27, 14, 14); }
       c.beginPath(); c.moveTo(420, 250); c.lineTo(1370, 250); c.stroke(); for (const [x, y, w, h, s] of [[470, 330, 210, 120, 'DOCK'], [680, 330, 170, 120, 'GUARDS'], [850, 330, 190, 120, 'LIFT'], [850, 450, 190, 130, 'CORRIDOR'], [1040, 450, 270, 130, 'VAULT']]) { c.strokeRect(x, y, w, h); T(s, x + w / 2, y + h / 2 + 10, 28, s === 'VAULT' ? '#ffcf5c' : '#ffffffcc', 'center'); }
       dash([[430, 420], [660, 420], [830, 420], [945, 420], [945, 550], [1080, 550]], '#3dff8b'); note(44, 210, 320, ['Under Tores Tower', 'In through the water gate', loud ? 'Rifles from the locker' : 'Take the keycard'], '#ffe9a0', -0.02);
+    } else if (kind === 'mia') {
+      const N = { x0: -1650, x1: -430 }, X = (x) => 440 + (x + 1700) * 0.68, Y = (z) => 60 + (z + 2260) * 0.46; c.fillStyle = 'rgba(255,255,255,0.07)'; c.fillRect(420, 40, 948, 624); for (const [z, s] of [[-2110, '10/28'], [-1560, '08/26'], [-1300, '09/27']]) { c.fillStyle = 'rgba(0,0,0,0.55)'; c.fillRect(X(N.x0), Y(z) - 13, 1220 * 0.68, 26); c.strokeStyle = '#ffffff'; c.lineWidth = 2; c.setLineDash([16, 12]); c.beginPath(); c.moveTo(X(N.x0) + 10, Y(z)); c.lineTo(X(N.x1) - 10, Y(z)); c.stroke(); c.setLineDash([]); T(s, X(-540), Y(z) - 24, 22, '#ffffff'); }
+      c.fillStyle = line; c.globalAlpha = 0.5; c.fillRect(X(-1300), Y(-1845), 660 * 0.68, 20); c.fillRect(X(-900), Y(-1068), 380 * 0.68, 34); c.globalAlpha = 1; c.fillStyle = '#ff9a4a'; c.fillRect(X(-1605), Y(-1850), 200 * 0.68, 26); dash([[424, Y(-2110)], [X(-1300), Y(-2110)], [X(-1300), Y(-1690)], [X(-1500), Y(-1690)], [X(-1500), Y(-1735)]], '#3dff8b'); pin(X(-1500), Y(-1770), 'C4', '#ffb020');
+      note(44, 210, 320, ['MIA. Three floors down', 'Vest, uniform, three cards', 'Five cages. On wheels!'], '#ffe9a0', -0.02);
     } else { // a map of somewhere nobody admits to: contour lines and a mark
       c.save(); c.beginPath(); c.rect(420, 40, 948, 624); c.clip(); c.strokeStyle = line; c.lineWidth = 2.5; for (let k = 0; k < 15; k++) { c.globalAlpha = k % 5 ? 0.35 : 0.8; c.beginPath(); for (let i = 0; i <= 60; i++) { const a = i / 60 * Math.PI * 2, r = 40 + k * 40 + Math.sin(a * 3 + k * 0.3) * 18 + Math.sin(a * 5 + 1) * 11; const x = 930 + Math.cos(a) * r * 1.25, y = 340 + Math.sin(a) * r * 0.85; i ? c.lineTo(x, y) : c.moveTo(x, y); } c.stroke(); } c.restore(); c.globalAlpha = 1; c.strokeStyle = line; c.strokeRect(420, 40, 948, 624);
       dash([[470, 600], [640, 520], [760, 430], [900, 350]], '#3dff8b'); pin(930, 340, 'X', '#ff4050'); note(44, 210, 320, [S.target || 'Classified', 'No names. No radios.'], '#ffe9a0', -0.02);

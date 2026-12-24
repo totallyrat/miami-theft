@@ -311,7 +311,7 @@ export class TonyTower {
     if ((this.checkT -= dt) > 0) return;
     this.checkT = 5;
     const P = G.player;
-    if (this.heistsDone() < 1 || P.state !== 'alive' || G.cutscene.active || G.facetime.active || G.missions.active || P.interior || (G.heists && (G.heists.job || G.heists.lobby.open)) || (G.bunker && G.bunker.run)) return;
+    if (this.heistsDone() < 1 || P.state !== 'alive' || G.cutscene.active || G.facetime.active || G.missions.active || P.interior || (G.heists && (G.heists.job || G.heists.lobby.open)) || (G.bunker && G.bunker.run) || (G.miaheist && G.miaheist.run)) return;
     s.called = true; G.save.dirty();
     G.facetime.call('tony', [
       "Kid! I heard about the job. Clean, quiet, nobody crying on the news. I'm proud of you. I mean it.",
