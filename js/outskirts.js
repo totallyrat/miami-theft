@@ -13,7 +13,8 @@ import { airfield } from './airfields.js';
 import { WILD, HIGHWAYS, BASES, BASE_R, VOSS, PORT, HOLLOW, AIRFIELDS } from './map.js';
 import { buildKeys } from './keys.js';
 import { buildVossExterior } from './vossbunker.js';
-import { buildPort, buildIsland } from './island.js';
+import { buildIsland } from './island.js';
+import { buildCutler } from './docks.js';
 import { text, textPx } from './archi.js';
 
 const GRASS = [0x5c9346, 0x5f9649, 0x62984a, 0x5a9044], DIRT = 0x8a7a58, SAND = 0xe8d39c, ASPH = 0x3d3c39, BARK = 0x5a4430;
@@ -103,7 +104,7 @@ export function buildOutskirts(city) {
   for (const B of BASES) compound(city, B);
   for (const B of BASES) if (B.strip) airstrip(city, B);
   buildVossExterior(city);
-  buildPort(city);
+  buildCutler(city);
   buildIsland(city);
   for (const A of AIRFIELDS) if (A.z < 2200) airfield(city, A);
   buildKeys(city);

@@ -1,6 +1,4 @@
 // The world bits of the office jobs:
-//   * Cutler Point Port (South Dade coast): the apron, a port office, a shed, containers, the fence and gate, two piers
-//     and the covered submarine pen between them. The submarine itself is a separate mesh (port.js).
 //   * Cayo Negro, Andresk's island out in the bay: beaches, palms, the dock, the pool terrace, the house, the guard
 //     barracks, two guard towers, the helipad, the radio mast and the sea grotto on the west side.
 //   * The inside of Andresk's house, built far outside the map like the other interiors (MLEVEL): the hall, the
@@ -11,7 +9,7 @@ import * as THREE from './three.js';
 import { G, Rng } from './game.js';
 import { GeoBuilder, F } from './models.js';
 import { MAT } from './render.js';
-import { PORT, ISLAND } from './map.js';
+import { ISLAND } from './map.js';
 import { text, textPx } from './archi.js';
 import { box, wall, sign } from './casinobh.js';
 import * as FN from './furniture.js';
@@ -32,106 +30,6 @@ const inR = (r, x, z, m = 0) => x >= r.x0 - m && x <= r.x1 + m && z >= r.z0 - m 
 const lampPost = (city, x, z, h = 5) => { const b = city.D(x, z); b.box(x, 0, z, 0.18, h, 0.18, 0x3a3d42, F.METAL); b.box(x, h, z, 0.6, 0.22, 0.6, 0xfff2cc, F.EMIT, { bottom: true }); city.collider(x - 0.15, z - 0.15, x + 0.15, z + 0.15, h, 'pole'); };
 
 // ======================================================================== Cutler Point Port
-export function buildPort(city) {
-  const P = PORT, r = new Rng(4411);
-  // the apron + the road in from Dixie Highway (a dashed centre line)
-  city.groundRect(P.x0, P.z0, 140, P.z1, 0.035, 0x8e9092);
-  city.groundRect(-479, P.road.at - P.road.w / 2, P.x0, P.road.at + P.road.w / 2, 0.011, ASPH);
-  for (let x = -470; x < P.x0 - 4; x += 9) { const b = city.D(x, P.road.at); b.box(x + 2, 0.012, P.road.at, 4, 0.005, 0.18, 0xe8c23a); }
-  // yellow bay lines on the apron
-  for (let x = 40; x < 98; x += 6) { const b = city.D(x, 1310); b.box(x, 0.04, 1310, 0.14, 0.005, 8, 0xe8c23a); }
-  // the piers (over the water): concrete decks, edges, pilings, bollards, lights
-  for (const pr of P.piers) {
-    city.groundRect(pr.x0, pr.z0, pr.x1, pr.z1, 0.05, 0xa9aaa6);
-    city.seawall(pr.x1, pr.z0, pr.x1, pr.z1, 1, 0); city.seawall(pr.x0, pr.z0, pr.x1, pr.z0, 0, -1); city.seawall(pr.x0, pr.z1, pr.x1, pr.z1, 0, 1);
-    const berth = pr.z0 > P.sub.z ? pr.z0 : pr.z1; // the edge facing the submarine
-    for (let x = pr.x0 + 6; x < pr.x1; x += 12) {
-      const b = city.D(x, berth);
-      b.cyl(x, 0, berth + (berth === pr.z0 ? 0.6 : -0.6), 0.3, 0.6, 8, 0x2a2d33, F.METAL);
-      b.box(x, 0.05, berth, 12, 0.18, 0.3, 0xe8c23a);
-      for (const z of [pr.z0, pr.z1]) b.cyl(x, -3, z, 0.4, 3, 6, 0x4a4438);
-    }
-    for (let x = pr.x0 + 12; x < pr.x1; x += 30) lampPost(city, x, berth === pr.z0 ? pr.z1 - 1 : pr.z0 + 1, 6);
-  }
-  // the submarine pen: steel columns on both piers, a roof over the berth, cladding high up on the outside
-  {
-    const zs = [P.piers[0].z1 - 0.6, P.piers[1].z0 + 0.6], b = city.B(P.sub.x, P.sub.z);
-    for (const z of zs) for (let x = 150; x <= 230; x += 20) { b.box(x, 0, z, 0.7, 16, 0.7, 0x4a5058, F.METAL); city.collider(x - 0.35, z - 0.35, x + 0.35, z + 0.35, 16, 'pole'); }
-    b.boxMM(146, 16, P.piers[0].z0, 236, 16.6, P.piers[1].z1, 0x3e434a, F.METAL, { bottom: true });
-    for (const [z0, z1] of [[P.piers[0].z0, P.piers[0].z0 + 0.3], [P.piers[1].z1 - 0.3, P.piers[1].z1]]) b.boxMM(146, 9, z0, 236, 16, z1, 0x56606b, F.METAL);
-    for (let x = 150; x <= 230; x += 20) b.boxMM(x - 0.2, 15.6, zs[0], x + 0.2, 16, zs[1], 0x4a5058, F.METAL);
-    for (let x = 156; x <= 226; x += 14) b.box(x, 15.5, P.sub.z, 1.4, 0.12, 0.6, 0xfff2cc, F.EMIT, { bottom: true });
-    // the gangway onto the sub, and a yellow sign
-    b.boxMM(P.board[0] - 1, 0.3, P.piers[0].z1, P.board[0] + 1, 0.45, P.sub.z - 2.4, 0x6a6f76, F.METAL);
-    const sb = city.B(150, P.piers[0].z1);
-    sb.push(new THREE.Matrix4().makeTranslation(146, 0, P.sub.z).multiply(new THREE.Matrix4().makeRotationY(Math.PI / 2)));
-    sb.box(0, 11, 0, 20, 2.6, 0.2, 0x1b2430);
-    text(sb, 'CUTLER POINT · PEN 1', 0, 11.6, 0.12, textPx('CUTLER POINT · PEN 1', 18, 1.5), 0xffd23f, F.EMIT);
-    sb.pop();
-  }
-  // the port office (2 floors, door on the south side, the sales desk behind it)
-  {
-    const o = P.office, b = city.B(o.x, o.z), x0 = o.x - 8, x1 = o.x + 8, z0 = o.z - 12, z1 = o.z + 6;
-    b.boxMM(x0, 0, z0, x1, 7.2, z1, WHITE);
-    for (const y of [1.0, 4.4]) b.boxMM(x0 - 0.05, y, z1 - 0.05, x1 + 0.05, y + 1.8, z1 + 0.05, 0x2a3a4a, F.GLASS);
-    b.boxMM(x0 - 0.2, 7.2, z0 - 0.2, x1 + 0.2, 7.6, z1 + 0.2, 0x1d3f8a);
-    b.boxMM(o.x - 1.2, 0, z1, o.x + 1.2, 2.6, z1 + 0.08, 0x23262b, F.METAL);
-    b.boxMM(o.x - 2.6, 2.8, z1, o.x + 2.6, 3.0, z1 + 1.6, 0x1d3f8a);
-    b.push(new THREE.Matrix4().makeTranslation(o.x, 0, z1 + 0.25));
-    b.box(0, 7.7, 0, 15, 1.4, 0.2, 0x1b2430);
-    text(b, 'CUTLER POINT PORT', 0, 7.95, 0.12, textPx('CUTLER POINT PORT', 14, 0.9), 0xffffff, F.EMIT);
-    b.pop();
-    city.collider(x0, z0, x1, z1, 7.6);
-  }
-  // the shed (roller door facing the apron)
-  {
-    const b = city.B(68, 1365);
-    b.boxMM(44, 0, 1348, 92, 10, 1384, 0x6f7f8c, F.METAL);
-    b.taper(68, 10, 1366, 48, 36, 2.2, 48, 4, 0x5d6a75, F.METAL);
-    b.boxMM(58, 0, 1347.9, 78, 7, 1348, 0xb8bcc0, F.METAL);
-    for (let y = 0.5; y < 7; y += 0.5) b.boxMM(58, y, 1347.85, 78, y + 0.06, 1347.9, 0x8a8f96, F.METAL);
-    city.collider(44, 1348, 92, 1384, 12);
-  }
-  // containers (cover, and colour)
-  const cols = [0xd23a2a, 0x2a6bd2, 0x2aa04a, 0xe0a020, 0x8a8a8a, 0xe06a20];
-  for (let x = 44; x < 90; x += 7.5) for (const z of [1270, 1278, 1294]) {
-    if (r.chance(0.3)) continue;
-    const st = r.int(1, 2), b = city.B(x, z);
-    for (let k = 0; k < st; k++) b.box(x + 3, k * 2.6, z + 1.2, 6, 2.55, 2.4, r.pick(cols));
-    city.collider(x, z, x + 6, z + 2.4, st * 2.6, 'container');
-  }
-  // the fence with the gate (a barrier arm + a little booth)
-  const fence = (x0, z0, x1, z1) => {
-    const len = Math.hypot(x1 - x0, z1 - z0), n = Math.ceil(len / 3);
-    for (let i = 0; i <= n; i++) { const x = x0 + (x1 - x0) * i / n, z = z0 + (z1 - z0) * i / n; city.D(x, z).box(x, 0, z, 0.12, 2.4, 0.12, 0x6a6f76, F.METAL); }
-    const b = city.D((x0 + x1) / 2, (z0 + z1) / 2);
-    for (const y of [1.1, 2.3]) b.boxMM(Math.min(x0, x1) - 0.04, y, Math.min(z0, z1) - 0.04, Math.max(x0, x1) + 0.04, y + 0.06, Math.max(z0, z1) + 0.04, 0x8a8f96, F.METAL);
-    b.boxMM(Math.min(x0, x1) - 0.02, 0.1, Math.min(z0, z1) - 0.02, Math.max(x0, x1) + 0.02, 2.3, Math.max(z0, z1) + 0.02, 0x9aa0a6, F.GLASS);
-    city.collider(Math.min(x0, x1) - 0.1, Math.min(z0, z1) - 0.1, Math.max(x0, x1) + 0.1, Math.max(z0, z1) + 0.1, 2.4);
-  };
-  const gz0 = P.road.at - P.road.w / 2 - 1, gz1 = P.road.at + P.road.w / 2 + 1;
-  fence(P.x0, P.z0, P.x0, gz0); fence(P.x0, gz1, P.x0, P.z1);
-  fence(P.x0, P.z0, 120, P.z0); fence(P.x0, P.z1, 120, P.z1);
-  {
-    const b = city.B(P.x0, P.road.at);
-    b.boxMM(P.x0 + 1, 0, gz1 + 0.6, P.x0 + 4, 2.8, gz1 + 3.6, WHITE); b.boxMM(P.x0 + 0.9, 1.2, gz1 + 0.5, P.x0 + 4.1, 2.2, gz1 + 3.7, 0x2a3a4a, F.GLASS);
-    b.boxMM(P.x0 + 0.8, 2.8, gz1 + 0.4, P.x0 + 4.2, 3.0, gz1 + 3.8, 0x1d3f8a);
-    city.collider(P.x0 + 1, gz1 + 0.6, P.x0 + 4, gz1 + 3.6, 3);
-    b.push(new THREE.Matrix4().makeTranslation(P.x0, 1.1, gz1 - 0.2).multiply(new THREE.Matrix4().makeRotationX(-1.25)));
-    for (let i = 0; i < 5; i++) b.box(0, 0, -0.5 - i * 1.8, 0.16, 0.16, 1.8, i % 2 ? 0xffffff : 0xd62828);
-    b.pop();
-    // the sign by the road
-    b.push(new THREE.Matrix4().makeTranslation(P.x0 - 8, 0, gz0 - 2).multiply(new THREE.Matrix4().makeRotationY(-Math.PI / 2)));
-    b.box(-2, 0, 0, 0.2, 3.4, 0.2, 0x8a8f96, F.METAL); b.box(2, 0, 0, 0.2, 3.4, 0.2, 0x8a8f96, F.METAL);
-    b.box(0, 2.0, 0.1, 5.6, 1.6, 0.12, 0x1b2430);
-    text(b, 'CUTLER POINT', 0, 2.75, 0.18, textPx('CUTLER POINT', 5.2, 0.55), 0xffffff, 255);
-    text(b, 'PRIVATE PORT', 0, 2.2, 0.18, textPx('PRIVATE PORT', 5.2, 0.4), 0xffd23f, 255);
-    b.pop();
-    city.collider(P.x0 - 8.2, gz0 - 4.2, P.x0 - 7.8, gz0 + 0.2, 3.4, 'pole');
-  }
-  for (const [x, z] of [[60, 1330], [96, 1330], [124, 1296], [124, 1354], [60, 1300]]) lampPost(city, x, z, 7);
-}
-
 // ======================================================================== Cayo Negro
 // A black-and-white villa on a white-sand island: palms down the avenue from the dock, a pool terrace, a lily garden, a
 // shark tank (Andresk's idea of a joke), a tennis court, the guards' quarters, two watchtowers and jungle in between.

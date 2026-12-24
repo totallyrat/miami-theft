@@ -8,7 +8,8 @@ import { GeoBuilder, F, palm, tree, lamp, NATURE } from './models.js';
 import { MAT } from './render.js';
 import { street, pavement, nameSigns, overheads } from './roads.js';
 import { Rng, G } from './game.js';
-import { poiToWorld, WORLD, HIDEOUT, JEWEL } from './map.js';
+import { poiToWorld, WORLD, JEWEL } from './map.js';
+import { buildDodge } from './docks.js';
 import { buildHideout, buildReserve } from './fuera.js';
 import { buildFueraHouse, buildFueraBlock, buildFueraEdge, buildPatio, buildTaco, buildHopCity } from './fuerahood.js';
 import { buildHomeExterior } from './buildings.js';
@@ -275,7 +276,7 @@ export class City {
     buildAirport(this);
     this.furniture();
     if (this.ultra) this.ultraStreets();
-    this.port();
+    buildDodge(this);
     buildHideout(this);
     buildFueraEdge(this);
     buildOutskirts(this);
@@ -568,34 +569,6 @@ export class City {
         } else continue;
         this.collider(x - 0.3, z - 0.3, x + 0.3, z + 0.3, 1.2, 'pole');
       }
-    }
-  }
-
-  port() {
-    const r = this.rng;
-    const cols = [0xd23a2a, 0x2a6bd2, 0x2aa04a, 0xe0a020, 0x8a8a8a, 0xe06a20, 0x1a8a8a];
-    // container yards between dock roads
-    for (const [x0, x1] of [[260, 292], [308, 412], [428, 512], [528, 552]]) {
-      for (const [z0, z1] of [[272, 357], [373, 437], [453, 465]]) {
-        for (let x = x0 + 2; x < x1 - 6; x += 7) for (let z = z0 + 2; z < z1 - 3; z += 3) {
-          if (r.chance(0.3)) continue;
-          const stack = r.int(1, 3);
-          const cc = []; for (let k = 0; k < stack; k++) cc.push(r.pick(cols)); // same dice either way
-          if (x + 6 > HIDEOUT.x0 - 3 && x < HIDEOUT.x1 + 3 && z + 2.4 > HIDEOUT.z0 - 3 && z < HIDEOUT.z1 + 6) continue; // Reba's warehouse
-          const b = this.B(x, z);
-          for (let k = 0; k < stack; k++) b.box(x + 3, k * 2.6, z + 1.2, 6, 2.55, 2.4, cc[k]);
-          this.collider(x, z, x + 6, z + 2.4, stack * 2.6, 'container');
-        }
-      }
-    }
-    // cranes along the east edge
-    for (const z of [290, 340, 400, 450]) {
-      const b = this.B(548, z);
-      for (const [dx, dz] of [[-4, -5], [4, -5], [-4, 5], [4, 5]]) b.box(548 + dx, 0, z + dz, 1, 28, 1, 0xe0a020);
-      b.box(548, 28, z, 10, 2, 12, 0xe0a020);
-      b.box(560, 30, z, 44, 1.6, 2, 0xe0a020);
-      b.box(548, 30, z, 4, 4, 4, 0xcc3333);
-      this.collider(543, z - 6, 553, z + 6, 3, 'pole');
     }
   }
 
