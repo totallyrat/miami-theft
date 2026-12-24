@@ -143,6 +143,7 @@ export function buildMetro(city) {
       col(R(sd * 2.45, sd * 2.6, -L / 2, L / 2), PLAT_Y, PLAT_Y + 1.5);
       col(R(sd * 6.0, sd * 6.15, -L / 2, L / 2), PLAT_Y, PLAT_Y + 1.7);
       for (const ez of [-L / 2, L / 2]) {
+        if (st.name === 'MIA AIRPORT' && (P.at(st.s + ez).z < st.z)) continue; // (this end leads straight into the terminal)
         col(R(sd * 2.45, sd * 6.15, ez - 0.12, ez + 0.12), PLAT_Y, PLAT_Y + 1.4);
         d.push(M); d.box(sd * 4.3, PLAT_Y, ez - Math.sign(ez) * 0.05, 3.4, 1.1, 0.08, 0x9aa3aa, F.METAL, { bottom: false }); d.pop();
       }

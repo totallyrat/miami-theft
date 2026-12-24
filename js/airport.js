@@ -8,19 +8,12 @@ import { F, GeoBuilder } from './models.js';
 import { AIRPORT, WHANGAR } from './map.js';
 import { MAT } from './render.js';
 import { text, textPx, buildArch, buildPlaza } from './archi.js';
-import { GATE_X, buildNorth, terminalFlair } from './mia.js';
+import { buildNorth } from './mia.js';
+import { GATE_X, terminal } from './terminal.js';
 
 const A = AIRPORT, T = A.terminal, FZ = A.fenceZ;
 const GRASS = 0x6f9a4e, APRON = 0xaaa79f, TWY = 0x43464b, RWY = 0x35383d, YEL = 0xf2c230, WHITE = 0xf0f0ea;
 const Y_GRASS = 0.02, Y_APRON = 0.05, Y_TWY = 0.08, Y_RWY = 0.11, Y_MARK = 0.14;
-const TH = 14;                // terminal wall height
-const AIRLINES = ['SUNJET', 'VICE AIR', 'GATOR EXP', 'PALMAIR', 'FLAMINGO', 'TROPICANA', 'CORAL AIR', 'BAYWAY'];
-const FLIGHTS = [
-  ['SJ 305', 'NEW YORK', '14:20', 'ON TIME'], ['VA 707', 'HAVANA', '14:45', 'BOARDING'], ['GX 101', 'ORLANDO', '15:05', 'DELAYED'],
-  ['PA 220', 'LOS ANGELES', '15:30', 'ON TIME'], ['FL 88', 'BOGOTA', '15:55', 'ON TIME'], ['TR 12', 'NASSAU', '16:10', 'GATE D4'],
-  ['SJ 990', 'MADRID', '16:40', 'ON TIME'], ['CA 31', 'CANCUN', '17:00', 'CANCELLED'],
-];
-
 // horizontal quads (facing up / down)
 const uq = (b, x0, z0, x1, z1, y, col, flag = 255) => b.quad([x0, y, z1], [x1, y, z1], [x1, y, z0], [x0, y, z0], col, flag);
 const dq = (b, x0, z0, x1, z1, y, col, flag = 255) => b.quad([x0, y, z0], [x1, y, z0], [x1, y, z1], [x0, y, z1], col, flag);
@@ -46,11 +39,9 @@ export function buildAirport(city) {
   terminal(city, refs);
   for (const h of A.hangars) hangar(city, h, refs);
   hangar(city, WHANGAR, refs);
-  tower(city, -362, -1100);
   extras(city);
   landside(city);
   buildNorth(city);
-  terminalFlair(city, T, TH);
 }
 
 function surfaces(city) {
@@ -161,168 +152,6 @@ function fences(city, refs) {
   }
 }
 
-// ------------------------------------------------------------------ the Central Terminal
-function terminal(city, refs) {
-  const { x0, x1, z0, z1 } = T, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
-  const b = city.B(cx, cz), d = city.D(cx, cz), gl = city.extra ? city.Gl(cx, cz) : null;
-  const STONE = 0xd8d2c4, MET = 0xc8ccd2, FLOOR = 0xe8e2d6;
-  // floor (terrazzo with a darker walkway down the middle)
-  uq(b, x0, z0, x1, z1, 0.04, FLOOR);
-  uq(d, x0 + 2, z0 + 10, x1 - 2, z0 + 14, 0.045, 0x8a8f96);
-  // side walls
-  for (const x of [x0, x1]) b.boxMM(x - 0.3, 0, z0, x + 0.3, TH, z1, STONE);
-  city.collider(x0 - 0.3, z0, x0 + 0.3, z1, TH, 'building'); city.collider(x1 - 0.3, z0, x1 + 0.3, z1, TH, 'building');
-  // glass walls: landside (with 5 entrances) and airside (the view of the apron)
-  const doors = GATE_X.map((x) => [x - 2.6, x + 2.6]);
-  for (const [z, sgn, open] of [[z1, 1, true], [z0, -1, false]]) {
-    for (let x = x0 + 3; x < x1 - 1; x += 3) {
-      const inDoor = open && doors.some(([a, c]) => x > a - 0.2 && x < c + 0.2);
-      b.boxMM(x - 0.12, inDoor ? 3.4 : 0, z - 0.25, x + 0.12, TH - 2, z + 0.25, MET, F.METAL);
-    }
-    for (const y of [3.4, 7.2]) b.boxMM(x0, y - 0.1, z - 0.2, x1, y + 0.1, z + 0.2, MET, F.METAL);
-    b.boxMM(x0, TH - 2, z - 0.3, x1, TH, z + 0.3, 0xe8e8ea, 255, { bottom: true });
-    // panes (see-through on Ultra)
-    const runs = [];
-    let a = x0;
-    if (open) for (const [p, q] of doors) { runs.push([a, p, 0]); runs.push([p, q, 3.4]); a = q; }
-    runs.push([a, x1, 0]);
-    for (const [xa, xb, ya] of runs) {
-      if (gl) zq(gl, xa, ya, xb, TH - 2, z, 0xbfe6ff, 255, sgn);
-      else { zq(b, xa, ya, xb, TH - 2, z + sgn * 0.02, 0x5f8fa8, F.CURTAIN, sgn); zq(b, xa, ya, xb, TH - 2, z - sgn * 0.02, 0x3a5468, F.GLASS, -sgn); }
-    }
-    // colliders, leaving the doors open on the landside
-    let cxs = x0;
-    if (open) for (const [p, q] of doors) { city.collider(cxs, z - 0.3, p, z + 0.3, TH, 'building'); cxs = q; }
-    city.collider(cxs, z - 0.3, x1, z + 0.3, TH, 'building');
-    if (open) for (const [p, q] of doors) city.collider(p, z - 0.3, q, z + 0.3, TH, 'building', 3.4);
-  }
-  // big name over the entrances
-  const nm = 'MIAMI INTERNATIONAL AIRPORT', px = 0.34;
-  text(b, nm, cx, TH - 1.7 + (1.4 - px * 5) / 2, z1 + 0.32, px, 0xffffff, F.EMIT);
-  // wave roof: outer skin + ceiling underneath, with light strips
-  const N = 10, rz0 = z0 - 2, rz1 = z1 + 3;
-  const hy = (t) => TH + Math.sin(t * Math.PI) * 3.2;
-  for (let i = 0; i < N; i++) {
-    const ta = i / N, tb = (i + 1) / N, za = rz0 + (rz1 - rz0) * ta, zb = rz0 + (rz1 - rz0) * tb;
-    const ya = hy(ta), yb = hy(tb);
-    b.quad([x0 - 1.5, ya, za], [x0 - 1.5, yb, zb], [x1 + 1.5, yb, zb], [x1 + 1.5, ya, za], 0xf4f4f0);
-    b.quad([x0 - 1.5, ya - 0.4, za], [x1 + 1.5, ya - 0.4, za], [x1 + 1.5, yb - 0.4, zb], [x0 - 1.5, yb - 0.4, zb], 0xdcdad4);
-    if (i > 0 && i < N - 1 && i % 2 === 0) d.boxMM(x0 + 2, ya - 0.55, za - 0.3, x1 - 2, ya - 0.4, za + 0.3, 0xfff6e0, F.EMIT, { top: false });
-  }
-  for (const x of [x0 - 1.5, x1 + 1.5]) for (let i = 0; i < N; i++) {
-    const ta = i / N, tb = (i + 1) / N, za = rz0 + (rz1 - rz0) * ta, zb = rz0 + (rz1 - rz0) * tb;
-    const s = x < cx ? -1 : 1;
-    const ia = Math.max(TH, hy(ta) - 0.4), ib = Math.max(TH, hy(tb) - 0.4);
-    if (s < 0) { b.quad([x, TH, za], [x, TH, zb], [x, hy(tb), zb], [x, hy(ta), za], 0xf4f4f0); b.quad([x + 0.3, TH, zb], [x + 0.3, TH, za], [x + 0.3, ia, za], [x + 0.3, ib, zb], 0xdcdad4); }
-    else { b.quad([x, TH, zb], [x, TH, za], [x, hy(ta), za], [x, hy(tb), zb], 0xf4f4f0); b.quad([x - 0.3, TH, za], [x - 0.3, TH, zb], [x - 0.3, ib, zb], [x - 0.3, ia, za], 0xdcdad4); }
-  }
-  city.collider(x0 - 1.5, rz0, x1 + 1.5, rz1, TH + 3.2, 'building', TH - 0.5);
-  // ---- check-in hall (landside half)
-  const islands = [-852, -820, -788, -756, -664, -632, -600, -568];
-  islands.forEach((ix, n) => {
-    const za = z1 - 24, zb = z1 - 8;
-    b.boxMM(ix - 0.25, 0, za, ix + 0.25, 2.8, zb, 0x2a5a8a);                 // back wall
-    for (const s of [-1, 1]) {
-      for (let z = za + 1; z < zb - 1; z += 2.6) {
-        d.boxMM(ix + s * 0.3, 0, z, ix + s * 1.2, 1.05, z + 2.0, 0x8a7a6a, 255, { bottom: false });         // desk
-        d.boxMM(ix + s * 1.2, 0, z + 0.2, ix + s * 2.0, 0.45, z + 1.6, 0x333333, 255, { bottom: false });  // bag belt
-        if (city.extra) d.box(ix + s * 0.8, 1.05, z + 1.0, 0.45, 0.4, 0.06, 0x111111, F.EMIT);           // screen
-      }
-      // airline board
-      const name = AIRLINES[(n * 2 + (s > 0 ? 1 : 0)) % AIRLINES.length];
-      const col = [0x1d6fd8, 0xff7b1a, 0x2bb24c, 0xd62828, 0x6b2d8a, 0x2a9d8f][(n + (s > 0 ? 3 : 0)) % 6];
-      d.push(new THREE.Matrix4().makeTranslation(ix + s * 0.26, 0, (za + zb) / 2).multiply(new THREE.Matrix4().makeRotationY(s * Math.PI / 2)));
-      d.box(0, 2.9, 0, zb - za - 1, 1.2, 0.08, col, F.EMIT);
-      text(d, name, 0, 3.05, 0.05, textPx(name, zb - za - 3, 0.9), 0xffffff, F.EMIT);
-      d.pop();
-    }
-    city.collider(ix - 2.0, za, ix + 2.0, zb, 1.1, 'wall');
-    // queue lines (Ultra)
-    if (city.extra) for (let k = 0; k < 4; k++) { const qz = zb + 1.2 + k * 1.2; for (const s of [-1, 1]) d.box(ix + s * 1.6, 0, qz, 0.06, 0.95, 0.06, 0xc8ccd2, F.METAL, { bottom: false }); d.boxMM(ix - 1.6, 0.85, qz - 0.02, ix + 1.6, 0.9, qz + 0.02, 0x1d3f8a); }
-  });
-  // departure boards over the hall
-  for (const bx of [-772, -648]) {
-    const by = 5.6, bz = z1 - 26, w = 13, h = FLIGHTS.length * 0.62 + 1.2;
-    b.boxMM(bx - w / 2, by, bz - 0.2, bx + w / 2, by + h, bz + 0.2, 0x111316);
-    for (const s of [-1, 1]) d.box(bx + s * (w / 2 - 1), by + h, bz, 0.08, TH + 2 - by - h, 0.08, 0x555555);
-    if (!city.low) {
-      text(d, 'DEPARTURES', bx - w / 2 + 2.6, by + h - 0.75, bz + 0.22, 0.1, 0xffffff, F.EMIT);
-      FLIGHTS.forEach(([fl, dest, tm, st], i) => {
-        const y = by + h - 1.45 - i * 0.62;
-        const c = st === 'DELAYED' || st === 'CANCELLED' ? 0xff5040 : st === 'BOARDING' ? 0x40ff70 : 0xffc040;
-        text(d, fl, bx - w / 2 + 1.0, y, bz + 0.22, 0.08, 0xffc040, F.EMIT);
-        text(d, dest, bx - w / 2 + 4.2, y, bz + 0.22, 0.08, 0xffc040, F.EMIT);
-        text(d, tm, bx + 1.6, y, bz + 0.22, 0.08, 0xffc040, F.EMIT);
-        text(d, st, bx + 4.6, y, bz + 0.22, 0.08, c, F.EMIT);
-      });
-    }
-  }
-  // ---- security: lanes with scanners, metal detectors and a glass screen across the hall
-  const sz = z0 + 26;
-  b.boxMM(x0, 0, sz - 0.1, -800, 3, sz + 0.1, 0x9fc4d8, F.GLASS); b.boxMM(-620, 0, sz - 0.1, x1, 3, sz + 0.1, 0x9fc4d8, F.GLASS);
-  city.collider(x0, sz - 0.15, -800, sz + 0.15, 3, 'wall'); city.collider(-620, sz - 0.15, x1, sz + 0.15, 3, 'wall');
-  for (let x = -796; x < -622; x += 6) {
-    b.boxMM(x, 0, sz - 3, x + 1.0, 0.9, sz + 3, 0x2a2d33);                             // conveyor
-    b.boxMM(x - 0.1, 0.9, sz - 1.2, x + 1.1, 2.4, sz + 0.6, 0xb8bcc2, F.METAL);          // x-ray tunnel
-    d.boxMM(x + 0.05, 0.92, sz - 3, x + 0.95, 0.95, sz - 1.2, 0x111111);
-    city.collider(x - 0.1, sz - 3, x + 1.1, sz + 3, 2.4, 'wall');
-    // walk-through detector + a screen wall to the next lane
-    const wx = x + 3.0;
-    for (const s of [-1, 1]) d.box(wx + s * 0.55, 0, sz, 0.15, 2.2, 0.5, 0xd8d8d8);
-    d.box(wx, 2.2, sz, 1.25, 0.2, 0.5, 0xd8d8d8);
-    b.boxMM(x + 4.2, 0, sz - 0.1, x + 6, 2.4, sz + 0.1, 0x9fc4d8, F.GLASS);
-    city.collider(x + 4.2, sz - 0.15, x + 6, sz + 0.15, 2.4, 'wall');
-    if (city.extra) d.box(x + 0.5, 0.95, sz + 2, 0.5, 0.12, 0.6, 0x6a6a6a);
-  }
-  // ---- airside: gate lounges along the windows, shops down the middle
-  GATE_X.forEach((gx, i) => {
-    const name = 'D' + (i + 1);
-    d.boxMM(gx + 6, 0, z0 + 3, gx + 9, 1.1, z0 + 4, 0x2a5a8a, 255, { bottom: false });           // gate desk
-    city.collider(gx + 6, z0 + 3, gx + 9, z0 + 4, 1.1, 'wall');
-    d.boxMM(gx + 5.5, 4.0, z0 + 3.3, gx + 9.5, 5.4, z0 + 3.5, 0x111316);
-    text(d, name, gx + 6.3, 4.25, z0 + 3.51, 0.18, 0xffc040, F.EMIT);
-    text(d, FLIGHTS[i][1].slice(0, 8), gx + 8.4, 4.4, z0 + 3.51, 0.07, 0xffffff, F.EMIT);
-    for (let row = 0; row < 3; row++) {
-      const rz = z0 + 6.5 + row * 2.4;
-      for (const s of [-1, 1]) {
-        const xa = gx + s * 2, xb = gx + s * 12;
-        const lo = Math.min(xa, xb), hi = Math.max(xa, xb);
-        d.boxMM(lo, 0, rz, hi, 0.45, rz + 0.55, 0x1d3f8a, 255, { bottom: false });
-        d.boxMM(lo, 0.45, rz + 0.45, hi, 0.95, rz + 0.6, 0x1d3f8a, 255, { bottom: false });
-        city.collider(lo, rz, hi, rz + 0.6, 0.9, 'wall');
-      }
-    }
-    // jet bridge out to the airliner's door
-    const dx = gx + 2.6, dz = -1079.3, sx = gx + 8;
-    const len = Math.hypot(dx - sx, dz - z0), yaw = Math.atan2(dx - sx, dz - z0);
-    const bb = city.B(sx, z0 - 8);
-    bb.push(new THREE.Matrix4().makeTranslation((sx + dx) / 2, 0, (z0 + dz) / 2).multiply(new THREE.Matrix4().makeRotationY(yaw)));
-    bb.boxMM(-1.35, 2.85, -len / 2, 1.35, 5.4, len * 0.1, 0xe4e7ea, 255, { bottom: true }); bb.boxMM(-1.2, 2.95, len * 0.1, 1.2, 5.25, len / 2 - 1.3, 0xd5d9dd, 255, { bottom: true }); bb.boxMM(-1.7, 2.8, len / 2 - 1.5, 1.7, 5.5, len / 2 + 0.2, 0x20324f, 255, { bottom: true });
-    for (const e of [-1, 1]) { bb.boxMM(e * 1.36 - 0.02, 3.7, -len / 2 + 1, e * 1.36 + 0.02, 4.7, len * 0.1 - 0.4, 0x35566c, F.EMIT); bb.boxMM(e * 1.1 - 0.2, 0, len * 0.26, e * 1.1 + 0.2, 2.9, len * 0.26 + 0.4, 0x8a8f96, F.METAL); } bb.boxMM(-1.8, 0, len * 0.26 - 0.5, 1.8, 0.7, len * 0.26 + 0.9, 0xf2b51d);
-    bb.pop();
-    city.collider(Math.min(sx, dx) - 1.5, Math.min(z0, dz), Math.max(sx, dx) + 1.5, Math.max(z0, dz), 5.3, 'building', 2.5);
-  });
-  const shops = [['VICE VINYL', 0xff4f9a], ['DUTY FREE', 0x8a4ad9], ['CAFE CUBANO', 0x6b4a2e], ['NEWS', 0x1d6fd8], ['SUNGLASSES', 0xff7b1a], ['SOUVENIRS', 0x2bb24c], ['BURGERS', 0xd62828]];
-  shops.forEach(([nm, col], i) => {
-    const kx = -872.5 + i * 54, kz = z0 + 18;
-    b.boxMM(kx - 4, 0, kz - 2.5, kx + 4, 3.2, kz + 2.5, 0xf2f0ea, 255, { bottom: false });
-    zq(b, kx - 4, 2.4, kx + 4, 3.2, kz + 2.52, col); zq(b, kx - 4, 2.4, kx + 4, 3.2, kz - 2.52, col, 255, -1);
-    text(d, nm, kx, 2.55, kz + 2.54, textPx(nm, 7, 0.5), 0xffffff, F.EMIT);
-    zq(b, kx - 3.4, 0.3, kx + 3.4, 2.2, kz + 2.52, 0x2b3d4f, F.GLASS);
-    d.boxMM(kx - 4.6, 0, kz + 2.5, kx + 4.6, 1.0, kz + 3.2, 0xffffff, 255, { bottom: false });
-    city.collider(kx - 4.6, kz - 2.5, kx + 4.6, kz + 3.2, 3.2, 'wall');
-    // palms in planters between shops
-    const px = kx + 27;
-    if (i < shops.length - 1) { d.box(px, 0, kz, 1.6, 0.7, 1.6, 0xd8d2c4, 255, { bottom: false }); d.cyl(px, 0.7, kz, 0.15, 3.2, 5, 0x7a5a3a); d.cyl(px, 3.6, kz, 1.4, 1.2, 6, 0x3f8f3a, 255, 'y', 0.2); city.collider(px - 0.8, kz - 0.8, px + 0.8, kz + 0.8, 0.7, 'pole'); }
-  });
-  // lights for the indoor-lighting zone
-  const lights = [];
-  for (const x of [-870, -790, -710, -630, -550]) lights.push(x, 10, z1 - 15, x, 10, z0 + 12);
-  city.airportIndoor = { x0, x1, z0, z1, lights, h: TH };
-  refs.lights = lights;
-}
-
-// ------------------------------------------------------------------ hangars (barrel roof, door to the taxiway side)
 function hangar(city, h, refs) {
   const x0 = h.x - h.w / 2, x1 = h.x + h.w / 2, z0 = h.z - h.d / 2, z1 = h.z + h.d / 2;
   const b = city.B(h.x, h.z), d = city.D(h.x, h.z);
@@ -400,21 +229,6 @@ function planningBoard(city, h) {
   city.collider(bp.x - 0.1, bp.z - 2, bp.x + 0.45, bp.z + 2, 3, 'wall');
 }
 
-function tower(city, x, z) {
-  const b = city.B(x, z), d = city.D(x, z);
-  b.box(x, 0, z + 6, 16, 9, 10, 0xd8d2c4, F.WIN);
-  b.cyl(x, 0, z, 3.4, 52, 12, 0xd8d2c4);
-  const oct = (r) => { const p = []; for (let i = 0; i < 8; i++) { const a = -Math.PI * 2 * i / 8 + Math.PI / 8; p.push([x + Math.cos(a) * r, z + Math.sin(a) * r]); } return p; };
-  const prism = (pts, y0, y1, c, flag) => { for (let i = 0; i < pts.length; i++) { const [ax, az] = pts[i], [bx, bz] = pts[(i + 1) % pts.length]; b.quad([ax, y0, az], [bx, y0, bz], [bx, y1, bz], [ax, y1, az], c, flag); b.tri([x, y1, z], [ax, y1, az], [bx, y1, bz], 0x8a8f96); b.tri([x, y0, z], [bx, y0, bz], [ax, y0, az], 0xc8c8c8); } };
-  prism(oct(6.5), 51, 53, 0xd8d2c4, 255);
-  prism(oct(7.6), 53, 58.5, 0x5f8fa8, F.CURTAIN);
-  prism(oct(8.2), 58.5, 59.4, 0xe8e8ea, 255);
-  d.box(x, 59.4, z, 0.2, 7, 0.2, 0xb0b0b0, F.METAL); d.box(x, 66.4, z, 0.5, 0.5, 0.5, 0xff2020, F.EMIT);
-  d.cyl(x + 3, 59.4, z, 1.2, 1.4, 10, 0xffffff, 255, 'y', 1.2); // radar dome-ish
-  city.collider(x - 3.6, z - 3.6, x + 3.6, z + 3.6, 60, 'building');
-  city.collider(x - 8, z + 1, x + 8, z + 11, 9, 'building');
-}
-
 function extras(city) {
   // wind sock between the runways, fuel farm on the west apron, flood light masts along the apron
   const ws = [-1000, -1430];
@@ -427,6 +241,7 @@ function extras(city) {
     city.collider(fx - 7, fz - 7, fx + 7, fz + 7, 9.6, 'building');
   }
   for (let x = -1680; x < -360; x += 90) {
+    if (x > T.x0 - 8 && x < T.x1 + 8) continue; // (the terminal lights its own apron)
     const z = FZ - 4, bb = city.B(x, z);
     bb.box(x, 0, z, 0.5, 22, 0.5, 0x8a8f96, F.METAL);
     city.D(x, z).box(x, 22, z - 0.3, 3.2, 1.0, 0.8, 0xfff6d8, F.EMIT);
@@ -446,11 +261,9 @@ function landside(city) {
   P(-923, -976, -720, -893);                  // front lawns
   P(-700, -976, -499, -893);
   P(-481, -1060, -326, -893);
-  // giant MIA letters + palms on the front lawn
-  const b = city.B(-610, -935);
-  text(b, 'MIA', -600, 0.15, -930, 1.6, 0xff7b1a, 255);
-  for (let x = -900; x < -505; x += 22) { if (Math.abs(x + 710) < 16) continue; city.palmAt(x, -972, 8 + (Math.abs(x) % 3)); }
-  for (let x = -915; x < -505; x += 28) { if (Math.abs(x + 710) < 16) continue; city.palmAt(x, -898, 7 + (Math.abs(x) % 4)); }
+  // palms along the drive, thinner towards the road so you can see the terminal
+  for (let x = -912; x < -505; x += 28) { if (Math.abs(x + 710) < 60) continue; city.palmAt(x, -899, 7 + (Math.abs(x) % 4)); }
+  for (let x = -905; x < -505; x += 28.4) { if (Math.abs(x + 710) < 30) continue; city.palmAt(x, -966, 7.5 + (Math.abs(x) % 3)); }
   // cargo + rental cars + airport hotel + parking (real buildings from archi.js)
   const lot = { S: true }, bk = [-1740, -1066, -937, -893];
   const add = (o) => buildArch(city, Object.assign({ seed: Math.abs(o.x0 * 0.0013) % 1, front: lot, bk, style: 'industrial', accent: 0x29f0ff }, o));

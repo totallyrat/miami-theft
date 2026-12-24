@@ -6,6 +6,7 @@ import * as THREE from './three.js';
 import { G, clamp, angDiff } from './game.js';
 import { F, GeoBuilder, planeWhole } from './models.js';
 import { AIRPORT } from './map.js';
+import { GATE_X } from './terminal.js';
 import { MAT, U } from './render.js';
 import { text, textPx, shade } from './archi.js';
 import * as FN from './furniture.js';
@@ -15,7 +16,6 @@ const hash = (a, b) => { let h = Math.imul(a, 374761393) + Math.imul(b, 66826526
 const PI = Math.PI, A = AIRPORT, N = A.north, C = N.concourse;
 const GRASS = 0x6f9a4e, APRON = 0xaaa79f, TWY = 0x43464b, RWY = 0x35383d, YEL = 0xf2c230, WHITE = 0xf0f0ea;
 const Y = { ap: 0.05, tw: 0.08, rw: 0.11, mk: 0.145 };
-export const GATE_X = [-875, -820, -765, -710, -655, -600, -545]; // Concourse D, on the Central Terminal
 const LIV = [0x1d6fd8, 0xff7b1a, 0x2bb24c, 0xd62828, 0x6b2d8a, 0x0fb5ae, 0xff4f9a, 0x20324f, 0xf2b51d];
 export const gateX = (k) => N.gate0 + k * N.gateStep;
 
@@ -124,26 +124,6 @@ function fire(city, x, z) {
 }
 
 // the Central Terminal's new face: a sweeping canopy over the drop-off on tree columns, sunset fins, the big letters
-export function terminalFlair(city, T, TH) {
-  const n = 26, hw = (T.x1 - T.x0) / 2, cx = (T.x0 + T.x1) / 2, edge = (x) => 21 - 5 * Math.pow(Math.abs(x - cx) / hw, 2), yo = (x) => 17.5 + 2.5 * Math.cos((x - cx) / hw * PI * 1.5);
-  for (let i = 0; i < n; i++) {
-    const xa = T.x0 + (T.x1 - T.x0) * i / n, xb = T.x0 + (T.x1 - T.x0) * (i + 1) / n, b = city.B((xa + xb) / 2, T.z1), d = city.D((xa + xb) / 2, T.z1), z0 = T.z1 + 2.5, y0 = TH + 0.4;
-    for (let k = 0; k < 4; k++) { const f = k / 4, g = (k + 1) / 4, P = (x, q) => [x, y0 + (yo(x) - y0) * Math.pow(q, 1.5), z0 + edge(x) * q]; const a = P(xa, f), c = P(xb, f), e = P(xb, g), h = P(xa, g), dn = (v) => [v[0], v[1] - 0.45, v[2]]; b.quad(a, h, e, c, 0xf8f7f2); b.quad(dn(a), dn(c), dn(e), dn(h), 0xf0e6d8); if (k === 3) b.quad(dn(h), dn(e), e, h, 0xffffff); if (k > 0 && i % 2 === 0) { const y = (dn(a)[1] + dn(e)[1]) / 2 - 0.05; d.boxMM(xa + 2, y, (a[2] + e[2]) / 2 - 0.12, xb - 2, y + 0.05, (a[2] + e[2]) / 2 + 0.12, 0xfff2d8, F.EMIT, { bottom: true }); } }
-    if (i % 3 === 1) { const x = xa, z = T.z1 + 6.6; b.cyl(x, 0, z, 0.42, 7.5, 14, 0xffffff, 255, 'y', 0.32); for (const [ox, oz] of [[-7, -2], [7, -2], [-6, 6.5], [6, 6.5], [0, 9]]) { const X = x + ox, Z = z + oz, q = (Z - z0) / edge(X), y = y0 + (yo(X) - y0) * Math.pow(clamp(q, 0, 1), 1.5) - 0.5; limb(b, [x, 7.3, z], [X, y, Z], 0.24, 0xffffff); } city.collider(x - 0.45, z - 0.45, x + 0.45, z + 0.45, 8, 'pole'); }
-  }
-  // fins that go from gold to pink to violet along the glass
-  for (let x = T.x0 + 1.5, k = 0; x < T.x1; x += 3, k++) { const f = k * 3 / (T.x1 - T.x0), c = f < 0.5 ? mix(0xffb02e, 0xff4f8a, f * 2) : mix(0xff4f8a, 0x6a4de0, f * 2 - 1); city.D(x, T.z1).boxMM(x - 0.07, 6.2, T.z1 + 0.3, x + 0.07, TH - 2, T.z1 + 1.1 + 0.5 * Math.sin(k * 0.35), c); }
-  // the letters on the roof
-  { const b = city.B(cx, T.z1), y = TH + 3.6; b.push(new THREE.Matrix4().makeTranslation(cx, 0, T.z1 - 22)); text(b, 'MIA', 0, y, 0.4, 2.1, 0xff4f8a, F.EMIT); text(b, 'MIA', 0.35, y - 0.35, 0, 2.1, 0xffffff, 255); for (let x = -17; x <= 17; x += 4.8) b.boxMM(x - 0.12, TH + 2, -0.9, x + 0.12, y + 9, -0.7, 0x8a8f96, F.METAL); b.pop(); b.push(new THREE.Matrix4().makeTranslation(cx, 0, T.z1 - 24).multiply(new THREE.Matrix4().makeRotationY(PI))); text(b, 'MIA', 0, y, 0.4, 2.1, 0xff4f8a, F.EMIT); b.pop(); }
-  // inside: a flock of paper planes over the hall, digital palms, bag carousels, a compass in the floor
-  const d = city.D(cx, (T.z0 + T.z1) / 2), hz = T.z1 - 13;
-  for (let k = 0; k < 90; k++) { const a = k * 0.41, r = 5 + k * 0.62, x = cx + Math.cos(a) * r * 1.5, z = hz + Math.sin(a) * r * 0.16, y = 9 + Math.sin(k * 0.3) * 2.2, h = a + PI / 2, c = mix(0xffb02e, k < 45 ? 0xff4f8a : 0x3fc6d6, (k % 45) / 45), F2 = (f, s, u) => [x + Math.sin(h) * f + Math.cos(h) * s, y + u, z + Math.cos(h) * f - Math.sin(h) * s]; const nose = F2(0.7, 0, 0), l = F2(-0.5, 0.45, 0.12), rr = F2(-0.5, -0.45, 0.12), m = F2(-0.5, 0, -0.12); for (const t of [[nose, l, m], [nose, m, rr]]) { d.tri(...t, c); d.tri(t[0], t[2], t[1], shade(c, 0.85)); } }
-  for (const x of [cx - 100, cx - 20, cx + 20, cx + 100]) { d.cyl(x, 0, T.z1 - 30, 0.9, 0.5, 20, 0xf4f1ea, F.STONE); d.cyl(x, 0.5, T.z1 - 30, 0.32, 6, 16, 0x3fc6d6, F.EMIT, 'y', 0.24); for (let k = 0; k < 9; k++) { const a = k / 9 * PI * 2; limb(d, [x, 6.4, T.z1 - 30], [x + Math.cos(a) * 1.9, 7.5, T.z1 - 30 + Math.sin(a) * 1.9], 0.09, 0x2bd48a, F.EMIT); limb(d, [x + Math.cos(a) * 1.9, 7.5, T.z1 - 30 + Math.sin(a) * 1.9], [x + Math.cos(a) * 3.1, 6.3, T.z1 - 30 + Math.sin(a) * 3.1], 0.07, 0x2bd48a, F.EMIT); } city.collider(x - 0.9, T.z1 - 30.9, x + 0.9, T.z1 - 29.1, 6, 'pole'); }
-  for (const x of [T.x0 + 14, T.x1 - 14]) { const z = T.z1 - 20; FN.rbox(d, x - 3, 0, z - 9, x + 3, 0.45, z + 9, 0.2, 0x2b2f36); FN.rbox(d, x - 2, 0.4, z - 8, x + 2, 1.3, z + 8, 0.2, 0xd9dde2, F.METAL); for (let k = 0; k < 11; k++) { const e = k % 2 ? 1 : -1; d.boxMM(x + e * 2.5 - 0.35, 0.45, z - 8 + k * 1.5, x + e * 2.5 + 0.35, 0.8 + (k % 3) * 0.15, z - 7.1 + k * 1.5, [0x23344d, 0xc4232b, 0x2f6b3f, 0x8a5c3c, 0xffbf3c][k % 5]); } d.boxMM(x - 1.6, 4, z - 0.1, x + 1.6, 5, z + 0.1, 0xffd23f, F.EMIT); for (const [zz, a] of [[z + 0.11, 0], [z - 0.11, PI]]) { d.push(new THREE.Matrix4().makeTranslation(x, 0, zz).multiply(new THREE.Matrix4().makeRotationY(a))); text(d, 'BAGS', 0, 4.3, 0.01, 0.12, 0x16181c, 255); d.pop(); } city.collider(x - 3, z - 9, x + 3, z + 9, 1.2, 'wall'); }
-  for (let k = 0; k < 8; k++) { const a = k * PI / 4, r = k % 2 ? 2.2 : 4; d.tri([cx, 0.05, hz - 2], [cx + Math.sin(a - 0.22) * r * 0.4, 0.05, hz - 2 + Math.cos(a - 0.22) * r * 0.4], [cx + Math.sin(a) * r, 0.05, hz - 2 + Math.cos(a) * r], k % 2 ? 0xffb02e : 0xff4f8a); d.tri([cx, 0.05, hz - 2], [cx + Math.sin(a) * r, 0.05, hz - 2 + Math.cos(a) * r], [cx + Math.sin(a + 0.22) * r * 0.4, 0.05, hz - 2 + Math.cos(a + 0.22) * r * 0.4], k % 2 ? 0xd98a1e : 0xc23468); }
-}
-const mix = (a, b, k) => { const q = (s) => Math.round(((a >> s) & 255) + (((b >> s) & 255) - ((a >> s) & 255)) * k); return (q(16) << 16) | (q(8) << 8) | q(0); };
-function limb(b, a, c, r, col, flag = 255) { const y = new THREE.Vector3(c[0] - a[0], c[1] - a[1], c[2] - a[2]), L = y.length(); y.multiplyScalar(1 / L); const x = new THREE.Vector3(Math.abs(y.z) > 0.9 ? 1 : 0, 0, Math.abs(y.z) > 0.9 ? 0 : 1).cross(y).normalize(), z = new THREE.Vector3().crossVectors(x, y); b.push(new THREE.Matrix4().makeBasis(x, y, z).setPosition(a[0], a[1], a[2])); b.cyl(0, 0, 0, r, L, 8, col, flag); b.pop(); }
 
 // =================================================================== live traffic
 const FLN = 16, GAP = 37.5, PER = FLN * GAP, OUT = GAP * 10 + 19; // an arrival every 37.5 s; each one leaves OUT s after its landing
@@ -231,7 +211,7 @@ export class Traffic {
     const b = new GeoBuilder(); FN.rbox(b, -0.75, 0.3, -1.3, 0.75, 1.0, 1.3, 0.1, 0xffffff, F.PAINT); b.boxMM(-0.7, 1.0, -0.4, 0.7, 1.12, 0.3, 0x1b1d22); b.boxMM(-0.06, 1.0, 0.45, 0.06, 1.45, 0.55, 0x2a2d33); FN.rbox(b, -0.24, 1.1, -0.3, 0.24, 1.7, 0.0, 0.08, 0xe8f23a); b.sphere(0, 1.86, -0.12, 0.13, 0.16, 0.14, 10, 8, 0x8a5a3a); b.boxMM(-0.16, 1.92, -0.28, 0.16, 2.04, 0.06, 0x20324f); b.boxMM(-0.7, 0.55, 1.28, -0.4, 0.75, 1.33, 0xfff6d8, F.EMIT); b.boxMM(0.4, 0.55, 1.28, 0.7, 0.75, 1.33, 0xfff6d8, F.EMIT);
     for (const e of [-0.72, 0.52]) for (const w of [-0.85, 0.85]) b.cyl(e, 0.3, w, 0.3, 0.2, 12, 0x17181c, F.RUBBER, 'x');
     const c = new GeoBuilder(); c.boxMM(-0.85, 0.42, -1.4, 0.85, 0.56, 1.4, 0x6f767d); c.boxMM(-0.05, 0.42, 1.4, 0.05, 0.5, 2.1, 0x3a3f46); c.boxMM(-0.85, 0.56, -1.4, 0.85, 1.7, -1.32, 0x8a9096); c.boxMM(-0.85, 1.7, -1.4, 0.85, 1.78, 1.4, 0xf2b51d); for (let k = 0; k < 8; k++) c.boxMM(-0.78 + (k % 2) * 0.8, 0.56 + (k >> 2) * 0.36, -1.2 + ((k >> 1) % 2) * 1.25, -0.05 + (k % 2) * 0.8, 0.88 + (k >> 2) * 0.36, -0.1 + ((k >> 1) % 2) * 1.25, [0x23344d, 0xc4232b, 0x2f6b3f, 0x8a5c3c, 0x5a4a7a, 0xffbf3c][k % 6]); for (const e of [-0.8, 0.64]) for (const w of [-0.95, 0.95]) c.cyl(e, 0.2, w, 0.2, 0.16, 10, 0x17181c, F.RUBBER, 'x');
-    this.tr = [[-1290, -612, -1852, -1798, 6], [-1295, -606, -1856, -1794, 5], [-895, -525, -1078, -1069, 4]].map(([x0, x1, z0, z1, n]) => { const P = path([[x0, Y.ap, z1, 6], [x1, Y.ap, z1, 6], [x1, Y.ap, z0, 6], [x0, Y.ap, z0, 6], [x0, Y.ap, z1, 6]], 3); return { P, n }; }); const N2 = this.tr.reduce((s, r) => s + r.n, 0);
+    this.tr = [[-1290, -612, -1852, -1798, 6], [-1295, -606, -1856, -1794, 5], [-897, -523, -1070.8, -1065.2, 4]].map(([x0, x1, z0, z1, n]) => { const P = path([[x0, Y.ap, z1, 6], [x1, Y.ap, z1, 6], [x1, Y.ap, z0, 6], [x0, Y.ap, z0, 6], [x0, Y.ap, z1, 6]], 3); return { P, n }; }); const N2 = this.tr.reduce((s, r) => s + r.n, 0);
     this.tug = new THREE.InstancedMesh(b.build(), MAT.inst, N2); this.cart = new THREE.InstancedMesh(c.build(), MAT.inst, N2 * 3); this.cm = new THREE.Group(); for (const m of [this.tug, this.cart]) { m.frustumCulled = false; m.castShadow = true; m.count = 0; m.setColorAt(0, _c.setHex(0xffffff)); this.cm.add(m); } for (let i = 0; i < N2; i++) this.tug.setColorAt(i, _c.setHex([0xffffff, 0xf2b51d, 0x3fc6d6][i % 3])); this.scene.add(this.cm);
   }
   moveCarts(t, D) {

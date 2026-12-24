@@ -45,6 +45,7 @@ import { Airport } from './airport.js';
 import { Airfields } from './airfields.js';
 import { Takedown } from './takedown.js';
 import { Traffic } from './mia.js';
+import { Terminal } from './terminalin.js';
 import { AutoShops } from './autoshop.js';
 import { Races } from './races.js';
 import { Groups } from './groups.js';
@@ -178,6 +179,7 @@ async function boot() {
   G.choke = new Takedown();
   G.airfields = new Airfields(R.scene);
   G.skies = new Traffic(R.scene);
+  G.terminal = new Terminal(R.scene);
   G.autoshops = new AutoShops();
   G.races = new Races(R.scene);
   G.groups = new Groups();
@@ -360,7 +362,7 @@ function buildIndoors() {
     if (p.type === 'warehouse') add(p.rect, p.lights, 8.5);
   }
   if (G.city.hideout) add(G.city.hideout.rect, G.city.hideout.lights, 6.8);
-  if (G.city.airportIndoor) add(G.city.airportIndoor, G.city.airportIndoor.lights, G.city.airportIndoor.h);
+  if (G.city.airportIndoor) z.push(...G.city.airportIndoor);
   for (const H of G.map.homes) {
     if (!H.lobby) continue;
     const fr = { cx: H.cx, cz: H.cz, yaw: H.yaw };
@@ -419,7 +421,7 @@ function frame(now) {
     G.vehicles.update(dt);
     G.decks.carry(dt);
     G.metro.update(dt);
-    G.airport.update(dt); G.airfields.update(dt); G.skies.update(dt);
+    G.airport.update(dt); G.airfields.update(dt); G.skies.update(dt); G.terminal.update(dt);
     G.races.update(dt);
     G.groups.update(dt);
     G.airRaces.update(dt);
@@ -481,7 +483,8 @@ function frame(now) {
   const zone = indoorZone();
   R.indoorZone = zone;
   if (zone) { const m = zone.mood && zone.mood.tint; U.uInTint.value.set(m ? m[0] : 1, m ? m[1] : 1, m ? m[2] : 1); }
-  U.uIndoor.value += ((zone ? 1 : 0) - U.uIndoor.value) * Math.min(1, dt * 3 + (paused ? 0.1 : 0));
+  const inK = zone ? (zone.day ? zone.day + (1 - zone.day) * U.uNight.value : 1) : 0; // (a hall made of glass lets the day in)
+  U.uIndoor.value += (inK - U.uIndoor.value) * Math.min(1, dt * 3 + (paused ? 0.1 : 0));
   // render lists
   G.city.update(G.camera.position);
   const cr = G.renderers.chars;
