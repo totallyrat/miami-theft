@@ -8,10 +8,10 @@ Plain HTML + JavaScript + three.js. No build step, no installs: open `index.html
 Browsers block modules opened from `file://`, so serve the folder:
 
 ```bash
-python3 -m http.server 8080
+python3 serve.py
 ```
 
-Then open http://localhost:8080. With Node.js installed, `node server/server.js` also works (it serves the game *and* runs a multiplayer server).
+Then open http://localhost:8090 (`python3 serve.py 8080` for another port). It's a small server made for this: Python's own `http.server` only lets a few downloads wait in line and can hang on "Loading...", because the game loads more than a hundred small files at once. With Node.js installed, `node server/server.js` also works (it serves the game *and* runs a multiplayer server).
 
 ## Publish it
 
@@ -33,21 +33,24 @@ Shared between players: positions, vehicles, wheelies, shooting/damage, chat, lo
 
 | | Keyboard + mouse | Touch | Gamepad |
 |---|---|---|---|
-| Move / drive | WASD | left thumb joystick | left stick |
+| Move / drive | WASD | left thumb stick; in a vehicle the stick steers and there are Gas and Brake pedals (Settings can switch them off) | left stick |
 | Look | mouse (click to lock) | drag the right side | right stick |
-| Shoot / aim | left / right click | 🔥 / 🎯 (aim assist on) | RT / LT |
-| Drive-by (in a car / on a bike / riding along) | same as shooting | 🔥 / 🎯 appear in the car | RT / LT |
-| Switch weapon (also mid-drive) · slot 1 = empty hands (no punching) | Q / X · mouse wheel · 1–9 | tap a slot in the bar | LB / RB · D-pad ← → (on a bike: D-pad) |
-| Enter / exit vehicle | F | 🚗 | Y |
-| Use, interact, drill (hold) | E | 👆 or tap the prompt | X |
-| Jump / handbrake | Space | ⤒ / 🅿 | A |
-| Wheelie / stoppie (bikes) | Shift / Space | WHEELIE / STOPPIE | LB / RB |
+| Shoot / aim | left / right click | the big button and the crosshair (aim assist on); drag the big one to keep aiming while you shoot | RT / LT |
+| Drive-by (in a car / on a bike / riding along) | same as shooting | the same buttons appear next to the pedals | RT / LT |
+| Switch weapon (also mid-drive) · slot 1 = empty hands (no punching) | Q / X · mouse wheel · 1–9 | tap the bar at the bottom, then pick | LB / RB · D-pad ← → (on a bike: D-pad) |
+| Enter / exit vehicle | F | the car button / the door button | Y |
+| Use, interact, drill (hold) | E | the hand button or tap the prompt | X |
+| Jump / handbrake | Space | ⤒ / Ⓟ | A |
+| Run | Shift (hold) | tap » once, you keep running until you stop; or hold it | B |
+| Headwear on / off | B | the cap button at the top right | |
+| Camera | V | the camera button at the top right | |
+| Wheelie / stoppie (bikes) | Shift / Space | Wheelie / Stoppie | LB / RB |
 | Join a race / Bike Race | stop inside the 🏁 / 🏍️ circle for 5 s | same | same |
-| Fly a plane | W/S throttle · A/D bank (and nose wheel) · Shift pull up · Space push down / brake · G landing gear | joystick + PULL UP / DIVE + ⚙ | stick + LB / RB, L3 gear |
-| Fly a helicopter | W/S forward / back · A/D turn · Shift up · Space down | joystick + ▲ UP / ▼ DOWN | stick + LB / RB |
-| Plane Races | walk up to the planning board in your hangar, E | 👆 | X |
-| Heists | the heist board in your Warehouse, E; hold E at checkpoints pads, vault consoles and loot | 👆 (hold) | X (hold) |
-| Phone · map · pause | P or Tab · M · Esc | tap the phone peeking up in the bottom-left corner · tap minimap | Start · Back |
+| Fly a plane | W/S throttle · A/D bank (and nose wheel) · Shift pull up · Space push down / brake · G landing gear | stick: pull it down to climb, push it up to dive, sideways to bank; Power and Less on the right, landing gear button | stick + LB / RB, L3 gear |
+| Fly a helicopter | W/S forward / back · A/D turn · Shift up · Space down | stick + Up / Down | stick + LB / RB |
+| Plane Races | walk up to the planning board in your hangar, E | the hand button | X |
+| Heists | the heist board in your Warehouse, E; hold E at checkpoints pads, vault consoles and loot | hold the Hold button | X (hold) |
+| Phone · map · pause | P or Tab · M · Esc | the phone and menu buttons at the top right · tap the minimap | Start · Back |
 
 ## First launch
 
@@ -66,8 +69,20 @@ device? **Ultra (Extra)** adds on top: sharper and wider sun shadows (4K shadow 
 
 ## What's in it
 
+**The Heat update:**
+- **Six police precincts:** Miami Beach, Downtown, North Miami, Little Havana, South Dade and The Keys each look for you on their own ground only. Get out of the precinct with your stars blinking (nobody sees you) and that's it: nobody else is after you. The map shows which precinct is looking.
+- **Hide in plain sight:** clothing shops sell **headwear** (caps, beanies, straw hats, bandanas…). Put it on or take it off where no cop can see you, and they're looking for somebody who doesn't exist any more. A new shirt works too. What gives you away: a car they've seen you in, and a gun in your hand.
+- **People notice:** NPCs drive better (gaps, junctions, overtaking), and get nervous when you're holding a weapon or being chased.
+- **Getting money is easy again:** no more fences. Lose the cops and what you took is yours; get busted and it's gone.
+- **Every heist interior is new:** the Flamingo's back of house and vault, the Government Tower, the Billionaire Bunker, Site 9, Tony's hideouts. **Cayo Negro** (the Island Raid) is a whole new island, and so is Andresk's house. The heist board where you pick the job, the way in and the crew is new too.
+- **New underground bases:** a round hangar with one huge lift in the middle, planes and helicopters parked around it and **10 cars** on a gallery one floor up. Behind the blast door come the security checkpoint, a lobby with a receptionist, your other rooms, and the planning room at the end of the hall. Outside, the compounds have a **gate** that only opens for owners and their gang.
+- **Nicer places everywhere:** every tower and apartment building has its own architecture and roof (pools or bars), flats and penthouses come in nine interior styles, offices in three finishes, and warehouses, garages, gyms, UNDR and the Moray are rebuilt inside.
+- **Doors:** shops, banks, lobbies and warehouses have doors that open when you come close. In good weather many just stand open, in the rain most are shut. They lock when that precinct is after you or right after a robbery. You can always get out, and your own places always let you in.
+- **Elevators:** a new cabin, a panel anybody understands, and much faster rides.
+- **Phones and tablets:** separate controls for walking, swimming, driving, bikes, boats, planes and helicopters, with pedals, a flight stick, a run button you only tap once, and quick buttons for your phone, headwear, camera and menu. Buttons grow with the screen, and Settings has a size slider.
+
 **The Ultra update:**
-- **In-world elevators:** every floor picker (apartment towers, hotels, gyms, rooftop bars, offices, garages) is a cabin now. The camera sits behind your back looking at the control panel, and the panel is a touchscreen: tap a floor, the doors shut, the cabin rides, a ding, and you step out. Locked floors flash red; **Stay here** takes you back out.
+- **In-world elevators:** every floor picker (apartment towers, hotels, gyms, rooftop bars, offices, garages) is a cabin. The camera sits behind your back looking at the control panel, and the panel is a touchscreen: tap where you want to go. Locked floors flash red; **Stay here** takes you back out.
 - **Heists have 3 team lives** (Casino, Government Raid, Military Ops, Island Raid, Security Van): die with a life left and you're back up outside the van; lose them all and the job's over for everyone. Guards (and their takedowns) are synced across the whole crew online.
 - **Garages keep their own cars:** cars stored in an office, apartment or base garage stay there, and a car you order (Zamazama Car) is driven over from the garage it's in (the ETA depends on how far that is). The app lists your cars by garage.
 - **The bunker lift** rides all the way down a lit shaft with no cut, and the blast doors close over your head as you reach the bottom (and open as you come up).
@@ -138,7 +153,7 @@ device? **Ultra (Extra)** adds on top: sharper and wider sun shadows (4K shadow 
 - **Heist lobby (online crews):** planning a heist with an online crew opens a lobby like a pre-heist screen: the job, approach and take on the left, everyone standing in a line on the right (people walk in and take their place as they join). Invite anyone in your session from there; they get the invite in their **Jobs** app and don't need to own anything. Accepting moves you (character and camera) into the host's warehouse or base, so when the host starts the heist from the lobby, everyone starts there together. The QuickBuck van and the black SUV seat four: friends hop in with **F** (ride along). Friends in the same building or heist level see each other. On a touch screen (iPad), prompts you have to hold (the two-console vault doors, vents, locks, loot) turn the Use button into a big **HOLD** button.
 - **Outside the city:** two highways now lead out of Miami: the **Tamiami Trail** west into the **Everglades** (cypress, hammocks, swamp ponds) and the **Dixie Highway** south into **South Dade**. Guardrails, lights, big green signs, and they end at ROAD CLOSED barriers (ready for future expansions).
 - **Dark Estates:** a new app for the illegal side of property: **Warehouses** and **Underground Bases**, the places you can plan heists from, and the **base upgrades**.
-- **Underground Bases:** two bunkers out there (Dark Estates → Bases). Drive or walk onto the round lift and ride it down: the camera comes in close as you sink, stays inside the shaft and follows you all the way down, and the lift brings you back up when you leave. **Friends can ride the lift with you** (on foot or in your car). Everyone owns their own copy of a base, so halfway down a friend who owns the same base picks whose they're going to: yours or theirs. Down there: the lift bay, a garage for **5 cars** that opens straight into the rest of the base, a workshop, and the **conference room** with the planning board (Government Raid, Military Ops) and gear lockers.
+- **Underground Bases:** two bunkers out there (Dark Estates → Bases). Drive or walk onto the round lift and ride it down: the camera comes in close as you sink, stays inside the shaft and follows you all the way down, and the lift brings you back up when you leave. **Friends can ride the lift with you** (on foot or in your car). Everyone owns their own copy of a base, so halfway down a friend who owns the same base picks whose they're going to: yours or theirs. Down there: the round hangar with the lift in the middle, a car deck for **10 cars** above it, a workshop, the checkpoint and the lobby, and at the end of the hall the **planning room** with the board (Government Raid, Military Ops) and gear lockers.
 - **Base upgrades** (Dark Estates → Bases, listed under each base you own): **Living Area** (TV, fridge, wardrobe, a bed to sleep in), **Gym** (treadmill, bench, punching bag, curls, squats), **Drone Room** (sit at the console and fly a recon drone anywhere in Miami: stick/WASD to fly, PULL UP / Shift to climb, DIVE / Space to sink, 3 minutes of battery, F or the car button to come back), **Underground Hangar** (three planes underground, a plane lift up to the base's own private **airstrip**: land on it and ride the lift down) and the **Underground Tunnels** (a rail cart that fast-travels you to one of eight stops around the city: one way only, you get back on your own).
 - **The Government Raid:** the biggest heist yet, on the new **Government Tower** by Government Center. A bigger vault (gold, bearer bonds, classified drives, ~$3M) and bigger bags ($600k each), but harder security, and your fake IDs only get you past the lobby. After that it's your way: unscrew the restroom vent and crawl into the server room, pick the fire-escape door and sneak down the back corridor, take the vent from the stair landing or time your run through the laser corridor. Guards notice anyone without clearance in the secure areas. Then the double vault door (two consoles together), 2:30 on the clock, and back to the base. Loud works too: three floors of armed security and SWAT.
 - **Military Ops (base owners):** a 5-chapter storyline for a corrupt corner of the military, which needs jobs done that it can't do with its own people. Start each chapter from the planning board in your base, solo or with friends through the same heist lobby (online, the whole crew stays in step: whoever finishes a step moves everyone on). Chapter 1 starts with a cutscene: a military van comes down your lift, parks, and men in suits put a briefcase on your planning table. Colonel Hayes talks, you're not sure about any of it, then he opens the case: **$50,000** in cash. After that he FaceTimes you with each job and pays by **QuickBuck**: getting Blackline's stolen rifles back from the Port, burning an audit's files in Brickell, guarding a handoff in Fuera, recovering a crashed drone's black box in the Everglades, and stealing a tank from the airport cargo yard and holding your base with it ($50k, $75k, $100k, $125k, $200k).
@@ -193,8 +208,7 @@ device? **Ultra (Extra)** adds on top: sharper and wider sun shadows (4K shadow 
 - **Fishing:** at **Reel Deal Tackle & Marine** in Islamorada, buy a rod, a boat (Flats Skiff 18 or the Conch Republic 38 sportfisher, delivered to the store's dock) and secret fishing spots. Stop your boat, cast, tap when the bobber dips, then hold to keep the fish in the green zone. Sell your cooler back at the shop.
 - **Treasure diving:** at **Doubloon Dive & Salvage** in Key West, buy dive gear and wreck tips (they mark the wreck on your map). Take a boat out, stop over the wreck and dive. It's a side-view swim with limited air: pry loose coins, bars and cannons, but mind the barracudas. Surface before your air runs out or you lose the bag. Wrecks refill over time.
 - **Airfields:** new strips at Marathon, Key West, Redland and out in the Glades, each with a hangar.
-- **Fences:** bank cash and jewelry are now *hot*. Shown under your money, they can't be spent until a fence washes them. Five fences: Nico (Havana Walk apartment), Mama Esperanza (bodega back room), Ruben (pawn shop back room), Delphine (Deco Suites) and Captain Lou (Lou's Bait & Ice on Marathon). Each pays different rates for cash and for jewels; the map shows them. Getting busted means the cops seize it all.
-- **Concierge app (office owners):** replaces ringing the receptionist, though she still answers. Bring any car from your office garage round for free, call the car service or the office helicopter, have your boat brought to the nearest shore, and have any of your planes or helicopters (airport hangars, base, bunker) flown in to the nearest airfield. A **discreet pickup** sends a black SUV for your hot goods and takes them to the best fence, minus a 20% cut.
+- **Concierge app (office owners):** replaces ringing the receptionist, though she still answers. Bring any car from your office garage round for free, call the car service or the office helicopter, have your boat brought to the nearest shore, and have any of your planes or helicopters (airport hangars, base, bunker) flown in to the nearest airfield.
 - **Phone:** a new look, with drawn app icons, a sunset wallpaper and a real status bar. When put away, its top peeks up from the bottom-left corner; tap it or press P.
 - Synthesised sound and a procedural synthwave car radio. No audio files at all.
 
@@ -246,6 +260,17 @@ js/casinobh.js                the Flamingo Casino back of house: parking P1, del
 js/lobby.js                   the heist lobby: crew, camera and panel
 js/planroom.js                the planning rooms: walls, the plan, the model on the table
 js/inkit.js                   interior kit: doors, ceilings, racks, lockers, screens, pipes
+js/nature.js, js/gymkit.js    gardens, rocks and paths; gym equipment
+js/towers.js, js/flats.js     each tower's own architecture and roof; the nine flat styles
+js/officefloor.js             the three office finishes
+js/warehouse.js               the warehouses, outside and in
+js/baseinside.js              the underground bases inside: hangar, car deck, checkpoint, lobby, planning room
+js/doors.js, js/citydoors.js  doors that open by themselves; which ones stand open or lock, and when
+js/precincts.js, js/loot.js   the six police precincts; money you still have to get away with
+js/hats.js, js/clothes.js     headwear and the clothing counter
+js/heistboard.js              the board where you set up a heist
+js/touch.js                   the on-screen controls: a layout for everything you can do
+serve.py                      a small local server for trying the game out
 js/govbh.js                   the Government Tower: exterior + lobby, security floor (vents, fire door) and vault level (lasers)
 js/lobby.js                   the pre-heist lobby: line-up scene, info + invites panel
 js/bases.js                   Underground Bases: the lift ride (shared, per-owner copies), garage, upgrades, hangar + airstrip, tunnels
