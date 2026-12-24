@@ -753,21 +753,14 @@ export class BunkerRaid {
     for (const g of r.guards) {
       const c = g.char;
       if (c.dead || g.spec.rush) continue;
-      if (dist(pc.x, pc.z, c.x, c.z) > 1.8) continue;
-      if (Math.abs(angDiff(Math.atan2(pc.x - c.x, pc.z - c.z), c.yaw)) < 1.9) continue;
-      G.places.setPrompt('🤫 Takedown', () => this.takedown(g));
-      return true;
+      if (G.choke.offer(c, () => this.takedown(g), g)) return true;
     }
     return false;
   }
   takedown(g) {
     const c = g.char, pc = G.player.char;
     if (c.dead) return;
-    pc.yaw = Math.atan2(c.x - pc.x, c.z - pc.z);
-    pc.pose.punch = 0.01;
-    c.lastDir = [Math.sin(pc.yaw) * 0.4, Math.cos(pc.yaw) * 0.4];
     c.health = 0; c.die(pc, 'fist');
-    bus.emit('sound', 'punch', c.x, c.z);
   }
   reinforce() {
     const r = this.run;

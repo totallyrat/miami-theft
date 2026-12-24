@@ -123,6 +123,9 @@ export class Audio {
       case 'cannon': this.noiseBurst(t, 0.7, 300, 0.4, 1.0 * vol, 'lowpass'); this.tone(t, 'sine', 90, 30, 0.5, 0.6 * vol); break;
       case 'explosion': this.noiseBurst(t, 1.3, 260, 0.3, 1.0 * vol, 'lowpass'); this.tone(t, 'sine', 70, 25, 0.9, 0.7 * vol); break;
       case 'punch': this.noiseBurst(t, 0.06, 500, 1, 0.4 * vol, 'lowpass'); break;
+      case 'grab': this.noiseBurst(t, 0.16, 900, 0.8, 0.3 * vol, 'lowpass'); this.noiseBurst(t + 0.12, 0.3, 420, 1.2, 0.16 * vol, 'lowpass'); break;
+      case 'snap': this.noiseBurst(t, 0.03, 2600, 1.4, 0.5 * vol); this.noiseBurst(t + 0.025, 0.05, 1200, 1, 0.4 * vol); break;
+      case 'thud': this.noiseBurst(t, 0.14, 180, 0.8, 0.5 * vol, 'lowpass'); break;
       case 'click': this.tone(t, 'square', 1200, 1200, 0.02, 0.15); break;
       case 'reload': this.tone(t, 'square', 700, 700, 0.03, 0.15); this.tone(t + 0.25, 'square', 900, 900, 0.03, 0.15); break;
       case 'cash': this.tone(t, 'square', 1318, 1318, 0.07, 0.18); this.tone(t + 0.08, 'square', 1760, 1760, 0.18, 0.18); break;

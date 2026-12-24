@@ -684,20 +684,14 @@ export class IslandRaid {
       if (!g) continue;
       const c = g.char;
       if (c.dead || g.spec.tower || !!g.spec.inside !== r.inside) continue;
-      if (dist(pc.x, pc.z, c.x, c.z) > 1.8) continue;
-      if (Math.abs(angDiff(Math.atan2(pc.x - c.x, pc.z - c.z), c.yaw)) < 1.9) continue; // has to be from behind
-      G.places.setPrompt('🤫 Takedown', () => this.takedown(g));
-      return true;
+      if (G.choke.offer(c, () => this.takedown(g), g)) return true;
     }
     return false;
   }
   takedown(g) {
     const c = g.char, pc = G.player.char, r = this.run;
     if (c.dead || !r) return;
-    pc.yaw = Math.atan2(c.x - pc.x, c.z - pc.z);
-    c.lastDir = [Math.sin(pc.yaw) * 0.4, Math.cos(pc.yaw) * 0.4];
     c.health = 0; c.die(pc, 'fist');
-    bus.emit('sound', 'punch', c.x, c.z);
     if (g.i < r.baseN) this.send('kill', { i: g.i });
   }
   disguise(on) {

@@ -295,7 +295,7 @@ export class Estates {
     if (!r || c.vehicle || P.activity || this.climb || !r.I) return; const I = r.I, E = r.E;
     const at = (x, y, z, d) => dist(c.x, c.z, x, z) < d && Math.abs(c.y - y) < 1.9;
     // a guard with their back to you
-    if (!r.alarm) for (const g of this.guardsOf(r)) if (!g.dead && Math.abs(g.y - c.y) < 1.2 && dist(c.x, c.z, g.x, g.z) < 1.8 && Math.abs(angDiff(Math.atan2(c.x - g.x, c.z - g.z), g.yaw)) > 1.7) { G.places.setPrompt('Take them down', () => this.takedown(r, g)); return; }
+    if (!r.alarm) for (const g of this.guardsOf(r)) if (G.choke.offer(g, () => this.takedown(r, g), r.mine ? r.guards.find((q) => q.char === g) : null)) return;
     let best = null, bd = 1.35; for (const it of r.items) { const d = dist(c.x, c.z, it.x, it.z) + (it.kind === 'painting' ? -0.2 : 0); if (d < bd && it.y > c.y - 0.2 && it.y < c.y + 2) { bd = d; best = it; } }
     if (best) { const n = LOOT[best.kind][0]; if (best.kind === 'painting') this.hold('it' + best.id, 1.6, `Cutting ${n} out of its frame`, () => this.take(r, best)); else G.places.setPrompt(`Take ${n}`, () => this.take(r, best)); return; }
     for (const q of I.safes) { const S = q.S; if (S.open || !at(S.x, S.y - 1, S.z, 1.3)) continue; if (S.art && !S.moved) G.places.setPrompt('Look behind the painting', () => { S.moved = true; bus.emit('sound', 'click'); G.ui.toast('A safe. Of course there is', 2200); }); else G.places.setPrompt('Crack the safe', () => this.startCrack(r, S)); return; }
@@ -305,7 +305,7 @@ export class Estates {
   }
   guardsOf(r) { return r.mine ? r.guards.map((g) => g.char) : [...((this.prox.get(r.E.i) || { m: new Map() }).m.values())]; }
   takedown(r, g) {
-    const pc = G.player.char; pc.yaw = Math.atan2(g.x - pc.x, g.z - pc.z); pc.pose.punch = 1; bus.emit('sound', 'punch', g.x, g.z); g.lastDir = [Math.sin(pc.yaw) * 0.4, Math.cos(pc.yaw) * 0.4];
+    const pc = G.player.char;
     if (r.mine) { g.health = 0; g.die(pc, 'fist'); } else this.send({ ev: 'hit', to: r.owner, i: r.E.i, id: g.proxyId, dmg: 999, w: 'fist', dx: f2(g.lastDir[0]), dz: f2(g.lastDir[1]) });
     if (!r.keys.has('front')) { r.keys.add('front'); r.keys.add('back'); r.keys.add('garage'); this.send({ ev: 'key', i: r.E.i, k: 'front' }); G.ui.toast('You took their keys', 2200); }
   }

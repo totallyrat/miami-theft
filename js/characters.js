@@ -570,6 +570,18 @@ function activityPose(P, set) {
       break;
     }
     case 'kneel': set(5, -1.5, 0, 0.1); set(6, 1.55, 0, 0); set(7, -0.2, 0, -0.1); set(8, 1.45, 0, 0); P.rootY = -0.42; set(1, -0.9, 0, 0.15); set(2, -0.8, 0, 0); set(3, -0.9, 0, -0.15); set(4, -0.8 + s(t * 13) * 0.06, 0, 0); set(0, 0.35, 0, 0); break;
+    case 'choke': { // an arm round somebody's neck from behind, the other hand locking it (P.snap: the twist, P.limp: letting them down)
+      const w = s(t * 9) * 0.05 * (1 - (P.limp || 0)), q = P.snap ? s(Math.min(1, P.snap * 1.6) * Math.PI) : 0, l = P.limp || 0;
+      set(0, -0.02 + l * 0.35 + w * 0.3, -q * 0.5 + w, 0); set(3, -1.42 + w + l * 0.42, 0, -0.12); set(4, -0.12, 0, 1.62 + q * 0.3); set(1, -1.2 - w + l * 0.42, 0, -0.05 - q * 0.4); set(2, -1.45 + l * 0.2, 0, -0.75);
+      set(5, -0.42 - l * 0.55, 0, 0.14); set(6, 0.5 + l * 0.75, 0, 0); set(7, 0.22 - l * 0.8, 0, -0.14); set(8, 0.25 + l * 1.0, 0, 0); P.rootY = -0.06 - l * 0.3; P.rootPitch = -0.1 * (1 - l);
+      break;
+    }
+    case 'choked': { // hands at the arm, heels digging, then nothing
+      const l = P.limp || 0, f = 1 - l, w = s(t * 13) * f, w2 = s(t * 10.3 + 1) * f, q = P.snap ? s(Math.min(1, P.snap * 1.6) * Math.PI) : 0;
+      set(0, -0.14 * f + l * 0.3 + w * 0.05, w2 * 0.12 + q * 0.7, q * 0.25); set(1, -0.72 * f - 0.05 * l + w * 0.14, 0, 0.12 * f + 0.05); set(2, -2.05 * f - 0.15 * l + w2 * 0.15, 0, -0.62 * f); set(3, -0.72 * f - 0.05 * l - w2 * 0.14, 0, -0.12 * f - 0.05); set(4, -2.05 * f - 0.15 * l - w * 0.15, 0, 0.62 * f);
+      set(5, -0.35 * f - 1.0 * l + w * 0.28, 0, 0.1); set(6, 0.55 * f + 1.35 * l - w * 0.2, 0, 0); set(7, -0.1 * f - 0.9 * l - w * 0.28, 0, -0.1); set(8, 0.45 * f + 1.4 * l + w2 * 0.2, 0, 0); P.rootY = -0.05 - l * 0.4; P.rootPitch = -0.1 * f + l * 0.06;
+      break;
+    }
     case 'carry': set(1, -0.9, 0, 0.25); set(2, -0.9, 0, 0); set(3, -0.9, 0, -0.25); set(4, -0.9, 0, 0); set(0, -0.05, 0, 0); break;
     case 'think': set(3, -1.0, 0, -0.3); set(4, -2.2, 0, 0); set(1, -0.5, 0.5, 0.25); set(2, -1.6, 0, 0); set(0, 0.06, s(t * 0.7) * 0.15, 0); break;
     case 'guard': set(1, -0.2, 0.4, 0.15); set(2, -1.3, 0, 0); set(3, -0.2, -0.4, -0.15); set(4, -1.3, 0, 0); set(5, 0, 0, 0.15); set(7, 0, 0, -0.15); break;

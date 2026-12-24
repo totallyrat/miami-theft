@@ -128,6 +128,7 @@ export class Player {
     if (G.decks.hop) { G.decks.step(dt); return; } // climbing aboard, jumping off (decks.js)
     if (G.ride && G.ride.active) { G.ride.update(dt, input); return; } // a passenger in a friend's car
     if (this.trans) { this.updateTransition(dt); this.char.weapon = null; return; }
+    if (G.choke && G.choke.busy) { G.choke.step(dt, input); return; }
     if (this.activity && !c.vehicle) { this.updateActivity(dt, input); return; }
     if (input.pressed.hat && !(G.heists && G.heists.job && G.heists.job.disguised)) toggleHat();
     if (input.pressed.camera) this.camMode = (this.camMode + 1) % 3;

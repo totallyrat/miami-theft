@@ -43,6 +43,7 @@ import { Ragdolls } from './ragdoll.js';
 import { Metro } from './metro.js';
 import { Airport } from './airport.js';
 import { Airfields } from './airfields.js';
+import { Takedown } from './takedown.js';
 import { Traffic } from './mia.js';
 import { AutoShops } from './autoshop.js';
 import { Races } from './races.js';
@@ -174,6 +175,7 @@ async function boot() {
   if (R.ultra) G.lights = new TrafficLights();
   G.metro = new Metro(R.scene);
   G.airport = new Airport(R.scene);
+  G.choke = new Takedown();
   G.airfields = new Airfields(R.scene);
   G.skies = new Traffic(R.scene);
   G.autoshops = new AutoShops();
@@ -468,6 +470,7 @@ function frame(now) {
     R.updateTime(dt);
     if (G._lastHour !== undefined && R.hour < G._lastHour) { G.save.data.day = (G.save.data.day || 0) + 1; G.save.dirty(); } // a new day
     G._lastHour = R.hour;
+    G.choke.world();
   } else input.consumeLook();
   G.player.lateUpdate(paused ? 0 : dt, input);
   if (G.sea.dive) G.sea.dive.camera();
