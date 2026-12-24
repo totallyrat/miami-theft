@@ -751,8 +751,8 @@ export class Player {
       const sp = Math.hypot(v.vx, v.vz);
       if (this.lookIdle > 1.2 && (sp > 3 || this.lookIdle > 3) && !this.aiming) {
         const behind = v.speed < -2 ? v.yaw + Math.PI : v.yaw;
-        this.camYaw += angDiff(behind, this.camYaw) * Math.min(1, dt * 2.4);
-        this.camPitch = smooth(this.camPitch, v.def.fly && !v.grounded ? 0.34 : 0.18, 1.5, dt); // flying: look down a little more
+        const pl = v.kind === 'plane'; this.camYaw += angDiff(behind, this.camYaw) * Math.min(1, dt * (pl ? 3.4 : 2.4));
+        this.camPitch = smooth(this.camPitch, v.def.fly && !v.grounded ? 0.34 : pl && !v.grounded ? clamp(0.24 - (v.vel ? v.vel.y / Math.max(20, sp) : 0) * 0.7, -0.15, 0.6) : 0.18, 1.5, dt); // flying: look down a little more
       }
       const big = v.def.len;
       dist = [big * 0.75 + 3.6, big * 0.5 + 2.2, big * 1.2 + 6][this.camMode] + Math.min(sp * 0.05, 2);

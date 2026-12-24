@@ -231,7 +231,7 @@ export class UI {
         <label><span>Frame rate limit</span><span class="seg" data-seg="fpsCap">${[30, 60].map((v) => `<button data-v="${v}" class="${s.fpsCap === v ? 'on' : ''}">${v}</button>`).join('')}</span></label>
         ${tog('showFps', 'Show frame rate')}
         <h3>Sound</h3>${rng('volume', 'Effects', 0, 1, 0.05)}${rng('music', 'Radio', 0, 1, 0.05)}${tog('voices', 'Voices', 'Dialogue is read aloud')}
-        <h3>Controls</h3>${rng('sens', 'Look speed', 0.3, 2.5, 0.1)}${tog('invertY', 'Invert up and down')}${tog('aimAssist', 'Aim assist', 'Always on with touch')}${tog('flightAssist', 'Flight assist', 'Planes level off by themselves')}${G.isTouch ? rng('tsize', 'Button size', 0.8, 1.35, 0.05) + tog('pedals', 'Gas and brake pedals', 'Off: the stick does the driving') : ''}
+        <h3>Controls</h3>${rng('sens', 'Look speed', 0.3, 2.5, 0.1)}${tog('invertY', 'Invert up and down')}${tog('aimAssist', 'Aim assist', 'Always on with touch')}${tog('flightAssist', 'Flight assist', 'Planes take off, turn and land the easy way. Off: the real thing, stalls and all')}${G.isTouch ? rng('tsize', 'Button size', 0.8, 1.35, 0.05) + tog('pedals', 'Gas and brake pedals', 'Off: the stick does the driving') : ''}
       </div></section>
       <section data-p="controls" class="${tab === 'controls' ? 'on' : ''}">${this.helpHtml()}</section></div></div>`;
     this.dialog(html, (root) => {
@@ -263,7 +263,7 @@ export class UI {
       <b>F</b> get in or out, <b>E</b> use (hold to drill), <b>Space</b> jump or handbrake<br>
       <b>Tab</b> or <b>P</b> phone, <b>M</b> map, <b>H</b> horn or siren, <b>V</b> camera, <b>C</b> sneak, or look back in a car, <b>Esc</b> pause</p>
       <h3>Bikes</h3><p><b>Shift</b> wheelie (lean back), <b>Space</b> stoppie (lean forward)</p>
-      <h3>Planes</h3><p><b>W</b> and <b>S</b> throttle, <b>A</b> and <b>D</b> bank, <b>Shift</b> pull up, <b>Space</b> dive or brake, <b>G</b> landing gear</p>
+      <h3>Planes</h3><p>Hold <b>W</b> to take off, <b>A</b> and <b>D</b> turn, <b>Shift</b> climb, <b>Space</b> sink or brake, <b>S</b> slow down and land. The wheels come up and down by themselves (<b>G</b> does it by hand)</p>
       <h3>Helicopters</h3><p><b>W</b> and <b>S</b> tilt it forward and back, <b>A</b> and <b>D</b> turn, <b>Shift</b> up, <b>Space</b> down. Let go and it stops in a hover</p>
       <h3>Boats and diving</h3><p><b>F</b> aboard, at the wheel and up again. Face the water on deck to fish or dive, and jump the rail to get off. Under water: <b>WASD</b> where you look, <b>Space</b> up, <b>C</b> down, <b>Shift</b> kick</p></div>
       <div><h3>Touch</h3><p>Your left thumb moves, your right thumb looks. Tap <b>Run</b> (») once to keep running until you stop. Buttons for doors, cars and weapons show up when they are useful. In a car the stick steers and the pedals are on the right; in a plane, pull the stick down to climb. The round buttons at the top are your phone, headwear, camera and menu. Tap the toolbar to switch weapons and the small map for the big one. Button size and pedals are in Settings.</p>

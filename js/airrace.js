@@ -269,7 +269,7 @@ export class AirRaces {
     }).join('');
     G.ui.dialog(`<h2>✈️ Plane Races</h2><p class="muted">You and 4 pilots line up on runway 09/27 in identical Corkscrew 300 stunt planes. Take off and fly through every ring in order: the next one glows yellow, the finish is green. Hit something with a wing and it's gone.</p>
       ${why ? `<p class="ar-why">⚠ ${escapeHtml(why)}</p>` : ''}<div class="ar-list">${rows}</div>
-      <p class="muted">${G.isTouch ? 'Pull the stick down to climb, push it up to dive. Tuck the landing gear up after take-off: less drag' : 'W/S throttle · A/D bank · Shift pull up · Space push down · G landing gear (tuck it up after take-off: less drag)'}</p>`, (root) => {
+      <p class="muted">${G.isTouch ? 'Hold the gas to take off. Stick left and right to turn, down to climb, up to sink' : 'Hold W to take off · A/D turn · Shift climb · Space sink · S slow down'}</p>`, (root) => {
       root.querySelectorAll('.ar-go').forEach((b) => b.addEventListener('click', () => { G.ui.closeDialog ? G.ui.closeDialog() : null; this.start(COURSES.find((c) => c.id === b.dataset.c)); }));
     }, true);
   }
@@ -324,7 +324,7 @@ export class AirRaces {
     this.state = 'grid';
     G.minimap.clearRoute();
     G.ui.bigText(def.name.toUpperCase(), '#4dd8ff', `${course.rings.length} rings · ${(course.len / 1000).toFixed(1)} km${R.humans.size ? ` · ${R.humans.size + 1} pilots online` : ''}`);
-    G.ui.toast('✈️ Full throttle (W) on GO, pull up (Shift) at ~110 km/h, then G to raise the gear', 6000);
+    G.ui.toast(G.isTouch ? '✈️ Hold the gas on GO: it lifts off by itself' : '✈️ Hold W on GO: it lifts off by itself. Shift climbs, Space sinks', 6000);
   }
 
   // ring crossing: the segment p0→p1 goes through the ring's plane within r of its centre

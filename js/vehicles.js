@@ -578,17 +578,25 @@ export class Vehicle {
     for (const [s, part] of [[1, 'wingL'], [-1, 'wingR']]) if (this.parts[part]) { pts.push([s * a.span * 0.46, a.wy, 0.2, part]); pts.push([s * a.span * 0.25, a.wy, 0.2, part]); }
     for (const [lx, ly, lz, part] of pts) {
       const px = this.x + _lf.x * lx + _upv.x * ly + _fw.x * lz, py = this.y + _lf.y * lx + _upv.y * ly + _fw.y * lz, pz = this.z + _lf.z * lx + _upv.z * ly + _fw.z * lz;
-      if (py < G.map.groundY(px, pz, py) + 0.3 && part && !this.grounded && V > 12) { this.breakPart(part, V); continue; } // wingtip into the ground
+      if (py < G.map.groundY(px, pz, py) + 0.3 && part && !this.grounded && V > 12) { if (!this.easyT || this.easyT < G.t - 0.2) this.hitWing(part, V * 0.7); continue; } // wingtip into the ground
       if (!G.city.collideCircle(px, pz, part ? 0.5 : this.circR, py - 0.5, _col)) continue;
       const vn = -(this.vel.x * _col.nx + this.vel.z * _col.nz);
-      if (part) { if (V > 5) this.breakPart(part, V); continue; }
-      if (vn > 34 && !this.grounded) { this.crashPlane(false); return; }
+      if (vn > (part ? 999 : 46) && !this.grounded) { this.crashPlane(false); return; }
       this.x += _col.x - px; this.z += _col.z - pz;
+      if (part) { if (V > 9) this.hitWing(part, V); if (vn > 0) this.shove(_col.nx * vn * 0.7, _col.nz * vn * 0.7, 0.9); continue; } // a wing glances off and swings you clear
       if (vn > 0) {
-        this.vel.x += _col.nx * vn * 1.3; this.vel.z += _col.nz * vn * 1.3;
+        this.shove(_col.nx * vn * 1.3, _col.nz * vn * 1.3, 0.7);
         if (vn > 3) { this.damage(vn * vn * 1.1, null); this.dentWorld(px, py, pz, _col.nx, 0, _col.nz, vn); bus.emit('crash', this, vn, null); }
       }
     }
+  }
+  shove(x, z, keep) { this.vel.x += x; this.vel.z += z; if (this.easyT > G.t - 0.2 && this.ev !== undefined) { this.kx += x; this.kz += z; this.ev *= keep; } } // (kx, ev: flight.js, easy)
+  // wings take a beating before they go: a scrape at taxi speed is nothing, it takes several real knocks to lose one
+  hitWing(part, speed) {
+    initPlane(this); if (!this.parts[part] || G.t < (this.wingT || 0)) return;
+    const W = this.wingHp || (this.wingHp = { wingL: 1, wingR: 1 }), k = clamp((speed - 24) / 130, 0, 0.45); this.wingT = G.t + 0.7;
+    this.damage(Math.max(4, speed * 0.7), null); this.jolt(clamp(speed / 60, 0.15, 0.8), part === 'wingL' ? 1 : -1, 0, 0); bus.emit('sound', 'crash', this.x, this.z); if (!k) return;
+    W[part] -= k; if (W[part] <= 0) this.breakPart(part, speed); else if (W[part] < 0.5 && this.driver && this.driver.isPlayer) G.ui.toast(`Your ${part === 'wingL' ? 'left' : 'right'} wing won't take much more of that`);
   }
   crashPlane(water) {
     if (this.destroyed) return;
@@ -605,7 +613,7 @@ export class Vehicle {
     initPlane(this);
     if (this.grounded && this.gearDown) { G.ui && G.ui.toast("Can't raise the landing gear on the ground"); return; }
     if (this.gearOk === false) { G.ui && G.ui.toast('The landing gear is wrecked'); return; }
-    this.gearDown = !this.gearDown;
+    this.gearDown = !this.gearDown; this.gearMan = true;
     bus.emit('sound', 'door', this.x, this.z);
     if (this.driver && this.driver.isPlayer) G.ui.toast(this.gearDown ? '🛬 Gear down' : '🛫 Gear up');
   }
@@ -1465,7 +1473,7 @@ function planePair(a, b) {
         const t = clamp(rx * ofw.x + ry * ofw.y + rz * ofw.z, -o.def.len / 2, o.def.len / 2);
         const dd = Math.hypot(rx - ofw.x * t, ry - ofw.y * t, rz - ofw.z * t);
         if (dd < o.def.wid / 2 + 0.7 && rel > 4) {
-          p.breakPart(part, rel);
+          p.hitWing(part, rel);
           o.damage(rel * 18, p.driver); o.dentWorld(tx, ty, tz, -(_lf.x * sgn), 0, -(_lf.z * sgn), rel);
           break;
         }

@@ -46,7 +46,7 @@ Shared between players: positions, vehicles, wheelies, shooting/damage, chat, lo
 | Camera | V | the camera button at the top right | |
 | Wheelie / stoppie (bikes) | Shift / Space | Wheelie / Stoppie | LB / RB |
 | Join a race / Bike Race | stop inside the 🏁 / 🏍️ circle for 5 s | same | same |
-| Fly a plane | W/S throttle · A/D bank (and nose wheel) · Shift pull up · Space push down / brake · G landing gear | stick: pull it down to climb, push it up to dive, sideways to bank; Power and Less on the right, landing gear button | stick + LB / RB, L3 gear |
+| Fly a plane | hold W to take off · A/D turn · Shift climb · Space sink / brake · S slow down and land · G landing gear (it looks after itself) | stick: pull it down to climb, push it up to dive, sideways to bank; Power and Less on the right, landing gear button | stick + LB / RB, L3 gear |
 | Sneak (on foot) · look back (in a car) | C | the crouch button | press the right stick |
 | Boats: climb aboard, take the wheel, get up again | F | the hand button; the door button at the wheel | Y |
 | Dive | WASD where you look · Space up · C down · Shift kick · hold E to pry loose | stick · Up / Down · » · Hold | stick · A up · press the right stick for down · B kick · X hold |

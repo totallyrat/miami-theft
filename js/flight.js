@@ -5,6 +5,8 @@
 //  * control surfaces command pitch / roll / yaw rates, with authority that grows with airspeed
 //  * wheels on the ground (nose-wheel steering, brakes, rotation for take-off) or a belly slide with the gear up
 //  * a missing wing halves the lift and rolls you towards the missing side
+// That is what AI planes and people who turn flight assist off get. With flight assist (the default) you fly easy() below:
+// point it and it goes there.
 // Also the autopilot used by AI pilots in plane races.
 import * as THREE from './three.js';
 import { G, clamp, angWrap, angDiff, bus } from './game.js';
@@ -54,7 +56,7 @@ export function updatePlane(v, dt) {
   const pilot = v.autopilot;
   const thrIn = pilot ? pilot.thr : drv ? c.throttle : -1;
   if (pilot) v.thr = clamp(pilot.thr, 0, 1);
-  else if (drv && !v.broken) v.thr = clamp(v.thr + thrIn * dt * 0.5, 0, 1);
+  else if (drv && !v.broken) v.thr = clamp(v.thr + thrIn * dt * 0.7, 0, 1);
   else v.thr = Math.max(0, v.thr - dt * 0.6);
   const pitchIn = pilot ? pilot.pitch : drv ? clamp((c.wheelie ? 1 : 0) - (c.stoppie ? 1 : 0) + (c.pitch || 0), -1, 1) : 0;
   const rollIn = pilot ? pilot.roll : drv ? c.steer : 0;
@@ -67,7 +69,9 @@ export function updatePlane(v, dt) {
   const assist = !pilot && drv && v.driver.isPlayer && G.save.data.settings.flightAssist !== false;
   if (pilot && pilot.script && wings === 2 && !v.broken) pilot.script(v, dt);       // the auto-land (autoland.js)
   else if (pilot && pilot.kin && !v.grounded && wings === 2 && !v.broken) guided(v, dt, pilot.kin);
+  else if (assist && !v.broken && wings && canEasy(v, a)) easy(v, a, Math.min(dt, 0.06), clamp(thrIn, -1, 1), pitchIn, clamp(rollIn, -1, 1), wings);
   else for (let s = 0; s < n; s++) step(v, a, h, pitchIn, rollIn, yawIn, braking, wings, assist);
+  if (!v.easyT || v.easyT < G.t - 0.5) v.ev = undefined; // (picked up afresh when the assist takes over again)
   // render angles + compatibility fields
   _e.setFromQuaternion(v.q, 'YXZ');
   v.pitch = _e.x; v.yaw = _e.y; v.roll = _e.z;
@@ -76,6 +80,61 @@ export function updatePlane(v, dt) {
   v.speed = v.vel.dot(FW);
   v.rotor += dt * (5 + v.thr * 55) * (v.broken ? 0.2 : 1);
   if (v.health < v.maxHealth * 0.3 && Math.random() < dt * 5 && G.weapons) G.weapons.smoke(v.x, v.y + 1.5, v.z, 0.9, v.health < v.maxHealth * 0.12);
+}
+
+// ------------------------------------------------------------ easy flying (flight assist, on by default)
+//  * hold the throttle: it runs down the runway and lifts off by itself; the speed you leave it at, it keeps
+//  * left / right turns it (it banks for you), up / down climbs and sinks; let go and it flies on straight and level
+//  * it can't stall, it brings the wheels up and down itself, and it flares before the ground, so landings come out soft
+// turn: rad/s · bank: how far it leans · up: steepest climb · max m/s · acc m/s²
+const EASY = {
+  cessna: { turn: 0.72, bank: 0.8, up: 0.42, max: 64, acc: 6.5 }, stunt: { turn: 1.05, bank: 1.2, up: 0.75, max: 94, acc: 12 },
+  jet: { turn: 0.6, bank: 0.95, up: 0.5, max: 142, acc: 13 }, airliner: { turn: 0.3, bank: 0.5, up: 0.28, max: 122, acc: 8 },
+};
+export const easyMin = (a) => stallSpeed(a, 1) * 1.12; // the slowest it flies
+const canEasy = (v, a) => v.grounded || v.vel.length() > easyMin(a) * 0.7;
+function easy(v, a, dt, gas, pull, stick, wings) {
+  const E = EASY[v.type] || EASY.cessna, vmin = easyMin(a), gyRaw = G.map.groundY(v.x, v.z, v.y), water = gyRaw < -1, gy = water ? -1.3 : Math.max(gyRaw, 0), h = v.y - gy;
+  _e.setFromQuaternion(v.q, 'YXZ'); let yaw = _e.y;
+  if (v.ev === undefined) { v.ev = v.grounded ? v.vel.dot(FW.set(0, 0, 1).applyQuaternion(v.q)) : v.vel.length(); v.eg = v.grounded ? 0 : Math.asin(clamp(v.vel.y / Math.max(1, v.ev), -0.7, 0.7)); v.es = clamp(_e.z / E.bank, -1, 1); v.kx = v.kz = 0; v.offT = 0; }
+  v.easyT = G.t; const go = (k, r) => Math.min(1, dt * r) * k;
+  v.es += go(stick - v.es, 3.6); v.kx *= Math.exp(-1.8 * dt); v.kz *= Math.exp(-1.8 * dt); v.offT = Math.max(0, v.offT - dt);
+  const wheels = v.gearT > 0.9 && v.gearOk !== false;
+  if (v.grounded) {
+    if (water || h > 0.35) { v.grounded = false; if (Math.abs(v.ev) < vmin * 0.7) { v.ev = undefined; return; } }
+    else {
+      v.y = gy; v.eg = 0; v.gearMan = false;
+      if (gas > 0.1) v.ev += E.acc * gas * (wheels ? 1 : 0.4) * dt; else if (gas < -0.1 || pull < 0) v.ev = v.ev > 0.4 ? Math.max(0.3, v.ev - 13 * dt) : gas < -0.1 ? Math.max(-4, v.ev - 3 * dt) : 0; // brakes, then backwards at a walk
+      else { v.thr = Math.max(0, v.thr - dt * 1.5); v.ev -= Math.sign(v.ev) * Math.min(Math.abs(v.ev), 1.6 * dt); }
+      if (!wheels && v.ev > 3) { v.ev = Math.max(0, v.ev - 9 * dt); if (Math.random() < dt * 30 && G.weapons) G.weapons.emit(v.x, v.y + 0.2, v.z, (Math.random() - 0.5) * 3, 2, (Math.random() - 0.5) * 3, 0.5, 1, 0.8, 0.3, 0.1, 0.25, -6, 0.6); }
+      yaw -= v.es * 0.95 / (1 + Math.abs(v.ev) * 0.045) * clamp(v.ev / 3, -1, 1) * dt;
+      if (v.ev > vmin * 0.94 && pull > 0.1 || v.ev > vmin * 1.08 && gas > 0.1) { v.grounded = false; v.offT = 2.6; v.y += 0.3; }
+    }
+  }
+  if (!v.grounded) {
+    // speed: the throttle sets it between slow and flat out; diving gains a little, climbing costs a little
+    const top = E.max * (wings === 1 ? 0.72 : 1), want = vmin + (top - vmin) * v.thr - Math.sin(v.eg) * 9; v.ev += clamp((want - v.ev) * 1.2, -E.acc * 0.9, E.acc) * dt; v.ev = Math.max(v.ev, vmin * 0.9);
+    // up and down; close to the ground it sinks more and more gently, and it won't fly you into the sea
+    let g = pull > 0 ? E.up * pull : pull < 0 ? E.up * 0.85 * pull : 0; if (v.offT > 0 && pull >= 0) g = Math.max(g, 0.13);
+    if (wings === 1) g = Math.min(g, 0.05) - 0.04;
+    if (pull === 0 && v.thr < 0.06 && h < 40 && !water && v.gearDown) g = -0.06; // power off, wheels out, over land: it settles onto the runway
+    const sink = water ? Math.max(0, h - 3) * 0.7 : 1.7 + h * 0.62; if (g < 0) g = Math.max(g, -Math.asin(Math.min(0.8, sink / v.ev)));
+    if (water && h < 3 && pull <= 0) g = 0.05; if (v.y > 860) g = Math.min(g, 0);
+    v.eg += go(g - v.eg, g < 0 && h < 25 || g > v.eg && h < 12 ? 5 : 2.6);
+    yaw -= v.es * E.turn * clamp(1.2 - v.ev / E.max * 0.35, 0.6, 1.1) * dt;
+    // the wheels look after themselves, until you use the gear yourself
+    if (!v.gearMan && v.gearOk !== false) { const dn = h < 45 && v.thr < 0.62 || h < 9; if (dn !== v.gearDown) { v.gearDown = dn; if (v.driver.isPlayer) bus.emit('sound', 'door', v.x, v.z); } }
+  }
+  const B = v.grounded ? 0 : Math.min(E.bank, 0.08 + h * 0.05), bank = clamp(v.es * E.bank + (wings === 1 ? (v.parts.wingL ? 0.28 : -0.28) : 0), -B, B); if (wings === 1 && !v.grounded) yaw -= (v.parts.wingL ? 1 : -1) * 0.12 * dt;
+  const slow = clamp(1 - (v.ev - vmin) / (E.max - vmin), 0, 1), nose = v.grounded ? clamp((v.ev - vmin * 0.85) / vmin, 0, 0.12) * (gas > 0.1 || pull > 0 ? 1 : 0) : v.eg + 0.02 + slow * 0.07;
+  const cb = _e.z + go(bank - _e.z, 6), cp = -_e.x + go(nose - -_e.x, 6), f = Math.cos(v.eg) * v.ev;
+  v.q.setFromEuler(_e.set(-cp, yaw, cb, 'YXZ')); v.w.set(0, 0, 0); v.aoa = 0.05; v.flaps = v.gearDown ? 1 : 0;
+  v.vel.set(Math.sin(yaw) * f + v.kx, v.grounded ? 0 : Math.sin(v.eg) * v.ev, Math.cos(yaw) * f + v.kz);
+  v.x += v.vel.x * dt; v.y += v.vel.y * dt; v.z += v.vel.z * dt;
+  if (!v.grounded && v.y <= gy && !(v.offT > 2.3)) {
+    if (water) { v.crashPlane(true); return; }
+    const vy = -v.vel.y; v.y = gy; v.grounded = true; if (gas <= 0.1) v.thr = 0; touchdown(v, a, Math.max(0, vy)); v.vel.y = 0; v.eg = 0;
+  }
 }
 
 function step(v, a, h, pitchIn, rollIn, yawIn, braking, wings, assist) {
@@ -237,10 +296,10 @@ function touchdown(v, a, vy) {
   const bank = Math.abs(_e.z), hs = Math.hypot(v.vel.x, v.vel.z);
   const wheels = v.gearT > 0.95 && v.gearOk !== false;
   bus.emit('land', v, vy);
-  if (vy > 12 || bank > 0.9) { v.crashPlane(false); return; }
-  if (bank > 0.35 && hs > 15) v.breakPart(_e.z > 0 ? 'wingR' : 'wingL', 0);   // dragged a wingtip
+  if (vy > 16 || bank > 1.15) { v.crashPlane(false); return; }
+  if (bank > 0.55 && hs > 20) v.hitWing(_e.z > 0 ? 'wingR' : 'wingL', hs * 0.6);   // dragged a wingtip
   if (!wheels && vy > 4) v.damage((vy - 4) * 120, null);
-  if (wheels && vy > 5) { v.damage((vy - 5) * 90, null); if (vy > 8.5) { v.gearOk = false; bus.emit('sound', 'crash', v.x, v.z); } }
+  if (wheels && vy > 5) { v.damage((vy - 5) * 90, null); if (vy > 11) { v.gearOk = false; bus.emit('sound', 'crash', v.x, v.z); } }
   if (vy > 3) v.jolt(Math.min(1, vy / 8), 0, -1, 0);
 }
 
