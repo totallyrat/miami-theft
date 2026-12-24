@@ -818,7 +818,8 @@ export class Vehicle {
     if (this.auto) [thr, steer] = this.boatPilot(vF);
     else if (this.driver && !this.broken) { thr = clamp(c.throttle, -1, 1); steer = clamp(c.steer, -1, 1); }
     this.steerS = smooth(this.steerS || 0, steer, 5, dt);
-    const afloat = G.map.groundY(this.x, this.z) < -1;
+    const map = G.map, wet = (x, z) => map.groundY(x, z, -1) < -1 && map.headroom(x, z) + 1.1 > (d.air || 2.6) + 0.15; // water, and room under the bridge
+    const afloat = map.groundY(this.x, this.z, -1) < -1;
     const av = Math.abs(vF);
     if (afloat) {
       const top = d.max * (this.health < d.hp * 0.25 ? 0.6 : 1);
@@ -839,7 +840,7 @@ export class Vehicle {
     let nx = this.x + this.vx * dt, nz = this.z + this.vz * dt;
     // the shore / a causeway: bump off it
     const L = d.len * 0.48, ahead = vF >= 0 ? L : -L;
-    if (afloat && (G.map.groundY(nx + fx * ahead, nz + fz * ahead) > -1 || G.map.groundY(nx, nz) > -1)) {
+    if (afloat && (!wet(nx + fx * ahead, nz + fz * ahead) || !wet(nx, nz)) && !(wet(nx + fx * ahead * 1.3, nz + fz * ahead * 1.3) && !wet(this.x + fx * ahead, this.z + fz * ahead))) {
       const hit = Math.abs(vF);
       nx = this.x; nz = this.z; vF = -vF * 0.25; this.vx = fx * vF; this.vz = fz * vF;
       if (hit > 4) { this.jolt(Math.min(1, hit / 16), -fx, 0, -fz); bus.emit('crash', this, hit, null); if (hit > 9) this.damage((hit - 9) * 40, null); }
@@ -859,7 +860,7 @@ export class Vehicle {
     // riding the swell: she climbs onto the plane between 8 and 18 m/s (bow up), then flattens out and skips
     const plane = clamp((av - 6) / 12, 0, 1), hump = Math.sin(plane * Math.PI);
     const swell = Math.sin(this.bt * 1.3 + this.x * 0.07) * 0.05 + Math.sin(this.bt * 2.1 + this.z * 0.09) * 0.035;
-    const gy = G.map.groundY(this.x, this.z);
+    const gy = map.groundY(this.x, this.z, -1);
     const wantY = gy > -1 ? gy - 0.35 : -1.1 + swell + plane * 0.12;
     this.y = smooth(this.y, wantY, 5, dt); this.vy = 0;
     const slap = av > 12 ? Math.sin(this.bt * 9.3) * 0.012 * plane : 0;

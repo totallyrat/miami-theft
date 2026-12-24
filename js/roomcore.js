@@ -94,6 +94,7 @@ export class RoomCore {
       case 'ping': this.send(id, { t: 'pong', ts: msg.ts }); break;
       case 'blift': msg.from = id; this.broadcast(msg, id); break;      // a base lift started (riders on the platform go with it)
       case 'air': msg.from = id; this.broadcast(msg, id); break;        // plane races (hosting, lining up, progress, results)
+      case 'est':                                                          // raids on the bay mansions (estateraid.js)
       case 'act': case 'coop':                                             // what everyone's doing + co-op missions (coop.js)
       case 'heist': msg.from = id; msg.name = p.name; if (msg.to && this.players.has(msg.to)) this.send(msg.to, msg); else this.broadcast(msg, id); break; // heist crews (relayed to everyone)
       default: {

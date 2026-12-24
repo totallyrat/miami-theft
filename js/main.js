@@ -198,7 +198,7 @@ async function boot() {
   G.concierge = new Concierge();         // the office's Concierge app
   G.admin = new Admin();
   G.timeScale = 1;
-  G.indoors = buildIndoors();
+  G.indoors = buildIndoors().concat(G.estates.zones);
   addCityDoors();                        // sliding doors on shops, banks, lobbies
   window.MT = G; // console debugging (see the README): MT.save.addMoney(1e5), MT.police.set(6), MT.step(60)...
   // distance² to the closest player (an Ultra host keeps the world alive around everyone)

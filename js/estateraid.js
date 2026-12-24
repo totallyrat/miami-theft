@@ -150,7 +150,7 @@ export class Estates {
       const m = new THREE.Mesh(E.shellGeo, MAT.city); m.matrixAutoUpdate = false; m.updateMatrix(); m.receiveShadow = true; scene.add(m); E.shell = m;
       E.door = G.doors.add(Object.assign({}, E.gate, { locked: () => !this.unlocked(E, 'gate') && 'Locked. Go over the fence, or open it from inside', sp: 0.7 }));
       const P = plan(E), r = P.rect(-P.H, -P.Q, P.GX, P.Q), L = []; for (const [x, y, z] of [[-1, UF - 0.8, 2.5], [P.L, UF - 0.8, -2], [P.R, UF - 0.8, -3], [P.L, RF - 0.8, -3], [P.R, RF - 0.8, -3], [0, RF - 0.8, -3], [P.gate, 3, P.g0 + 4], [P.R, UF - 0.8, 3.6]]) { const q = P.at(x, z); L.push(q[0], y, q[1]); }
-      E.zone = { x0: r.x0, x1: r.x1, z0: r.z0, z1: r.z1, h: RF, lights: L, estate: E, test: (x, z) => inHouse(E, x, z) }; G.indoors.push(E.zone);
+      E.zone = { x0: r.x0, x1: r.x1, z0: r.z0, z1: r.z1, h: RF, lights: L, estate: E, test: (x, z) => inHouse(E, x, z) };
     }
     const hud = this.hud = document.createElement('div'); hud.id = 'estHud'; hud.style.display = 'none'; (document.getElementById('hud') || document.body).appendChild(hud);
     const cv = this.dial = document.createElement('canvas'); cv.id = 'safedial'; cv.width = cv.height = 320; cv.style.display = 'none'; (document.getElementById('hud') || document.body).appendChild(cv);
@@ -159,6 +159,7 @@ export class Estates {
     bus.on('playerBusted', () => this.stopCrack());
     bus.on('netChanged', () => { if (!G.net.connected) { this.prox.clear(); this.foes.length = 0; for (const r of [...this.runs.values()]) if (!r.mine) this.drop(r); } });
   }
+  get zones() { return ESTATES.map((E) => E.zone); } // (main.js lights these like any other indoors)
   unlocked(E, k) { const r = this.runs.get(E.i); return !!(r && r.keys.has(k)); }
   run(E) { return this.runs.get(E.i); }
 
