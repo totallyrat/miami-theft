@@ -1,6 +1,6 @@
 // HUD, inventory bar, prompts, dialogs, pause menu.
 import * as THREE from './three.js';
-import { G, bus, fmtMoney, clamp, escapeHtml } from './game.js';
+import { G, bus, fmtMoney, clamp, escapeHtml, noKeys } from './game.js';
 import { WEAPONS } from './weapons.js';
 import { VEH } from './vehicles.js';
 import { carSpec, bikeSpec, piClass } from './tuning.js';
@@ -98,7 +98,7 @@ export class UI {
   toast(text, ms = 3200) {
     const d = document.createElement('div');
     d.className = 'toast';
-    d.textContent = text;
+    d.textContent = noKeys(text);
     this.el.toasts.appendChild(d);
     while (this.el.toasts.children.length > 4) this.el.toasts.firstChild.remove();
     setTimeout(() => d.classList.add('out'), ms);
@@ -240,7 +240,7 @@ export class UI {
         <label><span>Frame rate limit</span><span class="seg" data-seg="fpsCap">${[30, 60].map((v) => `<button data-v="${v}" class="${s.fpsCap === v ? 'on' : ''}">${v}</button>`).join('')}</span></label>
         ${tog('showFps', 'Show frame rate')}
         <h3>Sound</h3>${rng('volume', 'Effects', 0, 1, 0.05)}${rng('music', 'Radio', 0, 1, 0.05)}${tog('voices', 'Voices', 'Dialogue is read aloud')}
-        <h3>Controls</h3>${rng('sens', 'Look speed', 0.3, 2.5, 0.1)}${tog('invertY', 'Invert up and down')}${tog('aimAssist', 'Aim assist', 'Always on with touch')}${tog('flightAssist', 'Flight assist', 'Planes level off by themselves')}
+        <h3>Controls</h3>${rng('sens', 'Look speed', 0.3, 2.5, 0.1)}${tog('invertY', 'Invert up and down')}${tog('aimAssist', 'Aim assist', 'Always on with touch')}${tog('flightAssist', 'Flight assist', 'Planes level off by themselves')}${G.isTouch ? rng('tsize', 'Button size', 0.8, 1.35, 0.05) + tog('pedals', 'Gas and brake pedals', 'Off: the stick does the driving') : ''}
       </div></section>
       <section data-p="controls" class="${tab === 'controls' ? 'on' : ''}">${this.helpHtml()}</section></div></div>`;
     this.dialog(html, (root) => {
@@ -251,6 +251,7 @@ export class UI {
         G.save.dirty();
         if (k === 'volume' || k === 'music') G.audio.setVolume();
         if (k === 'sens') G.input.sens = s.sens;
+        if (k === 'tsize' || k === 'pedals') G.input.touch.fit();
         if (k === 'voices' && !s.voices && G.voice) G.voice.stop();
       }));
       root.querySelectorAll('[data-seg] button').forEach((b) => b.addEventListener('click', (e) => { e.preventDefault(); s.fpsCap = +b.dataset.v; G.save.dirty(); b.parentNode.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b)); }));
@@ -272,7 +273,7 @@ export class UI {
       <b>Tab</b> or <b>P</b> phone, <b>M</b> map, <b>H</b> horn or siren, <b>V</b> camera, <b>C</b> look back, <b>Esc</b> pause</p>
       <h3>Bikes</h3><p><b>Shift</b> wheelie (lean back), <b>Space</b> stoppie (lean forward)</p>
       <h3>Planes</h3><p><b>W</b> and <b>S</b> throttle, <b>A</b> and <b>D</b> bank, <b>Shift</b> pull up, <b>Space</b> dive or brake, <b>G</b> landing gear</p></div>
-      <div><h3>Touch</h3><p>Left thumb moves, right thumb looks. Buttons show up when they are useful. Tap the toolbar to switch weapons, the small map for the big one, and the phone in the corner to pull it out.</p>
+      <div><h3>Touch</h3><p>Your left thumb moves, your right thumb looks. Tap <b>Run</b> (») once to keep running until you stop. Buttons for doors, cars and weapons show up when they are useful. In a car the stick steers and the pedals are on the right; in a plane, pull the stick down to climb. The round buttons at the top are your phone, headwear, camera and menu. Tap the toolbar to switch weapons and the small map for the big one. Button size and pedals are in Settings.</p>
       <h3>Gamepad</h3><p>Sticks move and look, <b>RT</b> fire or gas, <b>LT</b> aim, <b>A</b> jump, <b>Y</b> get in, <b>X</b> use, <b>LB</b> and <b>RB</b> weapons (lean on bikes), <b>Start</b> phone, <b>Back</b> map</p>
       <h3>Making money</h3><p>Aim at a cashier to rob a store. Banks have vaults: buy a drill on Zamazama. Wheelies and stoppies pay by the second. Jobs are on your phone, and races start at the flag pins on the map.</p></div></div>`;
   }
@@ -350,7 +351,7 @@ export class UI {
     }
     // prompt (interactions + vehicles)
     let ptxt = null, key = 'E';
-    if (G.places.prompt) { ptxt = G.places.prompt.text; if (G.isTouch) ptxt = ptxt.replace(/Hold E\b/g, 'Hold').replace(/\(E\)/g, ''); }
+    if (G.places.prompt) { ptxt = noKeys(G.places.prompt.text); }
     else if (!c.vehicle && P.nearVehicle && P.state === 'alive') { const v = P.nearVehicle; ptxt = (v.driver ? 'Steal ' : 'Enter ') + v.def.name; key = 'F'; }
     if (ptxt !== this._ptxt || key !== this._pkey) {
       this._ptxt = ptxt; this._pkey = key;
@@ -386,7 +387,7 @@ export class UI {
     const dr = !!(G.bases && G.bases.drone); // flying a drone: the plane buttons climb/sink, the car button lands
     const rv = G.ride && G.ride.active ? G.ride.vehicle() : null; // riding along in a friend's car
     const vgun = !dr && !!(v || rv) && !!P.driveByGun(v || rv); // drive-by buttons
-    G.input.setContext({ hold: holdP, veh: !!v || dr, bike: !!(v && (v.kind === 'bike' || v.def.hop || v.kind === 'plane' || v.def.fly)) || dr, plane: !!(v && v.kind === 'plane') || dr, fly: !!(v && v.def.fly), gun: P.isGun() && !v && !dr && !rv, vgun, pass: !!rv, near: !v && !rv && !!P.nearVehicle, use: !!(pr && pr.fn) || holdP || P.equipped === 'drill', foot: !v && !dr && !rv });
+G.input.touch.update({ v, drone: dr, pass: !!rv, lim: !!P.limited, swim: !!c.swimming, gun: P.isGun(), vgun, near: !v && !rv && !!P.nearVehicle, use: !!(pr && pr.fn) || P.equipped === 'drill', hold: holdP, police: !!(v && v.police) });
     this.updateSpeech(dt);
   }
 

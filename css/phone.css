@@ -211,8 +211,11 @@ body.vcall #minimap-wrap, body.vcall #skyrow { visibility: hidden; }
   #phone { width: min(334px, calc(100vw - 24px)); height: min(676px, calc(100vh - 20px)); left: calc(12px + var(--sal)); bottom: calc(10px + var(--sab)); transform: translateY(calc(38% - 20px)) scale(0.38) rotate(2deg); }
   #phone.open { transform: none; } #phone.ring:not(.open) { transform: translateY(calc(38% - 52px)) scale(0.38) rotate(-2deg); }
 }
+/* phones and tablets: put away it is gone (the button at the top right brings it out), and it peeks up when it rings */
+body.touch #phone:not(.open) { transform: translateY(105%) scale(0.52); } body.touch #phone.ring:not(.open) { transform: translateY(calc(38% - 60px)) scale(0.38) rotate(-2deg); }
+@media (min-width: 700px) and (min-height: 700px) { body.touch #phone { width: 372px; height: min(780px, calc(100vh - 40px)); } }
 /* upright phones: the phone takes the middle of the screen */
-@media (max-width: 560px) and (orientation: portrait) { #phone.open { left: 50%; margin-left: calc(min(334px, 100vw - 24px) / -2); } }
+@media (max-width: 560px) and (orientation: portrait) { #phone { width: min(372px, calc(100vw - 20px)); height: min(720px, calc(100vh - 130px - var(--sat) - var(--sab))); } #phone.open { left: 50%; margin-left: calc(min(372px, 100vw - 20px) / -2); } }
 /* shorter than the home screen needs: everything on it tightens up */
 @media (max-height: 745px) { #phone .wg { height: 112px; padding: 11px 13px; } #phone .apps { gap: 9px 0; } #phone .app .ai { width: 52px; height: 52px; } #phone .hw { margin-bottom: 11px; } #phone .dock { padding: 9px 0; margin-top: 8px; } #phone .wx-n b { font-size: 36px; } }
 @media (max-height: 660px) { #phone .app-home .body { overflow: hidden; } #phone .hwrap { display: block; flex: 1; min-height: 0; overflow-y: auto; margin: 0 -16px; padding: 0 16px 14px; -webkit-mask: linear-gradient(#000 calc(100% - 16px), transparent); mask: linear-gradient(#000 calc(100% - 16px), transparent); } #phone .app-home .dock { margin-top: 2px; flex: none; } }

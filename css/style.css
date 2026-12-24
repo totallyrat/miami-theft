@@ -151,11 +151,6 @@ body.godmode #hud::after { content: '🛡️ GOD'; position: absolute; left: 50%
 
 /* ---------- the pre-heist lobby (online crews) */
 body.inlobby #hud, body.inlobby #phone, body.inlobby #touch { visibility: hidden; }
-/* touch: hold-to-use prompts (vault consoles, loot, vents, locks) turn the Use button into a big HOLD button */
-#touch.ctx-hold .tbtn[data-act=use] { display: grid; width: 92px; height: 92px; right: 140px; bottom: 80px; background: var(--dusk); box-shadow: inset 0 0 0 3px #fff; }
-#touch.ctx-hold .tbtn[data-act=use] .ico { display: none; }
-#touch.ctx-hold .tbtn[data-act=use]::after { content: 'Hold'; font-family: var(--head); font-size: 22px; font-weight: 600; color: #fff; }
-#touch.ctx-hold .tbtn[data-act=use].on { filter: brightness(1.35); }
 
 /* ---------------------------------------------------------------- base lift: whose base (riding along with a friend) */
 #liftpick { position: fixed; right: calc(14px + var(--sar, 0px)); top: 50%; transform: translateY(-50%); z-index: 9; background: var(--panel); border: 1px solid var(--line); border-left: 3px solid #ff8a00; padding: 10px 12px; min-width: 180px; backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); }

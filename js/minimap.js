@@ -506,7 +506,7 @@ export class Minimap {
     const cv = this.fcv = f.querySelector('canvas'); this.fctx = cv.getContext('2d');
     this.side = f.querySelector('.mp-side'); this.list = f.querySelector('.mp-list'); this.card = f.querySelector('.mp-card'); this.search = f.querySelector('.mp-search');
     this.hub = new Hub(this);
-    this.sideOpen = innerWidth >= WIDE;
+    this.sideOpen = innerWidth >= WIDE && innerHeight >= 500; // on a phone the map comes first
     f.classList.toggle('folded', !this.sideOpen);
     const btn = (sel, fn) => f.querySelector(sel).addEventListener('click', fn);
     btn('.close', () => this.closeFull());

@@ -10,7 +10,7 @@
 // Crews: solo (quickest to set up), a bot crew (several line-ups; you pick everyone up first) or your
 // online friends (everyone in the session can join, nobody gets a fixed role).
 import * as THREE from './three.js';
-import { G, bus, dist, clamp, rand, pick, angDiff, fmtMoney, escapeHtml } from './game.js';
+import { G, bus, dist, clamp, rand, pick, angDiff, fmtMoney, escapeHtml, noKeys } from './game.js';
 import { Character } from './characters.js';
 import { GeoBuilder, F } from './models.js';
 import { MAT } from './render.js';
@@ -1260,7 +1260,7 @@ export class Heists {
     this.hud.style.display = 'block';
     const sus = !J.loud && this.isHeist(J) && this.level && this.level !== 'P1';
     this.hud.innerHTML = `<div class="hh-t">🦹 ${escapeHtml(JOBS[J.kind])}${this.isHeist(J) ? ` · ${J.loud || J.exposed ? 'Loud' : 'Stealthy'}` : ''}${this.level ? ` · ${this.level}` : ''}</div>
-      <div class="hh-o">${escapeHtml(o.t)}</div>
+      <div class="hh-o">${escapeHtml(noKeys(o.t))}</div>
       ${J.vault === 'open' ? `<div class="hh-v${J.vaultT < 30 ? ' hot' : ''}">VAULT ${fmtT(J.vaultT)}</div>` : ''}
       ${this.isHeist(J) && (J.bag || J.vault === 'open') ? `<div class="hh-b">💰 ${fmtMoney(J.bag)}${J.bots.length ? ` · crew ${fmtMoney(J.bots.reduce((a, b) => a + b.bag, 0))}` : ''}</div>` : ''}
       ${J.kind === 'spree' && J.stage === 'rob' ? `<div class="hh-b">⏱ ${fmtT(SPREE_TIME - (J.spreeT || 0))}</div>` : ''}

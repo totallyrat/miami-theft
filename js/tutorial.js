@@ -8,6 +8,7 @@ import { VEH } from './vehicles.js';
 const key = (...k) => `<span class="keys">${k.map((x) => `<kbd>${x}</kbd>`).join('')}</span>`;
 const SHOP = 'sunny', HOME = 'mango';
 
+const PHONE = () => (G.isTouch ? '.qbar [data-q=phone]' : '#phone');
 export class Tutorial {
   constructor(scene) {
     this.i = -1; this.t = 0; this.hints = [];
@@ -16,10 +17,10 @@ export class Tutorial {
     this.steps = [
       { id: 'move', text: () => (G.isTouch ? 'Walk around: your left thumb moves, your right thumb looks' : 'Walk around. Click the game once to look with your mouse'), foot: () => (G.isTouch ? '' : key('W', 'A', 'S', 'D')),
         start: () => { const c = G.player.char; this.from = [c.x, c.z]; }, done: () => { const c = G.player.char; return dist(c.x, c.z, this.from[0], this.from[1]) > 7; } },
-      { id: 'phone', text: () => (G.isTouch ? 'Tap the phone in the corner to pull it out' : 'Take out your phone'), foot: () => (G.isTouch ? '' : key('Tab')), hint: () => ['#phone'],
+      { id: 'phone', text: () => (G.isTouch ? 'Tap the phone button at the top right' : 'Take out your phone'), foot: () => (G.isTouch ? '' : key('Tab')), hint: () => [PHONE()],
         done: () => G.phone.open || this.carOut() },
       { id: 'order', text: () => (!G.phone.open ? 'Open your phone again and get your car delivered' : G.phone.app === 'zcar' ? `Pick the ${this.carName()}. A drone brings it for $100` : 'Open ZZ Car: it brings your cars to you'),
-        hint: () => (!G.phone.open ? ['#phone'] : G.phone.app === 'zcar' ? [`#phone [data-a=deliver][data-v="${this.car().id}"]`] : ['#phone [data-a=app][data-v=zcar]']),
+        hint: () => (!G.phone.open ? [PHONE()] : G.phone.app === 'zcar' ? [`#phone [data-a=deliver][data-v="${this.car().id}"]`] : ['#phone [data-a=app][data-v=zcar]']),
         start: () => { if (G.save.data.money < 100) G.save.addMoney(100 - G.save.data.money); }, done: () => this.carOut() || this.driving() },
       { id: 'car', text: () => { const v = this.carV(); return !v || v.carried ? `Your ${this.carName()} is on its way. Look up` : `Get in your ${this.carName()}`; }, foot: () => { const v = this.carV(); return v && !v.carried && !G.isTouch ? key('F') : ''; }, hint: () => ['.tbtn[data-act=enter]'],
         at: () => { const v = this.carV(); return v && !v.carried ? { x: v.x, z: v.z, r: 2.6 } : null; }, start: () => { if (G.phone.open) G.phone.toggle(false); }, done: () => this.driving(), back: () => (!this.carOut() && !this.driving() ? 'order' : null) },

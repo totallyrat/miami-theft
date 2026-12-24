@@ -1,5 +1,7 @@
 // Shared game state + small helpers. Every system hangs itself on G so modules
 // can talk to each other without circular-import headaches.
+// on a touch screen there are no keys: "Hold E: pick the lock" becomes "Hold: pick the lock", "Ride with Lena (F)" loses its F
+export const noKeys = (t) => (G.isTouch ? String(t).replace(/\b([Hh])old E\b/g, '$1old').replace(/ ?\([EFGB]\)/g, '') : t);
 export const G = {
   t: 0,            // seconds since start
   dt: 0,

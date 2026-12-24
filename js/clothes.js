@@ -33,7 +33,7 @@ export function openClothes(s) {
     const sw = (list, key) => `<div class="cl-sw">${list.map((c, i) => `<button data-s="${key}:${i}" class="${same(look[key], c) ? 'on' : ''}" style="background:${css(c)}" aria-label="${key} ${i + 1}"></button>`).join('')}</div>`;
     const plain = ['male', 'female'].includes(look.model);
     return `<h2>${escapeHtml(s ? s.name : 'Wardrobe')}</h2><div class="cl-tabs"><button data-t="hats" class="${tab === 'hats' ? 'on' : ''}">Headwear</button><button data-t="fit" class="${tab === 'fit' ? 'on' : ''}">Outfit</button><span>${fmtMoney(money)}</span></div>
-      ${tab === 'hats' ? `<div class="cl-g">${hats}</div><p class="muted">Put it on or take it off with <b>B</b> or the toolbar. If the cops can't see you do it, they'll be looking for somebody else.</p>`
+      ${tab === 'hats' ? `<div class="cl-g">${hats}</div><p class="muted">Put it on or take it off with ${G.isTouch ? 'the cap button at the top right' : '<b>B</b>'} or the toolbar. If the cops can't see you do it, they'll be looking for somebody else.</p>`
         : `${plain ? '' : `<p class="muted">These colors go best with the Dude and Chica looks.</p>`}<h3>Shirt, ${s ? '$80' : 'free at home'}</h3>${sw(SHIRTS, 'shirt')}<h3>Trousers, ${s ? '$80' : 'free at home'}</h3>${sw(PANTS, 'pants')}${s ? '' : `<h3>Who you are</h3><div class="chips">${LOOKS.map((l) => (!l.rep || (d.gangStory || 0) >= l.rep ? `<button class="${look.model === l.model ? 'on' : ''}" data-m="${l.model}">${l.name}</button>` : `<button disabled>${l.name}, locked</button>`)).join('')}</div>`}`}`;
   };
   G.ui.dialog(`<div class="cl">${draw()}</div>`, (root) => {

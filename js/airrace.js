@@ -269,7 +269,7 @@ export class AirRaces {
     }).join('');
     G.ui.dialog(`<h2>✈️ Plane Races</h2><p class="muted">You and 4 pilots line up on runway 09/27 in identical Corkscrew 300 stunt planes. Take off and fly through every ring in order: the next one glows yellow, the finish is green. Hit something with a wing and it's gone.</p>
       ${why ? `<p class="ar-why">⚠ ${escapeHtml(why)}</p>` : ''}<div class="ar-list">${rows}</div>
-      <p class="muted">W/S throttle · A/D bank · Shift pull up · Space push down · G landing gear (tuck it up after take-off: less drag)</p>`, (root) => {
+      <p class="muted">${G.isTouch ? 'Pull the stick down to climb, push it up to dive. Tuck the landing gear up after take-off: less drag' : 'W/S throttle · A/D bank · Shift pull up · Space push down · G landing gear (tuck it up after take-off: less drag)'}</p>`, (root) => {
       root.querySelectorAll('.ar-go').forEach((b) => b.addEventListener('click', () => { G.ui.closeDialog ? G.ui.closeDialog() : null; this.start(COURSES.find((c) => c.id === b.dataset.c)); }));
     }, true);
   }

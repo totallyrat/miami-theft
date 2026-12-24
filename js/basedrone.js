@@ -35,7 +35,7 @@ export class BaseDrone {
     this.hud = document.createElement('div'); this.hud.id = 'dronehud';
     document.getElementById('hud').appendChild(this.hud);
     G.ui.fade();
-    G.ui.toast(G.input.touchUI ? '🛸 Stick to fly · PULL UP / DIVE for height · 🚗 to land' : '🛸 WASD fly · Shift climb · Space sink · mouse to turn · F to land', 5000);
+    G.ui.toast(G.isTouch ? 'The stick flies, Up and Down change your height, and the door button lands' : '🛸 WASD fly · Shift climb · Space sink · mouse to turn · F to land', 5000);
     bus.emit('sound', 'elevator');
   }
   get alt() { return this.y - Math.max(0, G.map.groundY(this.x, this.z)); }
@@ -70,7 +70,7 @@ export class BaseDrone {
     this.battery -= dt;
     const pct = Math.max(0, Math.round(this.battery / BATTERY * 100));
     const home = Math.hypot(this.x - this.B.x, this.z - this.B.z);
-    this.hud.innerHTML = `<b>DRONE</b><span>🔋 ${pct}%</span><span>ALT ${Math.round(this.alt)} m</span><span>${(home / 1000).toFixed(2)} km from base</span><small>${G.input.touchUI ? '🚗' : 'F'}: back to the console</small>`;
+    this.hud.innerHTML = `<b>DRONE</b><span>🔋 ${pct}%</span><span>ALT ${Math.round(this.alt)} m</span><span>${(home / 1000).toFixed(2)} km from base</span><small>${G.isTouch ? 'Door button' : 'F'}: back to the console</small>`;
     this.hud.classList.toggle('low', pct < 20);
     if (this.battery <= 0) { G.ui.toast('🔋 Drone battery flat'); this.end(); return; }
     if (input.pressed.enter && this.t > 1) this.end();

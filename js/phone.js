@@ -384,7 +384,7 @@ export class Phone {
     s[k] = inp.type === 'checkbox' ? inp.checked : inp.type === 'range' ? +inp.value : k === 'fpsCap' ? +inp.value : inp.value;
     G.save.dirty();
     if (k === 'volume' || k === 'music') G.audio.setVolume();
-    if (k === 'sens') G.input.sens = s.sens;
+    if (k === 'sens') G.input.sens = s.sens; if (k === 'tsize' || k === 'pedals') G.input.touch.fit();
   }
 
   onClick(e) {

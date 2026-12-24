@@ -509,7 +509,7 @@ export class Airport {
     this.hangarPlanes = {};
     bus.on('hangarBought', (id) => { this.spawnHangarPlane(id); G.ui.toast('🛩️ ' + (A.hangars.find((h) => h.id === id) || {}).name + ' is yours — the airfield gates open for you'); });
     bus.on('enterVehicle', (v) => {
-      if (v && v.kind === 'plane') G.ui.toast(G.input && G.input.touchUI ? '✈️ Joystick: throttle + bank · PULL UP / DIVE buttons (DIVE also brakes)' : '✈️ W/S throttle · A/D bank · Shift pull up · Space push down / brake', 6000);
+      if (v && v.kind === 'plane') G.ui.toast(G.isTouch ? 'Power on the right. Pull the stick down to climb, push it up to dive, left and right to bank' : '✈️ W/S throttle · A/D bank · Shift pull up · Space push down / brake', 6000);
     });
     for (const id of this.owned()) this.spawnHangarPlane(id);
   }

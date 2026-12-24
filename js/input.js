@@ -1,6 +1,6 @@
 // Unified input: keyboard + mouse, touch (floating joystick + buttons), gamepad.
 import { G, clamp } from './game.js';
-import { ico } from './icons.js';
+import { Touch } from './touch.js';
 
 const KEYMAP = {
   KeyW: 'up', ArrowUp: 'up', KeyS: 'down', ArrowDown: 'down', KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right',
@@ -18,17 +18,15 @@ export class Input {
     this.look = { x: 0, y: 0 };
     this.fire = false; this.aim = false; this.firePressed = false;
     this.slot = -1;       // inventory slot pressed this frame
-    this.touchUI = false;
     this.locked = false;
     this.blockKeys = false; // when typing in phone chat
     this.wheelie = false; this.stoppie = false;
     this.joy = { id: null, ox: 0, oy: 0, x: 0, y: 0 };
     this.lookTouch = null;
-    this.ctx = {};
     this.sens = 1;
     this.bindKeyboard();
     this.bindMouse();
-    this.bindTouch();
+    this.touch = new Touch(this);
   }
 
   bindKeyboard() {
@@ -43,7 +41,7 @@ export class Input {
       }
     });
     addEventListener('keyup', (e) => { const a = KEYMAP[e.code]; if (a) this.held[a] = false; });
-    addEventListener('blur', () => { this.held = {}; this.fire = false; this.aim = false; });
+    addEventListener('blur', () => { this.held = {}; this.fire = false; this.aim = false; this.touch.drop(); });
   }
   press(a) { this.pressed[a] = true; }
 
@@ -65,93 +63,16 @@ export class Input {
   }
   unlock() { if (document.exitPointerLock && this.locked) document.exitPointerLock(); }
 
-  // ------------------------------------------------------------ touch
-  bindTouch() {
-    const root = document.getElementById('touch');
-    this.touchRoot = root;
-    const enable = () => {
-      if (!G.isTouch) { G.isTouch = true; document.body.classList.add('touch'); }
-    };
-    addEventListener('touchstart', enable, { passive: true, capture: true });
-    if ('ontouchstart' in window && navigator.maxTouchPoints > 0) enable();
-    const zone = document.getElementById('touchzone');
-    const stick = document.getElementById('stick'), knob = document.getElementById('knob');
-    root.querySelectorAll('[data-ico]').forEach((e) => e.insertAdjacentHTML('afterbegin', ico(e.dataset.ico)));
-    const btns = root.querySelectorAll('[data-act]');
-    const W = () => window.innerWidth;
-    zone.addEventListener('touchstart', (e) => {
-      for (const t of e.changedTouches) {
-        if (t.clientX < W() * 0.42 && this.joy.id === null) {
-          this.joy.id = t.identifier; this.joy.ox = t.clientX; this.joy.oy = t.clientY; this.joy.x = 0; this.joy.y = 0;
-          stick.classList.remove('rest'); stick.style.left = t.clientX + 'px'; stick.style.top = t.clientY + 'px';
-          knob.style.transform = 'translate(-50%,-50%)';
-        } else if (!this.lookTouch) {
-          this.lookTouch = { id: t.identifier, x: t.clientX, y: t.clientY };
-        }
-      }
-      e.preventDefault();
-    }, { passive: false });
-    const move = (e) => {
-      for (const t of e.changedTouches) {
-        if (t.identifier === this.joy.id) {
-          let dx = t.clientX - this.joy.ox, dy = t.clientY - this.joy.oy;
-          const R = 55, l = Math.hypot(dx, dy);
-          if (l > R) { dx *= R / l; dy *= R / l; }
-          this.joy.x = dx / R; this.joy.y = -dy / R;
-          knob.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
-        } else if (this.lookTouch && t.identifier === this.lookTouch.id) {
-          this.look.x += (t.clientX - this.lookTouch.x) * 0.0055 * this.sens;
-          this.look.y += (t.clientY - this.lookTouch.y) * 0.0045 * this.sens;
-          this.lookTouch.x = t.clientX; this.lookTouch.y = t.clientY;
-        }
-      }
-    };
-    const end = (e) => {
-      for (const t of e.changedTouches) {
-        if (t.identifier === this.joy.id) { this.joy.id = null; this.joy.x = this.joy.y = 0; stick.classList.add('rest'); knob.style.transform = ''; }
-        if (this.lookTouch && t.identifier === this.lookTouch.id) this.lookTouch = null;
-      }
-    };
-    addEventListener('touchmove', move, { passive: true });
-    addEventListener('touchend', end); addEventListener('touchcancel', end);
-    // buttons (some also act as a look-drag while held, like the fire button)
-    btns.forEach((b) => {
-      const act = b.dataset.act;
-      b.addEventListener('touchstart', (e) => {
-        e.preventDefault(); e.stopPropagation();
-        b.classList.add('on');
-        const t = e.changedTouches[0];
-        if (act === 'fire') { this.fire = true; this.firePressed = true; if (!this.lookTouch) this.lookTouch = { id: t.identifier, x: t.clientX, y: t.clientY }; }
-        else if (act === 'aim') { this.aimToggle = !this.aimToggle; b.classList.toggle('lit', this.aimToggle); }
-        else if (act === 'wheelie') this.wheelie = true;
-        else if (act === 'stoppie') this.stoppie = true;
-        else { this.held[act] = true; this.press(act); }
-      }, { passive: false });
-      const up = (e) => {
-        b.classList.remove('on');
-        if (act === 'fire') this.fire = false;
-        else if (act === 'wheelie') this.wheelie = false;
-        else if (act === 'stoppie') this.stoppie = false;
-        else if (act !== 'aim') this.held[act] = false;
-      };
-      b.addEventListener('touchend', up); b.addEventListener('touchcancel', up);
-    });
-  }
-
-  // contextual touch buttons
-  setContext(ctx) {
-    const c = this.ctx;
-    for (const k in ctx) {
-      if (c[k] !== ctx[k]) { c[k] = ctx[k]; this.touchRoot.classList.toggle('ctx-' + k, !!ctx[k]); }
-    }
-  }
-
   // ------------------------------------------------------------ per-frame
   update(dt) {
     let mx = 0, my = 0;
     if (this.held.left) mx -= 1; if (this.held.right) mx += 1;
     if (this.held.up) my += 1; if (this.held.down) my -= 1;
-    if (this.joy.id !== null) { mx += this.joy.x; my += this.joy.y; }
+    // touch: with pedals on the screen the stick only steers; in a plane it is the flight stick (pull it down to climb)
+    const T = this.touch;
+    this.pitch = 0;
+    if (this.joy.id !== null) { mx += this.joy.x; if (!T.pedals) my += this.joy.y; else if (T.fly) this.pitch = -this.joy.y; }
+    if (T.pedals) my += (T.gas ? 1 : 0) - (T.brake ? 1 : 0);
     // gamepad
     const pads = navigator.getGamepads ? navigator.getGamepads() : [];
     const gp = pads && (pads[0] || pads[1]);
@@ -174,7 +95,8 @@ export class Input {
       this.gpPrev = gp.buttons.map((b) => b.pressed);
     }
     const l = Math.hypot(mx, my);
-    if (l > 1) { mx /= l; my /= l; }
+    if (T.pedals) { mx = clamp(mx, -1, 1); my = clamp(my, -1, 1); } // full gas and full lock at the same time
+    else if (l > 1) { mx /= l; my /= l; }
     this.move.x = mx; this.move.y = my;
     this.fireHeld = this.fire || this.gpFire;
     this.aimHeld = this.aim || this.gpAim || !!this.aimToggle;

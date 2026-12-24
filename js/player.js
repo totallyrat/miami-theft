@@ -345,7 +345,7 @@ export class Player {
     const c = this.char, v = c.vehicle;
     if (!v) return;
     v.driver = null; c.vehicle = null;
-    v.ctrl.throttle = 0; v.ctrl.steer = 0; v.ctrl.handbrake = true; v.ctrl.wheelie = false; v.ctrl.stoppie = false;
+    v.ctrl.throttle = 0; v.ctrl.steer = 0; v.ctrl.handbrake = true; v.ctrl.wheelie = false; v.ctrl.stoppie = false; v.ctrl.pitch = 0;
     v.siren = false;
     if (v.kind === 'bike' && v.fallen <= 0) v.roll = 0;
     const seat = { x: c.x, y: c.y, z: c.z, yaw: c.yaw, pitch: c.pose.rootPitch, roll: c.pose.rootRoll };
@@ -488,7 +488,7 @@ export class Player {
     const c = this.char, v = c.vehicle;
     if (!v) return;
     v.driver = null; c.vehicle = null;
-    v.ctrl.throttle = 0; v.ctrl.steer = 0; v.ctrl.handbrake = true; v.ctrl.wheelie = false; v.ctrl.stoppie = false;
+    v.ctrl.throttle = 0; v.ctrl.steer = 0; v.ctrl.handbrake = true; v.ctrl.wheelie = false; v.ctrl.stoppie = false; v.ctrl.pitch = 0;
     v.siren = false;
     c.hidden = false;
     this.endDriveBy();
@@ -523,6 +523,7 @@ export class Player {
     v.ctrl.handbrake = v.kind !== 'bike' && !!input.held.jump;
     v.ctrl.wheelie = (v.kind === 'bike' || v.kind === 'plane' || !!v.def.hop || !!v.def.fly) && input.wheelieHeld;
     v.ctrl.stoppie = (v.kind === 'bike' || v.kind === 'plane' || !!v.def.hop || !!v.def.fly) && input.stoppieHeld;
+    v.ctrl.pitch = v.kind === 'plane' ? input.pitch || 0 : 0; // the touch flight stick
     if (input.pressed.horn) { v.horn = 0.4; bus.emit('horn', v); }
     if (input.pressed.gear && v.kind === 'plane') v.toggleGear();
     if (v.police && input.pressed.horn) v.siren = !v.siren;

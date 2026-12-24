@@ -56,7 +56,7 @@ export function updatePlane(v, dt) {
   if (pilot) v.thr = clamp(pilot.thr, 0, 1);
   else if (drv && !v.broken) v.thr = clamp(v.thr + thrIn * dt * 0.5, 0, 1);
   else v.thr = Math.max(0, v.thr - dt * 0.6);
-  const pitchIn = pilot ? pilot.pitch : drv ? (c.wheelie ? 1 : 0) - (c.stoppie ? 1 : 0) : 0;
+  const pitchIn = pilot ? pilot.pitch : drv ? clamp((c.wheelie ? 1 : 0) - (c.stoppie ? 1 : 0) + (c.pitch || 0), -1, 1) : 0;
   const rollIn = pilot ? pilot.roll : drv ? c.steer : 0;
   const yawIn = pilot ? (pilot.yaw || 0) : drv ? c.steer * 0.35 : 0;
   const braking = pilot ? !!pilot.brake : drv && (c.stoppie || c.throttle < 0) && v.thr < 0.05;
