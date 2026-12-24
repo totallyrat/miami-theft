@@ -56,7 +56,7 @@ const overlap = (o, at, d, m) => { const [ax, az] = reach(o.yaw, o.def), [bx, bz
 
 export class Marina {
   constructor(scene) {
-    this.scene = scene; this.tick = 0; this.here = null; this.folk = []; this.keepers = new Map(); this.boats = new Map(); this.coming = null; this.photos = {};
+    this.scene = scene; this.tick = 0; this.here = null; this.folk = []; this.keepers = new Map(); this.boats = new Map(); this.coming = null;
     this.built = G.city.marinaBuilt || {};
     // the city's stalls join the map's shops: the list the prompts go through
     this.shops = MARINAS.flatMap((Q) => (this.built[Q.id] ? this.built[Q.id].stalls : []).map((s) => Object.assign({ Q }, s)));

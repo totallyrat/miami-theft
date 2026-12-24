@@ -1242,7 +1242,7 @@ export class BunkerRaid {
   updateHud() {
     const r = this.run, M = G.missions, a = M.active;
     if (!r || !a || a.def !== r.def) { this.hud.style.display = 'none'; return; }
-    this.hud.style.display = 'block';
+    this.hud.style.display = '';
     const sus = !r.alarm && r.sus > 0.01;
     const zone = { pen: 'Sub pen', hall: 'Hallway', ante: 'Vault antechamber', vault: 'The vault' }[this.zone()] || '';
     this.hud.innerHTML = `<div class="hh-t">🗼 Bunker Raid · ${r.alarm ? 'Loud' : 'Stealthy'}${zone ? ` · ${zone}` : ''}${r.online ? ` · 👥 ${r.mates.length + 1}` : ''}</div>
