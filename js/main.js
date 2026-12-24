@@ -81,6 +81,7 @@ import { Sea } from './sea.js';
 import { Estates } from './estateraid.js';
 import { Decks } from './decks.js';
 import { KeysLife } from './keyslife.js';
+import { WildLife } from './backcountry.js';
 import { Marina } from './marina.js';
 import './yachts.js';
 import { Loot } from './loot.js';
@@ -209,6 +210,7 @@ async function boot() {
   G.skyride = new SkyRide();             // Captain Ruiz's helicopter: ride in the back
   G.ryder = new Ryder();                 // the Ryder app: a car to wherever you're going
   G.sea = new Sea(R.scene);              // the Keys: Reel Deal (fishing), Doubloon Dive (wrecks)
+  G.wildLife = new WildLife(R.scene);     // the Everglades and South Dade: people, cows, gators, flamingos, sawgrass
   G.keysLife = new KeysLife(R.scene);     // the Keys: people, the lighthouse, deer and roosters
   G.marina = new Marina(R.scene);         // the piers: shops, moored boats, Solana Yachts, boat calling
   G.decks = new Decks();                  // walking about on boats
@@ -452,7 +454,7 @@ function frame(now) {
     G.aitakedown.update(dt);
     G.port.update(dt);
     G.marina.update(dt);
-    G.keysLife.update(dt);
+    G.keysLife.update(dt); G.wildLife.update(dt);
     G.sea.update(dt);
     G.estates.update(dt);
     G.loot.update(dt);

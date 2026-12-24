@@ -36,7 +36,7 @@ const SUBS = {
   apartments: ['property', 'Apartments', '🏠'], offices: ['property', 'Offices', '💼'], towers: ['property', 'Landmark towers', '🗼'], gyms: ['property', 'Gyms', '💪'],
   warehouse: ['property', 'Warehouses', '📦'], bases: ['property', 'Bases', '⛁'], hangars: ['property', 'Hangars', '🛩'],
   hospital: ['city', 'Hospital', '✚', '#e03131'], police: ['city', 'Police', '👮', '#1c3fa8'], metro: ['city', 'Metrorail', '🚇', '#ff8a2a'], airport: ['city', 'Airport', '✈'],
-  ports: ['city', 'Ports', '⚓'], govtower: ['city', 'Government Tower', '🏛'], other: ['city', 'Other', '•'],
+  sights: ['city', 'Out of town', '🌴', '#4f8a3a'], ports: ['city', 'Ports', '⚓'], govtower: ['city', 'Government Tower', '🏛'], other: ['city', 'Other', '•'],
   races: ['story', 'Races', '🏁', '#111'],
   mansions: ['property', 'Mansions', '🏝', '#c0568c'], piers: ['keys', 'Piers & yachts', '⛵', '#0f9fb0'],
   keyshops: ['keys', 'Keys shops', '🎣', '#0f9fb0'], airfields: ['keys', 'Airfields', '🛫', '#2a6fe0'], fishspots: ['keys', 'Your fishing spots', '🐟', '#1c8fd6'], wrecks: ['keys', 'Wrecks (tips)', '⚓', '#8a6a2a'],
@@ -182,6 +182,7 @@ export class Minimap {
     for (const h of AIRPORT.hangars) add({ key: h.id, sub: 'hangars', name: 'MIA ' + h.name, x: h.x, z: h.z, gx: h.x, gz: h.z + h.d / 2 + 6 });
     { const t = AIRPORT.terminal; add({ key: 'mia', sub: 'airport', name: 'Miami International (MIA)', x: (t.x0 + t.x1) / 2, z: (t.z0 + t.z1) / 2, gx: (t.x0 + t.x1) / 2, gz: t.z1 + 14 }); }
     if (m.newPort) add({ key: 'cutler', sub: 'ports', name: m.newPort.name, x: m.newPort.gate[0] + 50, z: m.newPort.gate[1], gx: m.newPort.gate[0], gz: m.newPort.gate[1] });
+    for (const p of m.backPlaces || []) add({ key: 'bk:' + p.name, sub: 'sights', name: p.name, x: p.x, z: p.z, gx: p.gx, gz: p.gz, ic: p.ic });
     add({ key: 'pom', sub: 'ports', name: 'Port of Miami', x: 420, z: 405, gx: 420, gz: 365 });
     for (const A of m.airfields || []) add({ key: 'af:' + A.id, sub: 'airfields', name: A.name, x: (A.x0 + A.x1) / 2, z: A.z, gx: (A.drive.x0 + A.drive.x1) / 2, gz: (A.drive.z0 + A.drive.z1) / 2 });
     if (G.sea) for (const sp of G.sea.shopsList()) add({ key: 'ks:' + sp.id, sub: 'keyshops', name: sp.name, x: sp.x, z: sp.z, gx: sp.door[0], gz: sp.door[1], ic: sp.ic });

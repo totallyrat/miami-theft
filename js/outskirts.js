@@ -12,13 +12,13 @@ import { F } from './models.js';
 import { airfield } from './airfields.js';
 import { WILD, HIGHWAYS, BASES, BASE_R, VOSS, PORT, HOLLOW, AIRFIELDS } from './map.js';
 import { buildKeys } from './keys.js';
+import { buildBackcountry, DRIVES } from './backcountry.js';
 import { buildVossExterior } from './vossbunker.js';
 import { buildIsland } from './island.js';
 import { buildCutler } from './docks.js';
 import { text, textPx } from './archi.js';
 
-const GRASS = [0x5c9346, 0x5f9649, 0x62984a, 0x5a9044], DIRT = 0x8a7a58, SAND = 0xe8d39c, ASPH = 0x3d3c39, BARK = 0x5a4430;
-const GREENS = [0x2f5e2a, 0x3a6b30, 0x2a4f26, 0x4a7a35];
+const ASPH = 0x3d3c39;
 // a rect with a rectangular hole cut out of it -> up to 4 rects
 function rectMinus(r, h) {
   if (h.x1 <= r.x0 || h.x0 >= r.x1 || h.z1 <= r.z0 || h.z0 >= r.z1) return [r];
@@ -33,11 +33,9 @@ const inR = (r, x, z, m = 0) => x > r.x0 - m && x < r.x1 + m && z > r.z0 - m && 
 
 export function buildOutskirts(city) {
   const m = city.map, rng = new Rng(77001);
-  const dens = city.ultra ? 1 : (city.q.palms || 0.45) > 0.6 ? 0.7 : 0.5;
   const roadRects = m.roadRects.filter((r) => r.road.highway);
   const nearRoad = (x, z, pad) => roadRects.some((r) => inR(r, x, z, pad));
   const nearBase = (x, z, r) => BASES.some((b) => Math.hypot(b.x - x, b.z - z) < r) || (x > PORT.x0 - 10 && z > PORT.z0 - 10 && z < PORT.z1 + 10) || (x > VOSS.track.x0 - 6 && x < VOSS.x1 + r * 0.4 && z > VOSS.z0 - r * 0.4 && z < VOSS.z1 + r * 0.4) || (x > VOSS.track.x0 - 6 && x < VOSS.x0 && Math.abs(z - VOSS.z) < 14);
-  const inCity = (x, z) => m.onLandRect(x, z);
   // the base compounds and the plane-lift shafts at the airstrips get their own ground
   // the Hollow's two shafts are holes in the ground too (their lids are hollow.js's)
   const HH = [HOLLOW.pad, HOLLOW.lift].map(([ox, oz, h]) => ({ x0: HOLLOW.x + ox - h, x1: HOLLOW.x + ox + h, z0: HOLLOW.z + oz - h, z1: HOLLOW.z + oz + h }));
@@ -45,57 +43,12 @@ export function buildOutskirts(city) {
   const HOLES = HH.concat(BASES.map((B) => ({ x0: B.x - BASE_R, x1: B.x + BASE_R, z0: B.z - BASE_R, z1: B.z + BASE_R })));
   const onStrip = (x, z, pad) => BASES.some((B) => B.strip && inR({ x0: B.strip.x0 - 14, x1: B.strip.x1, z0: B.strip.z0, z1: B.strip.z1 }, x, z, pad)) || AIRFIELDS.some((A) => inR({ x0: A.x0 - 40, x1: A.x1 + 40, z0: Math.min(A.z - A.w / 2 - 8, A.lot.z0), z1: Math.max(A.z + A.w / 2 + 8, A.lot.z1) }, x, z, pad));
 
-  // ---- ground: a patchwork of greens and dirt, sand along the water
+  // ---- the land itself: ground, lakes, canals, fields, woods and every place along the roads (backcountry.js)
   for (const W of WILD) {
-    for (let x = W.x0; x < W.x1; x += 100) for (let z = W.z0; z < W.z1; z += 100) {
-      const x1 = Math.min(W.x1, x + 100), z1 = Math.min(W.z1, z + 100);
-      const col = GRASS[(Math.abs(Math.floor(x / 100) * 7 + Math.floor(z / 100) * 13)) % GRASS.length];
-      // the base compounds get their own ground (with the lift shaft cut into it)
-      for (const r of HOLES.reduce((pcs, h) => pcs.flatMap((q) => rectMinus(q, h)), [{ x0: x, z0: z, x1, z1 }])) city.groundRect(r.x0, r.z0, r.x1, r.z1, 0, col);
-    }
     city.seawall(W.x0, W.z0, W.x1, W.z0, 0, -1); city.seawall(W.x1, W.z0, W.x1, W.z1, 1, 0);
     city.seawall(W.x0, W.z1, W.x1, W.z1, 0, 1); city.seawall(W.x0, W.z0, W.x0, W.z1, -1, 0);
   }
-  // beaches where the land meets open water: the far west, the south coast, the bay side of South Dade
-  const beach = (x0, z0, x1, z1) => city.groundRect(x0, z0, x1, z1, 0.02, SAND);
-  beach(-2900, -1720, -2880, 900); beach(-1740, 2180, -503, 2200); beach(-477, 2180, 140, 2200); // (the highway crosses it to the Keys) beach(120, 900, 140, 2180);
-  // dirt patches
-  for (let i = 0; i < 120; i++) {
-    const W = WILD[i % 2], x = rng.range(W.x0 + 30, W.x1 - 60), z = rng.range(W.z0 + 30, W.z1 - 60), w = rng.range(12, 40), d = rng.range(12, 40);
-    if (nearRoad(x + w / 2, z + d / 2, 20) || nearBase(x, z, 60) || onStrip(x + w / 2, z + d / 2, 25) || inHollow(x + w / 2, z + d / 2, 20)) continue;
-    city.groundRect(x, z, x + w, z + d, 0.012, DIRT);
-  }
-
-  // ---- swamp ponds (Everglades) with reeds around them
-  const ponds = [];
-  for (let i = 0; i < 16; i++) {
-    const x = rng.range(-2850, -1800), z = rng.range(-1650, 850), r = rng.range(14, 34);
-    if (nearRoad(x, z, r + 15) || nearBase(x, z, r + 70) || onStrip(x, z, r + 20)) continue;
-    ponds.push([x, z, r]);
-    const b = city.D(x, z), N = 18;
-    for (let k = 0; k < N; k++) {
-      const a0 = k / N * Math.PI * 2, a1 = (k + 1) / N * Math.PI * 2, wob = (a) => r * (0.9 + 0.1 * Math.sin(a * 2 + i));
-      b.tri([x, 0.03, z], [x + Math.cos(a1) * wob(a1), 0.03, z + Math.sin(a1) * wob(a1)], [x + Math.cos(a0) * wob(a0), 0.03, z + Math.sin(a0) * wob(a0)], 0x2d4a3e);
-    }
-    for (let k = 0; k < 26 * dens; k++) { const a = rng.range(0, 6.28), rr = r * rng.range(0.9, 1.15), rx = x + Math.cos(a) * rr, rz = z + Math.sin(a) * rr; b.box(rx, 0, rz, 0.12, rng.range(0.8, 1.6), 0.12, 0x6b7a3a); }
-  }
-  const inPond = (x, z) => ponds.some(([px, pz, r]) => Math.hypot(px - x, pz - z) < r + 4);
-
-  // ---- trees: cypress, hammock oaks, palms and bushes in clumps
-  const noise = (x, z) => Math.sin(x * 0.011 + 1.3) * Math.cos(z * 0.013 - 0.7) + Math.sin((x + z) * 0.006) * 0.6;
-  const STEP = 24;
-  for (const W of WILD) {
-    for (let x = W.x0 + 10; x < W.x1 - 10; x += STEP) for (let z = W.z0 + 10; z < W.z1 - 10; z += STEP) {
-      const n = noise(x, z);
-      if (n < -0.2 || rng.next() > dens * (0.45 + n * 0.4)) continue;
-      const tx = x + rng.range(-9, 9), tz = z + rng.range(-9, 9);
-      if (inCity(tx, tz) || nearRoad(tx, tz, 9) || nearBase(tx, tz, 52) || onStrip(tx, tz, 16) || inPond(tx, tz) || tx < -2880 || tz > 2170 || tx > 115) continue;
-      const kind = W.name === 'glades' ? (rng.chance(0.6) ? 'cypress' : rng.chance(0.5) ? 'oak' : 'palm') : rng.chance(0.45) ? 'oak' : rng.chance(0.5) ? 'palm' : 'cypress';
-      const clear = inHollow(tx, tz, 4);
-      tree(clear ? NOWHERE : city, kind, tx, tz, rng);
-      if (rng.chance(0.35)) { const b = clear ? NOB : city.D(tx, tz); b.box(tx + rng.range(-4, 4), 0, tz + rng.range(-4, 4), rng.range(1.2, 2.4), rng.range(0.6, 1.1), rng.range(1.2, 2.4), GREENS[rng.int(0, 3)]); }
-    }
-  }
+  buildBackcountry(city, { nearRoad, nearBase, onStrip, inHollow, HOLES, rectMinus });
 
   // ---- highways
   for (const h of HIGHWAYS) highway(city, h, rng);
@@ -122,27 +75,6 @@ function airstrip(city, B) {
   { const wx = st.x1 - 12, wz = st.z1 + 8, d = city.D(wx, wz); d.cyl(wx, 0, wz, 0.09, 6, 8, 0x9aa0a6, F.METAL); for (let k = 0; k < 5; k++) d.cyl(wx + k * 0.45, 5.6, wz, 0.36 - k * 0.045, 0.45, 12, k % 2 ? 0xf6f2ea : 0xff6a1a, F.CLOTH, 'x', 0.315 - k * 0.045); city.collider(wx - 0.1, wz - 0.1, wx + 0.1, wz + 0.1, 6, 'pole'); }
 }
 
-// a tree that isn't there (the Hollow's clearing): same random numbers, no geometry, no collider
-const NOB = { box() {}, cyl() {}, tri() {} };
-const NOWHERE = { D: () => NOB, palmAt() {}, collider() {} };
-function tree(city, kind, x, z, rng) {
-  const b = city.D(x, z);
-  if (kind === 'palm') { city.palmAt(x, z, rng.range(7, 11)); return; }
-  if (kind === 'cypress') {
-    const h = rng.range(9, 15), g = GREENS[rng.int(0, 3)];
-    b.cyl(x, 0, z, 0.35, h * 0.55, 6, BARK, 255, 'y', 0.18);
-    b.cyl(x, h * 0.3, z, rng.range(2.2, 3.2), h * 0.45, 7, g, 255, 'y', 0.6);
-    b.cyl(x, h * 0.62, z, rng.range(1.5, 2.2), h * 0.38, 7, g, 255, 'y', 0.05);
-    city.collider(x - 0.35, z - 0.35, x + 0.35, z + 0.35, h, 'pole');
-  } else {
-    const h = rng.range(5, 8), g = GREENS[rng.int(0, 3)], r = rng.range(3, 4.6);
-    b.cyl(x, 0, z, 0.45, h * 0.7, 6, BARK, 255, 'y', 0.3);
-    b.cyl(x, h * 0.55, z, r * 0.75, h * 0.25, 8, g, 255, 'y', r);
-    b.cyl(x, h * 0.8, z, r, h * 0.3, 8, g, 255, 'y', r * 0.5);
-    city.collider(x - 0.45, z - 0.45, x + 0.45, z + 0.45, h, 'pole');
-  }
-}
-
 // a 4-lane highway out of town: asphalt + shoulders, guardrails, lights, a big green sign, a ROAD CLOSED end
 function highway(city, h, rng) {
   const ns = h.dir === 'NS', w = h.w, a = h.at;
@@ -162,6 +94,7 @@ function highway(city, h, rng) {
     const off = side * (w / 2 + 2);
     for (let t = lo; t < hi; t += 30) {
       const t1 = Math.min(hi, t + 30);
+      if (((DRIVES[h.id] || {})[side] || []).some((g) => g > t - 7 && g < t1 + 7)) continue; // driveways
       if (gaps.some((g) => g > t - 8 && g < t1 + 8 && side === -1)) continue; // both base roads join from the -1 side
       if (gapsE.some((g) => g > t - 8 && g < t1 + 8 && side === 1)) continue;
       const x0 = ns ? a + off - 0.15 : t, x1 = ns ? a + off + 0.15 : t1, z0 = ns ? t : a + off - 0.15, z1 = ns ? t1 : a + off + 0.15;

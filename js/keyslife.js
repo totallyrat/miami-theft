@@ -46,12 +46,12 @@ const roosterGeo = (part) => { const b = new GeoBuilder(), R = 0xb8462a;
   else if (part === 1) { rod(b, [0, 0, 0], [0, 0.13, 0.05], 0.09, 0xd8923a, 255); b.sphere(0, 0.17, 0.07, 0.05, 0.055, 0.055, 9, 7, 0xc8662a); for (let k = 0; k < 4; k++) b.sphere(0, 0.235 - Math.abs(k - 1.4) * 0.012, 0.03 + k * 0.03, 0.012, 0.03, 0.02, 6, 5, 0xe02a24); b.sphere(0, 0.12, 0.12, 0.016, 0.035, 0.016, 6, 5, 0xe02a24); b.cyl(0, 0.165, 0.11, 0.018, 0.06, 6, 0xf2c23a, 255, 'z', 0.003); for (const s of [-1, 1]) b.sphere(s * 0.04, 0.185, 0.09, 0.01, 0.01, 0.01, 5, 4, 0x14100c); }
   else { rod(b, [0, 0, 0], [0, -0.18, 0.01], 0.022, 0xe0a83a, 255); for (const a of [-0.5, 0, 0.5]) rod(b, [0, -0.185, 0.01], [Math.sin(a) * 0.07, -0.19, 0.01 + Math.cos(a) * 0.07], 0.014, 0xe0a83a, 255); }
   return b.build(); };
-class Herd {
+export class Herd {
   constructor(scene, o) {
     this.o = o; const n = o.n; const mk = (g, k) => { const m = new THREE.InstancedMesh(g, MAT.inst, k); m.frustumCulled = false; m.visible = false; m.castShadow = true; scene.add(m); return m; };
     this.body = mk(o.geo(0), n); this.head = mk(o.geo(1), n); this.leg = mk(o.geo(2), n * o.legs.length); this.horn = o.horns ? mk(o.geo(3), Math.ceil(n / 3)) : null; this.a = [];
   }
-  free(x, z) { return G.map.onKey(x, z, -14) && !road(x, z) && (!G.city || G.city.topAt(x, z, 0.8) < 0.3); }
+  free(x, z) { if (this.o.ok) return this.o.ok(x, z); return G.map.onKey(x, z, -14) && !road(x, z) && (!G.city || G.city.topAt(x, z, 0.8) < 0.3); }
   start() { const o = this.o; if (this.a.length) return; for (let i = 0; i < o.n; i++) { let x = o.x, z = o.z; for (let t = 0; t < 40; t++) { x = o.x + rand(-o.r, o.r); z = o.z + rand(-o.r, o.r); if (this.free(x, z)) break; } this.a.push({ x, z, yaw: rand(0, 6.28), t: rand(0, 5), v: 0, ph: rand(0, 6), dip: 0, want: 0, k: o.size * rand(0.86, 1.12) }); } }
   update(dt, pc, on) {
     const o = this.o; for (const m of [this.body, this.head, this.leg, this.horn]) if (m) m.visible = on; if (!on) return; this.start();
@@ -60,7 +60,7 @@ class Herd {
       if (d < o.shy * (sp > 4 || G.player.vehicle ? 1.8 : 1) || (a.fear || 0) > 0) { if (!(a.fear > 0)) a.fear = rand(1.5, 3); a.fear -= dt; a.want = o.run; a.dipW = 0; if (d < 30) a.to = Math.atan2(dx, dz) + Math.sin(i * 7) * 0.5; a.t = 1; }
       else if (a.t <= 0) { const w = Math.random(); a.t = rand(2, 7); a.want = w < 0.45 ? o.walk : 0; a.dipW = w >= 0.45 && w < 0.85 ? 1 : 0; a.to = Math.hypot(a.x - o.x, a.z - o.z) > o.r ? Math.atan2(o.x - a.x, o.z - a.z) : a.yaw + rand(-1.4, 1.4); }
       a.v += (a.want - a.v) * Math.min(1, dt * 4); a.dip += ((a.dipW || 0) - a.dip) * Math.min(1, dt * 3); if (a.to !== undefined) a.yaw += angDiff(a.to, a.yaw) * Math.min(1, dt * (a.want > 2 ? 6 : 1.6));
-      if (a.v > 0.05) { const nx = a.x + Math.sin(a.yaw) * a.v * dt, nz = a.z + Math.cos(a.yaw) * a.v * dt; if (G.map.onKey(nx, nz, -10) && G.city.topAt(nx + Math.sin(a.yaw) * 0.5, nz + Math.cos(a.yaw) * 0.5, 0.3) < 0.35) { a.x = nx; a.z = nz; } else { a.to = a.yaw + 1.9 + Math.random(); a.yaw += dt * 5; } a.ph += dt * (4 + a.v * o.step); }
+      if (a.v > 0.05) { const nx = a.x + Math.sin(a.yaw) * a.v * dt, nz = a.z + Math.cos(a.yaw) * a.v * dt; if ((o.ok ? o.ok(nx, nz) : G.map.onKey(nx, nz, -10)) && G.city.topAt(nx + Math.sin(a.yaw) * 0.5, nz + Math.cos(a.yaw) * 0.5, 0.3) < 0.35) { a.x = nx; a.z = nz; } else { a.to = a.yaw + 1.9 + Math.random(); a.yaw += dt * 5; } a.ph += dt * (4 + a.v * o.step); }
       const run = clamp(a.v / o.run, 0, 1), y = run * Math.abs(Math.sin(a.ph * 0.5)) * o.hop, sw = clamp(a.v * 0.4, 0, 0.75); _s.setScalar(a.k); _q.setFromAxisAngle(_up, a.yaw);
       this.body.setMatrixAt(i, _m.compose(_p.set(a.x, y, a.z), _q, _s));
       const put = (M, j, lx, ly, lz, rx) => { const c = Math.cos(a.yaw), s = Math.sin(a.yaw); _p.set(a.x + (lx * c + lz * s) * a.k, y + ly * a.k, a.z + (-lx * s + lz * c) * a.k); _q2.setFromAxisAngle(_rt, rx).premultiply(_q); M.setMatrixAt(j, _m.compose(_p, _q2, _s)); };

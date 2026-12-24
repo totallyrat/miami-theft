@@ -851,7 +851,10 @@ export function buildMap() {
   // that floor. Without it you get the top: the bridge's deck, the ground.
   map.plats = new Plats();
   map.pools = [];   // garden pools { x0, z0, x1, z1, y } (y = the water)
-  map.poolAt = (x, z) => { if ((x < 200 || x > 600) && z < 2200) return null; for (const p of map.pools) if (x > p.x0 && x < p.x1 && z > p.z0 && z < p.z1) return p; return null; };
+  // lakes and canals out in the country (backcountry.js adds them): { x0, z0, x1, z1, y, hit(x, z) }, found through a 60 m grid
+  map.wet = []; const wetGrid = new Map(); map.addWet = (w) => { map.wet.push(w); for (let i = Math.floor(w.x0 / 60); i <= Math.floor(w.x1 / 60); i++) for (let k = Math.floor(w.z0 / 60); k <= Math.floor(w.z1 / 60); k++) { const q = i * 4096 + k; if (!wetGrid.has(q)) wetGrid.set(q, []); wetGrid.get(q).push(w); } };
+  map.wetAt = (x, z) => { const l = wetGrid.get(Math.floor(x / 60) * 4096 + Math.floor(z / 60)); if (l) for (const w of l) if (w.hit(x, z)) return w; return null; };
+  map.poolAt = (x, z) => { if ((x < 200 || x > 600) && z < 2200) return x < -1200 || z > 900 ? map.wetAt(x, z) : null; for (const p of map.pools) if (x > p.x0 && x < p.x1 && z > p.z0 && z < p.z1) return p; return null; };
   map.raisedAt = raisedAt; map.isles2 = BAY_ISLES; map.marinas = MARINAS; map.estates = ESTATES;
   // land you can stand on that isn't a raised bridge (the water's edge: foam, shallows, where a boat may go)
   map.dry = (x, z) => { const u = raisedAt(x, z); return u ? u.h < 0.5 && map.onLand(x, z) : map.onLand(x, z); };
