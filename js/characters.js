@@ -4,7 +4,7 @@
 import { deckStep } from './decks.js';
 import { diveLegs } from './dive.js';
 import * as THREE from './three.js';
-import { hatGeo, hatOf } from './hats.js';
+import { hatGeo, hatOf, wearGeo, WEAR } from './hats.js';
 import { G, clamp, lerp, angWrap, smooth } from './game.js';
 import { MODELS, GeoBuilder, F } from './models.js';
 import { MAT } from './render.js';
@@ -88,6 +88,18 @@ class HatRenderer {
     m.setMatrixAt(m.count++, _hm.multiplyMatrices(b.world[0], _hs));
   }
   end() { for (const k in this.meshes) { const m = this.meshes[k]; m.visible = m.count > 0; if (m.count) m.instanceMatrix.needsUpdate = true; } }
+}
+
+// uniforms over their own clothes: c.wear = 'ramp' | 'sec' | 'secp' (hats.js), one instanced shell per model and body part
+class WearRenderer {
+  constructor(scene) { this.scene = scene; this.sets = {}; }
+  begin() { for (const k in this.sets) for (const s of this.sets[k]) s.m.count = 0; }
+  push(id, model, b) {
+    const k = id + ':' + model; let S = this.sets[k];
+    if (!S) S = this.sets[k] = wearGeo(id, b.model.parts, b.head.y).map(([i, g]) => { const m = new THREE.InstancedMesh(g, MAT.inst, 20); m.frustumCulled = false; m.count = 0; m.castShadow = !!(G.R && G.R.ultra); m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); this.scene.add(m); return { i, m }; });
+    for (const s of S) if (s.m.count < 20) s.m.setMatrixAt(s.m.count++, b.world[s.i]);
+  }
+  end() { for (const k in this.sets) for (const { m } of this.sets[k]) { m.visible = m.count > 0; if (m.count) m.instanceMatrix.needsUpdate = true; } }
 }
 
 class Batch {
@@ -251,6 +263,8 @@ export class CharRenderer {
     this.weapons.begin();
     if (!this.hats) this.hats = new HatRenderer(this.scene);
     this.hats.begin();
+    if (!this.wears) this.wears = new WearRenderer(this.scene);
+    this.wears.begin();
     this.pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     this.frustum.setFromProjectionMatrix(this.pm);
     this.cam = camera.position;
@@ -271,7 +285,9 @@ export class CharRenderer {
     const wid = c._wShown || null;
     if (wid && this.weapons && (!c.vehicle || c.pose.aim)) this.weapons.push(wid, b.world[4], b.handY); // (drive-bys: out of the window)
     if (c.pose.phoneOut && this.weapons && !c.vehicle) this.weapons.push('phone', b.world[2], b.handY);
-    if (c.hat && !(c.isPlayer && G.player.firstPerson)) this.hats.push(c.hat, b);
+    const own = c.isPlayer && G.player.firstPerson, wear = c.wear && WEAR[c.wear], hat = wear ? wear.hat : c.hat;
+    if (hat && !own) this.hats.push(hat, b);
+    if (wear && !own) this.wears.push(c.wear, c.model, b);
     const p = c.paint, p2 = c.paint2, sk = c.skin;
     if (p) { b.paint.array[i * 3] = p[0]; b.paint.array[i * 3 + 1] = p[1]; b.paint.array[i * 3 + 2] = p[2]; }
     if (p2) { b.paint2.array[i * 3] = p2[0]; b.paint2.array[i * 3 + 1] = p2[1]; b.paint2.array[i * 3 + 2] = p2[2]; }
@@ -280,6 +296,7 @@ export class CharRenderer {
   end() {
     if (this.weapons) this.weapons.end();
     if (this.hats) this.hats.end();
+    if (this.wears) this.wears.end();
     for (const k in this.batches) {
       const b = this.batches[k];
       b.geo.instanceCount = b.count;

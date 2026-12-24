@@ -70,6 +70,8 @@ import { Hollow } from './hollow.js';
 import { PartTwo } from './hollow2.js';
 import { Moray } from './moray.js';
 import { BunkerRaid } from './bunkerraid.js';
+import { MiaPlan } from './miaplan.js';
+import { MiaHeist } from './miaheist.js';
 import { TonyTower } from './tonytower.js';
 import { EndRoad } from './endroad.js';
 import { buildLandMask, Wake } from './water.js';
@@ -199,6 +201,8 @@ async function boot() {
   G.equalix = new Equalix(R.scene);      // the Equalix storyline: the tower, safe houses, the finale
   G.moray = new Moray(R.scene);          // inside the Moray: the bridge, the planning room, the moon bay
   G.bunker = new BunkerRaid(R.scene);    // the Billionaire Bunker Raid (Tores Tower + Ironveil)
+  G.miaheist = new MiaHeist(R.scene);    // the MIA Infiltration
+  G.miaplan = new MiaPlan(R.scene);      // Pixel's planning room under the airfield hangars
   G.tonyTower = new TonyTower(R.scene);  // Tony Towah: the tower, the Flamingo Suite, Tony's call after your first heist
   G.endRoad = new EndRoad(R.scene);      // End of the Road: Tony's hideout, the screen, his last heist
   G.skyride = new SkyRide();             // Captain Ruiz's helicopter: ride in the back
@@ -455,7 +459,7 @@ function frame(now) {
     G.skyride.update(dt);
     G.ryder.update(dt);
     G.wake.update(dt);
-    G.bunker.update(dt);
+    G.bunker.update(dt); G.miaplan.update(dt); G.miaheist.update(dt);
     G.tonyTower.update(dt);
     G.tonyStory.update(dt);
     G.hollow.update(dt);

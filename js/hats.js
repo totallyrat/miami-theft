@@ -18,7 +18,28 @@ export const HATS = [
   { id: 'ski', name: 'Ski mask', price: 250, c: 0x17171c, c2: 0x2c2c34, k: 'ski', hide: 1 },
   { id: 'helmet', name: 'Moto helmet', price: 650, c: 0x8b45ff, c2: 0x101016, k: 'helmet', hide: 1 },
 ];
-export const hatOf = (id) => HATS.find((h) => h.id === id) || null;
+// work headgear: comes with a uniform, not for sale
+const WORK = [{ id: 'hard', c: 0xff7b1a, c2: 0xffffff, k: 'hard', hide: 0.2 }, { id: 'peak', c: 0x16233c, c2: 0xe8c25a, k: 'peak', hide: 0.35 }];
+export const hatOf = (id) => HATS.find((h) => h.id === id) || WORK.find((h) => h.id === id) || null;
+
+// uniforms: shells cut out of the wearer's own body, a finger wider than they are, so they fit anybody (characters.js draws them).
+// bands go from the top of the head down, in metres: [from, to, colour, flag]; parts: 0 torso, 1-4 arms, 5-8 legs
+const O = 0xff6a10, L = 0xe9ff5a, NV = 0x1b2c4e, BK = 0x12161f, EM = F.EMIT, CL = F.CLOTH;
+export const WEAR = {
+  ramp: { hat: 'hard', torso: [[0.29, 0.42, O, CL], [0.42, 0.47, L, EM], [0.47, 0.6, O, CL], [0.6, 0.65, L, EM], [0.65, 0.76, O, CL]] },
+  sec: { hat: 'peak', torso: [[0.28, 0.72, NV, CL], [0.72, 0.77, BK, CL]], badge: 1 },
+  secp: { hat: 'peak', torso: [[0.26, 0.74, NV, CL], [0.74, 0.79, BK, CL], [0.79, 1.4, BK, CL]], badge: 1, arms: NV, legs: BK },
+};
+export function wearGeo(id, parts, top) {
+  const W = WEAR[id], out = []; if (!W) return out;
+  const shell = (part, bands, grow) => { const g = part.geo, P = g.attributes.position.array, N = g.attributes.normal.array, k = N instanceof Int8Array ? 1 / 127 : 1, b = new GeoBuilder(); for (let i = 0; i < P.length; i += 9) { const T = [0, 3, 6].map((j) => { const q = i + j, nx = N[q] * k, ny = N[q + 1] * k, nz = N[q + 2] * k, l = Math.hypot(nx, ny, nz) || 1; return [P[q] + nx / l * grow, P[q + 1] + ny / l * grow * 0.4, P[q + 2] + nz / l * grow]; }); for (const [y1, y0, c, f] of bands) { let poly = T; for (const [lim, s] of [[y0, 1], [y1, -1]]) { const o = []; for (let j = 0; j < poly.length; j++) { const a = poly[j], e = poly[(j + 1) % poly.length], da = (a[1] - lim) * s, de = (e[1] - lim) * s; if (da >= 0) o.push(a); if ((da >= 0) !== (de >= 0)) { const t = da / (da - de); o.push([a[0] + (e[0] - a[0]) * t, lim, a[2] + (e[2] - a[2]) * t]); } } poly = o; if (poly.length < 3) break; } for (let j = 1; j + 1 < poly.length; j++) b.tri(poly[0], poly[j], poly[j + 1], c, f); } } return b; };
+  const t = shell(parts[0], W.torso.map(([a, e, c, f]) => [top - a, top - e, c, f]), 0.018);
+  if (W.badge) { const P = parts[0].geo.attributes.position.array, y = top - 0.42; let z0 = 9, z1 = -9; for (let i = 0; i < P.length; i += 3) if (Math.abs(P[i + 1] - y) < 0.07 && Math.abs(P[i]) < 0.12) { z0 = Math.min(z0, P[i + 2]); z1 = Math.max(z1, P[i + 2]); } t.boxMM(0.05, y - 0.02, z1 + 0.012, 0.1, y + 0.045, z1 + 0.03, 0xf2c94a, F.METAL); t.boxMM(-0.13, y - 0.02, z0 - 0.03, 0.13, y + 0.05, z0 - 0.012, 0xffffff, CL); for (let i = 0; i < 8; i++) t.boxMM(-0.115 + i * 0.03, y - 0.004, z0 - 0.034, -0.097 + i * 0.03, y + 0.034, z0 - 0.028, NV, CL); }
+  out.push([0, t.build()]);
+  const limb = (i, c, keep) => { const p = parts[i]; if (!p) return; const P = p.geo.attributes.position.array; let lo = 0; for (let j = 1; j < P.length; j += 3) lo = Math.min(lo, P[j]); out.push([i, shell(p, [[9, lo * keep, c, CL]], 0.012).build()]); };
+  if (W.arms) { limb(1, W.arms, 1.1); limb(3, W.arms, 1.1); limb(2, W.arms, 0.55); limb(4, W.arms, 0.55); } if (W.legs) { limb(5, W.legs, 1.1); limb(7, W.legs, 1.1); limb(6, W.legs, 0.8); limb(8, W.legs, 0.8); }
+  return out;
+}
 
 // y = 0 is the top of the head, 1 = the radius of the head; the brow sits around y = -0.95, the chin around -2.3
 export function hatGeo(id) {
@@ -37,6 +58,8 @@ export function hatGeo(id) {
       for (let i = 0; i < 28; i++) { const A = i / 28 * Math.PI * 2, B = (i + 1) / 28 * Math.PI * 2, o = (a) => [Math.cos(a) * 1.95, -0.86 + Math.abs(Math.cos(a)) ** 2 * 0.62, Math.sin(a) * 2.15], q = (a) => [Math.cos(a) * 1.0, -0.8, Math.sin(a) * 1.0]; b.quad(o(A), q(A), q(B), o(B), c, f); b.quad(o(B), q(B), q(A), o(A), dk(c), f); } break;
     case 'bandana': dome(1.12, -0.85, 0.1, c); b.cyl(0, -0.98, 0, 1.14, 0.2, 18, dk(c), f); b.boxMM(-0.16, -1.05, -1.3, 0.16, -0.8, -1.05, c, f); b.boxMM(-0.3, -1.6, -1.28, -0.08, -0.95, -1.16, c, f); b.boxMM(0.08, -1.7, -1.28, 0.3, -0.95, -1.16, c, f); for (let i = 0; i < 9; i++) { const a = i * 0.7; b.sphere(Math.cos(a) * 0.98, -0.45, Math.sin(a) * 0.98, 0.07, 0.07, 0.07, 6, 4, c2, f); } break;
     case 'ski': dome(1.17, -0.95, 0.14, c); b.cyl(0, -1.0, 0, 1.17, 0.06, 20, c, f); for (let i = 0; i < 20; i++) { const a = i / 20 * Math.PI * 2, B = (i + 1) / 20 * Math.PI * 2, fr = Math.cos((a + B) / 2) > 0.62; const p = (t, y, r) => [Math.sin(t) * r, y, Math.cos(t) * r * 1.08]; if (!fr) b.quad(p(a, -1.35, 1.17), p(B, -1.35, 1.17), p(B, -0.98, 1.17), p(a, -0.98, 1.17), c, f); b.quad(p(a, -2.5, 0.92), p(B, -2.5, 0.92), p(B, -1.35, 1.17), p(a, -1.35, 1.17), c, f); } b.boxMM(-0.3, -1.95, 1.08, 0.3, -1.85, 1.2, c2, f); break;
+    case 'hard': dome(1.24, -0.86, 0.34, c, 20, 6); b.boxMM(-0.13, 0.05, -1.0, 0.13, 0.42, 1.0, c, f); brim(1.42, -0.84, 0.05, c); visor(c, 1.05, 1.1); b.boxMM(-0.34, -0.56, 1.05, 0.34, -0.2, 1.17, c2, f); break;
+    case 'peak': b.cyl(0, -0.96, 0, 1.13, 0.34, 20, dk(c), f); b.cyl(0, -0.62, 0, 1.13, 0.46, 20, c, f, 'y', 1.52); b.cyl(0, -0.16, 0, 1.52, 0.14, 20, c, f, 'y', 1.24); b.cyl(0, -0.94, 0, 1.15, 0.09, 20, c2, F.METAL); visor(0x0c0f16, 0.86, 0.94); b.cyl(0, -0.42, 1.2, 0.2, 0.12, 12, c2, F.METAL, 'z'); break;
     case 'helmet': dome(1.42, -0.9, 0.42, c, 22, 6); b.cyl(0, -1.75, 0, 1.36, 0.86, 22, c, F.METAL, 'y', 1.42); b.cyl(0, -2.45, 0, 1.12, 0.72, 22, c, F.METAL, 'y', 1.36); b.cyl(0, -1.55, 0.1, 1.38, 0.72, 22, c2, F.GLASS, 'y', 1.38); b.boxMM(-0.1, -0.6, -1.42, 0.1, 0.46, 1.2, 0xffffff, F.METAL); break;
   }
   return b.build();
