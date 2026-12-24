@@ -10,6 +10,7 @@ import { MAT } from './render.js';
 import { text, textPx, buildArch, buildPlaza } from './archi.js';
 import { buildNorth } from './mia.js';
 import { GATE_X, terminal } from './terminal.js';
+import { hangar, doorLeaf } from './hangars.js';
 
 const A = AIRPORT, T = A.terminal, FZ = A.fenceZ;
 const GRASS = 0x6f9a4e, APRON = 0xaaa79f, TWY = 0x43464b, RWY = 0x35383d, YEL = 0xf2c230, WHITE = 0xf0f0ea;
@@ -37,8 +38,9 @@ export function buildAirport(city) {
   surfaces(city);
   fences(city, refs);
   terminal(city, refs);
-  for (const h of A.hangars) hangar(city, h, refs);
+  for (const h of A.hangars) { hangar(city, h, refs); planningBoard(city, h); }
   hangar(city, WHANGAR, refs);
+  city.airportIndoor.push(...refs.zones);
   extras(city);
   landside(city);
   buildNorth(city);
@@ -152,53 +154,6 @@ function fences(city, refs) {
   }
 }
 
-function hangar(city, h, refs) {
-  const x0 = h.x - h.w / 2, x1 = h.x + h.w / 2, z0 = h.z - h.d / 2, z1 = h.z + h.d / 2;
-  const b = city.B(h.x, h.z), d = city.D(h.x, h.z);
-  const WH = 7 + h.w * 0.06, RH = h.w * 0.22, col = 0xb8bfc6, inner = 0xd8dce0;
-  uq(b, x0, z0, x1, z1, Y_APRON + 0.03, 0x9a9a95);
-  // walls (inside + outside faces)
-  b.boxMM(x0, 0, z0, x0 + 0.4, WH, z1, col); b.boxMM(x1 - 0.4, 0, z0, x1, WH, z1, col); b.boxMM(x0, 0, z1 - 0.4, x1, WH, z1, col);
-  const dw = h.w - 3; // door opening
-  b.boxMM(x0, WH - 1.2, z0, x1, WH, z0 + 0.4, col);
-  for (const [a, c] of [[x0, h.x - dw / 2], [h.x + dw / 2, x1]]) if (c - a > 0.1) b.boxMM(a, 0, z0, c, WH, z0 + 0.4, col);
-  city.collider(x0, z0, x0 + 0.4, z1, WH, 'building'); city.collider(x1 - 0.4, z0, x1, z1, WH, 'building'); city.collider(x0, z1 - 0.4, x1, z1, WH, 'building');
-  // barrel roof: corrugated look via alternating shades, ceiling underneath
-  const N = 12, yA = (t) => WH + Math.sin(t * Math.PI) * RH;
-  for (let i = 0; i < N; i++) {
-    const ta = i / N, tb = (i + 1) / N, xa = x0 + h.w * ta, xb = x0 + h.w * tb, ya = yA(ta), yb = yA(tb);
-    b.quad([xa, ya, z1 + 0.6], [xb, yb, z1 + 0.6], [xb, yb, z0 - 0.6], [xa, ya, z0 - 0.6], i % 2 ? 0xa9b0b8 : 0xb6bdc4, F.METAL);
-    b.quad([xa, ya - 0.3, z0], [xb, yb - 0.3, z0], [xb, yb - 0.3, z1], [xa, ya - 0.3, z1], inner);
-    // gable ends: front (over the door) and back
-    for (const [z, s] of [[z0, -1], [z1, 1]]) {
-      if (s > 0) b.quad([xa, WH, z], [xb, WH, z], [xb, yb, z], [xa, ya, z], col); else b.quad([xb, WH, z], [xa, WH, z], [xa, ya, z], [xb, yb, z], col);
-      const ia = Math.max(WH, ya - 0.3), ib = Math.max(WH, yb - 0.3);
-      if (s > 0) b.quad([xb, WH, z - 0.3], [xa, WH, z - 0.3], [xa, ia, z - 0.3], [xb, ib, z - 0.3], inner); else b.quad([xa, WH, z + 0.3], [xb, WH, z + 0.3], [xb, ib, z + 0.3], [xa, ia, z + 0.3], inner);
-    }
-  }
-  city.collider(x0, z0 - 0.6, x1, z1 + 0.6, WH + RH, 'building', WH - 0.2);
-  // name over the door, light strips, workshop corner
-  const nm = h.name.split(' (')[0].toUpperCase();
-  b.push(new THREE.Matrix4().makeTranslation(h.x, 0, z0 - 0.03).multiply(new THREE.Matrix4().makeRotationY(Math.PI)));
-  text(b, nm, 0, WH + 0.4, 0, Math.min(0.32, textPx(nm, h.w * 0.5, 1.6)), 0x1d3f8a, 255);
-  b.pop();
-  for (let x = x0 + 4; x < x1 - 3; x += 6) d.boxMM(x - 0.2, WH + RH * 0.6, z0 + 2, x + 0.2, WH + RH * 0.6 + 0.1, z1 - 2, 0xfff6e0, F.EMIT, { top: false });
-  for (const s of [0, 1]) uq(d, x0 + 2, z0 + 2 + s * (h.d - 4.4), x1 - 2, z0 + 2.4 + s * (h.d - 4.4), Y_APRON + 0.06, YEL);
-  d.boxMM(x0 + 1, 0, z1 - 1.6, x0 + 7, 0.95, z1 - 0.5, 0x6a6a6a, 255, { bottom: false });
-  d.boxMM(x0 + 1, 0.95, z1 - 0.6, x0 + 7, 2.8, z1 - 0.45, 0x8a8f96);
-  for (let k = 0; k < 2; k++) d.boxMM(x0 + 8 + k * 1.6, 0, z1 - 1.4, x0 + 9.3 + k * 1.6, 1.4, z1 - 0.5, 0xd62828, 255, { bottom: false });
-  d.cyl(x1 - 3, 0, z1 - 2, 0.6, 0.8, 8, 0x1a1a1a, 96); d.cyl(x1 - 3, 0.8, z1 - 2, 0.6, 0.8, 8, 0x1a1a1a, 96);
-  // office box in the back corner
-  b.boxMM(x1 - 9, 0, z1 - 7, x1 - 0.4, 6.8, z1 - 0.4, 0xe8e4dc, F.WIN);
-  city.collider(x1 - 9, z1 - 7, x1 - 0.4, z1 - 0.4, 6.8, 'building');
-  city.collider(x0 + 1, z1 - 1.6, x0 + 12, z1 - 0.4, 1.4, 'wall');
-  if (h.private) return; // Whright's: always open, no planning board
-  planningBoard(city, h);
-  // the door: a collider that switches off when you own the hangar (panels animated in Airport)
-  const dc = city.collider(h.x - dw / 2, z0 - 0.3, h.x + dw / 2, z0 + 0.3, WH - 1.2, 'wall');
-  refs.doors.push({ h, col: dc, dw, WH, z0 });
-}
-
 // Plane Races sign-up: a whiteboard on a stand against the left wall, with the course map drawn on it
 export const boardPos = (h) => ({ x: h.x - h.w / 2 + 0.55, z: h.z + h.d / 2 - 10 });
 function planningBoard(city, h) {
@@ -297,13 +252,7 @@ export class Airport {
     });
     // hangar doors: two panels that slide apart
     this.doors = this.refs.doors.map((dr) => {
-      const pb = new GeoBuilder();
-      const pw = dr.dw / 2, ph = dr.WH - 1.2;
-      pb.box(0, 0, 0, pw, ph, 0.3, 0xa9b0b8, F.METAL);
-      for (let y = 1; y < ph; y += 1.2) pb.box(0, y, 0.16, pw, 0.08, 0.04, 0x8a9098, F.METAL);
-      pb.box(0, ph - 1.6, -0.18, pw * 0.6, 1.0, 0.04, 0x1d3f8a);
-      const geo = pb.build();
-      const L = new THREE.Mesh(geo, MAT.lite), R = new THREE.Mesh(geo, MAT.lite);
+      const pw = dr.dw / 2, ph = dr.WH - 1.2, L = new THREE.Mesh(doorLeaf(dr.h, pw, ph, -1), MAT.lite), R = new THREE.Mesh(doorLeaf(dr.h, pw, ph, 1), MAT.lite);
       L.position.set(dr.h.x - pw / 2, 0, dr.z0 - 0.15); R.position.set(dr.h.x + pw / 2, 0, dr.z0 - 0.15);
       scene.add(L); scene.add(R);
       return { ...dr, L, R, pw, open: 0 };
