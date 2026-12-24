@@ -2,6 +2,7 @@
 // tyre, brake, suspension and weight upgrades. Upgrades live on the garage record (rec.tune) and feed
 // carSpec() / bikeSpec().
 import { G, bus, fmtMoney, escapeHtml, dist } from './game.js';
+import { openShop } from './shopui.js';
 import { specFor, upgradesFor, partPrice, isRaceEligible, piClass } from './tuning.js';
 
 export class AutoShops {
@@ -34,39 +35,18 @@ export class AutoShops {
   }
 
   open(v, shop) {
-    const rec = v.ownedRec;
-    const render = () => {
-      const tune = rec.tune || {};
-      const now = specFor(v.def, tune), pc = piClass(now.pi);
-      const rows = upgradesFor(v.def).map((u) => {
-        const cur = tune[u.id] | 0;
-        const btns = u.levels.map(([name], lv) => {
-          const price = partPrice(v.def, u, lv);
-          const nt = Object.assign({}, tune, { [u.id]: lv });
-          const ns = specFor(v.def, nt), dpi = ns.pi - now.pi;
-          const tag = lv === cur ? '<em>fitted</em>' : lv === 0 ? 'free' : lv < cur ? `${fmtMoney(price)}` : fmtMoney(price);
-          return `<button class="tu-lv${lv === cur ? ' on' : ''}" data-u="${u.id}" data-lv="${lv}" ${lv === cur ? 'disabled' : ''}><b>${escapeHtml(name)}</b><small>${tag}${lv !== cur && dpi ? ` · PI ${dpi > 0 ? '+' : ''}${dpi}` : ''}</small></button>`;
-        }).join('');
-        return `<div class="tu-row"><div class="tu-name">${u.icon} ${u.name}</div><div class="tu-lvs">${btns}</div></div>`;
-      }).join('');
-      return `<h2>🔧 ${escapeHtml(shop.name)}</h2>
-        <div class="tu-car"><b>${escapeHtml(v.def.name)}</b><span class="vi-pi" style="--c:${pc.color}"><i>${pc.letter}</i>${now.pi}</span>
-        <small>${now.pedal ? 'pedal power' : now.hp + ' hp'} · ${Math.round(now.mass)} kg · 0-100 ${now.t100 >= 59 ? '—' : now.t100.toFixed(1) + ' s'} · ${Math.round(now.vmax * 3.6)} km/h · grip ${now.grip.toFixed(2)} g</small></div>
-        <div class="tu">${rows}</div><p class="muted">Installing a part replaces the one in that slot (going back to stock is free, for lower-class races).${now.bike ? ' Bike parts cost 60% of the car price; the PI is for Bike Races.' : ''} You have ${fmtMoney(G.save.data.money)}.</p>`;
-    };
-    const mount = (root) => {
-      root.querySelectorAll('.tu-lv').forEach((b) => b.addEventListener('click', () => {
-        const u = upgradesFor(v.def).find((x) => x.id === b.dataset.u), lv = +b.dataset.lv;
-        const price = lv === 0 ? 0 : partPrice(v.def, u, lv);
+    const rec = v.ownedRec, tune = () => rec.tune || {}, ups = upgradesFor(v.def);
+    const stats = (n) => [['Class', `${piClass(n.pi).letter} ${n.pi}`], ['Power', n.pedal ? 'Pedals' : `${n.hp} hp`], ['0-100', n.t100 >= 59 ? 'Never' : `${n.t100.toFixed(1)} s`], ['Top speed', `${Math.round(n.vmax * 3.6)} km/h`], ['Grip', `${n.grip.toFixed(2)} g`], ['Weight', `${Math.round(n.mass)} kg`]];
+    openShop({ id: 'tune:' + v.def.id, name: shop.name, line: `${escapeHtml(v.def.name)} on the lift.`, sign: ['#1c1d22', '#e06a1a'], tabs: ups.map((u) => [u.id, u.name]),
+      foot: `A new part replaces the one in its slot. Going back to stock is free, for the lower race classes.${v.kind === 'bike' ? ' The class counts for Bike Races.' : ''}`,
+      items: (tab) => {
+        const u = ups.find((x) => x.id === tab) || ups[0], cur = tune()[u.id] | 0, now = stats(specFor(v.def, tune()));
+        return u.levels.map(([name], lv) => { const n = stats(specFor(v.def, Object.assign({}, tune(), { [u.id]: lv }))); return { id: `${u.id}:${lv}`, name, price: lv === cur ? undefined : lv === 0 ? 0 : partPrice(v.def, u, lv), pic: `${u.id}:${lv}`, own: lv === cur ? 'Fitted' : null, cta: lv === cur ? null : lv ? 'Fit it' : 'Back to stock', desc: lv === cur ? 'This is what\'s on it now.' : '', specs: n.map(([k, val], i) => [k, val === now[i][1] ? val : `${now[i][1]} → ${val}`]) }; });
+      },
+      buy: (it) => {
+        const [id, l] = it.id.split(':'), u = ups.find((x) => x.id === id), lv = +l, price = lv === 0 ? 0 : partPrice(v.def, u, lv);
         if (price && !G.save.spend(price)) { G.ui.toast(`You need ${fmtMoney(price)}`); return; }
-        rec.tune = Object.assign({}, rec.tune || {}, { [u.id]: lv });
-        rec.tune.v = ((rec.tune && rec.tune.v) || 0) + 1;
-        G.save.dirty();
-        bus.emit('sound', price ? 'cash' : 'ui');
-        if (price) G.ui.toast(`🔧 ${u.levels[lv][0]} fitted`);
-        G.ui.dialog(render(), mount, true);
-      }));
-    };
-    G.ui.dialog(render(), mount, true);
+        rec.tune = Object.assign({}, tune(), { [id]: lv }); rec.tune.v = (rec.tune.v || 0) + 1; G.save.dirty(); bus.emit('sound', price ? 'cash' : 'ui'); if (price) G.ui.toast(`🔧 ${u.levels[lv][0]} fitted`);
+      } });
   }
 }

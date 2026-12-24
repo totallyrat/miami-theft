@@ -4,6 +4,8 @@ import { G, bus, fmtMoney, pick, escapeHtml } from './game.js';
 import { WEAPONS } from './weapons.js';
 import { ZSHOPS } from './drones.js';
 import { openClothes } from './clothes.js';
+import { openShop } from './shopui.js';
+import { hasPic } from './goods.js';
 
 const z = (shop, id) => ZSHOPS.find((s) => s.id === shop).items.find((i) => i.id === id);
 const off = (it) => Object.assign({}, it, { price: Math.round(it.price * 0.9) });
@@ -40,28 +42,25 @@ export const STORE_MENU = {
 
 export function canBuy(sub) { return !!STORE_MENU[sub] || sub === 'tees' || sub === 'surf'; }
 
+// each kind of shop has the colours of its own sign, and something to say
+const SIGN = {
+  ammo: [['#3a0d0d', '#b8261c'], 'Guns and rounds over the counter. No questions, no paperwork.'], pharm: [['#0b4f4a', '#14a08f'], 'Patch yourself up. Open all night.'],
+  sunny: [['#8a3a06', '#f08a1c'], 'Everything you need, five minutes ago.'], bodega: [['#5c1238', '#d63a6a'], 'Abierto. Always.'], gas: [['#12324e', '#2f86c4'], 'Snacks, kits and scratch-offs.'],
+  liquor: [['#2b1a4a', '#7a4bc4'], 'You drink it here or you drink it outside.'], donut: [['#a83266', '#f5859f'], 'Fresh at five, gone by ten.'], pizza: [['#7a1512', '#d8482a'], 'By the slice or by the pie.'],
+  ice: [['#1f6f86', '#58c2cc'], 'Made here every morning.'], taco: [['#7d2a08', '#e88a22'], 'Straight off the plancha.'], juice: [['#2f5e12', '#86b82c'], 'Pressed while you wait.'], cafe2: [['#3a1f12', '#99602f'], 'Cuban coffee and something sweet.'],
+};
+const PIC = { sand: 'sandwich', box: 'dbox', medkit: 'medkit', fak: 'fak', cone: 'cone' };
+const GUN = { pistol: ['Easy to carry, quick to draw', 0.3, 0.45, 0.4], smg: ['Sprays. Best up close', 0.35, 0.95, 0.35], shotgun: ['Ends arguments at arm\'s length', 0.9, 0.2, 0.15], rifle: ['Accurate a long way out', 0.6, 0.75, 0.9], rpg: ['For when it has to be gone', 1, 0.06, 0.8] };
 export function openStore(s) {
   if (s.sub === 'tees' || s.sub === 'surf') { openClothes(s); return; }
-  const items = STORE_MENU[s.sub]();
-  const inv = G.save.data.inv;
-  const card = (it) => {
-    const owned = it.weapon && inv.weapons[it.weapon], noGun = it.ammo && !inv.weapons[it.ammo];
-    return `<div class="vcard" data-id="${it.id}">
-      <div class="vhead"><b>${it.icon} ${escapeHtml(it.name)}</b></div>
-      <div class="muted">${escapeHtml(owned ? 'You own this' : noGun ? `Needs a ${WEAPONS[it.ammo].name}` : it.desc)}</div>
-      <button class="buy" ${owned || noGun ? 'disabled style="opacity:.45"' : ''}>${owned ? 'Owned' : fmtMoney(it.price)}</button></div>`;
-  };
-  const html = `<h2>${escapeHtml(s.name)}</h2><p class="muted">Over the counter: instant, 10% under Zamazama prices. Cash: <b class="cash">${fmtMoney(G.save.data.money)}</b></p>
-    <div class="dealer">${items.map(card).join('')}</div>`;
-  G.ui.dialog(html, (root) => {
-    root.querySelectorAll('.vcard').forEach((el) => el.querySelector('.buy').addEventListener('click', () => {
-      const it = items.find((i) => i.id === el.dataset.id);
-      if (buy(it)) {
-        if (it.now || it.weapon) { G.ui.closeDialog(); if (it.use) it.use(); return; }
-        const c = root.querySelector('.cash'); if (c) c.textContent = fmtMoney(G.save.data.money);
-      }
-    }));
-  }, items.length > 6);
+  const items = STORE_MENU[s.sub](), inv = G.save.data.inv, [sign, line] = SIGN[s.sub] || [null, ''];
+  const count = (it) => (it.id.startsWith('medkit') || it.id === 'fak' ? ['You carry', `${inv.medkits || 0}`] : it.id === 'armor' ? ['You carry', `${inv.armor || 0}`] : it.ammo && inv.weapons[it.ammo] ? ['You carry', `${inv.weapons[it.ammo].mag + inv.weapons[it.ammo].reserve} rounds`] : !it.now && it.give ? ['Snacks in your bag', `${inv.snacks || 0}`] : null);
+  openShop({ id: 'store:' + (s.id || s.sub), name: s.name, line, sign, foot: 'You take it with you: no waiting for a drone, and 10% under Zamazama prices.', tabs: s.sub === 'ammo' ? [['guns', 'Guns'], ['ammo', 'Ammunition'], ['armor', 'Protection']] : null,
+    items: (tab) => items.filter((it) => !tab || (tab === 'guns' ? it.weapon : tab === 'ammo' ? it.ammo : !it.weapon && !it.ammo)).map((it) => {
+      const g = GUN[it.weapon];
+      return { id: it.id, name: it.name, desc: escapeHtml(g ? `${g[0]}. ${it.desc}.` : it.desc), price: it.price, pic: it.weapon ? 'gun:' + it.weapon : hasPic(it.id) ? it.id : PIC[it.id], own: it.weapon && inv.weapons[it.weapon] ? 'You own it' : null, lock: it.ammo && !inv.weapons[it.ammo] ? `You need a ${WEAPONS[it.ammo].name} first` : null, specs: g ? [['Damage', '', g[1]], ['Fire rate', '', g[2]], ['Range', '', g[3]]] : [count(it)] };
+    }),
+    buy: (x) => { const it = items.find((i) => i.id === x.id); if (!buy(it)) return; if (it.now) { G.ui.closeDialog(); it.use(); return 'close'; } } });
 }
 
 function buy(it) {

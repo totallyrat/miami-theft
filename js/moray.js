@@ -8,6 +8,7 @@
 // Also shared with bunkerraid.js: the sea + water shaders, the ladder climb, the eased camera dolly, the deck hatch.
 import * as THREE from './three.js';
 import { G, bus, dist, angDiff, fmtMoney, pick, clamp, escapeHtml } from './game.js';
+import { openShop } from './shopui.js';
 import { GeoBuilder, F } from './models.js';
 import { VEH } from './vehicles.js';
 import { MAT } from './render.js';
@@ -665,11 +666,9 @@ export class Moray {
       });
       return;
     }
-    G.ui.dialog(`<h2>🚁 Moon Bay Helicopter</h2><p class="muted">A Halcyon AH-4, kept on the lift in the Moray's moon bay. Fly her out through the roof doors, land her back in the hangar, or call <b>Captain Ruiz</b> from anywhere and she comes to you (or sends a pilot to fly you around).</p>
-      <div class="dealer"><div class="vcard"><div class="vhead"><b>Halcyon AH-4</b><span class="etier">${fmtMoney(HELI_PRICE)}</span></div><div class="stats">🚁 Call it in anywhere (Captain Ruiz)<br>🛩️ Or ride as a passenger: he sends a pilot<br>⚓ Lives in the moon bay, launches through the roof</div></div></div>
-      <p class="muted">You have ${fmtMoney(d.money)}.</p><div class="row"><button class="primary" id="hbuy" ${d.money < HELI_PRICE ? 'disabled' : ''}>Buy for ${fmtMoney(HELI_PRICE)}</button><button data-close>Not now</button></div>`, (root) => {
-      root.querySelector('#hbuy').addEventListener('click', () => { G.ui.closeDialog(); this.buyHeli(); });
-    });
+    openShop({ id: 'moonheli', name: 'Moon Bay Helicopter', line: 'Kept on the lift in the Moray\'s moon bay.', sign: ['#0c2430', '#1f6f86'],
+      items: () => [{ id: 'h', name: 'Halcyon AH-4', price: HELI_PRICE, sure: true, pic: `veh:halcyon:${VEH.halcyon.cols[0]}`, desc: 'Fly her out through the roof doors and land her back in the hangar. Or call Captain Ruiz from anywhere: she comes to you, with a pilot if you\'d rather sit in the back.', specs: [['Seats', '4'], ['Called in', 'Anywhere'], ['Lives in', 'The moon bay']] }],
+      buy: () => { G.ui.closeDialog(); this.buyHeli(); return 'close'; } });
   }
   buyHeli() {
     const d = G.save.data;
@@ -873,15 +872,9 @@ export class Moray {
       });
       return;
     }
-    const cols = VEH.speedboat.cols;
-    G.ui.dialog(`<h2>🚤 A boat for the moon pool</h2><p class="muted">The Riptide 32: a deep-V speedboat with twin outboards, kept in the Moray's moon pool. She goes out through the boat bay door in the hull. Call Captain Ruiz and a deckhand brings her to the nearest shore, so you can always get out to the Moray wherever she's anchored.</p>
-      <div class="dealer"><div class="vcard"><div class="vhead"><b>Riptide 32</b><span class="etier">${fmtMoney(BOAT_PRICE)}</span></div><div class="stats">🚤 Top speed ~110 km/h, planes at speed<br>⚓ Docks in the Moray's boat bay</div></div></div>
-      <p class="muted">Hull colour:</p><div class="row" id="bcols">${cols.map((c, i) => `<button class="sw${i ? '' : ' on'}" data-c="${c}" style="background:#${c.toString(16).padStart(6, '0')};width:34px;height:28px"></button>`).join('')}</div>
-      <p class="muted">You have ${fmtMoney(d.money)}.</p><div class="row"><button class="primary" id="bbuy" ${d.money < BOAT_PRICE ? 'disabled' : ''}>Buy for ${fmtMoney(BOAT_PRICE)}</button><button data-close>Not now</button></div>`, (root) => {
-      let paint = cols[0];
-      root.querySelectorAll('[data-c]').forEach((b) => b.addEventListener('click', () => { paint = +b.dataset.c; root.querySelectorAll('[data-c]').forEach((x) => x.classList.toggle('on', x === b)); }));
-      root.querySelector('#bbuy').addEventListener('click', () => { G.ui.closeDialog(); this.buyBoat(paint); });
-    });
+    openShop({ id: 'moonboat', name: 'A boat for the moon pool', line: 'She goes out through the boat bay door in the hull.', sign: ['#0c2430', '#1f6f86'],
+      items: () => [{ id: 'b', name: 'Riptide 32', price: BOAT_PRICE, sure: true, pic: 'veh:speedboat:$', cols: VEH.speedboat.cols, desc: 'A deep-V speedboat with twin outboards. Call Captain Ruiz and a deckhand brings her to the nearest shore, so you can always get out to the Moray wherever she\'s anchored.', specs: [['Top speed', `${Math.round(VEH.speedboat.max * 1.94)} knots`, VEH.speedboat.max / 32], ['Docks in', 'The Moray\'s boat bay']] }],
+      buy: (it, h) => { G.ui.closeDialog(); this.buyBoat(h.col); return 'close'; } });
   }
   buyBoat(paint) {
     const d = G.save.data;

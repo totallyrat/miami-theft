@@ -1249,6 +1249,19 @@ export function vehicleParts(type, paint) {
   }
   return out;
 }
+// everything a vehicle is drawn from, standing still: [geometry, where it goes] (pictures in the shops: goods.js)
+export function vehicleAll(type) {
+  const d = VEH[type], I = new THREE.Matrix4(), T = (x, y, z) => new THREE.Matrix4().makeTranslation(x, y, z), out = [];
+  if (hasCar(d.model)) { const c = car(d.model); out.push([carBody(d.model, 0), I], [carGlass(d.model, 0), I]); for (const w of c.wheels) out.push([w.geo, T(...w.pivot)]); if (c.wheelAt) out.push([steerGeo(c.steer), T(...c.wheelAt).multiply(new THREE.Matrix4().makeRotationX(c.tilt))]); return out; }
+  out.push([MODELS[d.model] ? MODELS[d.model].parts[0].geo : vehicleGeo(d.model), I]);
+  const pp = d.kind === 'plane' && planeParts(d.model); if (pp) out.push([pp.wingL, I], [pp.wingR, I], [pp.gear, I]);
+  if (d.kind === 'bike') { const bk = MODELS[d.model] && MODELS[d.model].bike ? null : KIT.bike(d.model); if (bk) out.push([bk.front, I]); }
+  if (d.kind === 'car' || d.kind === 'bike') for (const w of wheelSet(d.model)) out.push([w.geo, T(...w.pivot)]);
+  if (d.prop) out.push([vehicleGeo('prop'), T(...d.prop).multiply(new THREE.Matrix4().makeRotationZ(0.5))]);
+  if (d.kind === 'tank') out.push([vehicleGeo('tankTurret'), T(0, 1.4, -0.3)]);
+  if (d.fly) out.push([vehicleGeo('mainrotor'), T(...ROTOR).multiply(new THREE.Matrix4().makeRotationY(0.6))], [vehicleGeo('tailfan'), T(...FAN)]);
+  return out;
+}
 // one model -> its solid triangles and its windows (material flag 7)
 function splitGlass(src) {
   const geo = src.index ? src.toNonIndexed() : src, C = geo.attributes.col.array, n = C.length / 12, tris = [[], []];

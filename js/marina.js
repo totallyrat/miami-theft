@@ -13,6 +13,8 @@ import { rod } from './bridges.js';
 import { DECKS } from './decks.js';
 import { openStore } from './storebuy.js';
 import { openClothes } from './clothes.js';
+import { openShop } from './shopui.js';
+import { fillPics } from './goods.js';
 
 // what Solana Yachts has on the books
 export const YACHTS = [
@@ -28,7 +30,7 @@ const LINES = {
   taco: ['Al pastor, just off the spit!', 'Hot or very hot?', 'Lime on everything.'], juice: ['Mango, passion fruit, a little ginger.', 'Pressed a minute ago.', 'Drink your breakfast!'],
   bar: ['What are we drinking?', 'Sunset\'s on the house. Drinks aren\'t.', 'Happy hour is every hour.'], broker: ['Step aboard any of ours, shoes optional.', 'She handles like a dream.', 'Financing? We take cash.'],
 };
-const PROMPT = { bait: ['🎣 Hook & Sinker: rods, spots, sell your catch'], ice: ['🍦 Frostbite Gelato', 'ice'], surf: ['🏄 Low Tide Surf: clothes and hats'], dive: ['🤿 Bay Dive Station: gear, wreck tips, sell your finds'], taco: ['🌮 Tacos El Muelle', 'taco'], juice: ['🥭 Jugos Tropicales', 'juice'], bar: ['🍹 The Salty Flamingo'], broker: ['⚓ Solana Yachts: talk to Inés'] };
+const PROMPT = { bait: ['🎣 Hook & Sinker: rods and fishing spots'], ice: ['🍦 Frostbite Gelato', 'ice'], surf: ['🏄 Low Tide Surf: clothes and hats'], dive: ['🤿 Bay Dive Station: gear and wreck tips'], taco: ['🌮 Tacos El Muelle', 'taco'], juice: ['🥭 Jugos Tropicales', 'juice'], bar: ['🍹 The Salty Flamingo'], broker: ['⚓ Solana Yachts: talk to Inés'] };
 
 // somebody standing about on a pier. Trouble sends them running for the street
 class Loiter {
@@ -129,9 +131,9 @@ export class Marina {
   say(s, line) { const k = this.keepers.get(s.id); if (k && !k.c.dead && !k.c.removed && G.ui.speech) { k.c.brain.wave = 1.2; G.ui.speech(k.c, line); } }
   shop(s) {
     this.say(s, pick(LINES[s.kind])); const n = STALLS[s.kind].name, nice = n[0] + n.slice(1).toLowerCase().replace(/(^|[ &])\w/g, (m) => m.toUpperCase());
-    if (s.kind === 'bait') G.sea.tackleShop('rods', { name: 'Hook & Sinker', where: s.Q.name, say: (l) => this.say(s, l), tabs: ['rods', 'spots', 'sell'] });
+    if (s.kind === 'bait') G.sea.tackleShop('rods', { name: 'Hook & Sinker', where: s.Q.name, say: (l) => this.say(s, l), tabs: ['rods', 'spots'] });
     else if (s.kind === 'dive') G.sea.diveShop('gear', { name: 'Bay Dive Station', where: s.Q.name, say: (l) => this.say(s, l) });
-    else if (s.kind === 'surf') openClothes({ name: 'Low Tide Surf' }); else if (s.kind === 'bar') G.homes.openBar(); else if (s.kind === 'broker') this.broker(); else openStore({ sub: PROMPT[s.kind][1], name: nice });
+    else if (s.kind === 'surf') openClothes({ name: 'Low Tide Surf', sub: 'surf', id: 'lowtide' }); else if (s.kind === 'bar') G.homes.openBar(); else if (s.kind === 'broker') this.broker(); else openStore({ sub: PROMPT[s.kind][1], name: nice });
   }
 
   // people and boats come and go with you
@@ -178,39 +180,20 @@ export class Marina {
   }
 
   // ------------------------------------------------------------ Solana Yachts
-  // a side-on picture of a boat in the paint you picked (drawn once, by the game's own renderer)
-  photo(type, paint) {
-    const id = type + paint; if (this.photos[id]) return this.photos[id];
-    try {
-      const W = 600, H = 250, r = G.R.r, rt = new THREE.WebGLRenderTarget(W, H, { samples: 4 }), sc = new THREE.Scene(), def = VEH[type], L = def.len, top = Math.max(2.2, (def.air || 2.6) * 0.98), cam = new THREE.PerspectiveCamera(16, W / H, 0.5, 400), parts = vehicleParts(type, paint);
-      sc.add(new THREE.HemisphereLight(0xffffff, 0xb9a890, 2.4)); const sun = new THREE.DirectionalLight(0xfff1dc, 2.6); sun.position.set(6, 9, 7); sc.add(sun); for (const m of parts) sc.add(m);
-      const D = Math.max(L * 1.13 / (2 * Math.tan(8 * Math.PI / 180) * (W / H)), top * 1.5 / (2 * Math.tan(8 * Math.PI / 180))) + def.wid; cam.position.set(D * 0.93, top * 0.62 + D * 0.07, D * 0.36); cam.lookAt(0, top * 0.42, 0);
-      const was = r.getRenderTarget(), ac = r.autoClear, cc = new THREE.Color(), ca = r.getClearAlpha(); r.getClearColor(cc); r.autoClear = false; r.setRenderTarget(rt); r.setClearColor(0x000000, 0); r.clear(true, true, true); r.render(sc, cam);
-      const buf = new Uint8Array(W * H * 4); r.readRenderTargetPixels(rt, 0, 0, W, H, buf); r.setRenderTarget(was); r.autoClear = ac; r.setClearColor(cc, ca); rt.dispose();
-      const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const cx = cv.getContext('2d'), im = cx.createImageData(W, H), lut = new Uint8ClampedArray(256); for (let i = 0; i < 256; i++) lut[i] = 255 * Math.pow(i / 255, 1 / 2.2);
-      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const a = ((H - 1 - y) * W + x) * 4, o = (y * W + x) * 4; im.data[o] = lut[buf[a]]; im.data[o + 1] = lut[buf[a + 1]]; im.data[o + 2] = lut[buf[a + 2]]; im.data[o + 3] = buf[a + 3]; }
-      cx.putImageData(im, 0, 0); for (const m of parts) { m.geometry.dispose(); m.material.dispose(); } return (this.photos[id] = cv.toDataURL('image/png'));
-    } catch (e) { console.warn('boat photo', e); return (this.photos[id] = ''); }
-  }
   broker(pickType) {
-    const d = G.save.data, own = this.d.boats; this.pick = pickType || this.pick || 'bahia'; const Y = yacht(this.pick) || YACHTS[1], V = VEH[Y.type], mine = own[Y.type], col = this.col && this.col.t === Y.type ? this.col.c : mine ? mine.paint : V.cols[0], D = DECKS[Y.type];
-    const spec = [['Length', Y.len], ['Top speed', `${Math.round(V.max * 1.94)} knots`], ['Below deck', Y.cabins], ['Fish box', `${(D && D.cooler) || 10} fish`]], sees = this.berths.find((b) => b.sale && b.type === Y.type && (!this.here || b.Q === this.here)) || this.berths.find((b) => b.sale && b.type === Y.type);
-    G.ui.dialog(`<div class="yb"><header><div><h2>Solana Yachts</h2><small>Flamingo Pier · Sunset Harbour</small></div><b>${fmtMoney(d.money)}</b></header>
-      <nav>${YACHTS.map((y) => `<button data-t="${y.type}" class="${y === Y ? 'on' : ''}">${escapeHtml(VEH[y.type].name)}<small>${own[y.type] ? 'Yours' : fmtMoney(y.price)}</small></button>`).join('')}</nav>
-      <div class="yb-pic"><img src="${this.photo(Y.type, col)}" alt="${escapeHtml(V.name)}"></div>
-      <div class="yb-info"><div><h3>${escapeHtml(V.name)}</h3><p>${escapeHtml(Y.blurb)}</p></div><dl>${spec.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl></div>
-      <div class="yb-cols"><span>Hull colour</span>${V.cols.map((c) => `<button data-c="${c}" class="${c === col ? 'on' : ''}" style="background:#${c.toString(16).padStart(6, '0')}" aria-label="Colour"></button>`).join('')}</div>
-      <footer>${mine ? `<button class="primary" data-a="bring">Bring her round</button>${col !== mine.paint ? `<button data-a="paint" ${d.money < REPAINT ? 'disabled' : ''}>Repaint for ${fmtMoney(REPAINT)}</button>` : ''}<button data-a="sell">Sell her back for ${fmtMoney(Math.round(Y.price * 0.6))}</button>` : `<button class="primary" data-a="buy" ${d.money < Y.price ? 'disabled' : ''}>${d.money < Y.price ? `${fmtMoney(Y.price - d.money)} short` : `Buy her for ${fmtMoney(Y.price)}`}</button>${sees ? '<button data-a="see">Walk aboard first</button>' : ''}`}</footer></div>`, (root) => {
-      root.querySelectorAll('[data-t]').forEach((b) => b.addEventListener('click', () => { this.col = null; bus.emit('sound', 'ui'); this.broker(b.dataset.t); }));
-      root.querySelectorAll('[data-c]').forEach((b) => b.addEventListener('click', () => { this.col = { t: Y.type, c: +b.dataset.c }; this.broker(Y.type); }));
-      root.querySelectorAll('[data-a]').forEach((b) => b.addEventListener('click', () => {
-        const a = b.dataset.a;
-        if (a === 'see') { G.ui.closeDialog(); G.minimap.setRoute(sees.at.x, sees.at.z, `${V.name}, for sale`); G.ui.toast(`⚓ The ${V.name} is tied up at ${sees.Q.name}. Step aboard and look around`, 4200); }
-        else if (a === 'buy') this.buy(Y, col); else if (a === 'bring') { G.ui.closeDialog(); G.ui.toast(this.bring('m:' + Y.type), 4200); }
-        else if (a === 'paint') { if (G.save.spend(REPAINT)) { mine.paint = col; const v = this.live('m:' + Y.type); if (v) v.paint = col; if (G.qb) G.qb.log(REPAINT, 'Solana Yachts', 'Repaint', 'out'); bus.emit('sound', 'spray'); G.save.dirty(); this.broker(Y.type); } }
-        else if (a === 'sell') { if (!this.sure) { this.sure = true; b.textContent = 'Sure? Tap again'; setTimeout(() => { this.sure = false; }, 3500); return; } this.sure = false; const v = this.live('m:' + Y.type); if (v && (v.driver || G.decks.on === v)) { G.ui.toast('Bring her in and step off first'); return; } if (v) G.vehicles.remove(v); const n = Math.round(Y.price * 0.6); delete own[Y.type]; G.save.addMoney(n); G.ui.moneyPop(n); if (G.qb) G.qb.log(n, 'Solana Yachts', V.name, 'in'); bus.emit('sound', 'cash'); G.save.dirty(); this.broker(Y.type); }
-      }));
-    }, true);
+    const d = G.save.data, own = this.d.boats, sees = (t) => this.berths.find((b) => b.sale && b.type === t && (!this.here || b.Q === this.here)) || this.berths.find((b) => b.sale && b.type === t);
+    openShop({ id: 'yachts', name: 'Solana Yachts', line: 'Flamingo Pier and Sunset Harbour. Inés will have her brought round before you\'ve signed.', sign: ['#0f2a40', '#2a8c98'], sel: pickType,
+      foot: 'Call your boat to any pier with the bell, or from the Harbor app.',
+      items: () => YACHTS.map((Y) => { const V = VEH[Y.type], mine = own[Y.type]; return { id: Y.type, name: V.name, price: Y.price, desc: escapeHtml(Y.blurb), pic: `veh:${Y.type}:$`, cols: V.cols, col: mine ? mine.paint : undefined, own: mine ? 'Yours' : null, cta: mine ? 'Bring her round' : null, sure: true,
+        specs: [['Top speed', `${Math.round(V.max * 1.94)} knots`, V.max / 32], ['Length', Y.len, V.len / 40], ['Below deck', Y.cabins]], more: mine ? [['paint', `Repaint for ${fmtMoney(REPAINT)}`, d.money < REPAINT], ['sell', this.sure === Y.type ? 'Sure? Tap again to sell' : `Sell her back for ${fmtMoney(Math.round(Y.price * 0.6))}`]] : [sees(Y.type) && ['see', 'Walk aboard first']] }; }),
+      buy: (it, h) => {
+        const Y = yacht(it.id), V = VEH[Y.type], mine = own[Y.type], a = h.act, col = h.col;
+        if (a === 'see') { const b = sees(Y.type); G.minimap.setRoute(b.at.x, b.at.z, `${V.name}, for sale`); G.ui.toast(`⚓ The ${V.name} is tied up at ${b.Q.name}. Step aboard and look around`, 4200); return 'close'; }
+        if (a === 'paint') { if (col === mine.paint) G.ui.toast('Pick another colour first'); else if (G.save.spend(REPAINT)) { mine.paint = col; const v = this.live('m:' + Y.type); if (v) v.paint = col; if (G.qb) G.qb.log(REPAINT, 'Solana Yachts', 'Repaint', 'out'); bus.emit('sound', 'spray'); G.save.dirty(); } return; }
+        if (a === 'sell') { if (this.sure !== Y.type) { this.sure = Y.type; setTimeout(() => { this.sure = false; }, 3500); return; } this.sure = false; const v = this.live('m:' + Y.type); if (v && (v.driver || G.decks.on === v)) { G.ui.toast('Bring her in and step off first'); return; } if (v) G.vehicles.remove(v); const n = Math.round(Y.price * 0.6); delete own[Y.type]; G.save.addMoney(n); G.ui.moneyPop(n); if (G.qb) G.qb.log(n, 'Solana Yachts', V.name, 'in'); bus.emit('sound', 'cash'); G.save.dirty(); return; }
+        if (mine) { G.ui.closeDialog(); G.ui.toast(this.bring('m:' + Y.type), 4200); return 'close'; }
+        this.buy(Y, col); return 'close';
+      } });
   }
   buy(Y, col) {
     const V = VEH[Y.type]; if (this.d.boats[Y.type]) return; if (!G.save.spend(Y.price)) { G.ui.toast(`You need ${fmtMoney(Y.price)}`); return; }
@@ -222,7 +205,7 @@ export class Marina {
   piers() { const pc = G.player.char; return MARINAS.map((Q) => ({ name: Q.name, what: Q.big ? 'Shops and yachts' : 'Bait and food', x: Q.gate[0], z: Q.gate[1], d: dist(pc.x, pc.z, Q.at[0], Q.at[1]) })).sort((a, b) => a.d - b.d); }
   // the bell on the pier
   callUI() {
-    const f = this.fleet(); G.ui.dialog(`<div class="yb"><header><div><h2>Call a boat</h2><small>${escapeHtml(this.here ? this.here.name : '')}</small></div></header><div class="yb-list">${f.map((b) => `<div><img src="${this.photo(b.type, b.paint)}" alt=""><span><b>${escapeHtml(b.name)}</b><small>${escapeHtml(b.where)}</small></span><button class="primary" data-k="${b.key}">Bring her in</button></div>`).join('')}</div></div>`, (root) => root.querySelectorAll('[data-k]').forEach((b) => b.addEventListener('click', () => { G.ui.closeDialog(); G.ui.toast(this.bring(b.dataset.k), 4200); })), true);
+    const f = this.fleet(); G.ui.dialog(`<div class="yb"><header><div><h2>Call a boat</h2><small>${escapeHtml(this.here ? this.here.name : '')}</small></div></header><div class="yb-list">${f.map((b) => `<div><img data-pic="veh:${b.type}:${b.paint}" alt=""><span><b>${escapeHtml(b.name)}</b><small>${escapeHtml(b.where)}</small></span><button class="primary" data-k="${b.key}">Bring her in</button></div>`).join('')}</div></div>`, (root) => { fillPics(root); root.querySelectorAll('[data-k]').forEach((b) => b.addEventListener('click', () => { G.ui.closeDialog(); G.ui.toast(this.bring(b.dataset.k), 4200); })); }, true);
   }
   pins() { return MARINAS.map((Q) => ({ key: 'pier:' + Q.id, sub: 'piers', name: Q.name, label: Q.big ? 'Shops, Solana Yachts, boat calling' : 'Bait shop, food, boat calling', x: Q.at[0], z: Q.at[1], gx: Q.gate[0], gz: Q.gate[1] })); }
 }

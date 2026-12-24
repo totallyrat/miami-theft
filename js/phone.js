@@ -3,6 +3,7 @@
 import { G, bus, fmtMoney, escapeHtml, dist } from './game.js';
 import { CONTACTS, MISSIONS } from './missions.js';
 import { ZSHOPS } from './drones.js';
+import { fillPics } from './goods.js';
 import { VEH } from './vehicles.js';
 import { bindGfx } from './gfx.js';
 import { checkName, isRude } from './names.js';
@@ -340,7 +341,7 @@ export class Phone {
     this._page = page;
     document.body.classList.toggle('vcall', app === 'facetime' && this.open);
     this.screen.className = cls;
-    this.screen.innerHTML = page;
+    this.screen.innerHTML = page; fillPics(this.screen);
     for (const id in keep) { const el = this.screen.querySelector('#' + id); if (el && !el.value) el.value = keep[id]; }
     for (const inp of this.screen.querySelectorAll('input[type=text],input:not([type]),textarea')) {
       inp.addEventListener('focus', () => (G.input.blockKeys = true));

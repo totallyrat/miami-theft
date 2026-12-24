@@ -1,10 +1,11 @@
 // The clothing counter at Beach Bum Tees and the surf shops: headwear you can put on and take off anywhere, and new
 // shirts and trousers. Both change what the police are looking for.
-import { G, bus, fmtMoney, escapeHtml } from './game.js';
-import { HATS, hatOf, hatIcon } from './hats.js';
+import { G, bus, fmtMoney } from './game.js';
+import { HATS, hatOf } from './hats.js';
+import { openShop } from './shopui.js';
 import { SHIRTS, PANTS, LOOKS } from './buildings.js';
 
-const css = (c) => `rgb(${c.map((v) => Math.round(Math.min(1, v) * 255)).join(',')})`, same = (a, b) => a && b && a.every((v, i) => Math.abs(v - b[i]) < 0.02);
+const same = (a, b) => a && b && a.every((v, i) => Math.abs(v - b[i]) < 0.02);
 export const owned = () => G.save.data.inv.hats || (G.save.data.inv.hats = []);
 
 // put a hat on, or take it off (null); from the toolbar, B or the wardrobe
@@ -25,35 +26,23 @@ export function toggleHat() {
   wear(G.save.data.look.hat || (own.includes(G.save.data.inv.lastHat) ? G.save.data.inv.lastHat : own[0]));
 }
 
+const num = (c) => (Math.round(Math.min(1, c[0]) * 255) << 16) | (Math.round(Math.min(1, c[1]) * 255) << 8) | Math.round(Math.min(1, c[2]) * 255), HIDE = (h) => (h >= 1 ? 'Completely' : h >= 0.5 ? 'A lot' : h >= 0.4 ? 'Some' : 'A little');
+// what a colour is called
+function colName(c) { const [r, g, b] = c.map((v) => Math.min(1, v)), mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn; if (d < 0.09) return mx > 0.85 ? 'White' : mx > 0.6 ? 'Light grey' : mx > 0.3 ? 'Grey' : 'Black'; let h = mx === r ? ((g - b) / d + 6) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4; h *= 60; const n = h < 18 || h > 342 ? (mn > 0.45 ? 'Coral' : 'Red') : h < 42 ? (mx < 0.62 ? 'Brown' : mn > 0.5 ? 'Sand' : 'Orange') : h < 70 ? (mn > 0.5 ? 'Cream' : 'Yellow') : h < 160 ? (mn > 0.5 ? 'Mint' : 'Green') : h < 200 ? 'Teal' : h < 255 ? (mx < 0.45 ? 'Navy' : mn > 0.5 ? 'Sky blue' : 'Blue') : h < 290 ? 'Purple' : 'Pink'; return mx < 0.32 && n !== 'Navy' ? 'Dark ' + n.toLowerCase() : n; }
 export function openClothes(s) {
-  let tab = 'hats';
-  const draw = () => {
-    const d = G.save.data, look = d.look, own = owned(), money = d.money;
-    const hats = HATS.map((h) => { const has = own.includes(h.id), on = look.hat === h.id; return `<button class="cl-c${on ? ' on' : ''}" data-h="${h.id}"${!has && money < h.price ? ' data-poor' : ''}>${hatIcon(h)}<b>${escapeHtml(h.name)}</b><small>${on ? 'Wearing it' : has ? 'Yours, put it on' : fmtMoney(h.price)}</small></button>`; }).join('');
-    const sw = (list, key) => `<div class="cl-sw">${list.map((c, i) => `<button data-s="${key}:${i}" class="${same(look[key], c) ? 'on' : ''}" style="background:${css(c)}" aria-label="${key} ${i + 1}"></button>`).join('')}</div>`;
-    const plain = ['male', 'female'].includes(look.model);
-    return `<h2>${escapeHtml(s ? s.name : 'Wardrobe')}</h2><div class="cl-tabs"><button data-t="hats" class="${tab === 'hats' ? 'on' : ''}">Headwear</button><button data-t="fit" class="${tab === 'fit' ? 'on' : ''}">Outfit</button><span>${fmtMoney(money)}</span></div>
-      ${tab === 'hats' ? `<div class="cl-g">${hats}</div><p class="muted">Put it on or take it off with ${G.isTouch ? 'the cap button at the top right' : '<b>B</b>'} or the toolbar. If the cops can't see you do it, they'll be looking for somebody else.</p>`
-        : `${plain ? '' : `<p class="muted">These colors go best with the Dude and Chica looks.</p>`}<h3>Shirt, ${s ? '$80' : 'free at home'}</h3>${sw(SHIRTS, 'shirt')}<h3>Trousers, ${s ? '$80' : 'free at home'}</h3>${sw(PANTS, 'pants')}${s ? '' : `<h3>Who you are</h3><div class="chips">${LOOKS.map((l) => (!l.rep || (d.gangStory || 0) >= l.rep ? `<button class="${look.model === l.model ? 'on' : ''}" data-m="${l.model}">${l.name}</button>` : `<button disabled>${l.name}, locked</button>`)).join('')}</div>`}`}`;
-  };
-  G.ui.dialog(`<div class="cl">${draw()}</div>`, (root) => {
-    const el = root.querySelector('.cl'), redraw = () => { el.innerHTML = draw(); };
-    el.addEventListener('click', (e) => {
-      const b = e.target.closest('button'); if (!b) return;
-      const d = G.save.data;
-      if (b.dataset.t) { tab = b.dataset.t; redraw(); return; }
-      if (b.dataset.h) {
-        const h = hatOf(b.dataset.h), own = owned();
-        if (!own.includes(h.id)) { if (!G.save.spend(h.price)) { G.ui.toast(`Not enough cash (${fmtMoney(h.price)})`); return; } own.push(h.id); bus.emit('sound', 'cash'); if (d.look.hat === h.id) d.look.hat = null; }
-        wear(h.id, true); redraw(); return;
-      }
-      if (b.dataset.s) {
-        const [k, i] = b.dataset.s.split(':'), c = (k === 'shirt' ? SHIRTS : PANTS)[+i];
-        if (same(d.look[k], c)) return;
-        if (s && !G.save.spend(80)) { G.ui.toast('Not enough cash ($80)'); return; }
-        d.look[k] = c.slice(); G.homes.applyLook(); G.police.lookChanged(); redraw(); return;
-      }
-      if (b.dataset.m) { d.look.model = b.dataset.m; G.homes.applyLook(); G.police.lookChanged(); redraw(); }
-    });
-  }, true);
+  const d = G.save.data, plain = () => ['male', 'female'].includes(d.look.model);
+  const fit = (key, list, what) => list.map((c, i) => { const on = same(d.look[key], c); return { id: `${key}:${i}`, name: `${colName(c)} ${what}`, desc: plain() ? (s ? 'Try it on, walk out in it.' : 'Out of your own closet.') : 'Goes best with the Dude and Chica looks.', price: on ? undefined : s ? 80 : 0, pic: `${what === 'shirt' ? 'shirt' : 'pants'}:${num(c)}`, own: on ? 'Wearing it' : null, cta: on ? null : s ? 'Buy and wear it for $80' : 'Put it on' }; });
+  openShop({ id: s ? 'cl:' + s.id : 'wardrobe', name: s ? s.name : 'Wardrobe', line: s ? 'A new look is a new face, as far as the police are concerned.' : 'Everything you own, and who you feel like today.', sign: s ? s.sub === 'surf' ? ['#0b4a66', '#21a0b8'] : ['#8f1f5c', '#ff6a5a'] : ['#2b2036', '#5a4470'],
+    tabs: [['hats', 'Headwear'], ['shirt', 'Shirts'], ['pants', 'Trousers']].concat(s ? [] : [['who', 'Who you are']]),
+    foot: `Put your hat on or take it off with ${G.isTouch ? 'the cap button at the top right' : 'B'} or the toolbar. If the cops can't see you do it, they'll be looking for somebody else.`,
+    items: (tab) => (tab === 'hats' ? HATS.map((h) => { const has = owned().includes(h.id), on = d.look.hat === h.id; return { id: h.id, name: h.name, price: h.price, pic: 'hat:' + h.id, own: on ? 'Wearing it' : has ? 'Yours' : null, cta: on ? 'Take it off' : has ? 'Put it on' : null, specs: [['Hides your face', HIDE(h.hide), h.hide]] }; })
+      : tab === 'shirt' ? fit('shirt', SHIRTS, 'shirt') : tab === 'pants' ? fit('pants', PANTS, 'trousers')
+        : LOOKS.map((l) => ({ id: 'm:' + l.model, name: l.name, desc: 'Changes the whole of you: face, build and voice stay with the look.', own: d.look.model === l.model ? 'This is you' : null, lock: l.rep && (d.gangStory || 0) < l.rep ? 'Locked for now' : null, price: d.look.model === l.model ? undefined : 0, cta: d.look.model === l.model ? null : 'Be them', art: '<svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="24" cy="15" r="8"/><path d="M8 43c1-11 7-16 16-16s15 5 16 16"/></svg>' }))),
+    buy: (it) => {
+      const [k, i] = it.id.split(':');
+      if (k === 'shirt' || k === 'pants') { const c = (k === 'shirt' ? SHIRTS : PANTS)[+i]; if (same(d.look[k], c)) return; if (s && !G.save.spend(80)) { G.ui.toast('Not enough cash ($80)'); return; } d.look[k] = c.slice(); if (s) bus.emit('sound', 'cash'); G.homes.applyLook(); G.police.lookChanged(); return; }
+      if (k === 'm') { d.look.model = i; G.homes.applyLook(); G.police.lookChanged(); return; }
+      const h = hatOf(it.id), own = owned(); if (!own.includes(h.id)) { if (!G.save.spend(h.price)) { G.ui.toast(`Not enough cash (${fmtMoney(h.price)})`); return; } own.push(h.id); bus.emit('sound', 'cash'); if (d.look.hat === h.id) d.look.hat = null; }
+      wear(h.id, true);
+    } });
 }

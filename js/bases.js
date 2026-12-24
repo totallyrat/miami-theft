@@ -8,6 +8,7 @@
 // aircraft stands and unlock the taxiway to the base's own airstrip.
 import * as THREE from './three.js';
 import { G, bus, dist, clamp, fmtMoney, escapeHtml } from './game.js';
+import { openShop } from './shopui.js';
 import { MAT, U } from './render.js';
 import { BASES, BASE_R } from './map.js';
 import { VEH } from './vehicles.js';
@@ -469,15 +470,9 @@ export class Bases {
   bayFull(B, v) { return this.needsBay(B, v) && this.myPlanes(B).length >= MYPARK; }
   // ---------------------------------------------- helicopters in the hangar
   heliShop(B) {
-    const d = G.save.data, cols = VEH.halcyon.cols;
-    G.ui.dialog(`<h2>🚁 Halcyon AH-4</h2><p class="muted">A light utility helicopter for your own bay in the ${escapeHtml(B.name)} hangar. Take it up the plane lift and lift straight off the strip, land it back on the lift, or have it flown out to you from the Zamazama Car app.</p>
-      <div class="dealer"><div class="vcard"><div class="vhead"><b>Halcyon AH-4</b><span class="etier">${fmtMoney(HELI_BUY)}</span></div><div class="stats">🚁 Lives in your hangar bay<br>📱 Delivered by a pilot anywhere you can land</div></div></div>
-      <p class="muted">Paint:</p><div class="row" id="hcols">${cols.map((c, i) => `<button class="sw${i ? '' : ' on'}" data-c="${c}" style="background:#${c.toString(16).padStart(6, '0')};width:34px;height:28px"></button>`).join('')}</div>
-      <p class="muted">You have ${fmtMoney(d.money)}.</p><div class="row"><button class="primary" id="hbuy" ${d.money < HELI_BUY ? 'disabled' : ''}>Buy for ${fmtMoney(HELI_BUY)}</button><button data-close>Not now</button></div>`, (root) => {
-      let paint = cols[0];
-      root.querySelectorAll('[data-c]').forEach((b) => b.addEventListener('click', () => { paint = +b.dataset.c; root.querySelectorAll('[data-c]').forEach((x) => x.classList.toggle('on', x === b)); }));
-      root.querySelector('#hbuy').addEventListener('click', () => { G.ui.closeDialog(); this.buyHeli(B, paint); });
-    });
+    openShop({ id: 'baseheli', name: 'Halcyon Aircraft', line: `For your own bay in the ${escapeHtml(B.name)} hangar.`, sign: ['#1c2a22', '#3f8a62'],
+      items: () => [{ id: 'halcyon', name: 'Halcyon AH-4', price: HELI_BUY, sure: true, pic: 'veh:halcyon:$', cols: VEH.halcyon.cols, desc: 'A light utility helicopter. Take it up the plane lift and fly straight off the strip, land it back on the lift, or have a pilot bring it to you from the Zamazama Car app.', specs: [['Seats', '4'], ['Lives in', 'Your hangar bay'], ['Delivered', 'Anywhere you can land']] }],
+      buy: (it, h) => { G.ui.closeDialog(); this.buyHeli(B, h.col); return 'close'; } });
   }
   // a bay with a plane standing in it right now (after a sale the rest keep their spots until you next come down)
   bayTaken(bay) { return this.planes.some((p) => !p.removed && dist(p.x, p.z, bay.x, bay.z) < 8); }
@@ -609,11 +604,10 @@ export class Bases {
   }
   // the receptionist's book: what's in the base, and what you could add
   frontDesk(B) {
-    const mine = this.mineHere(), have = this.inst.ups, d = G.save.data;
-    G.ui.dialog(`<h2>${escapeHtml(B.name)}</h2><p class="muted">${mine ? `Cars on the deck: ${this.stored(B).length} of ${CAP}.${have.includes('hangar') ? ` Your own aircraft: ${this.myPlanes(B).length} of ${MYPARK}.` : ''} You have ${fmtMoney(d.money)}.` : `You're ${escapeHtml(this.inst.name)}'s guest here.`}</p>
-      <div class="pick-g">${UPGRADES.map((u) => `<button class="pick-o${have.includes(u.id) ? ' on' : ''}" data-u="${u.id}"${mine && !have.includes(u.id) ? '' : ' disabled'}><b>${escapeHtml(u.name)}</b><small>${have.includes(u.id) ? 'Installed' : mine ? fmtMoney(u.price) + '. ' + escapeHtml(u.desc) : 'Not installed'}</small></button>`).join('')}</div>`, (root) => {
-      root.querySelectorAll('[data-u]').forEach((b) => b.addEventListener('click', () => { if (b.dataset.sure) { if (this.buyUp(B, b.dataset.u)) G.ui.closeDialog(); } else { b.dataset.sure = 1; b.querySelector('small').textContent = 'Click again to buy it'; } }));
-    }, true);
+    const mine = this.mineHere(), have = () => this.inst.ups;
+    openShop({ id: 'desk:' + B.id, name: B.name, line: mine ? `Cars on the deck: ${this.stored(B).length} of ${CAP}.${have().includes('hangar') ? ` Your own aircraft: ${this.myPlanes(B).length} of ${MYPARK}.` : ''}` : `You're ${escapeHtml(this.inst.name)}'s guest here.`, sign: ['#17131f', '#5a3f8a'],
+      items: () => UPGRADES.map((u) => ({ id: u.id, name: u.name, price: u.price, desc: escapeHtml(u.desc), sure: true, pic: { living: 'living', gym: 'gym', drone: 'drone', hangar: `veh:cessna:${VEH.cessna.cols[0]}`, tunnel: 'cart' }[u.id], own: have().includes(u.id) ? 'Installed' : null, lock: mine ? null : 'Not installed' })),
+      buy: (it) => { this.buyUp(B, it.id); } });
   }
   buyUp(B, id) {
     const u = UPGRADES.find((x) => x.id === id), d = G.save.data; d.baseUps = d.baseUps || {}; const have = d.baseUps[B.id] || (d.baseUps[B.id] = []);

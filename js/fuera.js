@@ -5,6 +5,8 @@ import * as THREE from './three.js';
 import { G, bus, dist, rand, pick, fmtMoney, escapeHtml, Rng } from './game.js';
 import { F } from './models.js';
 import { FUERA, HIDEOUT, poiToWorld } from './map.js';
+import { openShop } from './shopui.js';
+import { VEH } from './vehicles.js';
 import { Character, fueraLook, HOMIES } from './characters.js';
 
 const TAG = [0xff2fa0, 0x3dff8b, 0x29f0ff, 0xffe14d, 0xb05cff, 0xff7b3a, 0xffffff, 0x151515];
@@ -444,18 +446,14 @@ export class Fuera {
     if (this.hop && this.hop.desk && dist(this.hop.desk[0], this.hop.desk[1], pc.x, pc.z) < 3) G.places.setPrompt('Hop City Customs: buy a lowrider', () => this.openHop());
   }
   openHop() {
-    const cols = [0x7a1fa2, 0x0f7a5a, 0xc0392b, 0x1f5fbf, 0xd4ac0d, 0xe0e0e8, 0x111111];
-    const price = this.friendly ? 22000 : 28000;
-    G.ui.dialog(`<h2>🚗 Hop City Customs</h2><p class="muted">Candy paint, chrome wires and hydraulics. Hold the WHEELIE button (Shift) to make it hop.${this.friendly ? ' Familia discount applied.' : ''}</p>
-      <div class="shirts">${cols.map((c, i) => `<i data-c="${i}" style="background:#${c.toString(16).padStart(6, '0')}"></i>`).join('')}</div>
-      <p>Fuera Lowrider · <b>${fmtMoney(price)}</b> · goes straight to your garage</p>`, (root) => {
-      root.querySelectorAll('[data-c]').forEach((b) => b.addEventListener('click', () => {
-        if (!G.save.freeSpot()) return G.ui.toast('Your garage is full');
-        if (!G.save.spend(price)) return G.ui.toast(`You need ${fmtMoney(price)}`);
-        G.save.garageAdd('lowrider', cols[+b.dataset.c]); G.ui.closeDialog();
-        G.ui.bigText('LOW AND SLOW', '#ff7ac8', 'Your lowrider is in your garage (Zamazama Car delivers it)'); bus.emit('sound', 'cash');
-      }));
-    }, true);
+    const cols = [0x7a1fa2, 0x0f7a5a, 0xc0392b, 0x1f5fbf, 0xd4ac0d, 0xe0e0e8, 0x111111], price = this.friendly ? 22000 : 28000, V = VEH.lowrider;
+    openShop({ id: 'hop', name: 'Hop City Customs', line: this.friendly ? 'Familia price. Don\'t tell anybody.' : 'Candy paint, chrome wires, hydraulics.', sign: ['#4a1366', '#e04a9a'], foot: 'Goes straight to your garage. The Zamazama Car app brings it to you.',
+      items: () => [{ id: 'lowrider', name: V.name, price, was: this.friendly ? 28000 : 0, pic: 'veh:lowrider:$', cols, desc: `Low, long and loud. Hold ${G.isTouch ? 'the wheelie button' : 'Shift'} to make it hop.`, specs: [['Top speed', `${Math.round(V.max * 3.6)} km/h`, V.max / 80], ['Acceleration', '', V.acc / 24], ['Turns heads', 'Always', 1]] }],
+      buy: (it, h) => {
+        if (!G.save.freeSpot()) { G.ui.toast('Your garage is full'); return; }
+        if (!G.save.spend(price)) { G.ui.toast(`You need ${fmtMoney(price)}`); return; }
+        G.save.garageAdd('lowrider', h.col); G.ui.closeDialog(); G.ui.bigText('LOW AND SLOW', '#ff7ac8', 'Your lowrider is in your garage (Zamazama Car delivers it)'); bus.emit('sound', 'cash'); return 'close';
+      } });
   }
 }
 

@@ -2,6 +2,7 @@
 // Exteriors + lobbies are merged into the city at load; upper floors and the club are built when you go there.
 import * as THREE from './three.js';
 import { openClothes } from './clothes.js';
+import { openShop } from './shopui.js';
 import { G, bus, clamp, dist, rand, pick, fmtMoney, escapeHtml, angDiff, Rng } from './game.js';
 import { GeoBuilder, F } from './models.js';
 import { MAT } from './render.js';
@@ -220,23 +221,11 @@ export class Homes {
 
   // ------------------------------------------------------------ buying
   openRealty(H) {
-    const d = G.save.data;
-    const units = H.units.map((u) => {
-      const sz = UNIT_SIZE[u.size] || [Math.min(28, H.W - 1.2), Math.min(22, H.D - 1.2)];
-      const area = Math.round(sz[0] * sz[1] * (u.size === 'XL' ? 1 : 1));
-      const own = this.owned(u.id);
-      return `<div class="vcard"><div class="vhead"><b>${escapeHtml(u.name)}</b><span class="cls">${SIZE_NAME[u.size]}</span></div>
-        <div class="stats">${area} m² · ${u.floor === 'top' ? 'top floor' : 'floor ' + this.floorNumber(H, u)}${u.size === 'XL' ? ' · wraparound views' : ''}</div>
-        ${own ? '<button class="buy" disabled>Owned ✓</button>' : `<button class="buy" data-buy="${u.id}">${fmtMoney(u.price)}</button>`}</div>`;
-    }).join('');
-    const perks = [H.garage && '🅿️ private garage (10 cars) for owners', H.gym && '💪 resident gym', H.roof && `🌴 rooftop ${H.roof === 'pool' ? 'pool & bar' : 'bar'}`].filter(Boolean).join(' · ');
-    const gym = H.gym ? `<div class="vcard"><div class="vhead"><b>Gym membership</b><span class="cls">💪 open to all</span></div><div class="stats">Treadmills, weights, bags. Training raises your strength and stamina.</div>
-      ${this.member(H) ? '<button class="buy" disabled>Member ✓</button>' : `<button class="buy" data-gym="1">${fmtMoney(GYM_PRICE)}</button>`}</div>` : '';
-    G.ui.dialog(`<h2>🏙️ ${escapeHtml(H.name)}</h2><p class="muted">${perks || 'A great place to live.'}</p><div class="dealer">${units}${gym}</div><p class="muted">You have ${fmtMoney(d.money)}.</p>`, (root) => {
-      root.querySelectorAll('[data-buy]').forEach((b) => b.addEventListener('click', () => { if (this.buyUnit(H, b.dataset.buy)) G.ui.closeDialog(); }));
-      const g = root.querySelector('[data-gym]');
-      if (g) g.addEventListener('click', () => { if (this.buyGym(H)) G.ui.closeDialog(); });
-    }, true);
+    const perks = [H.garage && 'a private garage for 10 cars', H.gym && 'a gym', H.roof && `a rooftop ${H.roof === 'pool' ? 'pool and bar' : 'bar'}`].filter(Boolean), floors = Math.max(4, Math.round(H.h / 3.5));
+    openShop({ id: 'home:' + H.id, name: H.name, line: `${escapeHtml(G.map.districtAt(H.cx, H.cz) || 'Miami')}${perks.length ? `. The building has ${perks.length > 1 ? perks.slice(0, -1).join(', ') + ' and ' + perks[perks.length - 1] : perks[0]}` : ''}.`, sign: ['#2a2440', '#b0813a'], foot: 'You can sleep, change and keep a wardrobe in any home you own. Take the elevator up from the lobby.',
+      items: () => H.units.map((u) => { const sz = UNIT_SIZE[u.size] || [Math.min(28, H.W - 1.2), Math.min(22, H.D - 1.2)], own = this.owned(u.id), n = u.floor === 'top' ? floors : this.floorNumber(H, u); return { id: u.id, name: u.name, price: u.price, own: own ? 'Yours' : null, sure: true, pic: `tower:${Math.round(clamp(n / floors, 0.08, 1) * 100)}:${u.size}`, tag: SIZE_NAME[u.size], desc: u.size === 'XL' ? 'The whole top of the building, with views all the way round.' : u.floor === 'top' ? 'Top floor. Nobody above you.' : `Up on floor ${n}.`, specs: [['Living space', `${Math.round(sz[0] * sz[1])} m²`, sz[0] * sz[1] / 620], ['Floor', u.floor === 'top' ? 'Top' : `${n}`, n / floors], ['Layout', SIZE_NAME[u.size]]] }; })
+        .concat(H.gym ? [{ id: 'gym', name: 'Gym membership', price: GYM_PRICE, own: this.member(H) ? 'Member' : null, pic: 'gym', desc: 'Treadmills, weights and bags. Training raises your strength and stamina. You don\'t have to live here.' }] : []),
+      buy: (it) => ((it.id === 'gym' ? this.buyGym(H) : this.buyUnit(H, it.id)) ? 'close' : null) });
   }
 
   // shared by the lobby desk and the Zamazama Estates app
@@ -389,19 +378,15 @@ export class Homes {
   }
 
   openBar() {
-    G.ui.dialog(`<h2>🍸 Bar</h2><div class="dealer">${DRINKS.map((dk) => `<div class="vcard"><div class="vhead"><b>${dk.icon} ${dk.name}</b></div><div class="stats">+${dk.hp} HP${dk.buzz ? ' · a little tipsy' : ''}${dk.rain ? ' · make it rain' : ''}</div><button class="buy" data-d="${dk.id}">${fmtMoney(dk.price)}</button></div>`).join('')}</div>`, (root) => {
-      root.querySelectorAll('[data-d]').forEach((b) => b.addEventListener('click', () => {
-        const dk = DRINKS.find((x) => x.id === b.dataset.d);
-        if (!G.save.spend(dk.price)) { G.ui.toast("You can't afford that"); return; }
-        const P = G.player, pc = P.char;
-        pc.health = Math.min(P.maxHealth(), pc.health + dk.hp);
+    openShop({ id: 'bar', name: 'The bar', line: 'What are you having?', sign: ['#2b1036', '#c0397a'],
+      items: () => DRINKS.map((k) => ({ id: k.id, name: k.name, price: k.price, pic: { cafe: 'cafecito' }[k.id] || k.id, desc: k.rain ? 'Shake it, pop it, make it rain.' : k.buzz ? 'Goes to your head a little.' : 'Nice and easy.', specs: [['Health', `+${k.hp}`, k.hp / 30], k.buzz && ['Kick', '', k.buzz / 40]], cta: k.rain ? 'Pop it' : `Order for ${fmtMoney(k.price)}` })),
+      buy: (it) => {
+        const dk = DRINKS.find((x) => x.id === it.id); if (!G.save.spend(dk.price)) { G.ui.toast("You can't afford that"); return; }
+        const P = G.player, pc = P.char; pc.health = Math.min(P.maxHealth(), pc.health + dk.hp);
         if (dk.buzz) P.buzz = Math.min(90, (P.buzz || 0) + dk.buzz);
         if (dk.rain) for (let i = 0; i < 6; i++) setTimeout(() => G.weapons.cash(pc.x, pc.y + 2, pc.z), i * 180);
-        P.activity = { type: 'drink', t: 0, dur: 1.6 };
-        G.ui.toast(`${dk.icon} ${dk.name}`);
-        G.ui.closeDialog();
-      }));
-    }, true);
+        P.activity = { type: 'drink', t: 0, dur: 1.6 }; G.ui.toast(`${dk.icon} ${dk.name}`); return 'close';
+      } });
   }
 
   // ------------------------------------------------------------ UNDR

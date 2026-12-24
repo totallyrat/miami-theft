@@ -10,6 +10,7 @@
 // with the Halcyon on it, the rotors wind up and it goes; the bay door drops and the Riptide slides out.
 import * as THREE from './three.js';
 import { G, bus, dist, fmtMoney, escapeHtml, clamp, angDiff } from './game.js';
+import { openShop } from './shopui.js';
 import { PORT } from './map.js';
 import { subMesh } from './island.js';
 import { GeoBuilder, F } from './models.js';
@@ -406,12 +407,9 @@ export class Port {
   }
 
   openSale() {
-    const d = G.save.data;
-    G.ui.dialog(`<h2>⚓ ${escapeHtml(PORT.name)}</h2><p class="muted">A private port on the South Dade coast, off the Dixie Highway. Two piers and a covered pen with a submarine in it: the <b>Moray</b>. Captain Ruiz will take her anywhere on the bay for you (four anchorages), and in the <b>Island Raid</b> she's the quiet way onto Andresk's island and back (in through a sea grotto on the side nobody guards).</p>
-      <div class="dealer"><div class="vcard"><div class="vhead"><b>Cutler Point Port</b><span class="etier">${fmtMoney(PORT.price)}</span></div><div class="stats">🌊 The Moray: a submarine base you can move around the bay<br>⚓ Two piers, a shed, the port office</div></div></div>
-      <p class="muted">You have ${fmtMoney(d.money)}.</p><div class="row"><button class="primary" id="pbuy" ${d.money < PORT.price ? 'disabled' : ''}>Buy for ${fmtMoney(PORT.price)}</button><button data-close>Not now</button></div>`, (root) => {
-      root.querySelector('#pbuy').addEventListener('click', () => { G.ui.closeDialog(); this.buy(); });
-    });
+    openShop({ id: 'port', name: PORT.name, line: 'A private port on the South Dade coast, off the Dixie Highway.', sign: ['#0d2b3a', '#2d7f8f'],
+      items: () => [{ id: 'port', name: 'The port and the Moray', price: PORT.price, sure: true, pic: 'sub', desc: 'Two piers and a covered pen with a submarine in it. Captain Ruiz takes her anywhere on the bay for you, and in the Island Raid she\'s the quiet way onto Andresk\'s island and back, through a sea grotto nobody guards.', specs: [['The Moray', 'A base that moves'], ['Anchorages', '4'], ['Ashore', 'Two piers, a shed, an office']] }],
+      buy: () => { G.ui.closeDialog(); this.buy(); return 'close'; } });
   }
   buy() {
     const d = G.save.data;

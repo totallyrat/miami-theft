@@ -2,6 +2,7 @@
 // (data-a = what to do, data-v = to what). A page can also set this.nav (tab bar), this.act (button in the top bar).
 import { G, fmtMoney, escapeHtml, dist, clamp } from './game.js';
 import { CONTACTS } from './missions.js';
+import { hasPic } from './goods.js';
 import { ZSHOPS, itemOwned, hasExpress, carEta, EXPRESS_PRICE, EXPRESS_ITEM, EXPRESS_CAR } from './drones.js';
 import { VEH } from './vehicles.js';
 import { gfxHtml } from './gfx.js';
@@ -223,7 +224,8 @@ export const SCREENS = {
   zItem(s, it) {
     const inv = G.save.data.inv, owned = (it.weapon && inv.weapons[it.weapon]) || itemOwned(it), need = it.ammo && !inv.weapons[it.ammo];
     const art = it.weapon ? ICON[it.weapon] : it.ammo ? PI.box : it.id === 'drill' ? ICON.drill : it.id.startsWith('medkit') ? ICON.medkit : it.id === 'armor' ? ICON.armor : it.id === 'snack' ? ICON.snack : PI.box;
-    return `<div class="zit"><span class="zpic" style="--c:${s.color}">${art}</span><b>${E(it.name)}</b><small>${E(it.desc)}</small><div><em>${fmtMoney(it.price)}</em>${owned ? got('Owned') : btn(need ? 'Need gun' : 'Buy', 'buy', it.id, 'sm', `data-s="${s.id}" ${need ? 'disabled' : ''}`)}</div></div>`;
+    const key = it.weapon ? 'gun:' + it.weapon : it.id === 'drill' ? 'gun:drill' : it.id === 'snack' ? 'sandwich' : it.id;
+    return `<div class="zit"><span class="zpic" style="--c:${s.color}">${hasPic(key) ? `<img data-pic="${key}" alt="">` : art}</span><b>${E(it.name)}</b><small>${E(it.desc)}</small><div><em>${fmtMoney(it.price)}</em>${owned ? got('Owned') : btn(need ? 'Need gun' : 'Buy', 'buy', it.id, 'sm', `data-s="${s.id}" ${need ? 'disabled' : ''}`)}</div></div>`;
   },
   r_zama() {
     const intro = this.zIntro, ex = hasExpress(), s = ZSHOPS.find((x) => x.id === this.zshop), n = G.drones.orders.length;

@@ -8,6 +8,7 @@
 // near you, the pilot jumps out and runs, it's yours) and Car Service (a limo picks you up and drops you anywhere).
 import * as THREE from './three.js';
 import { G, bus, clamp, dist, rand, pick, fmtMoney, escapeHtml, angDiff } from './game.js';
+import { openShop } from './shopui.js';
 import { GeoBuilder, F } from './models.js';
 import { MAT } from './render.js';
 import { OFFICE_TIERS, AIRPORT, poiToWorld } from './map.js';
@@ -97,16 +98,10 @@ export class Offices {
 
   // ------------------------------------------------------------ leasing (lobby desk + the Estates app)
   openLeasing(H0) {
-    const d = G.save.data, cur = this.mine();
-    const cards = this.list.map((H) => {
-      const T = this.tier(H), own = cur === H, trade = cur && !own ? Math.round(cur.price * 0.5) : 0;
-      return `<div class="vcard${H === H0 ? ' hl' : ''}"><div class="vhead"><b>${escapeHtml(H.name)}</b><span class="cls">${T.stars}</span></div>
-        <div class="stats">${escapeHtml(G.map.districtAt(H.cx, H.cz))} · ${Math.round(H.h)} m tall · 🅿️ ${escapeHtml(T.garage)} · 🚁 helipad<br><small>${escapeHtml(T.where)}</small></div>
-        ${own ? '<button class="buy" disabled>Your office ✓</button>' : `<button class="buy" data-off="${H.id}">${fmtMoney(H.price)}${trade ? ` <small>(−${fmtMoney(trade)} for ${escapeHtml(cur.name)})</small>` : ''}</button>`}</div>`;
-    }).join('');
-    G.ui.dialog(`<h2>🏢 Offices</h2><p class="muted">Same office upstairs in all three: reception, the planning screen (the Island Raid and the Security Van Takedown), a lounge and bar, and Marisol, who'll send you a helicopter or a car. The tower decides the location and the garage. One office at a time: moving trades your old one in at half price.</p><div class="dealer">${cards}</div><p class="muted">You have ${fmtMoney(d.money)}.</p>`, (root) => {
-      root.querySelectorAll('[data-off]').forEach((b) => b.addEventListener('click', () => { if (this.buy(b.dataset.off)) G.ui.closeDialog(); }));
-    }, true);
+    const cur = this.mine();
+    openShop({ id: 'offices', name: 'Office leasing', line: 'Reception, the planning screen, a lounge and bar, and Marisol, who sends a helicopter or a car.', sign: ['#14233a', '#3a78a8'], sel: H0 ? H0.id : null, foot: 'Upstairs is the same in all three: the tower decides the view, the location and the garage. One office at a time. Moving trades your old one in at half price.',
+      items: () => this.list.map((H) => { const T = this.tier(H), own = cur === H, trade = cur && !own ? Math.round(cur.price * 0.5) : 0; return { id: H.id, name: H.name, price: H.price - trade, was: trade ? H.price : 0, sure: true, own: own ? 'Your office' : null, pic: `tower:100:${Math.round(H.h)}`, tag: T.stars, desc: `${escapeHtml(T.where)}${trade ? ` ${escapeHtml(cur.name)} goes back for ${fmtMoney(trade)}.` : ''}`, specs: [['Where', G.map.districtAt(H.cx, H.cz)], ['Height', `${Math.round(H.h)} m`, H.h / 260], ['Garage', T.garage], ['Roof', 'Helipad']] }; }),
+      buy: (it) => (this.buy(it.id) ? 'close' : null) });
   }
   buy(id) {
     const d = G.save.data, H = this.list.find((x) => x.id === id), cur = this.mine();

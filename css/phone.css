@@ -233,3 +233,5 @@ body.touch #phone:not(.open) { transform: translateY(105%) scale(0.52); } body.t
   #phone .ftring { padding-top: 40px; } #phone .ftring .av.xl { width: 84px; height: 84px; } #phone .ftbtns { bottom: 30px; } #phone .ftring h1 { margin-top: 12px; font-size: 22px; } #phone .ftbtns button, #phone .ftend { width: 54px; height: 54px; } #phone .ftend { bottom: 24px; } #phone .ftsub, #phone .ftch { bottom: 86px; } #phone .wlogo { width: 150px; margin-top: 4px; }
 }
 @media (prefers-reduced-motion: reduce) { #phone, #phone.open { transition-duration: 0.01s; } #phone .wx-rain::before, #phone .wx-storm::before, #phone .wx-drizzle::before { animation: none; } }
+
+#phone .zpic img { width: 86%; height: 78px; object-fit: contain; filter: drop-shadow(0 5px 4px rgba(0, 0, 0, 0.35)); }

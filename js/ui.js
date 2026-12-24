@@ -1,6 +1,7 @@
 // HUD, inventory bar, prompts, dialogs, pause menu.
 import * as THREE from './three.js';
 import { G, bus, fmtMoney, clamp, escapeHtml, noKeys } from './game.js';
+import { openShop } from './shopui.js';
 import { WEAPONS } from './weapons.js';
 import { VEH } from './vehicles.js';
 import { carSpec, bikeSpec, piClass } from './tuning.js';
@@ -184,33 +185,23 @@ export class UI {
   get dialogOpen() { return this.el.dialog.classList.contains('open'); }
 
   openDealer(kind, title) {
-    const list = Object.values(VEH).filter((d) => d.price > 0 && (kind === 'bikes' ? d.kind === 'bike' : d.kind !== 'bike')).sort((a, b) => a.price - b.price);
-    const bar = (v, max) => `<span class="sbar"><i style="width:${clamp(v / max, 0.05, 1) * 100}%"></i></span>`;
-    const html = `<h2>${escapeHtml(title)}</h2><p class="muted">Bought vehicles go to your garage. Call them anywhere with the <b>Zamazama Car</b> app.</p>
-      <div class="dealer">${list.map((d) => `
-        <div class="vcard" data-id="${d.id}">
-          <div class="vhead"><b>${escapeHtml(d.name)}</b><span class="cls">${d.cls}</span></div>
-          ${d.race ? (() => { const sp = carSpec(d), pc = piClass(sp.pi); return `<span class="rbadge">🏁 Race Eligible · <b style="color:#fff">${pc.letter} ${sp.pi}</b> · ${sp.hp} hp · 0-100 ${sp.t100.toFixed(1)}s</span>`; })() : ''}
-          ${d.kind === 'bike' ? (() => { const sp = bikeSpec(d), pc = piClass(sp.pi); return `<span class="rbadge">🏍️ Bike Races · <b style="color:#fff">${pc.letter} ${sp.pi}</b> · ${Math.round(sp.vmax * 3.6)} km/h${sp.t100 < 59 ? ` · 0-100 ${sp.t100.toFixed(1)}s` : ''}</span>`; })() : ''}
-          <div class="stats">Speed ${bar(d.max, 80)} Accel ${bar(d.acc, 24)} Grip ${bar(d.grip, 12)}${d.kind === 'bike' ? `<div class="wr">Wheelie pay: <b>$${d.trick}/s</b> · balance: ${d.margin > 0.45 ? 'easy' : d.margin > 0.33 ? 'medium' : 'hard'}</div>` : ''}</div>
-          <div class="swatches">${d.cols.slice(0, 8).map((c, i) => `<i data-c="${c}" class="${i === 0 ? 'on' : ''}" style="background:#${c.toString(16).padStart(6, '0')}"></i>`).join('')}</div>
-          <button class="buy">${fmtMoney(d.price)}</button>
-        </div>`).join('')}</div>`;
-    this.dialog(html, (root) => {
-      root.querySelectorAll('.vcard').forEach((card) => {
-        let col = VEH[card.dataset.id].cols[0];
-        card.querySelectorAll('.swatches i').forEach((sw) => sw.addEventListener('click', () => { card.querySelectorAll('.swatches i').forEach((x) => x.classList.remove('on')); sw.classList.add('on'); col = +sw.dataset.c; }));
-        card.querySelector('.buy').addEventListener('click', () => {
-          const d = VEH[card.dataset.id];
-          if (!G.save.freeSpot()) return this.toast('Your garage is full!');
-          if (!G.save.spend(d.price)) return this.toast(`You need ${fmtMoney(d.price)}`);
-          G.save.garageAdd(d.id, col);
-          this.toast(`🎉 ${d.name} delivered to your garage!`);
-          bus.emit('sound', 'cash');
-          this.closeDialog();
-        });
-      });
-    }, true);
+    const bikes = kind === 'bikes', list = Object.values(VEH).filter((d) => d.price > 0 && d.kind !== 'boat' && d.kind !== 'plane' && d.kind !== 'heli' && (bikes ? d.kind === 'bike' : d.kind !== 'bike')).sort((a, b) => a.price - b.price);
+    const SORT = { Economy: 'street', Classic: 'street', Utility: 'work', Sport: 'fast', Muscle: 'fast', Super: 'fast', Luxury: 'special', Fun: 'special', Lowrider: 'special', Military: 'special', Emergency: 'special' };
+    const mine = (id) => G.save.data.garage.filter((r) => r.type === id).length;
+    openShop({ id: 'dealer:' + kind, name: title, line: bikes ? 'Two wheels, one of them optional.' : 'Bought today, in your garage tonight.', sign: bikes ? ['#13233f', '#2f7fd6'] : ['#7a1f10', '#ff7a35'],
+      tabs: bikes ? null : [['street', 'Street'], ['fast', 'Fast'], ['work', 'Work'], ['special', 'Something special'], ['race', 'Race eligible']],
+      foot: 'Everything you buy goes to your garage. The Zamazama Car app brings it to you anywhere.',
+      items: (tab) => list.filter((d) => bikes || (tab === 'race' ? d.race : (SORT[d.cls] || 'street') === tab)).map((d) => {
+        const sp = d.kind === 'bike' ? bikeSpec(d) : d.race ? carSpec(d) : null, pc = sp && piClass(sp.pi), n = mine(d.id);
+        return { id: d.id, name: d.name, price: d.price, pic: `veh:${d.id}:$`, cols: d.cols.slice(0, 10), tag: pc ? `${pc.letter} ${sp.pi}` : null, desc: `${escapeHtml(d.cls === 'Bikes' ? 'Motorcycle' : d.cls)}${n ? `. You already have ${n === 1 ? 'one' : n}` : ''}${d.kind === 'bike' ? `. Wheelies pay $${d.trick} a second, balance is ${d.margin > 0.45 ? 'easy' : d.margin > 0.33 ? 'medium' : 'hard'}` : ''}.`,
+          specs: [['Top speed', `${Math.round((sp ? sp.vmax : d.max) * 3.6)} km/h`, d.max / 80], ['Acceleration', sp && sp.t100 < 59 ? `0-100 in ${sp.t100.toFixed(1)} s` : '', d.acc / 24], ['Grip', '', d.grip / 12]] };
+      }),
+      buy: (it, h) => {
+        const d = VEH[it.id];
+        if (!G.save.freeSpot()) { this.toast('Your garage is full!'); return; }
+        if (!G.save.spend(d.price)) { this.toast(`You need ${fmtMoney(d.price)}`); return; }
+        G.save.garageAdd(d.id, h.col); this.toast(`🎉 ${d.name} delivered to your garage!`); bus.emit('sound', 'cash'); return 'close';
+      } });
   }
 
   openElevator(cur, floors, cb) {
