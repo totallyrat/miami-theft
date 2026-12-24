@@ -48,15 +48,12 @@ export function buildKeys(city) {
     }
   }
 
-  // ---- roads: asphalt, a double yellow down the highway, white edge lines; street lights on land
+  // ---- roads: the asphalt (what's painted on it: roads.js) and street lights on land
   for (const r of roads) {
     const R = r.road, ns = R.dir === 'NS', hw = R.w >= 14;
     city.groundRect(r.x0, r.z0, r.x1, r.z1, 0.012, ASPH);
     const len = ns ? r.z1 - r.z0 : r.x1 - r.x0, a = R.at;
-    const strip = (o0, o1, t0, t1, col) => (ns ? city.groundRect(a + o0, t0, a + o1, t1, 0.02, col) : city.groundRect(t0, a + o0, t1, a + o1, 0.02, col));
     const lo = ns ? r.z0 : r.x0, hi = lo + len;
-    if (hw) { strip(-0.32, -0.12, lo + 4, hi - 4, 0xf2c230); strip(0.12, 0.32, lo + 4, hi - 4, 0xf2c230); for (const s of [-1, 1]) strip(s * (R.w / 2 - 0.9) - 0.1, s * (R.w / 2 - 0.9) + 0.1, lo + 4, hi - 4, 0xf0f0ea); }
-    else for (let t = lo + 6; t < hi - 6; t += 9) strip(-0.1, 0.1, t, t + 4.5, 0xf0f0ea);
     if (!hw) continue;
     for (let t = lo + 30, i = 0; t < hi - 20; t += 85, i++) {
       const side = i % 2 ? 1 : -1, off = side * (R.w / 2 + 2.6), px = ns ? a + off : t, pz = ns ? t : a + off;

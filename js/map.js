@@ -422,7 +422,7 @@ export function buildMap() {
       const A = ns[i], B = ns[i + 1];
       const len = Math.hypot(B.x - A.x, B.z - A.z);
       if (len < 1) continue;
-      const e = { id: edges.length, a: A.id, b: B.id, road: r, w: r.w, len, dx: (B.x - A.x) / len, dz: (B.z - A.z) / len, lanes: r.w >= 18 ? 2 : 1 };
+      const e = { id: edges.length, a: A.id, b: B.id, road: r, w: r.w, len, dx: (B.x - A.x) / len, dz: (B.z - A.z) / len, lanes: r.w >= 18 ? 2 : 1, med: r.w >= 24 }; // med: a planted strip down the middle (roads.js)
       edges.push(e); A.edges.push(e.id); B.edges.push(e.id);
     }
   }

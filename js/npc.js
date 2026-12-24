@@ -16,7 +16,7 @@ export function laneLine(e, fwd, lane) {
   const A = m.nodes[fwd ? e.a : e.b], B = m.nodes[fwd ? e.b : e.a];
   const dx = fwd ? e.dx : -e.dx, dz = fwd ? e.dz : -e.dz;
   const rx = -dz, rz = dx; // right of travel
-  const off = e.lanes === 2 ? LANE_W * (lane + 0.5) + 0.4 : 3.0;
+  const off = e.lanes === 2 ? LANE_W * (lane + 0.5) + (e.med ? 2.2 : 0.4) : 3.0;
   return { sx: A.x + rx * off, sz: A.z + rz * off, ex: B.x + rx * off, ez: B.z + rz * off, dx, dz, len: e.len, from: A, to: B };
 }
 function nextEdge(e, fwd) {
@@ -117,7 +117,7 @@ export class DriverBrain {
       const ox = o.x - v.x, oz = o.z - v.z, f = ox * fx + oz * fz, s = ox * -fz + oz * fx, step = (o.vx * -fz + o.vz * fx) * 0.7; // (and where they'll be when we get there)
       if (f > 0 && f < 9 + Math.max(sp, 0) * 0.7 && (Math.abs(s - shift) < 1.6 || Math.abs(s + step - shift) < 1.3)) { const g = f - v.def.len / 2 - 0.6; if (g < gap) { gap = g; lead = 0; block = o; } }
     }
-    const toEnd = L.len - t, node = L.to, stopAt = toEnd - (node.size || 8) - 1.5;
+    const toEnd = L.len - t, node = L.to, stopAt = toEnd - (node.size || 8) - 5.5; // behind the crosswalk
     let wait = false;
     if (this.panic <= 0 && !this.arc) {
       const sig = G.lights && G.lights.state(node, this.edge.road.dir);

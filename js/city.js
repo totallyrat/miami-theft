@@ -1,14 +1,14 @@
 // Turns the map data into geometry. Everything static is merged per 200 m chunk:
 // the whole city renders in ~10-20 draw calls. Also owns the static collision grid.
 import { raisedBridge, buildIsles } from './bridges.js';
-import { deckAt } from './bay.js';
 import { buildEstates, estateGround } from './estates.js';
 import { buildMarinas } from './piers.js';
 import * as THREE from './three.js';
 import { GeoBuilder, F, palm, tree, lamp, NATURE } from './models.js';
 import { MAT } from './render.js';
+import { street, pavement, nameSigns, overheads } from './roads.js';
 import { Rng, G } from './game.js';
-import { SIDEWALK, poiToWorld, WORLD, HIDEOUT, JEWEL } from './map.js';
+import { poiToWorld, WORLD, HIDEOUT, JEWEL } from './map.js';
 import { buildFueraHouse, buildFueraBlock, buildFueraEdge, buildPatio, buildTaco, buildHopCity, buildHideout, buildReserve } from './fuera.js';
 import { buildHomeExterior } from './buildings.js';
 import { buildCasinoExterior, dressShop, dressBank, dressQBank, buildPolice, buildHospital, buildParking, dressDealer, buildSpray, buildClub, buildHotelMark, buildCafeMark, buildChop, shopRoom, forecourt, colL, tellerGlass, chandelierAt } from './venues.js';
@@ -47,6 +47,7 @@ export class City {
     this.details = [];
     this.lampPos = []; // street-lamp heads (Ultra lights the nearest ones at night)
     this.ultra = !!(G.R && G.R.ultra);
+    this.plain = !this.ultra && quality.draw < 300; // Low: the streets without the small print
     this.extra = this.ultra && !!(G.R && G.R.q.details); // Ultra (Performance) skips the extra clutter
     NATURE.lod = this.extra ? 2 : quality.draw > 300 || this.ultra ? 1 : 0;
     this.interiors = [];
@@ -265,7 +266,8 @@ export class City {
     // POIs
     for (const p of m.pois) this.poi(p);
     // roads: markings, bridges, furniture
-    for (const e of m.edges) this.markings(e);
+    for (const e of m.edges) street(this, e);
+    nameSigns(this); overheads(this);
     for (const br of m.bridges) if (br.raised) raisedBridge(this, br); else this.bridge(br);
     buildEstates(this); buildIsles(this, estateGround); buildMarinas(this);
     buildMetro(this);
@@ -350,19 +352,8 @@ export class City {
   }
 
   block(bk) {
-    const s = SIDEWALK;
-    const o = { x0: bk.x0 - s, x1: bk.x1 + s, z0: bk.z0 - s, z1: bk.z1 + s };
     const y = 0.15;
-    // sidewalk ring
-    this.groundRect(o.x0, o.z0, o.x1, bk.z0, y, WALK);
-    this.groundRect(o.x0, bk.z1, o.x1, o.z1, y, WALK);
-    this.groundRect(o.x0, bk.z0, bk.x0, bk.z1, y, WALK);
-    this.groundRect(bk.x1, bk.z0, o.x1, bk.z1, y, WALK);
-    const b = this.B(bk.cx, bk.cz);
-    b.quad([o.x0, 0, o.z1], [o.x1, 0, o.z1], [o.x1, y, o.z1], [o.x0, y, o.z1], CURB);
-    b.quad([o.x1, 0, o.z0], [o.x0, 0, o.z0], [o.x0, y, o.z0], [o.x1, y, o.z0], CURB);
-    b.quad([o.x1, 0, o.z1], [o.x1, 0, o.z0], [o.x1, y, o.z0], [o.x1, y, o.z1], CURB);
-    b.quad([o.x0, 0, o.z0], [o.x0, 0, o.z1], [o.x0, y, o.z1], [o.x0, y, o.z0], CURB);
+    pavement(this, bk);
     const d = bk.district;
     const gcol = d === 'fuera' ? 0x8a8070 : bk.park ? GRASS : d === 'havana' || d === 'grove' ? 0x7aa35a : d === 'beach' ? 0xd8d0bf : d === 'wynwood' || d === 'industrial' ? 0x8f8b84 : 0xa9a59c;
     this.groundRect(bk.x0, bk.z0, bk.x1, bk.z1, y, gcol);
@@ -450,43 +441,6 @@ export class City {
   }
 
   // ------------------------------------------------------------ roads
-  markings(e) {
-    const m = this.map;
-    const A = m.nodes[e.a], B = m.nodes[e.b];
-    const s0 = A.size + 1.5, s1 = e.len - B.size - 1.5;
-    if (s1 - s0 < 4) return;
-    const px = -e.dz, pz = e.dx; // perpendicular
-    let y = 0.02;
-    const line = (off, t0, t1, wdt, col) => {
-      const xa = A.x + e.dx * t0, xc = A.x + e.dx * t1; // up and over a raised bridge: in short pieces that follow the deck
-      if (Math.abs(e.dx) > 0.5 && m.raisedAt((xa + xc) / 2, A.z) || Math.abs(e.dx) > 0.5 && t1 - t0 > 20 && m.raisedAt(A.x + e.dx * e.len / 2, A.z)) {
-        const br = m.raisedAt((xa + xc) / 2, A.z) || m.raisedAt(A.x + e.dx * e.len / 2, A.z), n = Math.max(1, Math.ceil((t1 - t0) / 3)), hw = wdt / 2;
-        for (let i = 0; i < n; i++) { const p = A.x + e.dx * (t0 + (t1 - t0) * i / n), q = A.x + e.dx * (t0 + (t1 - t0) * (i + 1) / n), z = A.z + pz * off, x0 = Math.min(p, q), x1 = Math.max(p, q); if (Math.abs(z - A.z) > 0.01 || off === 0 || Math.abs(off) < 1) this.D((p + q) / 2, z).quad([x0, deckAt(br.br, x0) + 0.02, z + hw], [x1, deckAt(br.br, x1) + 0.02, z + hw], [x1, deckAt(br.br, x1) + 0.02, z - hw], [x0, deckAt(br.br, x0) + 0.02, z - hw], col); }
-        return;
-      }
-      const ax = A.x + e.dx * t0 + px * off, az = A.z + e.dz * t0 + pz * off;
-      const bx = A.x + e.dx * t1 + px * off, bz = A.z + e.dz * t1 + pz * off;
-      const hw = wdt / 2;
-      const b = this.D((ax + bx) / 2, (az + bz) / 2);
-      const p = [[ax - px * hw, y, az - pz * hw], [ax + px * hw, y, az + pz * hw], [bx + px * hw, y, bz + pz * hw], [bx - px * hw, y, bz - pz * hw]];
-      b.quad(p[0], p[1], p[2], p[3], col); // perp = left of travel, so this winding faces up
-    };
-    const len = s1 - s0;
-    const bridge = !m.onLandRect(A.x + e.dx * (s0 + len / 2), A.z + e.dz * (s0 + len / 2));
-    if (e.lanes === 2) {
-      line(-0.18, s0, s1, 0.16, 0xe8c23a); line(0.18, s0, s1, 0.16, 0xe8c23a);
-      for (let t = s0; t < s1 - 3; t += 9) { line(3.6, t, t + 3, 0.14, 0xe8e8e8); line(-3.6, t, t + 3, 0.14, 0xe8e8e8); }
-    } else {
-      for (let t = s0; t < s1 - 3; t += 8) line(0, t, t + 3, 0.15, bridge ? 0xe8c23a : 0xe8e8e8);
-    }
-    // crosswalks in the busy parts of town
-    const busy = (x, z) => { const k = (x > 650) || (x > -270 && x < 140 && z < 660); return k; };
-    for (const [N, t, dir] of [[A, A.size + 0.8, 1], [B, e.len - B.size - 0.8, -1]]) {
-      if (N.edges.length < 3 || !busy(N.x, N.z) || bridge) continue;
-      for (let k = -e.w / 2 + 1; k < e.w / 2 - 0.5; k += 1.6) line(k + 0.4, t - 1.4 * (dir > 0 ? 0 : 1), t + 1.4 * (dir > 0 ? 1 : 0), 0.6, 0xf0f0f0);
-    }
-  }
-
   bridge(br) {
     const m = this.map;
     const r = br.road;
