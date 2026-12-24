@@ -425,7 +425,7 @@ function frame(now) {
     G.vehicles.update(dt);
     G.decks.carry(dt);
     G.metro.update(dt);
-    G.airport.update(dt); G.airfields.update(dt); G.skies.update(dt); G.terminal.update(dt);
+    G.airport.update(dt); G.skies.update(dt);
     G.races.update(dt);
     G.groups.update(dt);
     G.airRaces.update(dt);
@@ -439,6 +439,7 @@ function frame(now) {
     G.ragdolls.update(dt);
     G.police.update(dt);
     G.places.update(dt);
+    G.airfields.update(dt); G.terminal.update(dt); // (after places: it starts every frame by clearing the prompt, and these two offer some)
     G.homes.update(dt);
     G.offices.update(dt);
     G.fuera.update(dt);
