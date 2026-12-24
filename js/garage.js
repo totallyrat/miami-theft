@@ -8,6 +8,7 @@ import { OFFICE_TIERS } from './map.js';
 import * as FN from './furniture.js';
 import * as K from './inkit.js';
 import { THEMES } from './elevator.js';
+import { garageView, streetView, aim } from './portal.js';
 
 export const FLOORS = 5, SPOTS = 10;
 const W = 44, D = 30, H = 4.6;
@@ -45,11 +46,11 @@ export class Garages {
     for (const g of this.list) {
       const m = new THREE.Mesh(dg, MAT.lite);
       const fx = Math.sin(g.yaw), fz = Math.cos(g.yaw);
-      m.position.set(g.doorX - fx * 1.38, 0.15, g.doorZ - fz * 1.38);
+      m.position.set(g.doorX - fx * 3.2, 0.15, g.doorZ - fz * 3.2); // set back in its doorway
       m.rotation.y = g.yaw;
       m.receiveShadow = true;
       scene.add(m);
-      this.doors.push({ g, mesh: m, open: 0 });
+      this.doors.push({ g, mesh: m, open: 0, view: this.look(g, 3.36, 3.3) });
     }
     // private garages under the high-end apartment towers (owners only, 1 floor, elevator goes up to the flats)
     this.bonus = [];
@@ -61,8 +62,12 @@ export class Garages {
       m.rotation.y = g.yaw; m.receiveShadow = true;
       scene.add(m);
       this.bonus.push(g);
-      this.doors.push({ g, mesh: m, open: 0 });
+      this.doors.push({ g, mesh: m, open: 0, view: this.look(g, 2.4, 3.6) });
     }
+  }
+  // the inside you see from the street once the door is up
+  look(g, back, h) {
+    const m = garageView(8, h, lookOf(g, g.office || 'std').acc); m.position.set(g.doorX - Math.sin(g.yaw) * back, 0.15, g.doorZ - Math.cos(g.yaw) * back); m.rotation.y = g.yaw; aim(m); m.visible = false; this.scene.add(m); return m;
   }
   bonusFor(H) { return this.bonus.find((g) => g.home === H); }
   // where a stored car lives: the garage's name and its street door (Zamazama Car flies it out of there)
@@ -84,6 +89,8 @@ export class Garages {
     const my = this.mine();
     for (const d of this.doors) {
       const near = dist(d.g.doorX, d.g.doorZ, pc.x, pc.z);
+      if (d.left && (near > 6 || d.open === 0)) d.left = false; // you've just come out: it only takes you back in once you've stepped away
+      d.view.visible = d.open > 0.01;
       if (near > 60 && d.open === 0 && !(d.forceOpen > 0)) continue;
       const access = this.hasAccess(d.g);
       const want = access && near < 20 && P.state === 'alive' && !pc.floorRef ? 1 : d.forceOpen > 0 ? 1 : 0;
@@ -98,7 +105,7 @@ export class Garages {
         else if (near < 7) G.places.setPrompt(G.net && G.net.connected ? `${d.g.name} belongs to ${G.net.garageOwner(d.g.index) || 'someone else'}` : `${d.g.name} — not yours (yours is ${my.name})`, null);
         continue;
       }
-      if (near > 9 || P.trans) continue;
+      if (near > 9 || P.trans || d.left) continue;
       const fx = Math.sin(d.g.yaw), fz = Math.cos(d.g.yaw);
       if (v) {
         if (v.def.police || v.kind === 'heli' || v.kind === 'tank' || v.kind === 'plane') { G.places.setPrompt("Cops won't let you park that here", null); continue; }
@@ -164,7 +171,14 @@ export class Garages {
     if (lux) { FN.rbox(b, -1.2, 0.01, -1.2, 1.2, 0.012, 1.2, 0.001, C.trim); for (const [r, c, f] of [[2.35, C.trim, F.METAL], [2.2, 0x1d1a1e, F.STONE], [1.7, 0x4a4148, F.STONE]]) K.disc(b, 0, 0.012 + (2.4 - r) * 0.01, 0, r, c, f, 56); wall(-6, -hd + 0.5, 0, () => { FN.rbox(b, -2.2, 0.2, 0.06, -0.2, 3.6, 0.2, 0.03, 0xf0e8da, F.STONE); }); }
     if (bare) for (let k = 0; k < 9; k++) K.disc(b, -19 + ((k * 37) % 38), 0.0125, -5 + ((k * 23) % 11), 0.4 + (k % 4) * 0.2, 0x4c4a46, 255, 18);
     K.onWall(b, 0, hd - 0.5, PI, () => { K.exitSign(b, 3.85, 'EXIT', 1.3); for (const s of [-1, 1]) { FN.rbox(b, s * 4.45 - 0.25, 0, 0, s * 4.45 + 0.25, 3.75, 0.2, 0.04, C.dark); for (let y = 0.1; y < 1.4; y += 0.42) b.boxMM(s * 4.45 - 0.255, y, 0, s * 4.45 + 0.255, y + 0.21, 0.205, 0xf2c14e); } K.extinguisher(b, 5.4); K.panelBox(b, -5.6, 1.2); });
+    // ---- beyond the door: a short ramp up to the street
+    { const z0 = hd - 0.02, z1 = hd + 7, up = 1.0, x = 4.2, h = 3.7, q = (z) => (z - z0) / (z1 - z0) * up;
+      b.quad([-x, 0, z0], [-x, up, z1], [x, up, z1], [x, 0, z0], C.floor[1]); b.quad([-x, h, z1 - 7 + 0.02], [x, h, z0], [x, h + up, z1], [-x, h + up, z1], C.ceil);
+      for (const s of [-1, 1]) { const W4 = (y0, y1, c, f, e = 0) => { const P4 = [[s * (x - e), y0, z0], [s * (x - e), y0 + up, z1], [s * (x - e), y1 + up, z1], [s * (x - e), y1, z0]]; b.quad(...(s > 0 ? P4 : P4.reverse()), c, f); }; W4(0, 1.1, C.dark, 255); W4(1.1, 1.17, A, F.EMIT, 0.01); W4(1.17, h, C.wall, bare ? F.STUCCO : 255); }
+      for (let k = 0; k < 6; k++) { const z = z0 + 0.8 + k * 1.05, y = q(z) + 0.012, y1 = q(z + 0.4) + 0.012; b.quad([-0.9, y + 0.03, z + 0.22], [0, y1 + 0.03, z + 0.62], [0, y1, z + 0.4], [-0.9, y, z], A); b.quad([0, y1 + 0.03, z + 0.62], [0.9, y + 0.03, z + 0.22], [0.9, y, z], [0, y1, z + 0.4], A); }
+      for (const z of [z0 + 1.8, z0 + 4.8]) b.boxMM(-1.6, h + q(z) - 0.12, z - 0.09, 1.6, h + q(z) - 0.06, z + 0.09, 0xfff6e6, F.EMIT, { bottom: true }); }
     b.pop();
+    const out = streetView(8.4, 3.7); out.position.set(ox, 1.0, oz + hd + 7); out.rotation.y = PI; aim(out); this.scene.add(out);
     const mesh = K.finish(this.scene, b, { show: true });
     // dynamic bits: elevator doors, inner roller door, floor + name signs
     const pb = new GeoBuilder(); pb.box(0, 0, 0, 1.5, 2.95, 0.1, lux ? 0xc9a75a : 0xaab1b8, F.METAL); for (let k = 0; k < 5; k++) pb.box(-0.5 + k * 0.25, 0.12, 0.052, 0.02, 2.7, 0.008, lux ? 0x9a7c3a : 0x868d95); pb.box(0, 1.36, 0.055, 1.5, 0.06, 0.012, A, F.EMIT);
@@ -345,11 +359,11 @@ export class Garages {
       v.x = g.doorX + fx * 3; v.z = g.doorZ + fz * 3; v.y = 0; v.yaw = g.yaw; v.vx = fx * 7; v.vz = fz * 7; v.ctrl.handbrake = false; v.static = false;
       G.save.dirty();
     } else {
-      P.spawnAt(g.doorX + fx * 2.5, g.doorZ + fz * 2.5, g.yaw);
+      P.spawnAt(g.doorX + fx * 1.2, g.doorZ + fz * 1.2, g.yaw);
     }
     this.close();
     const d = this.doors.find((x) => x.g === g);
-    if (d) { d.open = 1; d.forceOpen = 2; }
+    if (d) { d.open = 1; d.forceOpen = 2; d.left = true; }
     bus.emit('leaveGarage', g);
   }
 

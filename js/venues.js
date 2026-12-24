@@ -228,7 +228,7 @@ export function buildParking(city, p) {
     for (let x = -W / 2 + 0.35; x <= W / 2; x += (W - 0.7) / 5) for (const z of [-f + 0.35, f - 0.35]) if (z < 0 || Math.abs(x) > 4.4) b.boxMM(x - 0.35, Y0, z - 0.35, x + 0.35, n * 3.2, z + 0.35, C, F.STUCCO);
     b.boxMM(-W / 2, Y0, f - 4.6, -W / 2 + 4.6, n * 3.2 + 3.4, f + 0.02, 0x2b4a9e, F.STUCCO, { topCol: 0x6b6e73 });
     for (let k = 1; k < n; k++) fq(b, -W / 2 + 0.8, k * 3.2 + 1.0, -W / 2 + 3.8, k * 3.2 + 2.6, f + 0.04, 0xffe3b0, F.EMIT);
-    b.boxMM(-4, Y0, f - 1.45, 4, 3.4, f - 1.4, 0x0a0b0d, 255); b.boxMM(-4.4, 3.0, f, 4.4, 3.45, f + 0.2, 0xffd23f, F.EMIT);
+    b.boxMM(-4, Y0, f - 1.45, 4, 3.4, f - 1.4, 0x0a0b0d, 255); for (const s of [-4.5, 4]) b.boxMM(s, Y0, f - 1.45, s + 0.5, 3.0, f + 0.02, C, F.STUCCO); b.boxMM(-4.4, 3.0, f, 4.4, 3.45, f + 0.2, 0xffd23f, F.EMIT);
     b.boxMM(W / 2 - 5, 7, f, W / 2 - 1, 11.4, f + 0.35, 0x1e6bff, F.EMIT);
   });
   local(d, p, () => {

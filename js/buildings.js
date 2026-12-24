@@ -90,7 +90,6 @@ export function buildHomeExterior(city, bd) {
   if (H.garage) {
     const gx = R - 5;
     wbox(b, fr, gx - 4.4, front - 0.4, gx + 4.4, front + 0.06, y0, 4.3, 0x0d0d10);
-    for (let i = 0; i < 13; i++) wbox(d, fr, gx - 4.1, front + 0.06, gx + 4.1, front + 0.09, 0.3 + i * 0.3, 0.36 + i * 0.3, 0x2a2c33, F.METAL);
     for (let i = 0; i < 16; i++) wbox(b, fr, gx - 4.4 + i * 0.55, front + 0.02, gx - 3.85 + i * 0.55, front + 0.12, 4.05, 4.3, i % 2 ? 0x111111 : 0xffc107);
     local(d, fr, () => { d.boxMM(gx - 2.6, 4.4, front, gx + 2.6, 5.05, front + 0.1, 0x14101c); d.boxMM(gx - 2.5, 4.48, front + 0.1, gx - 1.95, 4.97, front + 0.13, 0x8f5cff, F.EMIT); text(d, 'P', gx - 2.22, 4.53, front + 0.14, 0.075, 0xffffff, F.EMIT); text(d, 'PARKING', gx + 0.35, 4.55, front + 0.12, 0.07, 0xffffff, F.EMIT); });
   }

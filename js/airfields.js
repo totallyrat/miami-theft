@@ -297,7 +297,7 @@ export class Airfields {
     const A = F0.A, m = G.save.data.money;
     G.ui.dialog(`<h2>${A.name}</h2><p class="muted">The big hangar: three aircraft stands, a workshop, an office, a lounge and bunks up on the mezzanine, catwalks all the way round and a lift going somewhere below. A Skyhawk 172 comes with it.</p><p><b>${fmtMoney(A.price)}</b> · you have ${fmtMoney(m)}</p><div class="row"><button class="btn pri" id="afBuy" ${m < A.price ? 'disabled' : ''}>Buy it</button><button class="btn" id="afNo">Not now</button></div>`, (root) => { root.querySelector('#afBuy').onclick = () => { G.ui.closeDialog(); this.buy(A.id); }; root.querySelector('#afNo').onclick = () => G.ui.closeDialog(); });
   }
-  ride(F0) { if (G.miaplan) G.miaplan.enter(F0.id); }
+  ride(F0) { if (G.miaplan) G.miaplan.enter(F0.id); else G.ui.toast('The lift is still being fitted. Come back soon'); }
 }
 // the board by the car door
 function saleBoard(A) {
