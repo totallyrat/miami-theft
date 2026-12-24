@@ -1,5 +1,5 @@
-// Doors that open by themselves: glass sliders on shops, banks and lobbies, steel ones underground, and the big gates
-// at the bunkers. Each has a collider that goes away when it's open. A locked door stays shut from the outside, but it
+// Doors that open by themselves: regular hinged ones and glass sliders on shops, banks and lobbies, steel ones
+// underground, and the big gates at the bunkers. Each has a collider that goes away when it's open. A locked door stays shut from the outside, but it
 // always lets you out.
 import * as THREE from './three.js';
 import { G, bus } from './game.js';
@@ -31,10 +31,14 @@ function leafGeo(kind, w, h, side) {
   return b.build();
 }
 
+// everybody but you within r metres of a door (charsNear itself is only a rough first pick)
+const folk = (d, r) => G.npc.charsNear(d.x, d.z, r + d.w / 2).filter((c) => { if (c.isPlayer) return false; const x = c.x - d.x, z = c.z - d.z; return Math.abs(x * d.fx + z * d.fz) < r && Math.abs(x * d.sx + z * d.sz) < d.w / 2 + 0.4; });
+const near2 = (d, x, z) => (x - d.x) ** 2 + (z - d.z) ** 2 < 16;
+
 export class Doors {
   constructor(scene) { this.scene = scene; this.list = []; this.geos = new Map(); this.out = { x: 0, z: 0 }; }
   // o: x, z, y, yaw (which way is out), w, h, kind, one (a single leaf), zone (only exists while you're in this interior),
-  // allow() who it opens for, stay() stands open, locked() text or false, hidden() not there at all
+  // swing (hinged: it opens away from whoever comes through), allow() who it opens for, stay() stands open, locked() text or false, hidden() not there at all
   add(o) {
     const d = Object.assign({ y: 0, yaw: 0, w: 2, h: 2.4, kind: 'glass', k: 0, on: true, zone: null }, o), S = STY[d.kind], n = d.one ? 1 : 2, lw = d.w / n;
     d.reach = o.reach || S.r; d.sp = o.sp || S.sp; d.fx = Math.sin(d.yaw); d.fz = Math.cos(d.yaw); d.sx = d.fz; d.sz = -d.fx;
@@ -43,7 +47,7 @@ export class Doors {
       const side = n === 1 ? 1 : i ? 1 : -1, key = `${d.kind}:${lw.toFixed(2)}:${d.h}:${side}`;
       if (!this.geos.has(key)) this.geos.set(key, leafGeo(d.kind, lw, d.h, side));
       const m = new THREE.Mesh(this.geos.get(key), MAT.lite); m.rotation.y = d.yaw; m.visible = false; m.castShadow = d.kind === 'gate';
-      this.scene.add(m); d.leaves.push({ m, off: n === 1 ? -d.w / 2 : i ? 0 : -lw, dir: side, travel: lw * (d.kind === 'gate' ? 1 : 0.92) });
+      this.scene.add(m); d.leaves.push({ m, lw, right: n === 2 && i === 1, off: n === 1 ? -d.w / 2 : i ? 0 : -lw, dir: side, travel: lw * (d.kind === 'gate' ? 1 : 0.92) });
     }
     d.cols = [];
     const N = Math.abs(d.sx * d.sz) < 0.02 ? 1 : Math.ceil(d.w / 0.5), ht = d.y + d.h;
@@ -56,7 +60,10 @@ export class Doors {
   }
   place(d) {
     const e = d.k * d.k * (3 - 2 * d.k);
-    for (const l of d.leaves) { const a = l.off + l.dir * l.travel * e; l.m.position.set(d.x + d.sx * a, d.y, d.z + d.sz * a); }
+    if (d.swing) for (const l of d.leaves) { // hinged at its outer edge; way 1 = out to the street, -1 = into the room
+      const th = (l.right ? 1 : -1) * (d.way || 1) * e * 1.5, h = l.right ? l.off + l.lw : l.off, k = l.right ? l.lw : 0, c = Math.cos(th), s = Math.sin(th);
+      l.m.rotation.y = d.yaw + th; l.m.position.set(d.x + d.sx * h - (d.sx * c - d.fx * s) * k, d.y, d.z + d.sz * h - (d.sz * c - d.fz * s) * k);
+    } else for (const l of d.leaves) { const a = l.off + l.dir * l.travel * e; l.m.position.set(d.x + d.sx * a, d.y, d.z + d.sz * a); }
     for (const c of d.cols) c.on = d.on && d.k < 0.55;
   }
   wants(d) {
@@ -75,8 +82,8 @@ export class Doors {
       if (d.friend) return d.friend();
       return false;
     }
-    if (lock) return d.k > 0.1 && G.npc.charsNear(d.x, d.z, 0.9).length > 0;
-    for (const c of G.npc.charsNear(d.x, d.z, d.reach * 0.8)) if (!c.dead && !c.vehicle && Math.abs(c.y - d.y) < 2) return true;
+    if (lock) return folk(d, d.cops ? 1.6 : 0.9).some((c) => !c.dead && !c.vehicle && (d.k > 0.1 || (d.cops && (c.isCop || (c.x - d.x) * d.fx + (c.z - d.z) * d.fz < 0)))); // (the police have a key, and nobody gets locked in)
+    for (const c of folk(d, d.npcR || d.reach * 0.8)) if (!c.dead && !c.vehicle && Math.abs(c.y - d.y) < 2) return true;
     if (G.net && G.net.connected) for (const r of G.net.remotes.values()) if (!r.char.hidden && Math.hypot(r.char.x - d.x, r.char.z - d.z) < d.reach) return true;
     return false;
   }
@@ -91,6 +98,7 @@ export class Doors {
       if ((d.t = (d.t || 0) - dt) <= 0) {
         d.t = 0.12; const w = this.wants(d);
         if (w && !d.open) bus.emit('sound', d.kind === 'gate' || d.kind === 'blast' ? 'elevator' : 'door', d.x, d.z);
+        if (w && !d.open && d.swing && d.k < 0.02) d.way = near2(d, px, pz) ? ((px - d.x) * d.fx + (pz - d.z) * d.fz > 0 ? -1 : 1) : 1;
         d.open = w;
       }
       const to = d.open ? 1 : 0;

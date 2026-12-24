@@ -654,7 +654,7 @@ export class City {
   // generic room: walls with a door gap at the front
   room(p, W, D, H, wallCol, doorW, floorCol, opts = {}) {
     const t = 0.4;
-    p.interior = { W, D, H };
+    p.interior = { W, D, H }; p.slide = { w: doorW, h: opts.glass ? 2.46 : 3.04 }; // the sliding doors (citydoors.js)
     this.poiBox(p, -W / 2, -D / 2, W / 2, D / 2, 0.15, 0.03, floorCol, opts.floor || F.STONE, false);
     if (opts.back) { // a staff door in the back wall (the door itself is a moving part in places.js)
       const b = opts.back;

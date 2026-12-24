@@ -78,10 +78,6 @@ export function glassFront(city, p, W, D, H, o) {
       const n = Math.max(1, Math.round((c - a) / 1.7));
       for (let i = 0; i <= n; i++) { const x = a + (c - a) * i / n; d.boxMM(x - 0.035, 0.7, f - 0.22, x + 0.035, yG, f - 0.08, frameC, F.METAL); }
       d.boxMM(a, 2.75, f - 0.21, c, 2.82, f - 0.09, frameC, F.METAL); d.boxMM(a, 0.7, f - 0.22, c, 0.78, f - 0.04, frameC, F.METAL); d.boxMM(a, yG - 0.08, f - 0.22, c, yG, f - 0.08, frameC, F.METAL);
-      // the door itself stands open against its frame
-      const hx = s * (dw - 0.02); d.boxMM(Math.min(hx, hx - s * 0.06), Y0, f, Math.max(hx, hx - s * 0.06), 2.6, f + 1.15, frameC, F.METAL);
-      if (gl) { const gx = s * (dw - 0.09); s > 0 ? gl.quad([gx, 0.4, f + 0.08], [gx, 0.4, f + 1.07], [gx, 2.5, f + 1.07], [gx, 2.5, f + 0.08], 0xbfe6ff) : gl.quad([gx, 0.4, f + 1.07], [gx, 0.4, f + 0.08], [gx, 2.5, f + 0.08], [gx, 2.5, f + 1.07], 0xbfe6ff); }
-      d.boxMM(s > 0 ? dw - 0.2 : -dw + 0.12, 1.1, f + 0.95, s > 0 ? dw - 0.12 : -dw + 0.2, 1.5, f + 1.0, GOLD, F.METAL);
     }
     b.boxMM(-W / 2, yG, f - 0.4, W / 2, H, f, wall, wf, { bottom: true });                                           // the band over it all
     d.boxMM(-dw - 0.05, 2.62, f - 0.3, dw + 0.05, 2.74, f + 0.02, frameC, F.METAL);
@@ -150,8 +146,6 @@ export function dressBank(city, p, W, D, H) {
     b.boxMM(-W / 2 + 1, T + 0.4, -f + 0.5, W / 2 - 1, 21.6, f - 1.2, S, F.WIN + 7, { topCol: 0x6b6e73, topFlag: F.ROOF });
     b.boxMM(-W / 2 + 0.6, 21.4, -f + 0.1, W / 2 - 0.6, 22.1, f - 0.8, S2, 255, { bottom: true });
     b.boxMM(-W / 2 + 0.2, T + 0.35, -f, W / 2 - 0.2, T + 1.2, -f + 0.3, S2);
-    // brass doors stand open
-    for (const s of [-1, 1]) b.boxMM(s > 0 ? 2.0 : -2.12, Y0, f + 0.08, s > 0 ? 2.12 : -2.0, 3.2, f + 1.3, 0x8a6a34, F.METAL);
   });
   local(d, p, () => {
     const nm = (p.name || '').toUpperCase(), px = textPx(nm, W - 6, 0.8); text(d, nm, 0, H + 0.45 - px * 2.5, f + 1.97, px, 0x6a4c1c, 255, 2);

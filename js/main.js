@@ -50,6 +50,7 @@ import { Heists } from './heists.js';
 import { Admin } from './admin.js';
 import { Bases } from './bases.js';
 import { Doors } from './doors.js';
+import { addCityDoors } from './citydoors.js';
 import { MilOps } from './milops.js';
 import { Ride } from './ride.js';
 import { QuickBuck } from './quickbuck.js';
@@ -196,6 +197,7 @@ async function boot() {
   G.admin = new Admin();
   G.timeScale = 1;
   G.indoors = buildIndoors();
+  addCityDoors();                        // sliding doors on shops, banks, lobbies
   window.MT = G; // console debugging (see the README): MT.save.addMoney(1e5), MT.police.set(6), MT.step(60)...
   // distance² to the closest player (an Ultra host keeps the world alive around everyone)
   G.nearestPlayerD2 = (x, z) => {

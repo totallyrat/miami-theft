@@ -78,7 +78,7 @@ export function buildHomeExterior(city, bd) {
   wtop(b, fr, L, back, R, front, h, high ? 0x5d6168 : 0x6b6e73);
   // the front at street level and the lobby behind it
   const LD = H.LD = Math.min(14, D - 4);
-  homeLobby(city, H, W, D, front - LD, LOBBY_H + y0);
+  homeLobby(city, H, W, D, front - LD, LOBBY_H + y0); H.slide = { w: 4.2, h: 2.46 };
   dressHome(city, H); // its own architecture (towers.js)
   // roof parapet (+ glass rail on the fancy towers)
   wbox(b, fr, L, back, R, back + 0.3, h, h + 1.1, high ? 0xbfe6ff : 0x8d9096, high ? F.GLASS : 255);
@@ -152,10 +152,11 @@ function buildHelipad(city, H, d, fr) {
   // the H
   wbox(d, fr, -2.4, pz - 3, -1.5, pz + 3, y + 0.02, y + 0.06, 0xffffff); wbox(d, fr, 1.5, pz - 3, 2.4, pz + 3, y + 0.02, y + 0.06, 0xffffff); wbox(d, fr, -1.5, pz - 0.45, 1.5, pz + 0.45, y + 0.02, y + 0.06, 0xffffff);
   // elevator kiosk at the back
-  wbox(d, fr, -2.4, back + 0.5, 2.4, back + 4.2, y, y + 3.2, 0x2b2f36);
-  wbox(d, fr, -1, back + 4.2, 1, back + 4.25, y, y + 2.5, 0xb9c0c7, F.METAL);
-  wbox(d, fr, -2.6, back + 0.3, 2.6, back + 4.4, y + 3.2, y + 3.4, 0xffffff);
-  wbox(d, fr, -0.8, back + 4.25, 0.8, back + 4.3, y + 2.6, y + 3.0, 0xff5a2a, F.EMIT);
+  local(d, fr, () => FN.at(d, 0, y, 0, 0, () => {
+    FN.rbox(d, -2.4, 0, back + 0.5, 2.4, 3.2, back + 4.2, 0.08, 0x2b2f36); for (let x = -2.3; x < 2.35; x += 0.2) if (Math.abs(x) > 1.35) d.boxMM(x - 0.05, 0.1, back + 4.2, x + 0.05, 3.0, back + 4.26, 0x9aa2aa, F.METAL); K.onWall(d, 0, back + 4.2, 0, () => K.elevator(d, { w: 1.84, h: 2.3, at: 'ROOF', col: 0xc3c9ce, frame: 0x24252b, lit: 0xff8a3a })); d.boxMM(-2.8, 3.2, back + 0.2, 2.8, 3.42, back + 4.9, 0xf4f1ea, 255, { bottom: true }); K.onWall(d, 0, back + 4.9, 0, () => { d.boxMM(-2.8, 3.17, -0.06, 2.8, 3.2, 0, 0xff8a3a, F.EMIT, { bottom: true }); });
+    for (const s of [-1, 1]) { FN.rbox(d, s * 4.2 - 1.1, 0, back + 1.0, s * 4.2 + 1.1, 1.5, back + 2.8, 0.06, 0xb9c0c7, F.METAL); for (const q of [-0.5, 0.5]) d.cyl(s * 4.2 + q, 1.5, back + 1.9, 0.4, 0.06, 20, 0x24252b, F.METAL); } K.hazard(d, -2.4, back + 4.95, 2.4, back + 5.25, 0.05);
+    for (const s of [-1, 1]) { d.cyl(s * (R - 1.2), 0, front - 1.2, 0.05, 1.3, 8, 0xdedad2, F.METAL); d.sphere(s * (R - 1.2), 1.4, front - 1.2, 0.14, 0.16, 0.14, 10, 8, 0xff3a2a, F.EMIT); } FN.rbox(d, L + 1, 0, front - 4, L + 1.9, 0.9, front - 2, 0.05, 0xd23a2a); K.word(d, 'FUEL', L + 1.45, 0.5, front - 1.99, 0.6, 0.2, 0xffffff, false);
+  }));
   wcol(city, fr, -2.4, back + 0.5, 2.4, back + 4.2, y - 0.5, y + 3.3);
   // windsock on a pole in the corner
   wbox(d, fr, R - 1.6, front - 1.6, R - 1.45, front - 1.45, y, y + 4.2, 0xdedad2, F.METAL);
@@ -165,14 +166,13 @@ function buildHelipad(city, H, d, fr) {
 }
 // the office elevator cab behind the lobby opening (back wall at lz0b): a lit box, mirror, rail, buttons
 function officeCab(b, fr, cx, lz0b, y0, H) {
-  const z1 = lz0b, z0 = lz0b - 2.3;
-  wbox(b, fr, cx - 1.15, z0, cx + 1.15, z1, y0 - 0.05, y0 + 0.01, 0x3a2a22);
-  wbox(b, fr, cx - 1.3, z0 - 0.15, cx + 1.3, z0, y0, y0 + 3.0, 0xc8c2b6); wbox(b, fr, cx - 1.3, z0, cx - 1.15, z1, y0, y0 + 3.0, 0xc8c2b6); wbox(b, fr, cx + 1.15, z0, cx + 1.3, z1, y0, y0 + 3.0, 0xc8c2b6);
-  wbox(b, fr, cx - 1.15, z0, cx + 1.15, z1, y0 + 2.95, y0 + 3.0, 0xfff6e0, F.EMIT, { bottom: true });
-  wbox(b, fr, cx - 0.9, z0, cx + 0.9, z0 + 0.03, y0 + 0.9, y0 + 2.4, 0xd8dde3, F.METAL);
-  wbox(b, fr, cx - 1.1, z0 + 0.05, cx + 1.1, z0 + 0.1, y0 + 0.92, y0 + 0.97, 0xc9a75a, F.METAL);
-  wbox(b, fr, cx + 1.06, z1 - 0.9, cx + 1.15, z1 - 0.5, y0 + 1.1, y0 + 1.6, 0x29f0ff, F.EMIT);
-  void H;
+  const lit = { basic: 0x7fe0c8, mid: 0x7fd0ff, lux: 0xffd890 }[H.office] || 0xffd890, wood = H.office === 'lux' ? 0x5a3626 : H.office === 'mid' ? 0x3a4654 : 0x8a6a4c;
+  local(b, fr, () => FN.at(b, cx, y0, lz0b - 2.3, 0, () => { // origin: the middle of its back wall
+    b.boxMM(-1.3, -0.05, -0.15, 1.3, 3.1, 0, wood); for (const s of [-1, 1]) b.boxMM(Math.min(s * 1.15, s * 1.3), -0.05, 0, Math.max(s * 1.15, s * 1.3), 3.1, 2.3, wood);
+    K.checker(b, -1.15, 0, 1.15, 2.3, 0.575, 0xf0e9dd, 0x2b2a30, F.STONE, 0.012); b.boxMM(-1.15, 2.9, 0, 1.15, 3.05, 2.3, 0x24252b, 255, { bottom: true }); for (const r of [0.42, 0.72]) for (let i = 0; i < 28; i++) { const a = i / 28 * Math.PI * 2; b.boxMM(Math.cos(a) * r - 0.05, 2.87, 1.15 + Math.sin(a) * r - 0.05, Math.cos(a) * r + 0.05, 2.9, 1.15 + Math.sin(a) * r + 0.05, r < 0.5 ? 0xfff6e4 : lit, F.EMIT, { bottom: true }); }
+    const pan = (w) => { const n = Math.round(w / 0.55); for (let i = 0; i < n; i++) FN.rbox(b, -w / 2 + i * w / n + 0.02, 0.2, 0, -w / 2 + (i + 1) * w / n - 0.02, 2.75, 0.04, 0.015, K.shade(wood, 1 + (i % 2) * 0.12), F.WOOD); b.boxMM(-w / 2, 0, 0, w / 2, 0.16, 0.05, GOLDC, F.METAL); b.boxMM(-w / 2, 2.78, 0, w / 2, 2.83, 0.05, lit, F.EMIT); b.boxMM(-w / 2 + 0.08, 0.95, 0.09, w / 2 - 0.08, 1.0, 0.13, GOLDC, F.METAL); };
+    K.onWall(b, 0, 0, 0, () => { pan(2.3); FN.rbox(b, -0.62, 1.15, 0.03, 0.62, 2.5, 0.07, 0.02, GOLDC, F.METAL); b.boxMM(-0.57, 1.2, 0.07, 0.57, 2.45, 0.075, 0xc8d4dc, F.GLASS); }); K.onWall(b, -1.15, 1.15, Math.PI / 2, () => pan(2.3)); K.onWall(b, 1.15, 1.15, -Math.PI / 2, () => { pan(2.3); FN.rbox(b, -0.98, 0.95, 0.04, -0.5, 2.0, 0.09, 0.02, 0x15161b, F.METAL); for (let i = 0; i < 4; i++) { b.boxMM(-0.94, 1.02 + i * 0.23, 0.09, -0.54, 1.2 + i * 0.23, 0.097, [0xff7ab8, 0xffb35a, 0x35c6b4, 0x6a8cff][i], F.EMIT); } });
+  }));
 }
 
 // ================================================================= RUNTIME
