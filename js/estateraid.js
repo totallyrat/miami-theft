@@ -9,7 +9,7 @@ import { GeoBuilder, F } from './models.js';
 import { MAT } from './render.js';
 import { Character } from './characters.js';
 import * as FN from './furniture.js';
-import { ESTATES, estateLocal, inEstate } from './bay.js';
+import { ESTATES, ISLES, estateLocal, inEstate } from './bay.js';
 import { plan, navOf, buildInside, buildGarden, inHouse, rn, UF, RF } from './estates.js';
 
 const RESTOCK = 25 * 60 * 1000, KEEP_RUN = 240, STATES = ['stand', 'sit', 'bike', 'swim', 'ragdoll', 'dead'], GUNS = [null, 'pistol', 'smg', 'shotgun', 'rifle', 'rpg'];
@@ -159,6 +159,8 @@ export class Estates {
     bus.on('playerBusted', () => this.stopCrack());
     bus.on('netChanged', () => { if (!G.net.connected) { this.prox.clear(); this.foes.length = 0; for (const r of [...this.runs.values()]) if (!r.mine) this.drop(r); } });
   }
+  // one pin per island on the map
+  pins() { return ISLES.map((I) => { const L = ESTATES.filter((E) => E.isle === I.id), hard = L.filter((E) => E.tier > 2).length; return { key: 'isle:' + I.id, sub: 'mansions', name: I.name, label: `${L.length} mansions with safes and valuables${hard ? `, ${hard} of them heavily guarded` : ''}`, x: I.x, z: I.z + (I.kind === 'star' ? 0 : -64) }; }); }
   get zones() { return ESTATES.map((E) => E.zone); } // (main.js lights these like any other indoors)
   unlocked(E, k) { const r = this.runs.get(E.i); return !!(r && r.keys.has(k)); }
   run(E) { return this.runs.get(E.i); }

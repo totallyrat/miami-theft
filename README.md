@@ -47,6 +47,9 @@ Shared between players: positions, vehicles, wheelies, shooting/damage, chat, lo
 | Wheelie / stoppie (bikes) | Shift / Space | Wheelie / Stoppie | LB / RB |
 | Join a race / Bike Race | stop inside the 🏁 / 🏍️ circle for 5 s | same | same |
 | Fly a plane | W/S throttle · A/D bank (and nose wheel) · Shift pull up · Space push down / brake · G landing gear | stick: pull it down to climb, push it up to dive, sideways to bank; Power and Less on the right, landing gear button | stick + LB / RB, L3 gear |
+| Sneak (on foot) · look back (in a car) | C | the crouch button | press the right stick |
+| Boats: climb aboard, take the wheel, get up again | F | the hand button; the door button at the wheel | Y |
+| Dive | WASD where you look · Space up · C down · Shift kick · hold E to pry loose | stick · Up / Down · » · Hold | stick · A up · press the right stick for down · B kick · X hold |
 | Fly a helicopter | W/S forward / back · A/D turn · Shift up · Space down | stick + Up / Down | stick + LB / RB |
 | Plane Races | walk up to the planning board in your hangar, E | the hand button | X |
 | Heists | the heist board in your Warehouse, E; hold E at checkpoints pads, vault consoles and loot | hold the Hold button | X (hold) |
@@ -68,6 +71,17 @@ device? **Ultra (Extra)** adds on top: sharper and wider sun shadows (4K shadow 
 4-level bloom, god rays from the sun, up to 3× resolution on high-DPI screens, longer draw distance and more traffic and people.
 
 ## What's in it
+
+**The Bay update:**
+- **Bigger islands, better bridges:** the four islands between Downtown and Miami Beach (Isla Rivo, Isla Lido, Isla Marino and Star Island) are far larger, with their own streets, gardens and docks. The causeways are now a cable-stayed Julia Tuttle, twin arches on the MacArthur and low stone spans on the Venetian, and boats pass under the raised ones.
+- **32 mansions you can raid, any time:** no job, no lobby. Climb the fence or the trellis, pick a lock, slip past the guards and cameras, cut the alarm, crack the safes and take the art, watches and jewels lying about. Or walk in shooting: then the alarm goes and the police come. What you carry is yours once you're off the property. Richer houses have more guards.
+- **Sneaking and climbing:** C to sneak (the crouch button on a touch screen), and you vault low walls and climb fences by jumping at them.
+- **Boats you can walk on:** press F to climb aboard, walk the deck, go below, take the wheel, sit down or lie in the sun. Friends online can stand or sit on your deck while you sail.
+- **Luxury yachts:** the **Riptide 32** ($145,000), **Bahía 48** ($420,000), **Azucena 72** ($1,650,000) and **Leviathan 115** ($5,900,000) at **Solana Yachts**, in the hull colour you want. Look around the ones for sale first: they're tied up outside.
+- **Four piers:** Flamingo Pier (Downtown) and Sunset Harbour (Miami Beach) have shops, food, a bar and the yacht broker; Edgewater Pier and Dinner Key Docks are smaller. Ring the bell on any pier, or use the new **Harbor app** on your phone, and your boat comes to you.
+- **3D treasure diving:** you go in head first off the deck and swim down to the wreck yourself, wherever you look. Seven wrecks, a new one (the *Biscayne Belle*) close to the city.
+- **Fishing from the deck or a pier:** stand at the rail, face the water and cast.
+- **A new helicopter:** the Halcyon is rebuilt from the skids up, with a glass cabin, a shrouded tail fan and a proper rotor blur. It leans into its speed, flares to a hover when you let go, and blows up dust and spray near the ground.
 
 **The Heat update:**
 - **Six police precincts:** Miami Beach, Downtown, North Miami, Little Havana, South Dade and The Keys each look for you on their own ground only. Get out of the precinct with your stars blinking (nobody sees you) and that's it: nobody else is after you. The map shows which precinct is looking.
@@ -205,8 +219,8 @@ device? **Ultra (Extra)** adds on top: sharper and wider sun shadows (4K shadow 
 - **Vehicles:** your models (Brazuca Hatch, Bayside Stallion, Rotary RX, Police Cruiser, the Vigilante 392 muscle car, the Kyoto 130 classic, and your helicopter as the police chopper) plus 17 more cars (taxi, vans, pickups, a Neon Diablo supercar, limo, bus, dune buggy, golf cart, monster truck, ice cream truck that plays a jingle…), 8 bikes, a tank, a helicopter and four planes.
 - **Jobs:** 11 side jobs from Rosa, Big Mike, DJ Neon and Captain Reyes, plus endless Zamazama Flex courier gigs.
 - **The Keys:** the map now runs south past Homestead down the Overseas Highway (with the Seven Mile Bridge) through Key Largo, Islamorada, Long Key, Marathon, Bahia Honda, Big Pine and Sugarloaf to Key West and the Mile 0 sign. Expect conch-house towns, mangroves, marinas and plank docks.
-- **Fishing:** at **Reel Deal Tackle & Marine** in Islamorada, buy a rod, a boat (Flats Skiff 18 or the Conch Republic 38 sportfisher, delivered to the store's dock) and secret fishing spots. Stop your boat, cast, tap when the bobber dips, then hold to keep the fish in the green zone. Sell your cooler back at the shop.
-- **Treasure diving:** at **Doubloon Dive & Salvage** in Key West, buy dive gear and wreck tips (they mark the wreck on your map). Take a boat out, stop over the wreck and dive. It's a side-view swim with limited air: pry loose coins, bars and cannons, but mind the barracudas. Surface before your air runs out or you lose the bag. Wrecks refill over time.
+- **Fishing:** **Reel Deal Tackle & Marine** in Islamorada sells rods, boats (Flats Skiff 18 or the Conch Republic 38 sportfisher, delivered to the store's dock) and secret fishing spots; the bait shops on the city piers sell rods too. Cast off the deck or a pier, tap when the bobber dips, then hold to keep the fish in the green zone. Sell your cooler back at the shop.
+- **Treasure diving:** buy dive gear and wreck tips at **Doubloon Dive & Salvage** in Key West or the dive station on Flamingo Pier (a tip marks the wreck on your map). Take a boat out, stop over the wreck, get up from the wheel and dive off the deck. Your air is limited: pry loose coins, bars and cannons, but mind the barracudas. Surface before it runs out or you lose the bag. Wrecks refill over time.
 - **Airfields:** new strips at Marathon, Key West, Redland and out in the Glades, each with a hangar.
 - **Concierge app (office owners):** replaces ringing the receptionist, though she still answers. Bring any car from your office garage round for free, call the car service or the office helicopter, have your boat brought to the nearest shore, and have any of your planes or helicopters (airport hangars, base, bunker) flown in to the nearest airfield.
 - **Phone:** a new look, with drawn app icons, a sunset wallpaper and a real status bar. When put away, its top peeks up from the bottom-left corner; tap it or press P.
@@ -249,6 +263,14 @@ js/flight.js                  flight model (forces, stall, flaps, gear, wing los
 js/autoland.js                Auto-land cutscene onto your bunker airstrip (final, touchdown, rollout; helicopters onto the lift)
 js/skyride.js                 Helicopter passenger: Ruiz's pilot flies you anywhere (incl. the Moray at sea)
 js/ryder.js                   The Ryder app: a car to wherever you're going, fare by distance
+js/bay.js, js/bridges.js      the bay: islands, streets, mansion plots, piers (data); the bridges and the island ground
+js/estates.js                 the mansions: one floor plan, four styles, the inside and the garden built when you're near
+js/estateraid.js              raiding them: guards, cameras, locks, safes, the alarm, loot, online sync
+js/decks.js, js/yachts.js     walking about on boats, seats, ladders, the header off the rail; the three yachts
+js/piers.js, js/marina.js     the piers and their shops; the people on them, Solana Yachts, calling your boats
+js/dive.js, js/reef.js        3D diving; the wrecks and the sea floor
+js/sea.js                     fishing, the Keys shops, dive gear and wreck tips
+js/heli.js                    the Halcyon helicopter's model, rotors and blur
 js/water.js                   Water overhaul: the shore mask (shallows + foam) and boat wakes
 js/elevator.js                The in-world elevator cabin with the touchscreen floor panel (all floor pickers use it)
 js/airrace.js                 Plane Races (courses, rings, AI pilots, online hosting) + Tony's hangar chat

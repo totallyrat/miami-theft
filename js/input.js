@@ -86,7 +86,7 @@ export class Input {
       const edge = (i, a) => { if (B(i) && !prev[i]) this.press(a); if (!!B(i) !== !!prev[i]) this.held[a] = !!B(i); };
       this.gpFire = B(7); this.gpAim = B(6);
       if (B(7) && !prev[7]) this.firePressed = true;
-      edge(0, 'jump'); edge(3, 'enter'); edge(2, 'use'); edge(1, 'sprint'); edge(9, 'phone'); edge(8, 'map'); edge(10, 'gear');
+      edge(0, 'jump'); edge(3, 'enter'); edge(2, 'use'); edge(1, 'sprint'); edge(9, 'phone'); edge(8, 'map'); edge(10, 'gear'); edge(11, 'lookBack');
       if (B(5) && !prev[5]) { this.press('nextWeapon'); this.bumperWeapon = true; } // (on a bike these lean instead)
       if (B(4) && !prev[4]) { this.press('prevWeapon'); this.bumperWeapon = true; }
       if (B(15) && !prev[15]) this.press('nextWeapon'); // D-pad ← → switch weapons too, also on a bike
