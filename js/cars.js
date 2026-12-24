@@ -159,7 +159,7 @@ export function pipe(b, pts, r, sides, col, flag = 255) {
     const u = new THREE.Vector3(Math.abs(d.y) > 0.9 ? 1 : 0, Math.abs(d.y) > 0.9 ? 0 : 1, 0).cross(d).normalize(), v = new THREE.Vector3().crossVectors(d, u);
     return Array.from({ length: sides + 1 }, (_, k) => { const t = (k / sides) * Math.PI * 2, cc = Math.cos(t) * r, s = Math.sin(t) * r; return [p[0] + u.x * cc + v.x * s, p[1] + u.y * cc + v.y * s, p[2] + u.z * cc + v.z * s]; });
   });
-  patch(P, () => [b, col, flag], true, true);
+  patch(P, () => [b, col, flag], false, true);
 }
 // spun around the X axis: [x, radius] outline, colour per ring from colOf(i)
 export function lathe(b, prof, n, colOf) {
