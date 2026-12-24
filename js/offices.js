@@ -12,7 +12,9 @@ import { GeoBuilder, F } from './models.js';
 import { MAT } from './render.js';
 import { OFFICE_TIERS, AIRPORT, poiToWorld } from './map.js';
 import { Character } from './characters.js';
-import { frameOf, wbox, wtop, walls, box2, xz } from './buildings.js';
+import { frameOf, officeCab, wbox, wtop, walls, box2, xz } from './buildings.js';
+import { local } from './venues.js';
+import { OFFICE_LOOK, drawOffice } from './officefloor.js';
 import { placePassenger } from './crew.js';
 import * as FN from './furniture.js';
 import * as K from './inkit.js';
@@ -288,81 +290,19 @@ export class Offices {
   buildFloor(H, Y) {
     const fr = frameOf(H), b = K.begin(new GeoBuilder()), g = new GeoBuilder(), cols = [], spots = [];
     const R = H.W / 2 - 0.65, Fz = H.D / 2 - 0.65, x0 = -R, x1 = R, z0 = -Fz, z1 = Fz, CH = 3.4;
-    const WOOD = 0x2e211a, WALNUT = 0x4a3326, GOLD = 0xc9a75a, LEATHER = 0x15161a, STONE = 0xe9e4da;
-    // floor: dark walnut with a marble walkway from the elevator, the ceiling with light panels
-    wtop(b, fr, x0, z0, x1, z1, Y + 0.01, WOOD);
-    wtop(b, fr, -2.2, z0 + 3, 2.2, z0 + 7.3, Y + 0.02, STONE);
-    wbox(b, fr, x0, z0, x1, z1, Y + CH, Y + CH + 0.15, 0xf4f1ea, 255, { bottom: true, top: false });
+    const look = OFFICE_LOOK[H.office] || OFFICE_LOOK.lux;
+    wtop(b, fr, x0, z0, x1, z1, Y + 0.006, look.floor, look.ff);
+    wbox(b, fr, x0, z0, x1, z1, Y + CH, Y + CH + 0.15, look.ceil, 255, { bottom: true, top: false });
     const lights = [];
-    for (let lx = x0 + 3.5; lx < x1 - 1; lx += 6) for (let lz = z0 + 4; lz < z1 - 1; lz += 6) { wbox(b, fr, lx - 1.2, lz - 0.25, lx + 1.2, lz + 0.25, Y + CH - 0.04, Y + CH, 0xfff6e0, F.EMIT, { bottom: true }); const p = xz(fr, lx, lz); lights.push(p.x, Y + CH - 0.4, p.z); }
+    for (let lx = x0 + 3.5; lx < x1 - 1; lx += 6) for (let lz = z0 + 4; lz < z1 - 1; lz += 6) { const p = xz(fr, lx, lz); lights.push(p.x, Y + CH - 0.7, p.z); }
     walls(b, g, fr, cols, x0, z0, x1, z1, Y, CH, { front: 'window', back: 'window', left: 'window', right: 'window' }, 0x2b2f36);
-    // the elevator core at the back: a cab behind steel doors (offices.js slides them), gold frame
-    const zc = z0 + 3.0;
-    wbox(b, fr, -2.4, z0, -1.05, zc, Y, Y + CH, 0x23262c); wbox(b, fr, 1.05, z0, 2.4, zc, Y, Y + CH, 0x23262c); wbox(b, fr, -1.05, z0, 1.05, zc, Y + 2.95, Y + CH, 0x23262c);
-    wbox(b, fr, -1.25, zc, 1.25, zc + 0.06, Y + 2.95, Y + 3.15, GOLD, F.METAL);
-    for (const s of [-1, 1]) wbox(b, fr, s * 1.05 - 0.1, zc, s * 1.05 + 0.1, zc + 0.06, Y, Y + 3.15, GOLD, F.METAL);
-    wbox(b, fr, -1.15, z0 + 0.2, 1.15, zc, Y - 0.04, Y + 0.02, 0x3a2a22);
-    wbox(b, fr, -1.15, z0 + 0.2, 1.15, zc, Y + 2.92, Y + 2.95, 0xfff6e0, F.EMIT, { bottom: true });
-    wbox(b, fr, -0.9, z0 + 0.2, 0.9, z0 + 0.24, Y + 0.9, Y + 2.4, 0xd8dde3, F.METAL);
-    wbox(b, fr, 1.45, zc, 1.65, zc + 0.07, Y + 1.15, Y + 1.6, 0x1c1c22); wbox(b, fr, 1.5, zc + 0.07, 1.6, zc + 0.09, Y + 1.3, Y + 1.42, 0xffd23f, F.EMIT);
-    cols.push(box2(fr, -2.4, z0, 2.4, zc + 0.1, Y - 0.6, Y + CH));
-    spots.push({ k: 'oelev', ...xz(fr, 0, zc + 0.9), r: 1.1 });
-    // reception: a long desk, Marisol behind it, the company wall behind her
-    const rz = z0 + 7.4;
-    wbox(b, fr, -2.6, rz, 2.6, rz + 0.8, Y, Y + 1.05, LEATHER); wbox(b, fr, -2.7, rz - 0.06, 2.7, rz + 0.86, Y + 1.05, Y + 1.12, GOLD, F.METAL);
-    wbox(b, fr, -2.6, rz - 0.02, 2.6, rz, Y + 0.25, Y + 0.32, 0xfff2cc, F.EMIT);
-    wbox(b, fr, 0.9, rz + 0.3, 1.5, rz + 0.65, Y + 1.12, Y + 1.5, 0x111111); wbox(b, fr, 0.95, rz + 0.29, 1.45, rz + 0.3, Y + 1.16, Y + 1.46, 0x3aa0ff, F.EMIT);
-    wbox(b, fr, -1.8, rz + 0.3, -1.4, rz + 0.6, Y + 1.12, Y + 1.5, 0x2f7d36);
-    cols.push(box2(fr, -2.7, rz - 0.06, 2.7, rz + 0.86, Y - 0.6, Y + 1.12));
-    spots.push({ k: 'reception', ...xz(fr, 0, rz - 1.0), r: 1.2 });
-    const wz = z0 + 11.0;
-    wbox(b, fr, -3.2, wz, 3.2, wz + 0.35, Y, Y + 3.1, WALNUT); wbox(b, fr, -3.3, wz - 0.04, 3.3, wz, Y + 3.0, Y + 3.1, GOLD, F.METAL);
-    wbox(b, fr, -3.0, wz - 0.03, 3.0, wz, Y + 0.12, Y + 0.18, 0xfff2cc, F.EMIT);
-    cols.push(box2(fr, -3.2, wz, 3.2, wz + 0.35, Y - 0.6, Y + 3.1));
-    // left wing: the planning screen on a partition, the boss desk, a safe, a sculpture
-    const px = x0 + 0.8;
-    wbox(b, fr, px, -6.5, px + 0.35, 2.5, Y, Y + 3.0, 0x1c1d22);
-    wbox(b, fr, px + 0.35, -5.6, px + 0.4, 1.6, Y + 0.6, Y + 2.8, 0x050608);
-    wbox(b, fr, px + 0.35, -6.5, px + 0.42, 2.5, Y + 0.05, Y + 0.12, 0x29f0ff, F.EMIT);
-    cols.push(box2(fr, px, -6.5, px + 0.4, 2.5, Y - 0.6, Y + 3));
-    spots.push({ k: 'screen', ...xz(fr, px + 3.2, -2), r: 2.4 });
-    const bdx = x0 + 6, bdz = 7.5;
-    wbox(b, fr, bdx - 1.6, bdz - 0.6, bdx + 1.6, bdz + 0.6, Y + 0.72, Y + 0.8, 0x0c0c0e); // glass-black desk top
-    for (const s of [-1, 1]) wbox(b, fr, bdx + s * 1.45 - 0.08, bdz - 0.55, bdx + s * 1.45 + 0.08, bdz + 0.55, Y, Y + 0.72, GOLD, F.METAL);
-    wbox(b, fr, bdx - 0.5, bdz - 0.2, bdx + 0.5, bdz + 0.1, Y + 0.8, Y + 1.35, 0x111111); wbox(b, fr, bdx - 0.45, bdz - 0.21, bdx + 0.45, bdz - 0.2, Y + 0.85, Y + 1.3, 0x7cff6b, F.EMIT);
-    wbox(b, fr, bdx - 0.4, bdz + 0.9, bdx + 0.4, bdz + 1.5, Y, Y + 0.5, LEATHER); wbox(b, fr, bdx - 0.4, bdz + 1.4, bdx + 0.4, bdz + 1.6, Y + 0.5, Y + 1.4, LEATHER);
-    cols.push(box2(fr, bdx - 1.6, bdz - 0.6, bdx + 1.6, bdz + 0.6, Y - 0.6, Y + 0.8));
-    spots.push({ k: 'desk', ...xz(fr, bdx, bdz - 1.4), r: 1.8 });
-    wbox(b, fr, x0 + 0.5, 11, x0 + 1.5, 12, Y, Y + 1.2, 0x3a3f46, F.METAL); wbox(b, fr, x0 + 1.49, 11.2, x0 + 1.52, 11.8, Y + 0.4, Y + 0.9, GOLD, F.METAL);
-    cols.push(box2(fr, x0 + 0.5, 11, x0 + 1.5, 12, Y - 0.6, Y + 1.2));
-    spots.push({ k: 'safe', ...xz(fr, x0 + 2.4, 11.5), r: 1.6 });
-    wbox(b, fr, -7.5, -9, -6.9, -8.4, Y, Y + 0.9, STONE); b.cyl(...(() => { const p = xz(fr, -7.2, -8.7); return [p.x, Y + 0.9, p.z]; })(), 0.32, 1.1, 10, GOLD, F.METAL, 'y', 0.05);
-    // right wing: a lounge (L sofa, coffee table, a big TV), the bar along the front, a wardrobe
-    const lx = x1 - 6, lz = 0;
-    wtop(b, fr, lx - 3.2, lz - 3, lx + 3.4, lz + 3, Y + 0.03, 0x8a2b3a);
-    wbox(b, fr, lx - 2.6, lz - 2.4, lx - 1.7, lz + 2.4, Y, Y + 0.45, LEATHER); wbox(b, fr, lx - 2.6, lz - 2.4, lx - 2.3, lz + 2.4, Y + 0.45, Y + 0.95, LEATHER);
-    wbox(b, fr, lx - 2.6, lz + 2.4, lx + 1.4, lz + 3.2, Y, Y + 0.45, LEATHER); wbox(b, fr, lx - 2.6, lz + 2.9, lx + 1.4, lz + 3.2, Y + 0.45, Y + 0.95, LEATHER);
-    wbox(b, fr, lx - 0.9, lz - 0.8, lx + 0.7, lz + 0.8, Y, Y + 0.4, GOLD, F.METAL); wbox(b, fr, lx - 0.95, lz - 0.85, lx + 0.75, lz + 0.85, Y + 0.4, Y + 0.44, 0x0c0c0e);
-    cols.push(box2(fr, lx - 2.6, lz - 2.4, lx - 1.7, lz + 3.2, Y - 0.6, Y + 0.95)); cols.push(box2(fr, lx - 2.6, lz + 2.4, lx + 1.4, lz + 3.2, Y - 0.6, Y + 0.95));
-    wbox(b, fr, x1 - 0.7, lz - 2.2, x1 - 0.35, lz + 2.2, Y + 0.6, Y + 0.75, 0x111111);
-    wbox(b, fr, x1 - 0.6, lz - 2.0, x1 - 0.5, lz + 2.0, Y + 1.0, Y + 2.4, 0x101418); wbox(b, fr, x1 - 0.62, lz - 1.95, x1 - 0.61, lz + 1.95, Y + 1.05, Y + 2.35, 0x2a5aa0, F.EMIT);
-    spots.push({ k: 'tv', ...xz(fr, lx - 1, lz), r: 2 });
-    const bz = z1 - 3.4;
-    wbox(b, fr, x1 - 9, bz, x1 - 2, bz + 0.9, Y, Y + 1.1, 0x0c0c0e); wbox(b, fr, x1 - 9.05, bz - 0.05, x1 - 1.95, bz + 0.95, Y + 1.1, Y + 1.18, GOLD, F.METAL);
-    wbox(b, fr, x1 - 9, bz - 0.02, x1 - 2, bz, Y + 0.15, Y + 0.22, 0xff2fa0, F.EMIT);
-    for (let i = 0; i < 4; i++) wbox(b, fr, x1 - 8.2 + i * 1.7, bz - 1.0, x1 - 7.8 + i * 1.7, bz - 0.6, Y, Y + 0.8, GOLD, F.METAL);
-    cols.push(box2(fr, x1 - 9.05, bz - 0.05, x1 - 1.95, bz + 0.95, Y - 0.6, Y + 1.18));
-    spots.push({ k: 'bar', ...xz(fr, x1 - 5.5, bz - 1.4), r: 2.2 });
-    wbox(b, fr, x1 - 0.9, z0 + 4, x1 - 0.35, z0 + 7, Y, Y + 2.4, 0x1c1c22); wbox(b, fr, x1 - 0.92, z0 + 5.45, x1 - 0.9, z0 + 5.55, Y + 0.5, Y + 2.1, GOLD, F.METAL);
-    cols.push(box2(fr, x1 - 0.9, z0 + 4, x1 - 0.35, z0 + 7, Y - 0.6, Y + 2.4));
-    spots.push({ k: 'wardrobe', ...xz(fr, x1 - 1.9, z0 + 5.5) });
-    // the front: a long meeting table with chairs, looking out over the city
-    const mz = z1 - 4.2;
-    wbox(b, fr, -3, mz - 0.8, 3, mz + 0.8, Y + 0.74, Y + 0.8, WALNUT); wbox(b, fr, -0.2, mz - 0.5, 0.2, mz + 0.5, Y, Y + 0.74, GOLD, F.METAL);
-    for (let i = 0; i < 4; i++) for (const s of [-1, 1]) wbox(b, fr, -2.3 + i * 1.5 - 0.25, mz + s * 1.25 - 0.25, -2.3 + i * 1.5 + 0.25, mz + s * 1.25 + 0.25, Y, Y + 0.5, LEATHER);
-    cols.push(box2(fr, -3, mz - 0.8, 3, mz + 0.8, Y - 0.6, Y + 0.8));
-    // plants in the corners
-    for (const [ax, az] of [[x0 + 1, z1 - 1], [x1 - 1, z1 - 1], [x0 + 1, z0 + 1], [x1 - 1, z0 + 1]]) { wbox(b, fr, ax - 0.35, az - 0.35, ax + 0.35, az + 0.35, Y, Y + 0.55, 0x1c1c22); wbox(b, fr, ax - 0.5, az - 0.5, ax + 0.5, az + 0.5, Y + 0.55, Y + 1.9, 0x2f7d36); }
+    // the elevator core at the back: a cab behind steel doors (offices.js slides them)
+    const zc = z0 + 3.0, rz = z0 + 7.4, wz = z0 + 11.0, px = x0 + 0.8, bdx = x0 + 6, bdz = 7.5, lx = x1 - 6, lz = 0, bz = z1 - 3.4, mz = z1 - 4.2;
+    officeCab(b, fr, 0, zc, Y, H);
+    let hit = [];
+    local(b, fr, () => FN.at(b, 0, Y, 0, 0, () => { hit = drawOffice(b, H.office, { x0, x1, z0, z1, CH, px, bdx, bdz, lx, lz, bz, mz, rz, wz, zc }); })); // (officefloor.js)
+    for (const [a0, b0, a1, b1, h] of [[-2.4, z0, 2.4, zc + 0.1, CH], [-2.7, rz - 0.06, 2.7, rz + 0.86, 1.12], [-3.2, wz, 3.2, wz + 0.35, 3.1], [px, -6.5, px + 0.4, 2.5, 3], [bdx - 1.6, bdz - 0.6, bdx + 1.6, bdz + 0.6, 0.8], [x0 + 0.5, 11, x0 + 1.5, 12, 1.2], [lx - 2.65, lz - 2.35, lx - 1.7, lz + 2.35, 0.9], [lx - 1.15, lz + 2.45, lx + 2.15, lz + 3.4, 0.9], [x1 - 9.05, bz - 0.05, x1 - 1.95, bz + 0.95, 1.18], [x1 - 0.9, z0 + 3.9, x1 - 0.2, z0 + 7.1, 2.4], [-3, mz - 0.8, 3, mz + 0.8, 0.8], ...hit]) cols.push(box2(fr, a0, b0, a1, b1, Y - 0.6, Y + h));
+    spots.push({ k: 'oelev', ...xz(fr, 0, zc + 0.9), r: 1.1 }, { k: 'reception', ...xz(fr, 0, rz - 1.0), r: 1.2 }, { k: 'screen', ...xz(fr, px + 3.2, -2), r: 2.4 }, { k: 'desk', ...xz(fr, bdx, bdz - 1.4), r: 1.8 }, { k: 'safe', ...xz(fr, x0 + 2.4, 11.5), r: 1.6 }, { k: 'tv', ...xz(fr, lx + 1.2, lz), r: 2 }, { k: 'bar', ...xz(fr, x1 - 5.5, bz - 1.4), r: 2.2 }, { k: 'wardrobe', ...xz(fr, x1 - 1.9, z0 + 5.5) });
     const [cx0, cz0] = poiToWorld(fr, x0, z0), [cx1, cz1] = poiToWorld(fr, x1, z1);
     const spawn = poiToWorld(fr, 0, z0 + 5);
     return { b, glassGeo: g.build(), cols, spots, lights, y: Y, spawn, spawnYaw: H.yaw, floorRef: { y: Y, x0: Math.min(cx0, cx1), x1: Math.max(cx0, cx1), z0: Math.min(cz0, cz1), z1: Math.max(cz0, cz1) } };
@@ -379,10 +319,10 @@ export class Offices {
       U = { L, R: Rr, open: 0, fr, z: -Fz + 3.04, y: Y };
       // the company wall behind Marisol
       const logo = new THREE.Mesh(new THREE.PlaneGeometry(5.6, 1.3), new THREE.MeshBasicMaterial({ map: canvasTex(1024, 240, (x) => {
-        x.fillStyle = '#4a3326'; x.fillRect(0, 0, 1024, 240);
-        x.fillStyle = '#e8c76a'; x.font = 'bold 92px Georgia, serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
+        const C = (OFFICE_LOOK[H.office] || OFFICE_LOOK.lux).logo; x.fillStyle = C[0]; x.fillRect(0, 0, 1024, 240);
+        x.fillStyle = C[1]; x.font = 'bold 92px Georgia, serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
         const n = this.company(); x.font = `bold ${n.length > 18 ? 64 : 92}px Georgia, serif`; x.fillText(n, 512, 100);
-        x.fillStyle = '#c9b48a'; x.font = '30px Georgia, serif'; x.fillText(`${H.name.toUpperCase()}  ·  MIAMI`, 512, 190);
+        x.fillStyle = C[2]; x.font = '30px Georgia, serif'; x.fillText(`${H.name.toUpperCase()}  ·  MIAMI`, 512, 190);
       }) }));
       const [gx, gz] = poiToWorld(fr, 0, -Fz + 11.0 - 0.02);
       logo.position.set(gx, Y + 1.95, gz); logo.rotation.y = H.yaw + Math.PI;

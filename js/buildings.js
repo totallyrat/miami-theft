@@ -165,7 +165,7 @@ function buildHelipad(city, H, d, fr) {
   H.roofElev = poiToWorld(fr, 0, back + 5.2);
 }
 // the office elevator cab behind the lobby opening (back wall at lz0b): a lit box, mirror, rail, buttons
-function officeCab(b, fr, cx, lz0b, y0, H) {
+export function officeCab(b, fr, cx, lz0b, y0, H) {
   const lit = { basic: 0x7fe0c8, mid: 0x7fd0ff, lux: 0xffd890 }[H.office] || 0xffd890, wood = H.office === 'lux' ? 0x5a3626 : H.office === 'mid' ? 0x3a4654 : 0x8a6a4c;
   local(b, fr, () => FN.at(b, cx, y0, lz0b - 2.3, 0, () => { // origin: the middle of its back wall
     b.boxMM(-1.3, -0.05, -0.15, 1.3, 3.1, 0, wood); for (const s of [-1, 1]) b.boxMM(Math.min(s * 1.15, s * 1.3), -0.05, 0, Math.max(s * 1.15, s * 1.3), 3.1, 2.3, wood);
