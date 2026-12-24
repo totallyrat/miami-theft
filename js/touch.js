@@ -5,7 +5,7 @@ import { G } from './game.js';
 import { ico } from './icons.js';
 
 // [x, y, width, height]: how far each button is from the bottom-right corner, before scaling to the screen
-const WALK = { fire: [2, 2, 90], sprint: [104, 6, 62], aim: [80, 80, 62], jump: [8, 104, 62], reload: [140, 134, 54], use: [172, 70, 62], enter: [76, 168, 62] };
+const WALK = { fire: [2, 2, 90], sprint: [104, 6, 62], aim: [80, 80, 62], jump: [8, 104, 62], reload: [140, 134, 54], use: [172, 70, 62], enter: [76, 168, 62], lookBack: [174, 4, 54] };
 const CAR = { gas: [2, 2, 82, 112], brake: [94, 2, 82, 82], hand: [100, 94, 58], enter: [14, 124, 58], horn: [14, 192, 50], fire: [82, 162, 70], aim: [162, 162, 56] };
 const BIKE = { gas: [2, 2, 82, 112], brake: [94, 2, 82, 82], wheelie: [94, 94, 82, 52], stoppie: [94, 156, 82, 52], enter: [14, 124, 58], fire: [186, 84, 66], aim: [186, 160, 56] };
 const HOP = { ...BIKE, hand: [14, 192, 52] };
@@ -18,9 +18,9 @@ const BIKE1 = { wheelie: [2, 72, 96, 58], stoppie: [108, 2, 96, 58], enter: [10,
 const BOAT1 = { enter: [2, 2, 78], horn: [92, 6, 56] };
 const RIDE = { fire: [2, 2, 90], aim: [80, 80, 62], reload: [104, 6, 60], enter: [8, 104, 62] };
 
-const ACTS = ['fire', 'aim', 'jump', 'sprint', 'enter', 'use', 'reload', 'horn', 'hand', 'gas', 'brake', 'wheelie', 'stoppie', 'gear'];
-const ICON = { aim: 'aim', jump: 'jump', sprint: 'sprint', use: 'use', reload: 'reload', horn: 'horn', hand: 'brake', gear: 'gear' };
-const TITLE = { fire: 'Fire', aim: 'Aim', jump: 'Jump', sprint: 'Run', enter: 'Get in or out', use: 'Use', reload: 'Reload', horn: 'Horn', hand: 'Handbrake', gas: 'Gas', brake: 'Brake and reverse', wheelie: 'Lean back', stoppie: 'Lean forward', gear: 'Landing gear' };
+const ACTS = ['fire', 'aim', 'jump', 'sprint', 'enter', 'use', 'reload', 'horn', 'hand', 'gas', 'brake', 'wheelie', 'stoppie', 'gear', 'lookBack'];
+const ICON = { aim: 'aim', jump: 'jump', sprint: 'sprint', use: 'use', reload: 'reload', horn: 'horn', hand: 'brake', gear: 'gear', lookBack: 'sneak' };
+const TITLE = { fire: 'Fire', aim: 'Aim', jump: 'Jump', sprint: 'Run', enter: 'Get in or out', use: 'Use', reload: 'Reload', horn: 'Horn', hand: 'Handbrake', gas: 'Gas', brake: 'Brake and reverse', wheelie: 'Lean back', stoppie: 'Lean forward', gear: 'Landing gear', lookBack: 'Sneak' };
 
 export class Touch {
   constructor(input) {
@@ -122,14 +122,14 @@ export class Touch {
   // everything let go of at once: changing seats mid-press must not leave the gas on
   drop() {
     const I = this.in;
-    this.gas = this.brake = I.wheelie = I.stoppie = false; I.fire = false; I.held.jump = I.held.use = I.held.enter = false;
+    this.gas = this.brake = I.wheelie = I.stoppie = false; I.fire = false; I.held.jump = I.held.use = I.held.enter = I.held.lookBack = false;
     for (const a in this.btn) this.btn[a].classList.remove('on');
     if (I.aimToggle) { I.aimToggle = false; this.btn.aim.classList.remove('lit'); }
     if (this.run) this.setRun(false);
   }
 
   // ------------------------------------------------------------ which buttons, where
-  // c: { v (vehicle), drone, pass, lim (somebody's talking), swim, gun, vgun, near, use, hold, police }
+  // c: { v (vehicle), drone, pass, lim (somebody's talking), swim, dive, sneak, gun, vgun, near, use, hold, police }
   update(c) {
     if (!G.isTouch) return;
     const S = G.save.data.settings, ped = S.pedals !== false, v = c.v;
@@ -140,11 +140,12 @@ export class Touch {
     this.pedals = pedals; this.fly = mode === 'plane'; this.bar = pedals && !this.fly;
     const hat = !!(G.save.data.inv.hats && G.save.data.inv.hats.length), worn = !!G.save.data.look.hat;
     const key = [mode, pedals, c.gun, c.vgun, c.near, c.use, c.hold, c.police, hat, worn, G.phone.open].join();
+    this.btn.lookBack.classList.toggle('lit', !!c.sneak);
     if (key === this.key) return;
     this.key = key;
     let T;
-    if (mode === 'foot') { T = { fire: WALK.fire, sprint: WALK.sprint, jump: WALK.jump }; if (c.gun) { T.aim = WALK.aim; T.reload = WALK.reload; } }
-    else if (mode === 'dive') T = { fire: WALK.fire, sprint: WALK.sprint, jump: [8, 104, 66] };
+    if (mode === 'foot') { T = { fire: WALK.fire, sprint: WALK.sprint, jump: WALK.jump, lookBack: WALK.lookBack }; if (c.gun) { T.aim = WALK.aim; T.reload = WALK.reload; } }
+    else if (mode === 'dive') T = { fire: WALK.fire, sprint: WALK.sprint, jump: [8, 104, 66], lookBack: [84, 98, 60] };
     else if (mode === 'swim' || mode === 'talk') T = {};
     else {
       const all = { car: ped ? CAR : CAR1, bike: ped ? BIKE : BIKE1, hop: ped ? HOP : BIKE1, boat: ped ? BOAT : BOAT1, plane: PLANE, heli: HELI, drone: HELI, pass: RIDE }[mode];
@@ -157,7 +158,7 @@ export class Touch {
     } else if (c.use || c.hold) T.use = [186, 4, 58];
     // what's drawn on them
     const text = { gas: this.fly ? 'Power' : 'Gas', brake: this.fly ? 'Less' : 'Brake', wheelie: mode === 'heli' || mode === 'drone' ? 'Up' : mode === 'hop' ? 'Hop' : 'Wheelie', stoppie: mode === 'heli' || mode === 'drone' ? 'Down' : mode === 'hop' ? 'Rock' : 'Stoppie' };
-    if (c.hold) text.use = 'Hold'; if (mode === 'dive') text.jump = 'Up';
+    if (c.hold) text.use = 'Hold'; if (mode === 'dive') { text.jump = 'Up'; text.lookBack = 'Down'; }
     const icon = { ...ICON, fire: (mode === 'foot' || mode === 'dive') && !c.gun ? 'fist' : 'fire', enter: v || c.pass || c.drone ? 'out' : 'car', horn: c.police ? 'siren' : 'horn' };
     for (const a of ACTS) {
       const b = this.btn[a], p = T[a];

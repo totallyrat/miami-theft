@@ -57,6 +57,7 @@ export const ICONS = {
   mp: svg('<g fill="none" stroke="#fff" stroke-width="1.800"><circle cx="12" cy="12" r="8.800"/><ellipse cx="12" cy="12" rx="3.900" ry="8.800"/><path d="M3.200 12h17.600M4.800 7.300h14.400M4.800 16.700h14.400"/></g>'),
   weather: svg('<circle cx="8.600" cy="8.800" r="4.400" fill="#ffd23f"/><path d="M8.200 19.800a4.300 4.300 0 0 1-.2-8.600 5.700 5.700 0 0 1 10.900 1.600 3.600 3.600 0 0 1-.3 7z" fill="#fff"/>'),
   settings: svg(`<g fill="#fff">${[0, 1, 2, 3, 4, 5, 6, 7].map((i) => `<rect x="10.500" y="1.600" width="3" height="5" rx="1.100" transform="rotate(${i * 45} 12 12)"/>`).join('')}<circle cx="12" cy="12" r="7.200"/></g><circle cx="12" cy="12" r="3.100" fill="#6b6678"/>`),
+  harbor: svg('<path fill="#fff" d="M12.600 2.600v10.200h7.200C19.200 8 16.600 4.400 12.600 2.600z"/><path fill="#fff" fill-opacity=".72" d="M11 5.200v7.600H5.200C5.800 9.600 7.800 7 11 5.200z"/><path fill="#fff" d="M3 14.400h18c-.7 2.300-2 3.600-3.800 4.200H6.800C5 18 3.700 16.700 3 14.400z"/><path d="M3.600 21.200c1.400 0 1.400-.8 2.800-.8s1.400.8 2.800.8 1.400-.8 2.800-.8 1.400.8 2.800.8 1.400-.8 2.800-.8 1.400.8 2.800.8" stroke="#bff3ff" stroke-width="1.300" fill="none"/>'),
   concierge: svg('<path d="M3.800 16.600a8.200 8.200 0 0 1 16.400 0z" fill="#e6c983"/><rect x="2.400" y="17.300" width="19.200" height="2.300" rx="1.150" fill="#e6c983"/><rect x="10.600" y="6.200" width="2.800" height="2.400" rx="1" fill="#e6c983"/><circle cx="12" cy="5.400" r="1.400" fill="#e6c983"/>'),
   dark: svg('<path d="M3 8.200h18" stroke="#fff" stroke-width="1.800" stroke-linecap="round"/><path fill="#ff4d5e" d="M6.400 10.400h11.200v3H6.400z"/><path fill="#ff4d5e" fill-opacity=".72" d="M7.800 14.400h8.400v2.800H7.800z"/><path fill="#ff4d5e" fill-opacity=".45" d="M9.200 18.200h5.600v2.600H9.200z"/><path fill="#fff" d="M9.400 7V4.600L12 3l2.600 1.600V7z"/>'),
 };
@@ -69,6 +70,7 @@ export const APPS = [
   { id: 'weather', name: 'Weather', icon: ICONS.weather, bg: 'linear-gradient(165deg,#54bdff,#2554d6)' },
   { id: 'zcar', name: 'ZZ Car', icon: ICONS.zcar, bg: 'linear-gradient(165deg,#ffb84a,#f06400)' },
   { id: 'ryder', name: 'Ryder', icon: '<b class="rylogo">R<i>.</i></b>', bg: 'linear-gradient(165deg,#2a2a31,#0b0b0e)' },
+  { id: 'harbor', name: 'Harbor', icon: ICONS.harbor, bg: 'linear-gradient(165deg,#1fd0c8,#0b4f8f)' },
   { id: 'homes', name: 'Estates', icon: ICONS.homes, bg: 'linear-gradient(165deg,#ffc46e,#b4641a)' },
   { id: 'stats', name: 'QuickBuck', icon: '<b class="qbicon">Q<i>$</i></b>', bg: 'linear-gradient(165deg,#3fe290,#07854a)' },
   { id: 'race', name: 'Race', icon: ICONS.race, bg: 'linear-gradient(165deg,#ff5561,#ab0a24)' },

@@ -217,6 +217,9 @@ export class Marina {
     this.d.boats[Y.type] = { paint: col, paid: Y.price }; if (G.qb) G.qb.log(Y.price, 'Solana Yachts', V.name, 'out'); bus.emit('sound', 'cash'); G.save.dirty(); G.ui.closeDialog(); G.ui.bigText(V.name.toUpperCase(), '#29f0ff', 'She\'s yours');
     const s = this.shops.find((q) => q.kind === 'broker' && q.Q === this.here); if (s) this.say(s, 'Congratulations. She\'s coming round to the end of the pier.'); setTimeout(() => { const m = this.bring('m:' + Y.type); G.ui.toast(m, 4600); }, 1600);
   }
+  // for the phone (phoneapps.js): what the broker has that you don't, and where his nearest desk is; the piers by distance
+  forSale() { const pc = G.player.char, s = this.shops.filter((q) => q.kind === 'broker').sort((a, b) => dist(pc.x, pc.z, a.x, a.z) - dist(pc.x, pc.z, b.x, b.z))[0]; return s ? YACHTS.filter((y) => !this.d.boats[y.type]).map((y) => ({ type: y.type, len: y.len, price: y.price, x: s.x, z: s.z })) : []; }
+  piers() { const pc = G.player.char; return MARINAS.map((Q) => ({ name: Q.name, what: Q.big ? 'Shops and yachts' : 'Bait and food', x: Q.gate[0], z: Q.gate[1], d: dist(pc.x, pc.z, Q.at[0], Q.at[1]) })).sort((a, b) => a.d - b.d); }
   // the bell on the pier
   callUI() {
     const f = this.fleet(); G.ui.dialog(`<div class="yb"><header><div><h2>Call a boat</h2><small>${escapeHtml(this.here ? this.here.name : '')}</small></div></header><div class="yb-list">${f.map((b) => `<div><img src="${this.photo(b.type, b.paint)}" alt=""><span><b>${escapeHtml(b.name)}</b><small>${escapeHtml(b.where)}</small></span><button class="primary" data-k="${b.key}">Bring her in</button></div>`).join('')}</div></div>`, (root) => root.querySelectorAll('[data-k]').forEach((b) => b.addEventListener('click', () => { G.ui.closeDialog(); G.ui.toast(this.bring(b.dataset.k), 4200); })), true);

@@ -383,6 +383,7 @@ export class Net {
       const own = v || G.decks.shared(), dk = G.decks.field(); if (dk) msg.k = dk; if (own && !v) msg.d = 1; // (my boat, with nobody at the wheel)
       if (ps.diveP !== undefined && ps.diveP !== null) msg.u = [f(ps.diveP), f(ps.kick || 0), f(ps.jab || 0)]; // under water
       if (G.sea.fish && !dk) msg.f = 1; if (ps.activity === 'leap') msg.j = [f(ps.leap || 0), f(ps.leapA || 0), f(ps.leapIn || 0)]; // fishing off a pier; going in head first
+      if (ps.sneak > 0.5) msg.q = 1; // crouched
       if (own) msg.c = (([v]) => [TYPES.indexOf(v.type), v.paint.getHex(), f(v.x), f(v.y), f(v.z), f(v.yaw), f(v.wheelie), f(v.roll), f(v.pitch), v.siren ? 1 : 0, f(v.speed), v.destroyed ? 1 : 0, f(v.turret || 0)])([own]);
       if (G.weather && this.ownsClock() && !((this.clockN = (this.clockN || 0) + 1) % 20)) msg.w = G.weather.clock();
       this.send(msg);
@@ -407,6 +408,7 @@ export class Net {
       const U = c2.u, wasA = r.netAct; P.diveP = U ? lerp(a.u ? a.u[0] : U[0], U[0], t) : null; if (U) { P.kick = U[1]; P.jab = U[2]; }
       r.netAct = c2.j ? 'leap' : c2.f ? 'fish' : null; if (c2.j) { P.leap = c2.j[0]; P.leapA = c2.j[1]; P.leapIn = c2.j[2]; } if (r.netAct) P.activity = r.netAct; else if (wasA) P.activity = null;
       ch.dead = P.state === 'dead'; ch.health = c2.h;
+      ch.sneaking = !!c2.q; P.sneak = (P.sneak || 0) + ((c2.q ? 1 : 0) - (P.sneak || 0)) * Math.min(1, dt * 10);
       ch.hidden = !!c2.i && c2.i !== this.roomKey(); // inside somewhere else: don't draw them (same room: you see each other)
       r.room = c2.i || 0; // (a passenger in their car follows them in and out: ride.js)
       r.stars = c2.s;

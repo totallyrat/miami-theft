@@ -96,7 +96,7 @@ export class Phone {
     if (app === 'zama' && from !== 'zama') this.zIntro = 1;
     const kind = how || this.navKind(from, app, extra);
     const snap = kind && this.open && !REDUCED ? this.snapshot(kind, from, app) : null;
-    this.app = app; if (extra !== undefined) this.thread = extra;
+    this.app = app; if (extra !== undefined) this.thread = extra; if (app !== from) this.hbMsg = this.cgMsg = null;
     this.render(); bus.emit('sound', 'ui');
     if (snap) this.animateNav(snap);
     this._from = null;
@@ -415,6 +415,7 @@ export class Phone {
         if (this.app === 'zama' && this.zshop) { this.zshop = null; this.render(); break; }
         const to = this.app === 'thread' && this.ret ? this.ret : BACK[this.app] || 'home'; if (this.app === 'thread') this.ret = null; this.gconfirm = null; this.go(to, undefined, to === 'home' ? 'close' : 'pop'); break; }
       case 'app': this.zshop = null; this._from = b; this.go(v); break;
+      case 'hb': this.hbMsg = G.marina.bring(v); bus.emit('sound', 'ui'); this.render(); break;
       case 'cg': {
         const C = G.concierge, k = v.split(':')[0], arg = v.slice(k.length + 1);
         if (!C || !C.unlocked()) break;

@@ -270,12 +270,14 @@ export class UI {
       <p><b>WASD</b> move or drive, <b>mouse</b> look (click to lock), <b>Shift</b> sprint<br>
       <b>Left click</b> shoot, <b>right click</b> aim, <b>R</b> reload, <b>1 to 9</b> toolbar, <b>Q</b>, <b>X</b> or <b>wheel</b> switch weapon<br>
       <b>F</b> get in or out, <b>E</b> use (hold to drill), <b>Space</b> jump or handbrake<br>
-      <b>Tab</b> or <b>P</b> phone, <b>M</b> map, <b>H</b> horn or siren, <b>V</b> camera, <b>C</b> look back, <b>Esc</b> pause</p>
+      <b>Tab</b> or <b>P</b> phone, <b>M</b> map, <b>H</b> horn or siren, <b>V</b> camera, <b>C</b> sneak, or look back in a car, <b>Esc</b> pause</p>
       <h3>Bikes</h3><p><b>Shift</b> wheelie (lean back), <b>Space</b> stoppie (lean forward)</p>
-      <h3>Planes</h3><p><b>W</b> and <b>S</b> throttle, <b>A</b> and <b>D</b> bank, <b>Shift</b> pull up, <b>Space</b> dive or brake, <b>G</b> landing gear</p></div>
+      <h3>Planes</h3><p><b>W</b> and <b>S</b> throttle, <b>A</b> and <b>D</b> bank, <b>Shift</b> pull up, <b>Space</b> dive or brake, <b>G</b> landing gear</p>
+      <h3>Helicopters</h3><p><b>W</b> and <b>S</b> tilt it forward and back, <b>A</b> and <b>D</b> turn, <b>Shift</b> up, <b>Space</b> down. Let go and it stops in a hover</p>
+      <h3>Boats and diving</h3><p><b>F</b> aboard, at the wheel and up again. Face the water on deck to fish or dive, and jump the rail to get off. Under water: <b>WASD</b> where you look, <b>Space</b> up, <b>C</b> down, <b>Shift</b> kick</p></div>
       <div><h3>Touch</h3><p>Your left thumb moves, your right thumb looks. Tap <b>Run</b> (») once to keep running until you stop. Buttons for doors, cars and weapons show up when they are useful. In a car the stick steers and the pedals are on the right; in a plane, pull the stick down to climb. The round buttons at the top are your phone, headwear, camera and menu. Tap the toolbar to switch weapons and the small map for the big one. Button size and pedals are in Settings.</p>
       <h3>Gamepad</h3><p>Sticks move and look, <b>RT</b> fire or gas, <b>LT</b> aim, <b>A</b> jump, <b>Y</b> get in, <b>X</b> use, <b>LB</b> and <b>RB</b> weapons (lean on bikes), <b>Start</b> phone, <b>Back</b> map</p>
-      <h3>Making money</h3><p>Aim at a cashier to rob a store. Banks have vaults: buy a drill on Zamazama. Wheelies and stoppies pay by the second. Jobs are on your phone, and races start at the flag pins on the map.</p></div></div>`;
+      <h3>Making money</h3><p>Aim at a cashier to rob a store. The mansions on the bay islands have safes, art and jewels: sneak in, or don't. Banks have vaults: buy a drill on Zamazama. Wheelies and stoppies pay by the second. Jobs are on your phone, and races start at the flag pins on the map.</p></div></div>`;
   }
 
   // ------------------------------------------------------------ per frame
@@ -387,7 +389,7 @@ export class UI {
     const dr = !!(G.bases && G.bases.drone); // flying a drone: the plane buttons climb/sink, the car button lands
     const rv = G.ride && G.ride.active ? G.ride.vehicle() : null; // riding along in a friend's car
     const vgun = !dr && !!(v || rv) && !!P.driveByGun(v || rv); // drive-by buttons
-G.input.touch.update({ v, drone: dr, pass: !!rv, lim: !!P.limited, dive: !!G.sea.dive, swim: !!c.swimming, gun: P.isGun(), vgun, near: !v && !rv && !!P.nearVehicle, use: !!(pr && pr.fn) || P.equipped === 'drill', hold: holdP, police: !!(v && v.police) });
+G.input.touch.update({ v, drone: dr, pass: !!rv, lim: !!P.limited, dive: !!G.sea.dive, swim: !!c.swimming, sneak: !!c.sneaking, gun: P.isGun(), vgun, near: !v && !rv && !!P.nearVehicle, use: !!(pr && pr.fn) || P.equipped === 'drill', hold: holdP, police: !!(v && v.police) });
     this.updateSpeech(dt);
   }
 
