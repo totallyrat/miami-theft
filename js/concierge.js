@@ -80,11 +80,8 @@ export class Concierge {
     return `A ferry pilot is bringing your ${v.def.name} to ${F.name}. It'll be sitting at the end of the runway${F.d > 600 ? ` (${(F.d / 1000).toFixed(1)} km from you)` : ''}.`;
   }
   boats() {
-    const d = G.save.data, out = [];
-    if (d.sea && d.sea.boat) out.push({ key: 'keys', name: VEH[d.sea.boat.type].name, where: 'Reel Deal dock' });
-    if (d.moray && d.moray.boat) out.push({ key: 'moray', name: VEH.speedboat.name, where: 'The Moray' });
-    return out;
+    return G.marina ? G.marina.fleet() : [];
   }
-  deliverBoat(key) { const r = key === 'keys' ? G.sea.deliver() : G.port.bringBoat(); return Array.isArray(r) ? r.join(' ') : r; }
+  deliverBoat(key) { return G.marina.bring(key); }
   money(n) { return fmtMoney(n); }
 }

@@ -320,7 +320,7 @@ export const SCREENS = {
     let h = `<div class="cg-hero"><small>${E(H.name)}</small><h1>${greet}, ${E(d.name || 'boss')}.</h1><p>How may we help?</p></div>${this.cgMsg ? `<div class="cg-msg">${E(this.cgMsg)}</div>` : ''}`;
     h += group('Your office garage', cars.map((r) => row(ride(r.type, r.paint, VEH[r.type].kind), VEH[r.type].name, r.out ? 'Out with you' : 'Brought round, on the house', 'car:' + r.id, 'Bring', r.out)), 'Park a car in the office garage and we bring it round.');
     h += group('Travel', [row(sq('car', gold), 'Car service', 'A driver in a black limo', 'service', 'Call'), row(sq('heli', gold), 'Office helicopter', 'Lands next to you, or on your roof', 'heli', 'Send'), ...C.helis().map((x) => row(sq('heli', gold), x.name, `${x.where} hangar`, 'bheli:' + x.key, 'Send'))]);
-    h += group('Boats, to the nearest shore', C.boats().map((b) => row(sq('boat', gold), b.name, b.where, 'boat:' + b.key, 'Bring')), 'No boats yet. Reel Deal in Islamorada sells them.');
+    h += group('Boats, to the nearest shore', C.boats().map((b) => row(sq('boat', gold), b.name, b.where, 'boat:' + b.key, 'Bring')), 'No boats yet. Solana Yachts on Flamingo Pier sells them, Reel Deal in Islamorada too.');
     h += group(`Aircraft, to ${F ? E(F.name) : 'the nearest airfield'}`, C.planes().map((p) => row(sq('plane', gold), p.name, p.where + (p.out ? ' · in the air' : ''), 'plane:' + p.key, 'Fly in', p.out)), 'No aircraft yet. Buy a hangar at MIA, or add one to a base.');
     return h;
   },

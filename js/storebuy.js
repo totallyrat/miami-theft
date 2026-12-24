@@ -32,6 +32,9 @@ export const STORE_MENU = {
   liquor: () => [drink('rum', '🥃', 'Shot of rum', 30, 15, '🥃 Smooth. +15 HP'), drink('beer', '🍺', 'Cold beer', 12, 8, '🍺 Refreshing. +8 HP'), snack('chips', '🥨', 'Bag of chips', 15), lotto],
   donut: () => [snack('donut', '🍩', 'Glazed donut', 8), snack('box', '📦', 'Box of six', 42, 6), drink('coffee', '☕', 'Coffee', 6, 6, '☕ Hot. +6 HP')],
   pizza: () => [snack('slice', '🍕', 'Pizza slice', 6), snack('pie', '🍕', 'Whole pie', 40, 8), drink('soda', '🥤', 'Soda', 5, 5, '🥤 Fizzy. +5 HP')],
+  ice: () => [snack('scoop', '🍨', 'Two scoops', 9), snack('cone', '🍦', 'Guava cone', 11), snack('tub', '🍨', 'Family tub', 38, 5), drink('shake', '🥤', 'Coconut shake', 12, 14, '🥤 Cold and sweet. +14 HP')],
+  taco: () => [snack('pastor', '🌮', 'Taco al pastor', 6), snack('fishtaco', '🌮', 'Fish taco', 8), snack('dozen', '🌮', 'A dozen, mixed', 72, 12), drink('horchata', '🥛', 'Horchata', 6, 8, '🥛 Cinnamon. +8 HP')],
+  juice: () => [drink('mango', '🥭', 'Mango and lime', 9, 18, '🥭 Straight from the fruit. +18 HP'), drink('green', '🥝', 'Green one', 11, 24, '🥝 Tastes healthy. +24 HP'), snack('coco', '🥥', 'Fresh coconut', 8), snack('fruit', '🍍', 'Fruit cup', 10)],
   cafe2: () => [drink('cafecito', '☕', 'Cafecito', 3, 10, '☕ ¡Qué rico! +10 HP'), snack('pastel', '🥐', 'Pastelito', 5), snack('cubano', '🥪', 'Cubano', 25)],
 };
 

@@ -38,6 +38,7 @@ const SUBS = {
   hospital: ['city', 'Hospital', '✚', '#e03131'], police: ['city', 'Police', '👮', '#1c3fa8'], metro: ['city', 'Metrorail', '🚇', '#ff8a2a'], airport: ['city', 'Airport', '✈'],
   ports: ['city', 'Ports', '⚓'], govtower: ['city', 'Government Tower', '🏛'], other: ['city', 'Other', '•'],
   races: ['story', 'Races', '🏁', '#111'],
+  piers: ['keys', 'Piers & yachts', '⛵', '#0f9fb0'],
   keyshops: ['keys', 'Keys shops', '🎣', '#0f9fb0'], airfields: ['keys', 'Airfields', '🛫', '#2a6fe0'], fishspots: ['keys', 'Your fishing spots', '🐟', '#1c8fd6'], wrecks: ['keys', 'Wrecks (tips)', '⚓', '#8a6a2a'],
 };
 const DISTRICTS = [['WYNWOOD', -350, -620], ['DOWNTOWN', -80, -60], ['BRICKELL', -100, 480], ['LITTLE HAVANA', -750, 400], ['ALLAPATTAH', -950, -450], ['MIDTOWN', -490, -170], ['COCONUT GROVE', -100, 780], ['MIAMI BEACH', 850, -500], ['SOUTH BEACH', 850, 450], ['PORT', 400, 480], ['BISCAYNE BAY', 400, -480], ['FUERA STREETS', -1470, -560], ['THE EVERGLADES', -2320, -400], ['SOUTH DADE', -800, 1500]];
@@ -183,6 +184,7 @@ export class Minimap {
     add({ key: 'pom', sub: 'ports', name: 'Port of Miami', x: 420, z: 405, gx: 420, gz: 365 });
     for (const A of m.airfields || []) add({ key: 'af:' + A.id, sub: 'airfields', name: A.name, x: (A.x0 + A.x1) / 2, z: A.z, gx: A.hangar.x, gz: A.apron.z1 < A.z ? A.apron.z0 - 4 : A.apron.z1 + 4 });
     if (G.sea) for (const sp of G.sea.shopsList()) add({ key: 'ks:' + sp.id, sub: 'keyshops', name: sp.name, x: sp.x, z: sp.z, gx: sp.door[0], gz: sp.door[1], ic: sp.ic });
+    if (G.marina) for (const p of G.marina.pins()) add(p);
     const rp = railPath();
     for (const st of rp.stations) { const p = rp.at(st.s), k = st.kiosk; add({ key: 'rail:' + st.name, sub: 'metro', name: stationName(st.name) + ' station', x: p.x, z: p.z, gx: k ? k.door.x : p.x, gz: k ? k.door.z : p.z }); } // directions go to the street lift
     if (G.sea) this._places = out; // (not cached until the Keys shops exist)

@@ -219,7 +219,7 @@ export const FISH = {
 export const fishGeo = (k) => { const n = 'f:' + k; if (!cache[n]) { const b = new GeoBuilder(); FISH[k](b); cache[n] = b.build(); } return cache[n]; };
 
 // ------------------------------------------------------------------ one dive site
-const KINDS = { pelican: ['steel', { L: 21, W: 3.1, H: 3.4, house: 0.13, hd: 4.4, floors: 1, masts: [[-0.16, 6.5]] }], liberty: ['steel', { L: 52, W: 6.2, H: 7.4, house: -0.27, hd: 8.5, floors: 2, masts: [[-0.04, 10], [0.2, 9]], broken: true }], garza: ['wood', { L: 28, W: 4.4, H: 5.0, guns: 8 }], thornbury: ['wood', { L: 34, W: 4.9, H: 5.6, guns: 20 }], benito: ['wood', { L: 32, W: 5.2, H: 5.8, guns: 12 }], marquesa: ['wood', { L: 38, W: 5.6, H: 6.4, guns: 24 }] };
+const KINDS = { belle: ['wood', { L: 22, W: 3.4, H: 3.9, guns: 0 }], pelican: ['steel', { L: 21, W: 3.1, H: 3.4, house: 0.13, hd: 4.4, floors: 1, masts: [[-0.16, 6.5]] }], liberty: ['steel', { L: 52, W: 6.2, H: 7.4, house: -0.27, hd: 8.5, floors: 2, masts: [[-0.04, 10], [0.2, 9]], broken: true }], garza: ['wood', { L: 28, W: 4.4, H: 5.0, guns: 8 }], thornbury: ['wood', { L: 34, W: 4.9, H: 5.6, guns: 20 }], benito: ['wood', { L: 32, W: 5.2, H: 5.8, guns: 12 }], marquesa: ['wood', { L: 38, W: 5.6, H: 6.4, guns: 24 }] };
 export function buildSite(id, low) {
   const seed = id.split('').reduce((a, c) => a * 31 + c.charCodeAt(0), 7) >>> 0, R = rnd(seed), [kind, o] = KINDS[id] || KINDS.garza, H = ground(seed + 5, o.L * 0.58), b = new GeoBuilder(), yaw = R() * 6.28;
   const base = -27.3, cy = Math.cos(yaw), sy = Math.sin(yaw), at = (x, y, z) => [x * cy + z * sy, base + y, -x * sy + z * cy], inv = (x, z) => [x * cy - z * sy, x * sy + z * cy];

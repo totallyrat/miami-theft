@@ -146,7 +146,7 @@ export class Decks {
     v.driver = null; c.vehicle = null; for (const k of ['throttle', 'steer', 'pitch']) v.ctrl[k] = 0; const p = c.pose; p.state = 'stand'; p.sitBlend = 1; p.rootPitch = p.rootRoll = p.rootY = p.rootX = p.rootZ = p.mount = 0; c.hidden = false; P.endDriveBy(); P.trans = null; this.mine = v;
     const [hx, hy, hz] = D.helm; this.put(c, v, hx, hy, hz); c.yaw = v.yaw; const f = floorAt(D, hx, hz, hy, 0.4), [x, z] = walls(D, hx, hz, hy); if (f) { c.deck.x = x; c.deck.z = z; } bus.emit('exitVehicle', v); bus.emit('invChanged'); return true;
   }
-  drive(v) { const P = G.player, o = this.owner(v); if (o) { G.ui.toast(`It's ${o.name}'s boat: they drive`); return; } if (v.driver && v.driver !== P.char) return; P.char.pose.activity = null; P.char.deck = null; P.enterVehicle(v); }
+  drive(v) { const P = G.player, o = this.owner(v); if (o) { G.ui.toast(`It's ${o.name}'s boat: they drive`); return; } if (v.driver && v.driver !== P.char) return; if (v.moored && !G.marina.helm(v)) return; P.char.pose.activity = null; P.char.deck = null; P.enterVehicle(v); }
   sit(s) { const c = G.player.char, K = c.deck; if (!K) return; K.seat = s; K.x = s[0]; K.y = s[1]; K.z = s[2]; c.vx = c.vz = 0; c.yaw = K.v.yaw + s[3]; c.pose.activity = s[4] === 'lie' ? 'sleep' : 'sit'; c.pose.style = 1; }
   up() { const c = G.player.char, K = c.deck; if (!K || !K.seat) return; const s = K.seat, D = DECKS[K.v.type]; K.seat = null; c.pose.activity = null; c.pose.rootY = c.pose.rootPitch = 0; const x = s[0] + Math.sin(s[3]) * 0.62, z = s[2] + Math.cos(s[3]) * 0.62, f = floorAt(D, x, z, s[1], 0.4); if (f) { K.x = x; K.z = z; K.y = f.y; } }
 
@@ -193,7 +193,7 @@ export class Decks {
     const P = G.player, c = P.char, K = c.deck; if (P.state !== 'alive' || c.vehicle || this.hop || P.activity || G.sea && (G.sea.fish || G.sea.dive)) return;
     if (!K) { if (P.nearVehicle && !deckOf(P.nearVehicle)) return; const v = this.boatNear(); if (v && !G.places.prompt) { const o = this.owner(v); G.places.setPrompt(`Climb aboard ${o ? o.name + "'s " : v.owned ? 'your ' : ''}${v.def.name} (F)`, () => this.climb(v)); } return; }
     const D = DECKS[K.v.type]; if (K.seat) { G.places.setPrompt('Get up', () => this.up()); return; }
-    if (this.near(K, D.helm, 1.25) && !this.owner(K.v)) { G.places.setPrompt('Take the wheel (F)', () => this.drive(K.v)); return; }
+    if (this.near(K, D.helm, 1.25) && !this.owner(K.v)) { G.places.setPrompt(K.v.forSale ? `She's for sale: ask about the ${K.v.def.name}` : 'Take the wheel (F)', () => this.drive(K.v)); return; }
     for (const l of D.ladders || []) for (const [x, z, y0, tx, tz, y1] of [[l[0], l[1], l[2], l[4], l[5], l[3]], [l[4], l[5], l[3], l[0], l[1], l[2]]]) if (Math.hypot(K.x - x, K.z - z) < 0.8 && Math.abs(K.y - y0) < 0.5) { G.places.setPrompt(y1 > y0 ? 'Climb up' : 'Climb down', () => this.go([tx, y1, tz], 'ladder', 0.5 + Math.abs(y1 - y0) * 0.42)); return; }
     for (const [a, b, t, l4] of D.links || []) for (const [p, q] of [[a, b], [b, a]]) if (this.near(K, p, 0.8)) { G.places.setPrompt(p === a ? t : 'Go back', () => this.go(q, l4 ? null : 'walk', 0.4 + Math.hypot(p[0] - q[0], p[2] - q[2]) * 0.24)); return; }
     let s = null, sd = 1.15; for (const q of D.seats || []) { const d = Math.hypot(K.x - q[0] - Math.sin(q[3]) * 0.3, K.z - q[2] - Math.cos(q[3]) * 0.3); if (d < sd && Math.abs(K.y - q[1]) < 0.7 && !this.taken(K.v, q)) { sd = d; s = q; } }

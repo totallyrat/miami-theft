@@ -1209,6 +1209,17 @@ export class VehicleRenderer {
 const _tmp = new THREE.Matrix4(), _tmp2 = new THREE.Matrix4(), _wm = new THREE.Matrix4();
 const _dq = new THREE.Quaternion(), _dax = new THREE.Vector3(), _dv = new THREE.Vector3(), _gm = new THREE.Matrix4();
 const _warn = new THREE.Color(1.8, 0.08, 0.06);
+// a vehicle as ordinary meshes in a given paint, lit by whatever lights the scene has (pictures: marina.js)
+export function vehicleParts(type, paint) {
+  const d = VEH[type], S = splitGlass(MODELS[d.model] ? MODELS[d.model].parts[0].geo : vehicleGeo(d.model)), P = new THREE.Color(paint), Q = new THREE.Color(), out = [];
+  for (const [src, glass] of [[S.body, false], [S.glass, true]]) {
+    if (!src.attributes.position || !src.attributes.position.count) continue; const g = new THREE.BufferGeometry(), C = src.attributes.col.array, n = C.length / 4, c = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) { const k = Math.floor((C[i * 4 + 3] / 255) * 8 + 0.5); if (k === 0) Q.copy(P); else Q.setRGB(C[i * 4] / 255, C[i * 4 + 1] / 255, C[i * 4 + 2] / 255, THREE.SRGBColorSpace); c[i * 3] = Q.r; c[i * 3 + 1] = Q.g; c[i * 3 + 2] = Q.b; }
+    g.setAttribute('position', src.attributes.position.clone()); g.setAttribute('normal', src.attributes.normal.clone()); g.setAttribute('color', new THREE.BufferAttribute(c, 3));
+    out.push(new THREE.Mesh(g, glass ? new THREE.MeshStandardMaterial({ color: 0x1d3442, roughness: 0.12, metalness: 0.2, transparent: true, opacity: 0.86 }) : new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.42, metalness: 0.05 })));
+  }
+  return out;
+}
 // one model -> its solid triangles and its windows (material flag 7)
 function splitGlass(src) {
   const geo = src.index ? src.toNonIndexed() : src, C = geo.attributes.col.array, n = C.length / 12, tris = [[], []];

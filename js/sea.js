@@ -68,7 +68,7 @@ export class Sea {
     return out;
   }
   // boats you own: the Keys boat and/or the Moray's Riptide
-  hasBoat() { const d = G.save.data; return !!(this.d.boat || (d.moray && d.moray.boat)); }
+  hasBoat() { return !!(G.marina && G.marina.fleet().length); }
   boatLive() { return G.vehicles.list.find((v) => v.keysBoat && !v.removed && !v.destroyed) || null; }
   left(w) { const r = this.d.wrecks[w.id]; return r ? Math.min(1, r.left + (Date.now() - r.t) / REGEN) : 1; }
 
@@ -85,7 +85,7 @@ export class Sea {
       for (const sh of this.shopsList()) {
         const k = this.keepers[sh.id], nearDoor = dist(pc.x, pc.z, sh.door[0], sh.door[1]) < 2.6;
         const inShop = Math.abs(pc.x - sh.x) < 11 && Math.abs(pc.z - sh.z) < 8;
-        if (nearDoor || inShop) { G.places.setPrompt(sh.id === 'tackle' ? '🎣 Reel Deal Tackle & Marine: talk to Skip' : '🤿 Doubloon Dive & Salvage: talk to Dutch', () => (sh.id === 'tackle' ? this.tackleShop() : this.diveShop())); return; }
+        if (nearDoor || inShop) { G.places.setPrompt(sh.id === 'tackle' ? '🎣 Reel Deal Tackle & Marine: talk to Skip' : '🤿 Doubloon Dive & Salvage: talk to Dutch', () => (sh.id === 'tackle' ? this.tackleShop('rods', null) : this.diveShop('gear', null))); return; }
         // on the shop's own dock: have your Keys boat brought round
         const dk = sh.id === 'tackle' ? [-860, 3086] : [-2560, 4144];
         if (this.d.boat && dist(pc.x, pc.z, dk[0], dk[1]) < 7 && !this.boatLive()) { G.places.setPrompt(`🚤 Have your ${VEH[this.d.boat.type].name} brought to the dock`, () => this.spawnAtDock(sh.id)); return; }
@@ -112,13 +112,13 @@ export class Sea {
     if (v) { // over a wreck? With a friend at the wheel you can go down on the ones they know, too
       const x = v.x, z = v.z, w = this.wreckAt(x, z) || (v.remote && WRECKS.find((q) => dist(q.x, q.z, x, z) < 45));
       if (w) {
-        if (!s.gear) G.places.setPrompt(`⚓ The ${w.name} is right under you. Dive gear: Doubloon Dive, Key West`, null);
+        if (!s.gear) G.places.setPrompt(`⚓ The ${w.name} is right under you. Dive gear: the dive station on Flamingo Pier, or Doubloon Dive in Key West`, null);
         else if (this.left(w) < 0.08) G.places.setPrompt(`⚓ ${w.name}: picked clean for now. Give it a while`, null);
         else G.places.setPrompt(`🤿 Dive down to the ${w.name}`, () => this.startDive(w));
         return;
       }
     }
-    if (!s.rod) { if (v) G.places.setPrompt('🎣 No rod aboard: Reel Deal Tackle in Islamorada sells them', null); return; }
+    if (!s.rod) { if (v) G.places.setPrompt('🎣 No rod aboard: the bait shops on the piers sell them', null); return; }
     const sp = this.spotAt(e.x, e.z); G.places.setPrompt(sp && sp.own ? `🎣 Cast a line: ${sp.s.name}` : sp ? `🎣 Cast a line (${sp.s.name} isn't yours: small fry only)` : '🎣 Cast a line', () => this.cast());
   }
   spotAt(x, z) { const s = FISH_SPOTS.find((q) => dist(q.x, q.z, x, z) < q.r); return s ? { s, own: this.d.spots.includes(s.id) } : null; }
@@ -143,12 +143,13 @@ export class Sea {
       } else if (!near && k) { if (!k.c.removed) G.npc.remove(k.c); this.keepers[sh.id] = null; }
     }
   }
-  say(who, line) { const k = this.keepers[who]; if (k && !k.c.removed && G.ui.speech) G.ui.speech(k.c, line); }
+  say(who, line) { if (this.at) { this.at.say(line); return; } const k = this.keepers[who]; if (k && !k.c.removed && G.ui.speech) G.ui.speech(k.c, line); }
 
-  tackleShop(tab = 'rods') {
-    if (this.keepers.tackle && !this.shopOpen) this.keepers.tackle.wave = 1.5;
+  // at = one of the pier shops (marina.js): { name, where, say, tabs }; null = the real one in the Keys
+  tackleShop(tab = 'rods', at) {
+    if (at !== undefined) this.at = at; const A = this.at; if (this.keepers.tackle && !A) this.keepers.tackle.wave = 1.5;
     const s = this.d, d = G.save.data, cool = s.cooler.reduce((a, f) => a + f.v, 0);
-    const tabs = [['rods', 'Rods'], ['boats', 'Boats'], ['spots', 'Spots'], ['sell', `Sell catch${s.cooler.length ? ` (${s.cooler.length})` : ''}`]];
+    const tabs = [['rods', 'Rods'], ['boats', 'Boats'], ['spots', 'Spots'], ['sell', `Sell catch${s.cooler.length ? ` (${s.cooler.length})` : ''}`]].filter((q) => !A || A.tabs.includes(q[0]));
     let body = '';
     if (tab === 'rods') body = RODS.map((r) => `<div class="kitem"><div><b>${r.name}</b><small>${r.blurb}</small></div>${s.rod >= r.id ? '<em>Owned</em>' : `<button class="primary" data-buy="rod:${r.id}" ${d.money < r.price ? 'disabled' : ''}>${fmtMoney(r.price)}</button>`}</div>`).join('');
     else if (tab === 'boats') {
@@ -158,7 +159,7 @@ export class Sea {
         + `<p class="muted">Paint:</p><div class="row" id="kcols">${VEH.skiff.cols.map((c, i) => `<button class="sw${i === (this.pickCol || 0) ? ' on' : ''}" data-col="${i}" style="background:#${c.toString(16).padStart(6, '0')};width:34px;height:28px"></button>`).join('')}</div>`;
     } else if (tab === 'spots') body = `<p class="muted">Anywhere else only the small stuff bites. A spot of your own goes on your map.</p>` + FISH_SPOTS.map((sp) => `<div class="kitem"><div><b>${sp.name} <span class="stars">${'★'.repeat(sp.tier)}${'☆'.repeat(4 - sp.tier)}</span></b><small>${FISH[sp.tier].slice(0, 3).map((f) => f[0]).join(', ')}${sp.tier >= 3 ? ' · needs the offshore rod for the big ones' : ''}</small></div>${s.spots.includes(sp.id) ? '<em>Yours</em>' : `<button class="primary" data-buy="spot:${sp.id}" ${d.money < sp.price ? 'disabled' : ''}>${fmtMoney(sp.price)}</button>`}</div>`).join('');
     else body = s.cooler.length ? `<div class="klist">${s.cooler.map((f) => `<div><span>${escapeHtml(f.n)} · ${f.lb} lb</span><b>${fmtMoney(f.v)}</b></div>`).join('')}</div><div class="row"><button class="primary" data-buy="sellfish">Sell it all for ${fmtMoney(cool)}</button></div>` : '<p class="muted">Your fish box is empty. Go catch something!</p>';
-    G.ui.dialog(`<div class="kshop tackle"><div class="khead"><span class="klogo">🎣</span><div><h2>Reel Deal Tackle &amp; Marine</h2><small>Islamorada · "${pick(['They\'re biting on the Hump this week.', 'Bonefish on the flats at high tide. Quiet feet.', 'Marlin came through the Stream on Tuesday. Big one.', 'You fish, I\'ll buy. Simple as that.'])}" · Skip</small></div></div>
+    G.ui.dialog(`<div class="kshop tackle"><div class="khead"><span class="klogo">🎣</span><div><h2>${A ? escapeHtml(A.name) : 'Reel Deal Tackle &amp; Marine'}</h2><small>${A ? escapeHtml(A.where) : 'Islamorada'} · "${pick(['They\'re biting on the Hump this week.', 'Bonefish on the flats at high tide. Quiet feet.', 'Marlin came through the Stream on Tuesday. Big one.', 'You fish, I\'ll buy. Simple as that.'])}" · Skip</small></div></div>
       <div class="ktabs">${tabs.map(([id, n]) => `<button class="${id === tab ? 'on' : ''}" data-tab="${id}">${n}</button>`).join('')}</div><div class="kbody">${body}</div><p class="muted">You have ${fmtMoney(d.money)}${s.rod ? ` · ${RODS[s.rod - 1].name}` : ''}${this.hasBoat() ? '' : ' · no boat yet'}</p></div>`, (root) => {
       root.querySelectorAll('[data-tab]').forEach((b) => b.addEventListener('click', () => this.tackleShop(b.dataset.tab)));
       root.querySelectorAll('[data-col]').forEach((b) => b.addEventListener('click', () => { this.pickCol = +b.dataset.col; root.querySelectorAll('[data-col]').forEach((x) => x.classList.toggle('on', x === b)); }));
@@ -168,7 +169,7 @@ export class Sea {
   tradeIn() { const b = this.d.boat && BOATS.find((q) => q.type === this.d.boat.type); return b ? Math.round(b.price / 2) : 0; }
   tackleBuy(what) {
     const s = this.d, d = G.save.data, [k, v] = what.split(':');
-    const pay = (n, label) => { if (!G.save.spend(n)) { G.ui.toast(`You need ${fmtMoney(n)}`); return false; } if (G.qb) G.qb.log(n, 'Reel Deal Tackle', label, 'out'); bus.emit('sound', 'cash'); return true; };
+    const pay = (n, label) => { if (!G.save.spend(n)) { G.ui.toast(`You need ${fmtMoney(n)}`); return false; } if (G.qb) G.qb.log(n, this.at ? this.at.name : 'Reel Deal Tackle', label, 'out'); bus.emit('sound', 'cash'); return true; };
     if (k === 'rod') { const r = RODS[+v - 1]; if (s.rod < r.id && pay(r.price, r.name)) { s.rod = r.id; this.say('tackle', r.id === 2 ? 'Now you\'re fishing. Go find a marlin.' : 'Keep the drag loose and the tip up.'); } }
     else if (k === 'spot') { const sp = FISH_SPOTS.find((q) => q.id === v); if (sp && !s.spots.includes(sp.id) && pay(sp.price, sp.name)) { s.spots.push(sp.id); G.ui.toast(`📍 ${sp.name} is on your map. Stop your boat there, get up and cast from the edge`, 4000); this.say('tackle', 'Don\'t tell anybody I gave you that one.'); } }
     else if (k === 'boat') {
@@ -185,7 +186,7 @@ export class Sea {
     else if (k === 'sellfish') {
       const n = s.cooler.reduce((a, f) => a + f.v, 0);
       if (!n) return;
-      s.cooler = []; G.save.addMoney(n); G.ui.moneyPop(n); if (G.qb) G.qb.log(n, 'Reel Deal Tackle', 'Your catch', 'in'); bus.emit('sound', 'cash');
+      s.cooler = []; G.save.addMoney(n); G.ui.moneyPop(n); if (G.qb) G.qb.log(n, this.at ? this.at.name : 'Reel Deal Tackle', 'Your catch', 'in'); bus.emit('sound', 'cash');
       this.say('tackle', n > 5000 ? 'Now THAT is a fish box. Pleasure doing business.' : 'Good fish. Come back with more.');
     }
     G.save.dirty();
@@ -206,29 +207,29 @@ export class Sea {
   // the Concierge / anywhere: brought round to the nearest bit of shore (the Moray's deckhand logic, port.js)
   deliver() { const b = this.d.boat; if (!b) return ['You don\'t have a boat in the Keys yet. Reel Deal in Islamorada sells them.']; return G.port.bringBoat({ type: b.type, paint: b.paint, flag: 'keysBoat' }); }
 
-  diveShop(tab = 'gear') {
-    if (this.keepers.dive) this.keepers.dive.wave = 1.5;
+  diveShop(tab = 'gear', at) {
+    if (at !== undefined) this.at = at; const A = this.at; if (this.keepers.dive && !A) this.keepers.dive.wave = 1.5;
     const s = this.d, d = G.save.data, bagV = s.bag.reduce((a, f) => a + f.v, 0);
     const tabs = [['gear', 'Gear'], ['tips', 'Wreck tips'], ['sell', `Sell finds${s.bag.length ? ` (${s.bag.length})` : ''}`]];
     let body = '';
     if (tab === 'gear') body = GEAR.map((g) => `<div class="kitem"><div><b>${g.name}</b><small>${g.blurb}</small></div>${s.gear >= g.id ? '<em>Owned</em>' : `<button class="primary" data-buy="gear:${g.id}" ${d.money < g.price || s.gear < g.id - 1 ? 'disabled' : ''}>${fmtMoney(g.price)}</button>`}</div>`).join('') + '<p class="muted">You dive from a boat: stop right over a wreck you have a tip for, get up from the wheel and go off the edge of the deck.</p>';
     else if (tab === 'tips') body = WRECKS.map((w) => { const known = s.tips.includes(w.id), l = this.left(w); return `<div class="kitem"><div><b>${known ? escapeHtml(w.name) : 'A wreck nobody talks about'}</b><small>${known ? `${escapeHtml(w.what)} · ${l > 0.85 ? 'untouched' : l > 0.3 ? 'partly salvaged' : 'picked over, give it time'}` : `Worth maybe ${fmtMoney(Math.round(w.value * 0.8 / 1000) * 1000)}+ if you're thorough`}</small></div>${known ? '<em>On your map</em>' : `<button class="primary" data-buy="tip:${w.id}" ${d.money < w.tip ? 'disabled' : ''}>${fmtMoney(w.tip)}</button>`}</div>`; }).join('');
     else body = s.bag.length ? `<div class="klist">${s.bag.map((f) => `<div><span>${escapeHtml(f.n)}</span><b>${fmtMoney(f.v)}</b></div>`).join('')}</div><div class="row"><button class="primary" data-buy="sellbag">Sell it all for ${fmtMoney(bagV)}</button></div>` : '<p class="muted">Nothing in your salvage bag. Find a wreck.</p>';
-    G.ui.dialog(`<div class="kshop dive"><div class="khead"><span class="klogo">🤿</span><div><h2>Doubloon Dive &amp; Salvage</h2><small>Key West · "${pick(['Every one of those wrecks has a story. Some of them have gold.', 'Don\'t go deeper than your air. I\'ve buried friends who did.', 'Barracuda don\'t want you. They want the shiny thing in your hand.', 'Bring it up, I\'ll weigh it, I\'ll pay you. Same day.'])}" · Dutch</small></div></div>
-      <div class="ktabs">${tabs.map(([id, n]) => `<button class="${id === tab ? 'on' : ''}" data-tab="${id}">${n}</button>`).join('')}</div><div class="kbody">${body}</div><p class="muted">You have ${fmtMoney(d.money)}${s.gear ? ` · ${GEAR[s.gear - 1].name}` : ' · no gear yet'}${this.hasBoat() ? '' : ' · you\'ll need a boat (Reel Deal, Islamorada)'}</p></div>`, (root) => {
+    G.ui.dialog(`<div class="kshop dive"><div class="khead"><span class="klogo">🤿</span><div><h2>${A ? escapeHtml(A.name) : 'Doubloon Dive &amp; Salvage'}</h2><small>${A ? escapeHtml(A.where) : 'Key West'} · "${pick(['Every one of those wrecks has a story. Some of them have gold.', 'Don\'t go deeper than your air. I\'ve buried friends who did.', 'Barracuda don\'t want you. They want the shiny thing in your hand.', 'Bring it up, I\'ll weigh it, I\'ll pay you. Same day.'])}" · Dutch</small></div></div>
+      <div class="ktabs">${tabs.map(([id, n]) => `<button class="${id === tab ? 'on' : ''}" data-tab="${id}">${n}</button>`).join('')}</div><div class="kbody">${body}</div><p class="muted">You have ${fmtMoney(d.money)}${s.gear ? ` · ${GEAR[s.gear - 1].name}` : ' · no gear yet'}${this.hasBoat() ? '' : ' · you\'ll need a boat (Solana Yachts, or Reel Deal in the Keys)'}</p></div>`, (root) => {
       root.querySelectorAll('[data-tab]').forEach((b) => b.addEventListener('click', () => this.diveShop(b.dataset.tab)));
       root.querySelectorAll('[data-buy]').forEach((b) => b.addEventListener('click', () => { this.diveBuy(b.dataset.buy); this.diveShop(tab); }));
     }, true);
   }
   diveBuy(what) {
     const s = this.d, [k, v] = what.split(':');
-    const pay = (n, label) => { if (!G.save.spend(n)) { G.ui.toast(`You need ${fmtMoney(n)}`); return false; } if (G.qb) G.qb.log(n, 'Doubloon Dive', label, 'out'); bus.emit('sound', 'cash'); return true; };
+    const pay = (n, label) => { if (!G.save.spend(n)) { G.ui.toast(`You need ${fmtMoney(n)}`); return false; } if (G.qb) G.qb.log(n, this.at ? this.at.name : 'Doubloon Dive', label, 'out'); bus.emit('sound', 'cash'); return true; };
     if (k === 'gear') { const g = GEAR[+v - 1]; if (s.gear === g.id - 1 && pay(g.price, g.name)) { s.gear = g.id; this.say('dive', g.id === 2 ? 'Twins. Now you can actually look around down there.' : 'Fits you fine. Breathe slow.'); } }
     else if (k === 'tip') { const w = WRECKS.find((q) => q.id === v); if (w && !s.tips.includes(w.id) && pay(w.tip, 'Wreck tip')) { s.tips.push(w.id); G.ui.toast(`⚓ ${w.name} (${w.what}) is on your map`, 4200); this.say('dive', `The ${w.name}. ${w.value > 200000 ? 'Half the Keys have looked for her. Don\'t make me regret it.' : 'Mind the current out there.'}`); } }
     else if (k === 'sellbag') {
       const n = s.bag.reduce((a, f) => a + f.v, 0);
       if (!n) return;
-      s.bag = []; G.save.addMoney(n); G.ui.moneyPop(n); if (G.qb) G.qb.log(n, 'Doubloon Dive', 'Salvage', 'in'); bus.emit('sound', 'cash');
+      s.bag = []; G.save.addMoney(n); G.ui.moneyPop(n); if (G.qb) G.qb.log(n, this.at ? this.at.name : 'Doubloon Dive', 'Salvage', 'in'); bus.emit('sound', 'cash');
       G.save.data.stats.salvage = (G.save.data.stats.salvage || 0) + n;
       this.say('dive', n > 100000 ? 'Lord. Sit down, I\'ll get the big scale.' : 'Nice pieces. I\'ll clean them up.');
     }
@@ -240,7 +241,7 @@ export class Sea {
   cast() {
     const e = this.ahead(), c = G.player.char; if (this.fish || this.dive || !e) return;
     const v = e.v, cap = this.cap(v);
-    if (this.d.cooler.length >= cap) { G.ui.toast(v ? `🧊 The fish box is full (${cap}). Sell at Reel Deal in Islamorada` : `🪣 Your bucket is full (${cap}). Sell at Reel Deal in Islamorada, or fish from a boat with a bigger box`, 3500); return; }
+    if (this.d.cooler.length >= cap) { G.ui.toast(v ? `🧊 The fish box is full (${cap}). Sell at a bait shop: any pier, or Reel Deal in Islamorada` : `🪣 Your bucket is full (${cap}). Sell at a bait shop, or fish from a boat with a bigger box`, 3500); return; }
     const sp = this.spotAt(e.x, e.z), tier = sp && sp.own ? sp.s.tier : 0;
     this.fish = { v, tier, spot: sp && sp.own ? sp.s : null, stage: 'wait', t: 0, bite: rand(3, 8) - tier * 0.5, hold: false, ry: v ? c.yaw - v.yaw : c.yaw, castT: 0, still: 0 };
     this.ui(true); c.vx = c.vz = 0;
@@ -324,8 +325,9 @@ export class Sea {
     if (F.stage === 'fight' && G.weapons && Math.random() < 0.3) G.weapons.emit(wx + rand(-0.3, 0.3), -1.05, wz + rand(-0.3, 0.3), rand(-1, 1), rand(1, 2.6), rand(-1, 1), 0.5, 0.13, 0.9, 0.97, 1, 0.7, 8);
     const p = line.geometry.attributes.position; p.setXYZ(0, tip.x, tip.y, tip.z); p.setXYZ(1, bob.position.x, bob.position.y, bob.position.z); p.needsUpdate = true;
   }
-  friendRods() { // friends with a line in the water
-    let n = 0; const pc = G.player.char; if (G.net && G.net.remotes && !this.dive) for (const r of G.net.remotes.values()) { const c = r.char; if (!c || c.hidden || c.pose.activity !== 'fish' || dist(c.x, c.z, pc.x, pc.z) > 70) continue; let m = this.rods[n]; if (!m) { m = this.rods[n] = this.gear.rod.clone(); this.scene.add(m); } n++; this.poseRod(m, c, 0); }
+  friendRods() { // friends with a line in the water, and the regulars on the piers
+    let n = 0; const pc = G.player.char, all = this.dive ? [] : [...(G.net && G.net.remotes ? [...G.net.remotes.values()].map((r) => r.char) : []), ...(G.marina ? G.marina.folk : [])];
+    for (const c of all) { if (!c || c.hidden || c.removed || c.dead || c.pose.activity !== 'fish' || dist(c.x, c.z, pc.x, pc.z) > 70) continue; let m = this.rods[n]; if (!m) { m = this.rods[n] = this.gear.rod.clone(); this.scene.add(m); } n++; this.poseRod(m, c, 0); }
     for (; n < this.rods.length; n++) this.rods[n].visible = false;
   }
   ui(open) {
@@ -371,6 +373,6 @@ export class Sea {
     s.wrecks[D.w.id] = { left: Math.max(0, D.left0 * (1 - tot / all)), t: Date.now() };
     G.save.dirty(); bus.emit('sound', 'passed');
     G.ui.bigText('SALVAGE', '#f2c230', `${got.length} piece${got.length > 1 ? 's' : ''} · about ${fmtMoney(tot)}`);
-    G.ui.toast('🧰 Dutch at Doubloon Dive (Key West) pays for everything in your salvage bag', 4200);
+    G.ui.toast('🧰 The dive station on Flamingo Pier and Dutch in Key West pay for everything in your salvage bag', 4200);
   }
 }

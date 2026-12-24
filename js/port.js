@@ -14,6 +14,7 @@ import { PORT } from './map.js';
 import { subMesh } from './island.js';
 import { GeoBuilder, F } from './models.js';
 import { MAT } from './render.js';
+import { VEH } from './vehicles.js';
 import { Character } from './characters.js';
 
 // where she can wait (yaw: bow direction; multiples of 90° so her hull collider stays a box)
@@ -271,9 +272,10 @@ export class Port {
   // ------------------------------------------------------------ the boat: the deckhand brings it round to you
   boatLive(flag = 'morayBoat') { return G.vehicles.list.find((v) => v[flag] && !v.removed && !v.destroyed) || null; }
   // open water at the shore nearest (x, z): room for the boat, land within reach to step off onto
-  shoreSpot(x, z, needShore = true) {
+  shoreSpot(x, z, needShore = true, len = 7, air = 2.6) {
     const gy = (a, b) => G.map.groundY(a, b), col = { x: 0, z: 0, nx: 0, nz: 0 };
-    for (let r = 0; r <= 96; r += 3) {
+    const R = Math.max(4.5, len / 2 + 0.6), reach = [R + 2.5, R + 4, R + 5.5].map((q, i) => (len > 9 ? q - 1.4 : [7, 10, 13][i])); // (a long boat lies with her bow to the land)
+    for (let r = 0; r <= 96 + len; r += 3) {
       const n = r ? Math.max(8, Math.round(r / 2)) : 1;
       for (let i = 0; i < n; i++) {
         const a = i / n * Math.PI * 2, cx = x + Math.cos(a) * r, cz = z + Math.sin(a) * r;
@@ -281,10 +283,10 @@ export class Port {
         let room = true, land = null, ld = 99;
         for (let k = 0; k < 12 && room; k++) {
           const b = k / 12 * Math.PI * 2, ux = Math.cos(b), uz = Math.sin(b);
-          if (gy(cx + ux * 4.5, cz + uz * 4.5) > -1) room = false;
-          else for (const s of [7, 10, 13]) if (gy(cx + ux * s, cz + uz * s) > -1) { if (s < ld) { ld = s; land = [cx + ux * (s + 1.5), cz + uz * (s + 1.5)]; } break; }
+          if (gy(cx + ux * R, cz + uz * R) > -1) room = false;
+          else for (const s of reach) if (gy(cx + ux * s, cz + uz * s) > -1) { if (s < ld) { ld = s; land = [cx + ux * (s + 1.5), cz + uz * (s + 1.5)]; } break; }
         }
-        if (!room || (needShore && !land)) continue;
+        if (!room || (needShore && !land) || G.map.headroom(cx, cz) + 1.1 < air + 0.15) continue;
         if (G.city.collideCircle(cx, cz, 3.4, -0.8, col)) continue;
         return { x: cx, z: cz, land, out: land ? [cx - (land[0] - cx), cz - (land[1] - cz)] : null };
       }
@@ -300,7 +302,7 @@ export class Port {
     if (live && live.driver === pc) return ['You\'re sitting in it!'];
     if (this.delivery) return ['She\'s already on her way to you. Watch the water.'];
     if (P.interior || G.homes.at) return ['Get yourself down to the water first, then call me.'];
-    const spot = this.shoreSpot(pc.x, pc.z, !pc.swimming);
+    const def = VEH[own ? own.type : 'speedboat'], spot = this.shoreSpot(pc.x, pc.z, !pc.swimming, def.len, def.air || 2.6);
     if (!spot) return ['I can\'t get a boat anywhere near you. Find a bit of shore, a beach, a seawall, and call me back.'];
     if (live && !live.driver) G.vehicles.remove(live);
     else if (live) return ['Somebody\'s driving it. Not my problem who.'];
@@ -310,11 +312,11 @@ export class Port {
     else {
       const ox = spot.out ? spot.out[0] - spot.x : 1, oz = spot.out ? spot.out[1] - spot.z : 0, ol = Math.hypot(ox, oz) || 1;
       let best = 0;
-      for (let s = 10; s <= 150; s += 10) { const qx = spot.x + ox / ol * s, qz = spot.z + oz / ol * s; if (G.map.groundY(qx, qz) > -1 || G.city.collideCircle(qx, qz, 3, -0.8, { x: 0, z: 0, nx: 0, nz: 0 })) break; best = s; }
+      for (let s = 10; s <= 150; s += 10) { const qx = spot.x + ox / ol * s, qz = spot.z + oz / ol * s; if (G.map.groundY(qx, qz) > -1 || G.map.headroom(qx, qz) + 1.1 < (def.air || 2.6) + 0.15 || G.city.collideCircle(qx, qz, 3, -0.8, { x: 0, z: 0, nx: 0, nz: 0 })) break; best = s; }
       sx = spot.x + ox / ol * best; sz = spot.z + oz / ol * best;
     }
     const v = G.vehicles.spawn(own ? own.type : 'speedboat', sx, sz, Math.atan2(spot.x - sx, spot.z - sz), own ? own.paint : d.moray.boatPaint || 0x1d3f8a);
-    Object.assign(v, { keep: true, owned: true, noEnter: true, [flag]: true });
+    Object.assign(v, { keep: true, owned: true, noEnter: true, [flag]: true, marinaBoat: !!(own && own.marina) });
     v.y = -1.1;
     const hand = new Character('cit05', v.x, v.z, v.yaw);
     Object.assign(hand, { keep: true, noCash: true, invulnerable: true, friendly: true, mission: true, paint: [0.95, 0.55, 0.1] });
@@ -355,7 +357,7 @@ export class Port {
     // left behind somewhere far away: the crew brings her home to the moon pool
     if (Math.floor(this.t) !== Math.floor(this.t - dt)) {
       const pc = G.player.char;
-      if (!G.sea.dive) for (const v of G.vehicles.list) if ((v.morayBoat || v.morayHeli || v.keysBoat) && !v.removed && !v.driver && !v.auto && !v.static && (v.destroyed || dist(v.x, v.z, pc.x, pc.z) > 950) && !(this.delivery && this.delivery.v === v)) G.vehicles.remove(v);
+      if (!G.sea.dive) for (const v of G.vehicles.list) if ((v.morayBoat || v.morayHeli || v.keysBoat || v.marinaBoat) && !v.removed && !v.driver && !v.auto && !v.static && (v.destroyed || dist(v.x, v.z, pc.x, pc.z) > 950) && !(this.delivery && this.delivery.v === v)) G.vehicles.remove(v);
     }
   }
 

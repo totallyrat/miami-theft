@@ -107,6 +107,7 @@ export const FISH_SPOTS = [
 ];
 // shipwrecks: the dive shop sells the tips that put them on your map (value = roughly what's down there, fresh)
 export const WRECKS = [
+  { id: 'belle', name: 'Biscayne Belle', what: '1926 rum runner', x: 640, z: -1340, tip: 1500, value: 11000 }, // (up north, close to the city)
   { id: 'pelican', name: 'The Lucky Pelican', what: '1962 shrimp trawler', x: -250, z: 2800, tip: 3000, value: 14000 },
   { id: 'liberty', name: 'SS Coral Liberty', what: 'WWII Liberty ship', x: 120, z: 3050, tip: 10000, value: 48000 },
   { id: 'garza', name: 'La Garza Real', what: '1715 Spanish galleon', x: -700, z: 3460, tip: 18000, value: 85000 },

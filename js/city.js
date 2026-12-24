@@ -3,6 +3,7 @@
 import { raisedBridge, buildIsles } from './bridges.js';
 import { deckAt } from './bay.js';
 import { buildEstates, estateGround } from './estates.js';
+import { buildMarinas } from './piers.js';
 import * as THREE from './three.js';
 import { GeoBuilder, F, palm, tree, lamp, NATURE } from './models.js';
 import { MAT } from './render.js';
@@ -266,7 +267,7 @@ export class City {
     // roads: markings, bridges, furniture
     for (const e of m.edges) this.markings(e);
     for (const br of m.bridges) if (br.raised) raisedBridge(this, br); else this.bridge(br);
-    buildEstates(this); buildIsles(this, estateGround);
+    buildEstates(this); buildIsles(this, estateGround); buildMarinas(this);
     buildMetro(this);
     buildAirport(this);
     this.furniture();
