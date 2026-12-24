@@ -1,6 +1,6 @@
 // Garden and shore pieces used on Cayo Negro and around the bigger properties: rocks with real facets, rounded bushes,
 // agaves, hedges, garden lights, stone paths. All of them draw into a GeoBuilder and take a seed, so they never repeat.
-import { F } from './models.js';
+import { F, NATURE } from './models.js';
 import { rbox } from './furniture.js';
 import { shade } from './archi.js';
 
@@ -13,8 +13,8 @@ export function rock(b, x, y, z, rx, ry, rz, seed = 1, col = 0x6f6a62, su = 9, s
 }
 export function bush(b, x, z, r = 1, seed = 1, flower = 0) {
   const n = 3 + (rn(seed) * 3 | 0), c = GREENS[(rn(seed + 4) * 4) | 0];
-  for (let k = 0; k < n; k++) { const a = k * 2.4 + rn(seed + k) * 2, d = k ? r * 0.52 : 0, q = r * (0.62 + rn(seed + k * 3) * 0.28); b.sphere(x + Math.cos(a) * d, q * 0.62, z + Math.sin(a) * d, q, q * 0.85, q, 8, 5, shade(c, 0.86 + rn(seed + k * 5) * 0.3), F.LEAF); }
-  if (flower) for (let k = 0; k < 9; k++) { const a = rn(seed + k * 11) * 6.28, e = 0.3 + rn(seed + k * 13) * 0.9; b.sphere(x + Math.cos(a) * Math.cos(e) * r * 1.0, r * 0.55 + Math.sin(e) * r * 0.62, z + Math.sin(a) * Math.cos(e) * r * 1.0, 0.09, 0.08, 0.09, 6, 4, flower); }
+  for (let k = 0; k < n; k++) { const a = k * 2.4 + rn(seed + k) * 2, d = k ? r * 0.52 : 0, q = r * (0.62 + rn(seed + k * 3) * 0.28); b.sphere(x + Math.cos(a) * d, q * 0.62, z + Math.sin(a) * d, q, q * 0.85, q, NATURE.lod ? 8 : 5, NATURE.lod ? 5 : 3, shade(c, 0.86 + rn(seed + k * 5) * 0.3), F.LEAF); }
+  if (flower) for (let k = 0; k < (NATURE.lod ? 9 : 3); k++) { const a = rn(seed + k * 11) * 6.28, e = 0.3 + rn(seed + k * 13) * 0.9; b.sphere(x + Math.cos(a) * Math.cos(e) * r * 1.0, r * 0.55 + Math.sin(e) * r * 0.62, z + Math.sin(a) * Math.cos(e) * r * 1.0, 0.09, 0.08, 0.09, 6, 4, flower); }
 }
 // a rosette of long blades (agave, bromeliad, young palm): each blade rises, bends over and points down
 export function agave(b, x, z, s = 1, seed = 1, col = 0x5d8f6a, n = 11, y0 = 0) {

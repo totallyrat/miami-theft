@@ -72,6 +72,14 @@ device? **Ultra (Extra)** adds on top: sharper and wider sun shadows (4K shadow 
 
 ## What's in it
 
+**The Old Miami update:**
+- **The Keys, rebuilt:** natural shorelines, beaches and canals instead of straight edges. Key Largo's motels and dive shops, Islamorada, Marathon, the old bridge and beach at Bahia Honda, Big Pine with its little deer, and Key West with Duval Street, the lighthouse and the fort. People, birds and animals everywhere.
+- **Fuera Streets, rebuilt:** a real neighbourhood of houses, flats, corner stores and yards, with alleys, power lines, murals, ball courts and the freight line. El Patio, Tacos El Santo and Hop City Customs are new too.
+- **Both ports, rebuilt:** the Port of Miami has a cruise terminal with the *Caribe Sol* alongside, rows of cranes, container yards, a container ship and a tank farm. Cutler Point has its own port house, boat works and covered pen.
+- **The Everglades:** tall sawgrass, cypress swamps, lakes and canals you can swim in, gators, flamingos and mangroves. Along the Tamiami Trail: Gator Gary's (you walk in through the mouth), the Swamp Ape Museum, a ranger station with a lookout tower and a boardwalk over the swamp, a motel, a fish camp and the last petrol for a while.
+- **South Dade:** farm country with rows, groves, greenhouses and cows, the crossroads town of Redland, the Starlite Drive-In, Mango Marge's, Coral Keep, an RV park and pine woods. Beside Fuera Streets: a trailer park, a scrapyard, a ball field and a solar farm.
+- **On the map:** the new places have their own pins under City, "Out of town".
+
 **The MIA update:**
 - **The MIA Infiltration ($5,000,000 each, solo or an online crew of up to 4):** Pixel's own job, planned in a new room under every airfield hangar: a giant curved screen with the whole plan, a model of MIA with a hologram of what's underneath, and Pixel. You fly in as a cargo flight, land, park on stand C4 and walk in through staff door 7. Three floors, three keycards, five cages with a million dollars in each.
   - **Disguises:** wear what the people around you wear. A ramp agent's vest is good for the cargo hall and the baggage hall, a guard's uniform for everything up to the steel door. Running, crouching or holding a gun looks wrong in any uniform, and supervisors know every face.
@@ -301,6 +309,9 @@ js/lobby.js                   the heist lobby: crew, camera and panel
 js/planroom.js                the planning rooms: walls, the plan, the model on the table
 js/inkit.js                   interior kit: doors, ceilings, racks, lockers, screens, pipes
 js/nature.js, js/gymkit.js    gardens, rocks and paths; gym equipment
+js/keys.js, js/shores.js      the Keys: every town and landmark; their coastlines and canals
+js/keykit.js, js/mainstreet.js   the building kit out there: houses, trailers, signs; shops, motels, petrol stations, pools
+js/keyslife.js                the people, birds and animals
 js/towers.js, js/flats.js     each tower's own architecture and roof; the nine flat styles
 js/officefloor.js             the three office finishes
 js/warehouse.js               the warehouses, outside and in
@@ -320,7 +331,8 @@ js/quickbuck.js               QuickBuck: balance, activity feed, sending money t
 js/billboards.js              billboards: placement, the fake-ad atlas, tri-vision flips, LUMEN's live screen + hijack
 js/aitakedown.js              The AI Takedown: steps, Ironveil (chase + on foot), cutscenes, the choice, breakers, core, payouts
 js/offices.js                 Offices: leasing, the lobby elevator scene, the office floor, Marisol, Helicopter Dropoff, Car Service
-js/island.js                  Cutler Point Port + Cayo Negro (outside), Casa Negra inside, the Moray, the boats, the loot
+js/docks.js                   the Port of Miami and Cutler Point Port: ships, cranes, container yards, terminals
+js/island.js                  Cayo Negro (outside), Casa Negra inside, the Moray, the boats, the loot
 js/port.js                    Cutler Point Port: buying it, the Moray at her berth + at sea (moving, surfacing, the hangar, the boat bay)
 js/moray.js                   Inside the Moray: both decks, boarding + ladders, the periscope, the moon bay heli lift, Captain Ruiz
 js/bunkerraid.js              The Billionaire Bunker Raid: Tores Tower, the dive, the sea gate, the bunker, Pixel's hack + waves, Ironveil, online crews
@@ -330,7 +342,8 @@ js/spots.js                   Mission places built into real city lots: Salazar'
 js/islandraid.js              The Island Raid: guards + stealth, searchlights, the house, the vault, cutscenes, crew sync, payouts
 js/secvan.js                  The Security Van Takedown: the truck and its crew, takedowns, the back doors, crew sync, payouts
 js/vossbunker.js              Voss Dynamics Site 9: the compound outside + the bunker (blast door, cameras, server room)
-js/outskirts.js               the Everglades + South Dade: ground, trees, ponds, highways, ROAD CLOSED, base compounds
+js/outskirts.js               the Everglades + South Dade: highways, country roads, ROAD CLOSED, base compounds
+js/backcountry.js             everything else out there: ground, lakes, canals, woods, farms, Redland, roadside places, animals, sawgrass
 js/ride.js                    riding along in friends' cars online (seats + door animations)
 js/admin.js                   the hidden admin cheats window (tap the phone's dynamic island 10 times)
 js/models.js                  binary model loader + procedural vehicles/people/props
@@ -351,7 +364,8 @@ js/ultra.js                   Ultra renderer (PBR, shadows, bloom, sky, water)
 js/garage.js, js/cutscene.js  garages + elevator, cutscenes
 js/scenes.js, js/crew.js      walk-and-talk scenes, buddies / followers / tails
 js/stories.js                 San Fuerarara + Reba McReba chapters
-js/fuera.js                   Fuera Streets, El Patio, Pier 9, the Federal Reserve
+js/fuera.js                   Fuera Streets' people and places, Pier 9, the Federal Reserve
+js/fuerahood.js               its streets: houses, flats, corner stores, murals, alleys, El Patio, Tacos El Santo, Hop City
 js/casino.js                  casino games + the Lucky Wheel
 js/buildings.js               apartment towers, lobbies, floors, gyms, rooftops, the casino + UNDR
 js/story.js                   the storyline engine (Tony, San Fuerarara, The Big One, Equalix)
