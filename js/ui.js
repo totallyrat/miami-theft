@@ -1,14 +1,16 @@
 // HUD, inventory bar, prompts, dialogs, pause menu.
 import * as THREE from './three.js';
-import { G, bus, fmtMoney, clamp, escapeHtml, noKeys } from './game.js';
+import { G, bus, fmtMoney, clamp, escapeHtml } from './game.js';
 import { openShop } from './shopui.js';
 import { WEAPONS } from './weapons.js';
 import { VEH } from './vehicles.js';
 import { carSpec, bikeSpec, piClass } from './tuning.js';
 import { toggleHat } from './clothes.js';
 import { ico } from './icons.js';
+import { hasPic, fillPics } from './goods.js';
 import { gfxHtml, bindGfx } from './gfx.js';
 import { CONTACTS } from './missions.js';
+import { Notes } from './notes.js';
 
 const $ = (id) => document.getElementById(id);
 const _v = new THREE.Vector3();
@@ -21,11 +23,12 @@ export class UI {
   constructor() {
     this.el = {
       money: $('money'), stars: $('stars'), clock: $('clock'), hp: document.querySelector('#bars .hp i'), ar: document.querySelector('#bars .ar i'), arBar: document.querySelector('#bars .ar'),
-      toasts: $('toasts'), big: $('bigtext'), obj: $('objective'), mtimer: $('mtimer'), prompt: $('prompt'), progress: $('progress'),
+      big: $('bigtext'), obj: $('objective'), mtimer: $('mtimer'), prompt: $('prompt'), progress: $('progress'),
       mission: $('mission'), kick: $('ms-kick'), title: $('ms-title'), steps: $('ms-steps'), foot: $('ms-foot'), sky: $('sky'), hpBar: document.querySelector('#bars .hp'),
       trick: $('trick'), cross: $('crosshair'), speedo: $('speedo'), district: $('district'), fps: $('fps'), inv: $('invbar'), hurt: $('hurt'),
       tags: $('tags'), dialog: $('dialog'), fade: $('fade'), weapon: $('weaponinfo'),
     };
+    this.notes = new Notes();
     this.slots = [];
     this.lastMoney = -1; this.lastStars = -1;
     this.speeches = [];
@@ -54,13 +57,18 @@ export class UI {
     this.slots = slots;
     const eq = P ? P.equipped : 'none', hurt = P && P.char && P.char.health < 60;
     // rebuilt only when something on it changed, so the selected slot doesn't replay its little animation on every shot
-    const key = slots.map((s) => s.id).join() + eq + (hurt ? 'h' : '');
+    // the same pictures as in the shops (goods.js), your own hat and your own hands
+    const L = G.save.data.look, sk = Array.isArray(L.skin) ? L.skin.reduce((a, v) => a * 256 + Math.round(Math.pow(clamp(v, 0, 1), 1) * 255), 0) : 0, hat = L.hat || inv.lastHat || (inv.hats && inv.hats[0]);
+    const PIC = { none: 'hand:' + sk, fist: 'fist:' + sk, medkit: 'medkit', armor: 'armor', snack: 'sandwich', drill: 'gun:drill', hat: 'hat:' + hat };
+    for (const s of slots) { const k = PIC[s.id] || 'gun:' + s.id; s.pic = hasPic(k) ? k : ''; }
+    const key = slots.map((s) => s.id + s.pic).join() + eq + (hurt ? 'h' : '');
     if (key === this._invKey) {
       slots.forEach((s, i) => { const d = this.el.inv.children[i], e = d && d.querySelector('.am'); if (e) e.innerHTML = this.slotSub(s); if (d) d.classList.toggle('empty', s.count === 0); });
       return;
     }
     this._invKey = key;
-    this.el.inv.innerHTML = slots.map((s, i) => `<div class="slot${s.id === eq ? ' sel' : ''}${s.count === 0 ? ' empty' : ''}${i === gear0 ? ' gear0' : ''}${s.id === 'medkit' && hurt && s.count ? ' quick' : ''}" data-i="${i}" title="${s.label}"><span class="k">${i < 9 ? i + 1 : ''}</span>${ico(s.icon)}${s.count !== undefined ? `<span class="n am">${s.count}</span>` : `<span class="t"><b>${s.label}</b>${s.ammo ? `<em class="am">${this.slotSub(s)}</em>` : ''}</span>`}</div>`).join('');
+    this.el.inv.innerHTML = slots.map((s, i) => `<div class="slot${s.id === eq ? ' sel' : ''}${s.count === 0 ? ' empty' : ''}${i === gear0 ? ' gear0' : ''}${s.id === 'medkit' && hurt && s.count ? ' quick' : ''}" data-i="${i}" title="${s.label}"><span class="k">${i < 9 ? i + 1 : ''}</span><span class="sp">${s.pic ? `<img data-pic="${s.pic}" alt="">` : ''}${ico(s.icon)}</span>${s.count !== undefined ? `<span class="n am">${s.count}</span>` : `<span class="t"><b>${s.label}</b>${s.ammo ? `<em class="am">${this.slotSub(s)}</em>` : ''}</span>`}</div>`).join('');
+    fillPics(this.el.inv);
     const sel = this.el.inv.querySelector('.sel');
     if (sel && this.el.inv.classList.contains('open')) sel.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     this.el.inv.querySelectorAll('.slot').forEach((d) => {
@@ -78,10 +86,16 @@ export class UI {
     if (G.isTouch) this.foldIn(s && s.count !== undefined ? 2500 : 260);
   }
   foldIn(ms) { clearTimeout(this._foldT); this._foldT = setTimeout(() => this.el.inv.classList.remove('open'), ms); }
+  // a number key: the toolbar, or whatever the interactions menu has on that number
+  slotKey(i) {
+    const S = G.social;
+    if (S && S.open && !(i === 0 && performance.now() - S.tapT < 420)) S.digit(i); else this.useSlot(i);
+  }
   useSlot(i) {
     const s = this.slots[i];
     if (!s) return;
-    const P = G.player;
+    const P = G.player, S = G.social;
+    if (s.id === 'none') { if (S && S.hands()) return; } else if (S) { S.tapT = -9999; S.close(); } // (hands free twice: the interactions menu)
     bus.emit('sound', 'ui');
     if (P.limited && s.id !== 'hat' && s.id !== 'medkit' && s.id !== 'snack' && s.id !== 'armor') { this.toast('Not now. Somebody is talking to you'); return; }
     if (s.id === 'phone') { G.phone.toggle(); this.buildInv(); return; }
@@ -96,14 +110,12 @@ export class UI {
   }
 
   // ------------------------------------------------------------ messages
-  toast(text, ms = 3200) {
-    const d = document.createElement('div');
-    d.className = 'toast';
-    d.textContent = noKeys(text);
-    this.el.toasts.appendChild(d);
-    while (this.el.toasts.children.length > 4) this.el.toasts.firstChild.remove();
-    setTimeout(() => d.classList.add('out'), ms);
-    setTimeout(() => d.remove(), ms + 500);
+  // a box next to the map, or with an app's id a notification from the phone (notes.js). What a tap on the phone itself
+  // has to say comes up on the phone
+  toast(text, ms, app) {
+    const P = G.phone, tap = P && P.open && P._tapping && P.app !== 'facetime';
+    if (P && (app || tap)) this.notes.push({ app: app || P.rootApp(), text, ms: typeof ms === 'number' ? ms : 0 });
+    else this.notes.note(text, typeof ms === 'number' ? ms : 0, typeof ms === 'string' ? ms : '');
   }
   bigText(text, color, sub) {
     const b = this.el.big;
@@ -178,12 +190,12 @@ export class UI {
   dialog(html, onMount, wide) {
     const d = this.el.dialog;
     d.innerHTML = `<div class="dlg${wide ? ` ${wide === true ? 'wide' : wide}` : ''}"><button class="x" data-close>✕</button>${html}</div>`;
-    d.classList.add('open');
+    d.classList.add('open'); document.body.classList.add('dlg-open');
     G.uiOpen = true; G.input.unlock();
     d.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', () => this.closeDialog()));
     if (onMount) onMount(d);
   }
-  closeDialog() { this.el.dialog.classList.remove('open'); this.el.dialog.innerHTML = ''; G.uiOpen = false; G.input.blockKeys = false; }
+  closeDialog() { this.el.dialog.classList.remove('open'); document.body.classList.remove('dlg-open'); this.el.dialog.innerHTML = ''; G.uiOpen = false; G.input.blockKeys = false; }
   get dialogOpen() { return this.el.dialog.classList.contains('open'); }
 
   openDealer(kind, title) {
@@ -227,7 +239,7 @@ export class UI {
     const rng = (k, label, a, b, st) => `<label><span>${label}</span><input type="range" min="${a}" max="${b}" step="${st}" data-k="${k}" value="${s[k]}"></label>`;
     const nav = (k, label) => `<button data-t="${k}" class="${k === tab ? 'on' : ''}">${label}</button>`;
     const html = `<div class="pause"><nav><svg role="img" aria-label="Miami Theft"><use href="#logo"/></svg>
-        <button data-close>Resume</button><button id="p-map">Map</button>${nav('settings', 'Settings')}${nav('controls', 'Controls')}<span class="sp"></span><button id="p-quit">Save and quit</button></nav>
+        <button data-close>Resume</button><button id="p-map">Map</button>${(G.races.active || G.airRaces.active) ? '<button id="p-race">Leave race</button>' : ''}${nav('settings', 'Settings')}${nav('controls', 'Controls')}<span class="sp"></span><button id="p-quit">Save and quit</button></nav>
       <div class="pn"><section data-p="settings" class="${tab === 'settings' ? 'on' : ''}"><div class="settings">
         <h3>Graphics</h3>${gfxHtml()}
         <label><span>Frame rate limit</span><span class="seg" data-seg="fpsCap">${[30, 60].map((v) => `<button data-v="${v}" class="${s.fpsCap === v ? 'on' : ''}">${v}</button>`).join('')}</span></label>
@@ -253,6 +265,7 @@ export class UI {
         root.querySelectorAll('.pn > section').forEach((x) => x.classList.toggle('on', x.dataset.p === b.dataset.t));
       }));
       root.querySelector('#p-map').addEventListener('click', () => { this.closeDialog(); G.minimap.openFull(); });
+      const lr = root.querySelector('#p-race'); if (lr) lr.addEventListener('click', () => { this.closeDialog(); if (G.airRaces.active) G.airRaces.end('dnf'); else G.races.leave(); });
       root.querySelector('#p-quit').addEventListener('click', () => { G.save.write(); location.reload(); });
     }, true);
   }
@@ -302,7 +315,7 @@ export class UI {
   }
 
   update(dt) {
-    this.updateWarnings();
+    this.updateWarnings(); this.notes.update(dt);
     const P = G.player, c = P.char, d = G.save.data;
     if (d.money !== this.lastMoney) { this.el.money.textContent = fmtMoney(d.money); this.lastMoney = d.money; }
     const pol = G.police;

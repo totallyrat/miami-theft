@@ -198,7 +198,7 @@ export class Marina {
   buy(Y, col) {
     const V = VEH[Y.type]; if (this.d.boats[Y.type]) return; if (!G.save.spend(Y.price)) { G.ui.toast(`You need ${fmtMoney(Y.price)}`); return; }
     this.d.boats[Y.type] = { paint: col, paid: Y.price }; if (G.qb) G.qb.log(Y.price, 'Solana Yachts', V.name, 'out'); bus.emit('sound', 'cash'); G.save.dirty(); G.ui.closeDialog(); G.ui.bigText(V.name.toUpperCase(), '#29f0ff', 'She\'s yours');
-    const s = this.shops.find((q) => q.kind === 'broker' && q.Q === this.here); if (s) this.say(s, 'Congratulations. She\'s coming round to the end of the pier.'); setTimeout(() => { const m = this.bring('m:' + Y.type); G.ui.toast(m, 4600); }, 1600);
+    const s = this.shops.find((q) => q.kind === 'broker' && q.Q === this.here); if (s) this.say(s, 'Congratulations. She\'s coming round to the end of the pier.'); setTimeout(() => { const m = this.bring('m:' + Y.type); G.ui.toast(m, 4600, 'harbor'); }, 1600);
   }
   // for the phone (phoneapps.js): what the broker has that you don't, and where his nearest desk is; the piers by distance
   forSale() { const pc = G.player.char, s = this.shops.filter((q) => q.kind === 'broker').sort((a, b) => dist(pc.x, pc.z, a.x, a.z) - dist(pc.x, pc.z, b.x, b.z))[0]; return s ? YACHTS.filter((y) => !this.d.boats[y.type]).map((y) => ({ type: y.type, len: y.len, price: y.price, x: s.x, z: s.z })) : []; }

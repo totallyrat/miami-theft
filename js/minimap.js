@@ -411,6 +411,7 @@ export class Minimap {
     if (RC && (only ? this.filt.only.includes('races') : !this.filt.hide.includes('story'))) for (const pn of RC.pins()) { const [x, y] = T(pn.x, pn.z); const e = clampEdge(x, y, w, h, 10 * dpr); this.flag(ctx, e[0], e[1], 9 * dpr); }
     if (RC && RC.race && RC.state !== 'done') {
       const me = RC.race.player, a = RC.race.cps[me.cp], b2 = RC.race.cps[me.cp + 1];
+      const Q = RC.race.route; ctx.beginPath(); for (let s = me.s, k = 0; k < 34 && s < Q.len; k++, s += 14) { const p = Q.at(s), [x, y] = T(p.x, p.z); if (k) ctx.lineTo(x, y); else ctx.moveTo(x, y); } ctx.lineJoin = ctx.lineCap = 'round'; ctx.strokeStyle = 'rgba(8,4,12,0.8)'; ctx.lineWidth = 7 * dpr; ctx.stroke(); ctx.strokeStyle = RC.race.col; ctx.lineWidth = 4 * dpr; ctx.stroke();
       if (b2) { const [x, y] = T(b2.x, b2.z); ctx.fillStyle = 'rgba(255,210,63,0.55)'; edgeDot(ctx, x, y, w, h, 3.5 * dpr); }
       if (a) { const [x, y] = T(a.x, a.z); ctx.fillStyle = '#ffd23f'; edgeDot(ctx, x, y, w, h, 6 * dpr, true); }
     }

@@ -48,7 +48,7 @@ export class Drones {
     const o = { label: item.name, icon: item.icon || shop.icon, item, eta, t: 0, express: hasExpress() };
     this.orders.push(o);
     this.launch('item', eta, o);
-    G.ui.toast(hasExpress() ? `⚡ ExpressAir: ${item.name} arriving in ${eta}s` : `📦 Zamazama: ${item.name} arriving in 10s by drone`);
+    G.ui.toast(hasExpress() ? `⚡ ExpressAir: ${item.name} arriving in ${eta}s` : `📦 Zamazama: ${item.name} arriving in 10s by drone`, 0, 'zama');
     bus.emit('sound', 'ui');
     return o;
   }
@@ -66,7 +66,7 @@ export class Drones {
     this.orders.push(o);
     // (ExpressAir drones are already circling nearby: they come in from close by instead of across town)
     this.launch('car', eta, o, home && far > 60 && !ex ? home : null);
-    G.ui.toast(ex ? `⚡ ExpressAir: your ${VEH[rec.type].name} lands in ${eta}s` : `${opt.free ? '🛎️ Concierge' : '🚁 Zamazama Car'}: your ${VEH[rec.type].name} is leaving ${home ? home.name : 'the garage'}, lands in ${eta}s`);
+    G.ui.toast(ex ? `⚡ ExpressAir: your ${VEH[rec.type].name} lands in ${eta}s` : `${opt.free ? '🛎️ Concierge' : '🚁 Zamazama Car'}: your ${VEH[rec.type].name} is leaving ${home ? home.name : 'the garage'}, lands in ${eta}s`, 0, 'zcar');
     bus.emit('garageChanged');
     return o;
   }
@@ -160,7 +160,7 @@ export class Drones {
       else if (it.ammo) { const w = inv.weapons[it.ammo]; if (w) w.reserve += WEAPONS[it.ammo].ammo; }
       else if (it.give) it.give(inv);
       G.weapons.dust(G.player.char.x, 0.3, G.player.char.z);
-      G.ui.toast(`📦 Delivered: ${it.name}`);
+      G.ui.toast(`📦 Delivered: ${it.name}`, 0, 'zama');
       bus.emit('sound', 'drop');
       bus.emit('invChanged');
       G.save.dirty();
@@ -172,7 +172,7 @@ export class Drones {
       }
       v.y = Math.max(0, G.map.groundY(v.x, v.z)); v.static = false; v.carried = false; v.vy = -1;
       G.weapons.dust(v.x, 0.3, v.z);
-      G.ui.toast(`🚗 ${v.def.name} delivered!`);
+      G.ui.toast(`🚗 ${v.def.name} delivered!`, 0, 'zcar');
       bus.emit('sound', 'drop');
     }
   }

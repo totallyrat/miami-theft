@@ -26,6 +26,7 @@ import { Minimap } from './minimap.js';
 import { Phone } from './phone.js';
 import { Net } from './net.js';
 import { Coop } from './coop.js';
+import { Social } from './social.js';
 import { Tutorial } from './tutorial.js';
 import { FaceTime } from './facetime.js';
 import { Garages } from './garage.js';
@@ -48,6 +49,7 @@ import { Traffic } from './mia.js';
 import { Terminal } from './terminallive.js';
 import { AutoShops } from './autoshop.js';
 import { Races } from './races.js';
+import { RaceShow } from './raceshow.js';
 import { Groups } from './groups.js';
 import { AirRaces } from './airrace.js';
 import { Heists } from './heists.js';
@@ -167,6 +169,7 @@ async function boot() {
   G.phone = new Phone();
   G.net = new Net();
   G.coop = new Coop(R.scene);
+  G.social = new Social();
   G.tutorial = new Tutorial(R.scene);
   G.facetime = new FaceTime();
   G.cutscene = new Cutscenes();
@@ -185,7 +188,7 @@ async function boot() {
   G.skies = new Traffic(R.scene);
   G.terminal = new Terminal(R.scene);
   G.autoshops = new AutoShops();
-  G.races = new Races(R.scene);
+  G.raceShow = new RaceShow(R.scene); G.races = new Races(R.scene);
   G.groups = new Groups();
   G.airRaces = new AirRaces(R.scene);
   G.doors = new Doors(R.scene);
@@ -280,8 +283,8 @@ function wireEvents() {
   bus.on('splash', (v) => bus.emit('sound', 'splash', v.x, v.z));
   bus.on('sunk', (v) => { if (v === G.player.vehicle) { G.player.exitVehicle(false); G.ui.toast('🌊 Your ride sank. Swim!'); } if (v.ownedRec) { v.ownedRec.out = false; G.save.dirty(); bus.emit('garageChanged'); } });
   bus.on('vehicleDestroyed', (v) => {
-    if (v.ownedRec) { v.ownedRec.out = false; G.save.dirty(); G.ui.toast(`🧾 Insurance: your ${v.def.name} is back in the garage`); bus.emit('garageChanged'); }
-    if (v.planeRec && G.bases) { G.bases.outPlanes.delete(v.planeRec); G.ui.toast(`🧾 Insurance: your ${v.def.name} is back in the hangar`); }
+    if (v.ownedRec) { v.ownedRec.out = false; G.save.dirty(); G.ui.toast(`🧾 Insurance: your ${v.def.name} is back in the garage`, 0, 'zcar'); bus.emit('garageChanged'); }
+    if (v.planeRec && G.bases) { G.bases.outPlanes.delete(v.planeRec); G.ui.toast(`🧾 Insurance: your ${v.def.name} is back in the hangar`, 0, 'zcar'); }
     if (v.driver && v.driver.isPlayer) G.player.hurt(70, null);
     else if (v.driver) { const d = v.driver; v.driver = null; d.vehicle = null; d.hidden = false; d.damage(999, null); }
     if (v.lastHitBy && v.lastHitBy.isPlayer && v.police) G.police.crime('explode');
@@ -405,12 +408,13 @@ function frame(now) {
   const R = G.R;
   if (!G.started) return;
   const input = G.input;
-  input.update(dt);
+  input.update(dt); G.raceShow.filter(input);
   // global hotkeys
   if (input.pressed.menu) {
     if (G.ui.dialogOpen) G.ui.closeDialog();
     else if (G.minimap.isOpen) G.minimap.closeFull();
     else if (G.phone.open) G.phone.toggle();
+    else if (G.social.open) G.social.close();
     else G.ui.openPause();
   }
   if (input.pressed.phone && !G.ui.dialogOpen && !G.player.limited) G.phone.toggle();
@@ -431,6 +435,7 @@ function frame(now) {
     G.metro.update(dt);
     G.airport.update(dt); G.skies.update(dt);
     G.races.update(dt);
+    G.raceShow.update(dt);
     G.groups.update(dt);
     G.airRaces.update(dt);
     G.bases.update(dt);
@@ -476,7 +481,7 @@ function frame(now) {
     G.scenes.update(dt);
     G.weapons.update(dt);
     G.net.update(dt);
-    G.coop.update(dt);
+    G.coop.update(dt); G.social.update(dt);
     G.tutorial.update(dt);
     G.weather.update(dt);
     R.updateTime(dt);
@@ -485,7 +490,8 @@ function frame(now) {
     G.choke.world();
   } else input.consumeLook();
   G.player.lateUpdate(paused ? 0 : dt, input);
-  if (G.sea.dive) G.sea.dive.camera();
+  if (G.raceShow.on) G.raceShow.camera(paused ? 0 : dt);
+  else if (G.sea.dive) G.sea.dive.camera();
   else if (G.endRoad && G.endRoad.mode) G.endRoad.camera(dt);
   else if (G.heists && G.heists.lobby.open) G.heists.lobby.camera(dt);
   else if (G.bases) G.bases.camera(dt);

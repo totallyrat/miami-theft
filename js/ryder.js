@@ -36,7 +36,7 @@ export class Ryder {
     G.npc.add(drv);
     this.job = { car, drv, path, ap, dest, fare: f, name, model: car.def.name, stage: 'coming', t: 0 };
     bus.emit('sound', 'ui');
-    G.ui.toast(`🚗 ${name} is on the way in a ${car.def.name}. ${fmtMoney(f)} to ${dest.label.replace(/^\S+\s/, '')}.`, 3800);
+    G.ui.toast(`🚗 ${name} is on the way in a ${car.def.name}. ${fmtMoney(f)} to ${dest.label.replace(/^\S+\s/, '')}.`, 3800, 'ryder');
     return null;
   }
   cancel() {
@@ -44,7 +44,7 @@ export class Ryder {
     if (!J || J.stage === 'ride') return;
     if (J.stage === 'leave') return;
     J.stage = 'leave'; J.t = 0; J.leave = J.path.leave; J.pts = null;
-    G.ui.toast('🚗 Ride cancelled. No charge.', 2500);
+    G.ui.toast('🚗 Ride cancelled. No charge.', 2500, 'ryder');
   }
   end() {
     const J = this.job;
@@ -65,13 +65,13 @@ export class Ryder {
     if (car.removed || car.destroyed) { this.end(); return; }
     J.t += dt;
     if (J.stage === 'coming') {
-      if (O.follow(J, J.path.pts, 12, dt)) { J.stage = 'wait'; J.t = 0; G.ui.toast(`🚗 ${J.name} is here: get in the back`, 3200); bus.emit('sound', 'ui'); }
+      if (O.follow(J, J.path.pts, 12, dt)) { J.stage = 'wait'; J.t = 0; G.ui.toast(`🚗 ${J.name} is here: get in the back`, 3200, 'ryder'); bus.emit('sound', 'ui'); }
     } else if (J.stage === 'wait') {
       const [dx, dz] = car.doorPos(-1);
       if (dist(dx, dz, pc.x, pc.z) < 3.2 && !pc.vehicle && P.state === 'alive' && !(G.cutscene && G.cutscene.active)) G.places.setPrompt(`🚗 Ryder: get in the back (${fmtMoney(J.fare)})`, () => this.ride());
       if (J.t > 120 || dist(car.x, car.z, pc.x, pc.z) > 150) {
         J.stage = 'leave'; J.t = 0; J.leave = J.path.leave; J.pts = null;
-        G.ui.toast(`🚗 ${J.name} couldn't wait any longer. No charge.`, 3000);
+        G.ui.toast(`🚗 ${J.name} couldn't wait any longer. No charge.`, 3000, 'ryder');
       }
     } else if (J.stage === 'leave') {
       if (O.follow(J, J.leave, 13, dt, false) || J.t > 12) this.end();
@@ -80,7 +80,7 @@ export class Ryder {
   ride() {
     const J = this.job, CS = G.cutscene, P = G.player, pc = P.char, self = this;
     if (!J || J.stage !== 'wait' || CS.active) return;
-    if (G.save.data.money < J.fare) { G.ui.toast(`🚗 Card declined: the trip is ${fmtMoney(J.fare)}`, 3000); return; }
+    if (G.save.data.money < J.fare) { G.ui.toast(`🚗 Card declined: the trip is ${fmtMoney(J.fare)}`, 3000, 'ryder'); return; }
     G.save.spend(J.fare);
     if (G.qb) G.qb.log(J.fare, 'Ryder', `Trip with ${J.name}`, 'out');
     J.stage = 'ride';

@@ -113,7 +113,7 @@ export class Groups {
     const g = this.get(m.gid);
     switch (m.op) {
       case 'sync': this.onSync(from, peer, m); break;
-      case 'msg': if (g && this.has(g, peer.uid) && m.m) this.addMsgs(g, [Object.assign({}, m.m, { uid: m.m.uid === '' ? '' : peer.uid })]); break; // (only members talk here, as themselves)
+      case 'msg': if ((G.social && G.social.muted(from)) || (G.cg && G.cg.noChat)) break; if (g && this.has(g, peer.uid) && m.m) this.addMsgs(g, [Object.assign({}, m.m, { uid: m.m.uid === '' ? '' : peer.uid })]); break; // (only members talk here, as themselves)
       case 'leave': if (g && this.has(g, peer.uid)) this.memberGone(g, peer.uid, (m.ver | 0)); break;
       case 'del': if (g && this.has(g, peer.uid)) this.drop(g, true, `👥 ${g.ownerName} deleted ${g.name}`); break;
       // hosted races
@@ -121,7 +121,7 @@ export class Groups {
       case 'rready': case 'runready': this.onReady(g, peer, m.rid, m.op === 'rready'); break;
       case 'rlined': { const e = this.event(m.rid); if (e && !e.hosted.mine && e.hosted.hostUid === peer.uid && Array.isArray(m.lined)) e.hosted.lined = m.lined.slice(0, 16).map((r) => [clip(r[0], 40), clip(r[1], 20)]); break; }
       case 'rgo': { const e = this.event(m.rid); if (e && !e.hosted.mine && e.hosted.hostUid === peer.uid && Array.isArray(m.racers)) this.go(e, m.racers.slice(0, 16).map((r) => [clip(r[0], 40), clip(r[1], 20)])); break; }
-      case 'rcancel': { const e = this.event(m.rid); if (e && !e.hosted.mine && e.hosted.hostUid === peer.uid) { const was = G.races.lined && G.races.lined.key === e.key; G.races.removeEvent(e.key); if (was) G.ui.toast(`🏆 ${e.hosted.hostName} called off ${e.def.name}`); } break; }
+      case 'rcancel': { const e = this.event(m.rid); if (e && !e.hosted.mine && e.hosted.hostUid === peer.uid) { const was = G.races.lined && G.races.lined.key === e.key; G.races.removeEvent(e.key); if (was) G.ui.toast(`🏆 ${e.hosted.hostName} called off ${e.def.name}`, 0, 'race'); } break; }
       case 'rprog': G.races.remoteResult(m.rid, peer.uid, undefined, +m.s || 0); break;
       case 'rfin': {
         const time = m.time == null ? null : +m.time;
@@ -161,7 +161,7 @@ export class Groups {
       if (!inIt) return;
       delete G.save.data.groupsGone[inc.id];
       g = G.save.data.groups[inc.id] = Object.assign(inc, { msgs: [] });
-      if (!(m.msgs && m.msgs.length)) G.ui.toast(`👥 You're in ${g.name} now`);
+      if (!(m.msgs && m.msgs.length)) G.ui.toast(`👥 You're in ${g.name} now`, 0, 'messages');
     } else if (inc.ver > g.ver && inc.owner === g.owner) {
       Object.assign(g, inc, { msgs: g.msgs });
       if (!inIt) { this.drop(g, false, `👥 You're no longer in ${g.name}`); return; }
@@ -185,7 +185,7 @@ export class Groups {
     const th = G.phone.threads['g:' + g.id];
     if (th) delete G.phone.threads['g:' + g.id];
     if (G.phone.thread === 'g:' + g.id && ['thread', 'ginfo', 'raceg'].includes(G.phone.app)) G.phone.app = g.race ? 'race' : 'messages';
-    if (toast) G.ui.toast(toast);
+    if (toast) G.ui.toast(toast, 0, 'messages');
     G.phone.updateBadge(); G.save.dirty(); G.phone.refresh();
   }
   // a player left the session
@@ -195,7 +195,7 @@ export class Groups {
     if (!p) return;
     for (const e of [...G.races.events.values()]) {
       if (!e.hosted) continue;
-      if (!e.hosted.mine && e.hosted.hostUid === p.uid) { G.races.removeEvent(e.key); G.ui.toast(`🏆 ${e.hosted.hostName} left: ${e.def.name} is off`); }
+      if (!e.hosted.mine && e.hosted.hostUid === p.uid) { G.races.removeEvent(e.key); G.ui.toast(`🏆 ${e.hosted.hostName} left: ${e.def.name} is off`, 0, 'race'); }
       else if (e.hosted.mine && e.hosted.lined.some((r) => r[0] === p.uid)) this.onReady(this.get(e.hosted.gid), p, e.hosted.rid, false);
     }
     const R = G.races.race;
@@ -310,7 +310,7 @@ export class Groups {
     const h = e.hosted, was = h.lined.length;
     h.lined = h.lined.filter((r) => r[0] !== peer.uid);
     if (ready) h.lined.push([peer.uid, clip(peer.name, 20) || '?']);
-    if (ready && peer.uid !== this.myUid() && h.lined.length > was) G.ui.toast(`🏆 ${peer.name} is on the line (${h.lined.length})`);
+    if (ready && peer.uid !== this.myUid() && h.lined.length > was) G.ui.toast(`🏆 ${peer.name} is on the line (${h.lined.length})`, 0, 'race');
     this.toMembers(g, 'rlined', { rid: raceId, lined: h.lined });
     G.phone.refresh();
   }
@@ -330,7 +330,7 @@ export class Groups {
     const R = G.races.race;
     // the host had me on the line but I'm not (any more): tell everyone straight away so nobody waits on me
     if (mine && !(R && R.hosted && R.hosted.rid === h.rid)) this.raceResult({ hosted: h, humans: new Map(racers.filter((r) => r[0] !== me).map((r) => [r[0], {}])) }, null, 0, 0);
-    else if (!mine) G.ui.toast(h.mine ? `🏆 ${e.def.name} is on: ${racers.map((r) => r[1]).join(', ')}` : `🏆 ${e.def.name} started without you`, 4000);
+    else if (!mine) G.ui.toast(h.mine ? `🏆 ${e.def.name} is on: ${racers.map((r) => r[1]).join(', ')}` : `🏆 ${e.def.name} started without you`, 4000, 'race');
   }
   cancel(e, post = true, why) {
     const h = e.hosted, g = this.get(h.gid);

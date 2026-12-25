@@ -461,7 +461,9 @@ export class Missions {
     setTimeout(() => {
       if (this.active || (G.facetime && G.facetime.active)) return;
       const open = Object.keys(CONTACTS).filter((cid) => cid !== 'zz' && this.contactMissions(cid).some((x) => !x.done && !x.locked));
-      if (open.length) G.facetime.callFrom(pick(open));
+      // (each new job is worth one call: whoever hasn't rung about theirs yet)
+      const next = (cid) => (this.contactMissions(cid).find((x) => !x.done && !x.locked) || {}).id, fresh = open.filter((cid) => !(G.save.data.rang || {})['job:' + next(cid)]);
+      if (fresh.length) { const cid = pick(fresh); G.facetime.once('job:' + next(cid)); G.facetime.callFrom(cid); }
     }, 50000);
   }
 

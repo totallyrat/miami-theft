@@ -21,7 +21,7 @@ export class QuickBuck {
     if (!(amount > 0)) return;
     G.save.addMoney(amount);
     this.log(amount, who, note, 'in');
-    G.ui.toast(`💸 QuickBuck: +${fmtMoney(amount)} from ${who}`, 3600);
+    G.ui.toast(`💸 QuickBuck: +${fmtMoney(amount)} from ${who}`, 3600, 'stats');
     bus.emit('sound', 'cash');
   }
   // QuickBuck a friend in your session
@@ -36,7 +36,7 @@ export class QuickBuck {
     G.save.spend(amount);
     n.send({ t: 'qbpay', to: toId, amount, name: d.name || 'A friend' });
     this.log(amount, r.name, 'QuickBuck sent', 'out');
-    G.ui.toast(`💸 Sent ${fmtMoney(amount)} to ${r.name}`);
+    G.ui.toast(`💸 Sent ${fmtMoney(amount)} to ${r.name}`, 0, 'stats');
     bus.emit('sound', 'cash');
     return true;
   }

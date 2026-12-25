@@ -24,7 +24,7 @@ function track(keys, k) {
 // limb targets on a pose, in world space. w = how much the limb follows it (0 = leave the animation alone)
 function ikOf(P) {
   const I = P.ik || (P.ik = { f: -1, hL: new THREE.Vector4(), hR: new THREE.Vector4(), fL: new THREE.Vector4(), fR: new THREE.Vector4(), lean: 0, twist: 0, roll: 0 });
-  I.f = G.frame; I.hL.w = I.hR.w = I.fL.w = I.fR.w = 0; I.lean = I.twist = I.roll = 0; I.stand = false; return I;
+  I.f = G.frame; I.hL.w = I.hR.w = I.fL.w = I.fR.w = 0; I.lean = I.twist = I.roll = I.turn = I.side = 0; I.stand = false; return I;
 }
 function aim(t, M, x, y, z, w) { _v.set(x, y, z).applyMatrix4(M); t.set(_v.x, _v.y, _v.z, w); }
 

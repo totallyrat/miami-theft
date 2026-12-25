@@ -672,9 +672,15 @@ export class Vehicle {
     this.damage(60, null);
     bus.emit('sound', 'crash', this.x, this.z);
   }
+  // as good as new: wheels back on, no dents, engine running
+  mend(health = this.maxHealth) {
+    if (this.lostWheels) this.lostWheels.clear(); if (this.dents && this.dents.length) { this.dents.length = 0; this.dentVer = (this.dentVer || 0) + 1; }
+    this.health = Math.max(this.health, health); this.broken = false; this.boomT = undefined; this.fireT = 0; this.destroyed = false;
+  }
   // health hits zero: the engine dies, it smokes and blinks red for 10 seconds, then it goes up
   breakdown(dt) {
     if (this.destroyed || this.health > 0) return;
+    if (this.racing) { this.health = this.maxHealth * 0.3; return; } // (races.js: a race car limps on, it doesn't blow up)
     if (this.boomT === undefined) {
       this.broken = true; this.boomT = 10;
       bus.emit('vehicleBroken', this);
@@ -1483,13 +1489,20 @@ function planePair(a, b) {
 }
 function collidePair(a, b) {
   const afx = Math.sin(a.yaw), afz = Math.cos(a.yaw), bfx = Math.sin(b.yaw), bfz = Math.cos(b.yaw);
-  for (const oa of a.circles) for (const ob of b.circles) {
+  // smooth sides: the nearest points of the two bodies' centre lines (rows of circles used to hook into each other side by side)
+  const a0 = a.circles[0], a1 = a.circles[a.circles.length - 1], b0 = b.circles[0], b1 = b.circles[b.circles.length - 1];
+  const aLo = Math.min(a0, a1), aHi = Math.max(a0, a1), bLo = Math.min(b0, b1), bHi = Math.max(b0, b1);
+  {
+    const ex = b.x - a.x, ez = b.z - a.z, k = afx * bfx + afz * bfz, da = ex * afx + ez * afz, db = ex * bfx + ez * bfz, den = 1 - k * k;
+    let oa, ob;
+    if (den > 0.02) { oa = clamp((da - k * db) / den, aLo, aHi); ob = clamp(oa * k - db, bLo, bHi); oa = clamp(da + ob * k, aLo, aHi); }
+    else { const p = da + bLo * k, q = da + bHi * k; oa = clamp((Math.max(aLo, Math.min(p, q)) + Math.min(aHi, Math.max(p, q))) / 2, aLo, aHi); ob = clamp(oa * k - db, bLo, bHi); } // side by side: push in the middle
     const ax = a.x + afx * oa, az = a.z + afz * oa, bx = b.x + bfx * ob, bz = b.z + bfz * ob;
-    const dx = bx - ax, dz = bz - az;
+    let dx = bx - ax, dz = bz - az, d2 = dx * dx + dz * dz;
     const R = a.circR + b.circR;
-    const d2 = dx * dx + dz * dz;
-    if (d2 >= R * R || d2 < 1e-6) continue;
-    const d = Math.sqrt(d2), nx = dx / d, nz = dz / d, pen = R - d;
+    if (d2 >= R * R) return;
+    if (d2 < 1e-4) { dx = ex + 1e-3; dz = ez; d2 = dx * dx + dz * dz; }
+    const d = Math.sqrt(d2), nx = dx / d, nz = dz / d, pen = Math.max(0, R - d);
     const ma = a.static ? 1e9 : massOf(a), mb = b.static ? 1e9 : massOf(b);
     const ta = mb / (ma + mb), tb = ma / (ma + mb);
     if (!a.static) { a.x -= nx * pen * ta; a.z -= nz * pen * ta; }

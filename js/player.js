@@ -136,8 +136,9 @@ export class Player {
     // instead, so there it's the D-pad, Q / X, the mouse wheel or the bar
     const cv = c.vehicle, lean = cv && (cv.kind === 'bike' || cv.kind === 'plane' || cv.def.hop) && input.bumperWeapon;
     const canCycle = !this.limited && !lean && (!cv || cv.kind === 'car' || cv.kind === 'bike');
-    if (input.pressed.nextWeapon && canCycle) this.cycleWeapon(1);
-    if (input.pressed.prevWeapon && canCycle) this.cycleWeapon(-1);
+    if (G.social.open) { if (input.pressed.nextWeapon) G.social.cycle(1); if (input.pressed.prevWeapon) G.social.cycle(-1); } // (who, in the interactions menu)
+    else if (input.pressed.nextWeapon && canCycle) this.cycleWeapon(1);
+    else if (input.pressed.prevWeapon && canCycle) this.cycleWeapon(-1);
     if (c.vehicle) this.updateDriving(dt, input);
     else this.updateFoot(dt, input);
     this.updateTricks(dt);
@@ -215,7 +216,7 @@ export class Player {
     if (input.pressed.enter && this.nearVehicle) this.beginEnter(this.nearVehicle);
     else if (input.pressed.enter && !lim && G.decks.key()) { /* aboard, at the wheel, or up from a seat */ }
     else if (input.pressed.enter && G.ride) { const rc = G.ride.candidate(); if (rc) G.ride.join(rc); }
-    if (input.slot >= 0) G.ui.useSlot(input.slot);
+    if (input.slot >= 0) G.ui.slotKey(input.slot);
     c.animate(dt);
   }
 
@@ -246,7 +247,7 @@ export class Player {
     c.vx = c.vz = 0; c.weapon = null; P.aim = false; this.aiming = false;
     const mv = input.move;
     if ((Math.hypot(mv.x, mv.y) > 0.5 && a.t > 0.35) || input.pressed.jump || input.pressed.enter) { this.endActivity(false); return; }
-    if (input.slot >= 0) G.ui.useSlot(input.slot);
+    if (input.slot >= 0) G.ui.slotKey(input.slot);
     if (a.t >= a.dur) { this.endActivity(true); return; }
     c.animate(dt);
   }
@@ -554,6 +555,7 @@ export class Player {
     v.ctrl.wheelie = (v.kind === 'bike' || v.kind === 'plane' || !!v.def.hop || !!v.def.fly) && input.wheelieHeld;
     v.ctrl.stoppie = (v.kind === 'bike' || v.kind === 'plane' || !!v.def.hop || !!v.def.fly) && input.stoppieHeld;
     v.ctrl.pitch = v.kind === 'plane' ? input.pitch || 0 : 0; // the touch flight stick
+    if (G.raceShow.auto) { v.ctrl.throttle = v.speed > 1.5 ? -0.55 : 0; v.ctrl.steer = 0; } // over the finish line: it slows down by itself
     if (input.pressed.horn) { v.horn = 0.4; bus.emit('horn', v); }
     if (input.pressed.gear && v.kind === 'plane') v.toggleGear();
     if (v.police && input.pressed.horn) v.siren = !v.siren;
@@ -564,7 +566,7 @@ export class Player {
       else this.beginExit();
       return;
     }
-    if (input.slot >= 0) G.ui.useSlot(input.slot);
+    if (input.slot >= 0) G.ui.slotKey(input.slot);
     this.updateDriveBy(dt, input, v);
   }
 
@@ -796,7 +798,8 @@ export class Player {
     const cp = Math.cos(this.camPitch), sp = Math.sin(this.camPitch);
     let dx = -Math.sin(this.camYaw) * cp, dy = sp, dz = -Math.cos(this.camYaw) * cp;
     // collide camera with buildings
-    let d = this.camDist;
+    const RS = v && G.raceShow ? G.raceShow.chase(v, dt) : null; // racing: further back and wider with speed, and the bounce at GO (raceshow.js)
+    let d = this.camDist; if (RS) { d = Math.max(2.4, d + RS.d); tx += RS.x; ty += RS.y; }
     const hit = G.city.raycast(tx, ty, tz, dx, dy, dz, d + 0.4);
     if (hit < d + 0.4) d = Math.max(0.6, hit - 0.4);
     let cx = tx + dx * d, cy = ty + dy * d, cz = tz + dz * d;
@@ -817,8 +820,8 @@ export class Player {
     cam.position.set(cx, cy, cz);
     this.camLook.set(tx, ty + (v ? 0 : 0.05), tz);
     cam.lookAt(this.camLook);
-    const fovT = v ? (this.aiming ? 58 : 66) + clamp(Math.abs(v.speed) * 0.25, 0, 14) : this.aiming ? 52 : 65;
-    if (Math.abs(cam.fov - fovT) > 0.2) { cam.fov = smooth(cam.fov, fovT, 4, dt); cam.updateProjectionMatrix(); }
+    const fovT = RS ? 66 : v ? (this.aiming ? 58 : 66) + clamp(Math.abs(v.speed) * 0.25, 0, 14) : this.aiming ? 52 : 65;
+    if (RS) { cam.fov = this.fovB = smooth(this.fovB || cam.fov, fovT, 4, dt); cam.fov += RS.f; cam.updateProjectionMatrix(); } else if ((this.fovB = 0, Math.abs(cam.fov - fovT) > 0.2)) { cam.fov = smooth(cam.fov, fovT, 4, dt); cam.updateProjectionMatrix(); }
     cam.updateMatrixWorld();
   }
 }

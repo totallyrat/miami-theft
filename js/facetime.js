@@ -187,6 +187,15 @@ export class FaceTime {
     return this.rigs[id];
   }
 
+  // a call about something that's waiting for you rings once, ever: miss it and they text you, and it won't ring again the
+  // next time you play. True the first time you ask for this key; who = the contact (saves that remember a call count too)
+  once(key, who) {
+    const d = G.save.data, r = d.rang || (d.rang = {});
+    const again = r[key] === 0; // (an admin put the story back)
+    if (r[key]) return false;
+    r[key] = 1; G.save.dirty();
+    return again || !(who && Array.isArray(d.calls) && d.calls.some((c) => c.id === who));
+  }
   // lines: array of strings. onEnd(answered)
   // choices: [{ label, fn() -> { lines, choices } }]: buttons once the lines run out (Marisol's menu)
   // opts: { out } = you're calling them (the Phone app): "Calling…", they pick up; { noAnswer } = they don't

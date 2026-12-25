@@ -341,7 +341,7 @@ function writePose(b, c, row) {
   _m.compose(_p, _q, _s);
   computeAngles(c, pose);
   const ik = pose.ik && pose.ik.f >= G.frame - 1 ? pose.ik : null; // hands and feet with somewhere to be (seating.js)
-  if (ik) { POSE[0] = ik.stand ? POSE[0] + ik.lean : ik.lean; if (!ik.stand && !pose.aim) { POSE[1] = ik.twist; POSE[2] = ik.roll; } }
+  if (ik) { POSE[0] = ik.stand ? POSE[0] + ik.lean : ik.lean; if (!ik.stand && !pose.aim) { POSE[1] = ik.twist; POSE[2] = ik.roll; } else if (ik.stand && ik.turn !== undefined) { POSE[1] += ik.turn; POSE[2] += ik.side; } }
   for (let i = 0; i < b.parents.length; i++) {
     const par = b.parents[i];
     _e.set(POSE[i * 3], POSE[i * 3 + 1], POSE[i * 3 + 2], 'YXZ');

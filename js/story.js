@@ -57,7 +57,7 @@ class Storyline {
   }
   update(dt) {
     const ch = this.current;
-    if (this.waitT > 0) { this.waitT -= dt; if (this.waitT <= 0 && ch) { const w = ch.where(); if (ch.onReady) { ch.onReady(w); return; } G.ui.toast(`${this.icon} ${this.name}: a new chapter waits for you (look for the ${this.letter} on the map)`); G.phone.message(this.contact, this.key === 'eqx' ? `New job. Come to the ${w.label}. Look for the E.` : `Come see me. ${w.label}.`, w); } }
+    if (this.waitT > 0) { this.waitT -= dt; if (this.waitT <= 0 && ch) { const w = ch.where(); if (ch.onReady) { ch.onReady(w); return; } G.phone.message(this.contact, this.key === 'eqx' ? `New job. Come to the ${w.label}. Look for the E.` : `Come see me. ${w.label}.`, w); } }
     if (this.unlocked && !this.announced && !this.done) this.announce();
     const p = this.pin;
     const show = !!p && G.started && !G.player.interior && !(G.homes && G.homes.at);
@@ -83,7 +83,7 @@ class Storyline {
     if (this.chapter > 0 || this.key === 'tony') return;
     const delay = this.key === 'gang' ? 150000 : this.key === 'eqx' ? 40000 : 6000;
     setTimeout(() => {
-      if (this.chapter > 0) return;
+      if (this.chapter > 0 || !G.facetime.once('line:' + this.key, this.contact)) return;
       const w = this.pin || this.current.where();
       const busy = G.facetime.active || G.missions.active || G.cutscene.active;
       if (this.key === 'eqx') { const ln = ["Jeffery Equalix. Equalix Capital. You've made quite a name for yourself, and I collect names.", "Come up to my office. Equalix Tower, downtown. The gold one, the tallest. You can't miss it. That's the point."]; if (!busy) G.facetime.call('jeffery', ln, () => G.minimap.setRoute(w.x, w.z, 'Equalix Tower')); else G.phone.message('jeffery', ln.join(' '), w); return; }
@@ -153,7 +153,7 @@ export class Story {
   update(dt) { for (const l of this.lines) l.update(dt); }
   // right after the welcome screen
   introCall() {
-    if (this.by.tony.chapter > 0 || G.facetime.active) return;
+    if (this.by.tony.chapter > 0 || G.facetime.active || !G.facetime.once('intro', 'tony')) return;
     G.facetime.call('tony', [
       "Hey. You don't know me, but I know you. Everybody knows everybody in Miami.",
       "Name's Tony. Tony Flamingo. I could use someone new, someone nobody's watching.",

@@ -209,14 +209,15 @@ export const SCREENS = {
     const g = G.net.myGang();
     let h = big('Gangs') + G.net.myInvites().map((i) => `<div class="cd hot"><small class="kick">Gang invite</small><h2>${E(i.name)} wants you in</h2><div class="bts">${btn('Join', 'gaccept', i.gangId)}${btn('Decline', 'gdecline', i.gangId, 'q')}</div></div>`).join('');
     if (!g) {
-      h += `<div class="cd"><h2>Start a gang</h2><input id="gname" type="text" maxlength="20" placeholder="Biscayne Sharks"><div class="colors">${GANG_COLORS.map((c) => `<i data-a="gcol" data-v="${c}" class="${(this.gcol || GANG_COLORS[0]) === c ? 'on' : ''}" style="background:${c}"></i>`).join('')}</div>${btn('Create gang', 'gcreate', null, 'wide')}</div>${sec('Gangs on this server')}`;
+      const gf = this.gfocus && G.net.remotes.get(this.gfocus);
+      h += `<div class="cd gf"><h2>Start a gang</h2>${gf ? `<p>Then you can invite ${E(gf.name)}.</p>` : ''}<input id="gname" type="text" maxlength="20" placeholder="Biscayne Sharks"><div class="colors">${GANG_COLORS.map((c) => `<i data-a="gcol" data-v="${c}" class="${(this.gcol || GANG_COLORS[0]) === c ? 'on' : ''}" style="background:${c}"></i>`).join('')}</div>${btn('Create gang', 'gcreate', null, 'wide')}</div>${sec('Gangs on this server')}`;
       const L = G.net.gangs();
       return h + (L.length ? `<div class="ls">${L.map((x) => li({ lead: face({ name: x.name, color: x.color }), t: x.name, s: n1(x.members.length, 'member') })).join('')}</div>` : '<p class="note">None yet. Be the first.</p>');
     }
-    const free = G.net.remoteList().filter((p) => !p.gangId);
+    const free = G.net.remoteList().filter((p) => !p.gangId).sort((a, b) => (b.id === this.gfocus) - (a.id === this.gfocus)); // (whoever you came here to invite first)
     return h + `<div class="who sm" style="--c:${g.color}">${face({ name: g.name, color: g.color }, 'xl')}<h1>${E(g.name)}</h1><p>${n1(g.members.length, 'member')}</p></div><div class="acts"><button data-a="thread" data-v="gang">${PI.chat}Gang chat</button><button data-a="gleave">${PI.door}Leave</button></div>
       ${sec('Members')}<div class="ls">${g.members.map((m) => li({ lead: face({ name: G.net.nameOf(m), color: g.color }), T: `${E(G.net.nameOf(m))}${m === g.leader ? `<i class="crown">${PI.crown}</i>` : ''}` })).join('')}</div>
-      ${sec('Invite players')}${free.length ? `<div class="ls">${free.map((p) => li({ lead: face({ name: p.name, color: '#6d5b86' }), t: p.name, end: btn('Invite', 'ginvite', p.id, 'sm') })).join('')}</div>` : '<p class="note">Everyone online already has a gang.</p>'}`;
+      ${sec('Invite players')}${free.length ? `<div class="ls">${free.map((p) => li({ lead: face({ name: p.name, color: '#6d5b86' }), t: p.name, end: btn('Invite', 'ginvite', p.id, 'sm'), cls: p.id === this.gfocus ? 'gf' : '' })).join('')}</div>` : '<p class="note">Everyone online already has a gang.</p>'}`;
   },
 
   // ============================================================ Zamazama: the shop, your cars, tracking

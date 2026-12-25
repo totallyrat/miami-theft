@@ -198,7 +198,7 @@ export class Admin {
       const s = eotrSave(); s.called = i >= 5; s.briefed = false;  // Tony Towah's invite comes back with Flamingo Down
       if (G.tonyStory) G.tonyStory.cleanupRun();
     }
-    if (i === 0) L.announced = false;                               // the contact's first call happens again
+    if (i === 0) { L.announced = false; (G.save.data.rang || (G.save.data.rang = {}))['line:' + L.key] = 0; }                               // the contact's first call happens again
     L.waitT = 0; L.armed = true; L._pin = null;
     G.save.dirty();
     const w = ch.where(), there = this.goNear(w);

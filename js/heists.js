@@ -1107,7 +1107,7 @@ export class Heists {
         }
         this.invites.set(from, { leader: from, name: m.name || 'A friend', plan: m.plan, wh: m.wh, ups: m.ups || null, t: Date.now() });
         const title = (JOBS[m.plan.kind] || 'A job') + (m.plan.kind === 'casino' || m.plan.kind === 'gov' || m.plan.kind === 'island' || m.plan.kind === 'bunker' ? (m.plan.approach === 'loud' ? ' (Loud)' : ' (Stealthy)') : '');
-        G.ui.toast(`📨 ${m.name || 'A friend'} invited you to ${title}. Open Jobs to join`, 5000);
+        G.ui.toast(`📨 ${m.name || 'A friend'} invited you to ${title}. Open Jobs to join`, 5000, 'missions');
         bus.emit('sound', 'ping');
         G.phone.updateBadge && G.phone.updateBadge();
         if (G.phone.open && G.phone.app === 'missions') G.phone.render();

@@ -259,7 +259,7 @@ export class PartTwo {
     const L = G.story.by.eqx, ch = L.current;
     if (!ch) return;
     const inside = G.player.interior && G.player.interior.hollow;
-    G.ui.toast(`🏛️ Equalix · Part Two: "${ch.title}" is ready. Talk to Jeffery in the war room.`, 4200);
+    G.ui.toast(`🏛️ Equalix · Part Two: "${ch.title}" is ready. Talk to Jeffery in the war room.`, 4200, 'missions');
     G.phone.message('jeffery', inside ? "Come up to the war room whenever you're ready. I've got something on the big screen you need to see."
       : "I've got our next move. Come back to the Hollow, or just call me and Gustavo will come and pick you up in the chopper.", hollowWhere());
   }

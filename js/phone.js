@@ -31,7 +31,7 @@ export class Phone {
     this.threads = {};
     this.zIntro = 0;
     for (const id in CONTACTS) this.ensureThread(id, CONTACTS[id].name, CONTACTS[id].avatar, CONTACTS[id].color);
-    this.screen.addEventListener('click', (e) => this.onClick(e));
+    this.screen.addEventListener('click', (e) => { this._tapping = true; try { this.onClick(e); } finally { this._tapping = false; } }); // (what a tap has to say shows on the phone)
     // the secret knock for the admin cheats: tap the dynamic island ten times. Counted on press (not click), so the
     // phone re-rendering mid-tap can't eat it; one listener per input type, de-duplicated if both fire for a tap.
     const knock = (e) => {
@@ -86,10 +86,18 @@ export class Phone {
     this.open = want;
     this.root.classList.toggle('open', this.open);
     G.uiOpen = this.open || (G.minimap && G.minimap.isOpen);
-    if (this.open) { G.input.unlock(); if (this.app === 'zama') this.zIntro = 1; this.endNav(); this.render(); this.wake(); bus.emit('sound', 'ui'); }
+    document.body.classList.toggle('phone-open', this.open);
+    if (this.open) { G.input.unlock(); G.ui.notes.take(); if (this.app === 'zama') this.zIntro = 1; this.endNav(); this.render(); this.wake(); bus.emit('sound', 'ui'); }
     else { G.input.blockKeys = false; document.body.classList.remove('vcall'); }
     if (G.player) G.player.char.phoneOut = this.open;
     G.ui.buildInv();
+  }
+  // straight to a page (the interactions menu), with the part it's about in view
+  openAt(app, sel) {
+    G.ui.notes.hideCard(G.ui.notes.card); this.ret = null; this.app = app;
+    if (this.open) this.render(); else this.toggle(true);
+    const el = sel && this.screen.querySelector(sel);
+    if (el) setTimeout(() => { el.scrollIntoView({ block: 'center' }); if (el.tagName === 'INPUT') el.focus({ preventScroll: true }); }, 420);
   }
   go(app, extra, how) {
     if (app === 'map' || app === 'mp') { this.app = 'home'; this.toggle(false); G.minimap.openFull(app === 'mp' ? 'online' : 'map'); return; } // both live in the map menu
@@ -198,13 +206,13 @@ export class Phone {
     this._badges = now;
   }
   // a notification drops in from the top while you're in another app; tap it to open the chat
-  banner(th, preview) {
+  banner({ th, app, title, text: preview, pic }) {
     const frame = this.root.querySelector('.frame');
     const old = frame.querySelector('.pban'); if (old) old.remove();
     const b = document.createElement('button');
     b.className = 'pban';
-    b.innerHTML = `${face(th)}<span class="pb-t"><b>${escapeHtml(th.name)}</b><small>${escapeHtml(preview.length > 110 ? preview.slice(0, 110) + '…' : preview)}</small></span><em>now</em>`;
-    b.addEventListener('click', () => { b.remove(); this.ret = null; this.go('thread', th.id); });
+    b.innerHTML = `${pic}<span class="pb-t"><b>${escapeHtml(title)}</b><small>${escapeHtml(preview.length > 110 ? preview.slice(0, 110) + '…' : preview)}</small></span><em>now</em>`;
+    b.addEventListener('click', () => { b.remove(); this.ret = null; if (th) this.go('thread', th.id); else if (app && app !== this.app && app !== 'mp') this.go(app); });
     b.addEventListener('touchstart', (e) => e.stopPropagation(), { passive: true });
     frame.appendChild(b);
     if (b.animate && !REDUCED) b.animate([{ transform: 'translateY(-140%) scale(0.92)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 460, easing: 'cubic-bezier(0.2, 1.25, 0.35, 1)' });
@@ -231,7 +239,7 @@ export class Phone {
     const list = this.known();
     if (list.includes(id)) return;
     list.push(id); G.save.dirty();
-    G.ui.toast(`📇 ${C.name} added to your contacts`, 2600);
+    G.ui.toast(`📇 ${C.name} added to your contacts`, 2600, 'phone');
     if (this.open && (this.app === 'phone' || this.app === 'home')) this.render();
   }
   // who you've obviously met already, judging by how far you've got
@@ -268,15 +276,15 @@ export class Phone {
     th.last = Date.now();
     this.notify(th, text, 1);
   }
-  // something new landed in a thread (already added): unread dot, toast, the phone buzzes
+  buzz() { this.root.classList.add('ring'); clearTimeout(this._buzzT); this._buzzT = setTimeout(() => this.root.classList.remove('ring'), 900); }
+  rootApp() { return rootApp(this.app) === 'home' ? 'settings' : rootApp(this.app); }
+  // something new landed in a thread (already added): unread dot, notification, the phone buzzes
   notify(th, preview, n = 1) {
     const viewing = this.open && this.app === 'thread' && this.thread === th.id;
     if (!viewing) {
       th.unread += n;
-      if (this.open && this.app !== 'facetime') this.banner(th, preview);
-      else G.ui.toast(`📱 ${th.avatar} ${th.name}: ${preview.length > 70 ? preview.slice(0, 70) + '…' : preview}`, 4200);
+      if (!(this.open && this.app === 'facetime')) G.ui.notes.push({ th, text: preview, ms: 5200 });
       bus.emit('sound', 'ping');
-      this.root.classList.add('ring'); setTimeout(() => this.root.classList.remove('ring'), 900);
     }
     this.updateBadge();
     this.refresh();

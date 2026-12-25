@@ -8,6 +8,7 @@ import { RoomCore, PROTOCOL } from './roomcore.js';
 import { Relay, BROKERS } from './relay.js';
 import { safeName } from './names.js';
 import { placePassenger } from './crew.js';
+import { EMOTE_IDS } from './social.js';
 import { Character, ALL_PEOPLE } from './characters.js';
 import { Vehicle, VEH, seatsShow } from './vehicles.js';
 import { angDiff } from './game.js';
@@ -70,7 +71,7 @@ export class Net {
   }
   async host(opts = {}) {
     this.isHost = true; this.pub = !!opts.pub; this.banned = new Set(); this.pubT = 0;
-    const room = this.room = new RoomCore((id, msg) => this.roomSend(id, msg), (m) => G.ui.toast('🌐 ' + m));
+    const room = this.room = new RoomCore((id, msg) => this.roomSend(id, msg), (m) => G.ui.toast('🌐 ' + m, 0, 'mp'));
     const { relay } = await this.openRelay();
     const code = this.code = makeCode();
     this.relay = relay;
@@ -212,7 +213,7 @@ export class Net {
     if (this.relay) { this.relay.onclose = null; try { this.relay.close(); } catch (e) { } }
     this.relay = null; this.myRelayId = null; this.seen = null; this.sendRaw = null;
     this.ws = null; this.room = null; this.isHost = false; this.code = null;
-    if (reason && was) { G.ui.toast('🌐 ' + reason); G.ui.bigText('DISCONNECTED', '#4da3ff', reason); }
+    if (reason && was) { G.ui.toast('🌐 ' + reason, 0, 'mp'); G.ui.bigText('DISCONNECTED', '#4da3ff', reason); }
     bus.emit('netChanged');
     G.ui.buildInv();
   }
@@ -226,14 +227,14 @@ export class Net {
         for (const p of m.players) this.addRemote(p);
         if (G.groups) for (const p of m.players) G.groups.hello(p.id, true); // who's who (for group chats + Race groups)
         if (m.dj && G.homes) G.homes.setDJ(m.dj, false);
-        G.ui.toast(`🌐 Connected! Your garage is #${m.garage + 1}`);
+        G.ui.toast(`🌐 Connected! Your garage is #${m.garage + 1}`, 0, 'mp');
         bus.emit('netChanged');
         break;
       case 'kicked': this.leave('The host removed you from the server'); break;
       case 'act': case 'coop': if (G.coop) G.coop.onNet(m); break;
-      case 'full': G.ui.toast('🌐 That game is full (10/10)'); this.leave(); break;
-      case 'join': this.addRemote(m.p); G.ui.toast(`🌐 ${m.p.name} joined`); bus.emit('netChanged'); break;
-      case 'leave': { const r = this.remotes.get(m.id); if (r) G.ui.toast(`🌐 ${r.name} left`); if (G.groups) G.groups.onLeave(m.id); this.removeRemote(m.id); bus.emit('netChanged'); break; }
+      case 'full': G.ui.toast('🌐 That game is full (10/10)', 0, 'mp'); this.leave(); break;
+      case 'join': this.addRemote(m.p); G.ui.toast(`🌐 ${m.p.name} joined`, 0, 'mp'); bus.emit('netChanged'); break;
+      case 'leave': { const r = this.remotes.get(m.id); if (r) G.ui.toast(`🌐 ${r.name} left`, 0, 'mp'); if (G.groups) G.groups.onLeave(m.id); this.removeRemote(m.id); bus.emit('netChanged'); break; }
       case 'whoami': case 'grp': if (G.groups) G.groups.onNet(m); break;
       case 'st': this.onState(m); break;
       case 'look': { const r = this.remotes.get(m.id); if (r && m.look) { const L = r.look = m.look; r.char.setModel(L.model || 'male'); r.char.paint = L.shirt; r.char.paint2 = L.pants; r.char.skin = L.skin; r.char.hat = L.hat || null; } break; }
@@ -242,6 +243,7 @@ export class Net {
       case 'heist': if (G.heists) G.heists.onNet(m); break;
       case 'air': if (G.airRaces) G.airRaces.onNet(m); break;
       case 'qbpay': if (G.qb) G.qb.onNet(m); break;
+      case 'emote': if (G.social) G.social.onNet(m); break;
       case 'blift': if (G.bases) G.bases.onNet(m); break;
       case 'dj':
         if (!G.homes) break;
@@ -269,6 +271,7 @@ export class Net {
         break;
       }
       case 'chat': {
+        if ((m.from && G.social && G.social.muted(m.from)) || (G.cg && G.cg.noChat)) break; // (muted, or chat is off)
         const th = m.to === 'all' ? 'all' : m.to === 'gang' ? 'gang' : m.to;
         if (th === 'all') G.phone.ensureThread('all', 'Everyone (server)', '🌐', '#1e6bff');
         if (th === 'gang') { const g = this.myGang(); G.phone.ensureThread('gang', 'Gang chat', '🦈', g ? g.color : '#8f5cff'); }
@@ -335,6 +338,9 @@ export class Net {
     const r = this.remotes.get(m.id);
     if (!r) return;
     if (m.w && G.weather && m.id < this.myId && Array.isArray(m.w)) G.weather.follow(m.w);
+    // a high five and the like: which one, and how far into it (social.js plays it)
+    const ek = Array.isArray(m.e) ? EMOTE_IDS[m.e[0]] : null, et = ek ? +m.e[1] || 0 : 0;
+    if (!ek) r.emote = null; else if (!r.emote || r.emote.k !== ek || Math.abs(r.emote.t - et) > 0.35) r.emote = { k: ek, t: et };
     m.rt = performance.now() / 1000;
     r.buf.push(m);
     if (r.buf.length > 20) r.buf.shift();
@@ -384,6 +390,7 @@ export class Net {
       if (ps.diveP !== undefined && ps.diveP !== null) msg.u = [f(ps.diveP), f(ps.kick || 0), f(ps.jab || 0)]; // under water
       if (G.sea.fish && !dk) msg.f = 1; if (ps.activity === 'leap') msg.j = [f(ps.leap || 0), f(ps.leapA || 0), f(ps.leapIn || 0)]; // fishing off a pier; going in head first
       if (ps.sneak > 0.5) msg.q = 1; // crouched
+      const em = G.social && G.social.field(); if (em) msg.e = em;
       if (own) msg.c = (([v]) => [TYPES.indexOf(v.type), v.paint.getHex(), f(v.x), f(v.y), f(v.z), f(v.yaw), f(v.wheelie), f(v.roll), f(v.pitch), v.siren ? 1 : 0, f(v.speed), v.destroyed ? 1 : 0, f(v.turret || 0)])([own]);
       if (G.weather && this.ownsClock() && !((this.clockN = (this.clockN || 0) + 1) % 20)) msg.w = G.weather.clock();
       this.send(msg);
@@ -471,9 +478,9 @@ export class Net {
     if (this.ultraClient && !wasClient) {
       // the host runs traffic + cops now: drop ours
       G.npc.clearWorld();
-      G.ui.toast('⚡ Ultra host: traffic and police are shared with everyone');
+      G.ui.toast('⚡ Ultra host: traffic and police are shared with everyone', 0, 'mp');
     }
-    if (!this.ultraClient && wasClient) { this.clearProxies(); if (this.connected) G.ui.toast('🌐 World sync off — local traffic again'); }
+    if (!this.ultraClient && wasClient) { this.clearProxies(); if (this.connected) G.ui.toast('🌐 World sync off — local traffic again', 0, 'mp'); }
   }
   clearProxies() {
     for (const v of this.vprox.values()) G.vehicles.remove(v);

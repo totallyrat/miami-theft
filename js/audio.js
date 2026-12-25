@@ -123,6 +123,14 @@ export class Audio {
       case 'cannon': this.noiseBurst(t, 0.7, 300, 0.4, 1.0 * vol, 'lowpass'); this.tone(t, 'sine', 90, 30, 0.5, 0.6 * vol); break;
       case 'explosion': this.noiseBurst(t, 1.3, 260, 0.3, 1.0 * vol, 'lowpass'); this.tone(t, 'sine', 70, 25, 0.9, 0.7 * vol); break;
       case 'punch': this.noiseBurst(t, 0.06, 500, 1, 0.4 * vol, 'lowpass'); break;
+      case 'whoosh': { const f = this.noiseBurst(t, 1.1, 300, 0.7, 0.55 * vol); f.frequency.setValueAtTime(240, t); f.frequency.exponentialRampToValueAtTime(2600, t + 0.42); f.frequency.exponentialRampToValueAtTime(320, t + 1.1); this.tone(t, 'sine', 70, 190, 0.7, 0.2); break; } // the race camera taking off
+      case 'cut': this.noiseBurst(t, 0.13, 2400, 0.7, 0.22 * vol); break;
+      case 'racebeep': this.tone(t, 'square', 523, 523, 0.16, 0.16); this.tone(t, 'sine', 1046, 1046, 0.22, 0.16); break;
+      case 'racego': this.tone(t, 'square', 1046, 1046, 0.5, 0.18); this.tone(t, 'sawtooth', 1568, 1568, 0.45, 0.06); this.noiseBurst(t, 0.5, 900, 0.5, 0.25); break;
+      case 'gate': this.tone(t, 'triangle', 988, 988, 0.08, 0.2); this.tone(t + 0.07, 'triangle', 1480, 1480, 0.14, 0.18); break;
+      case 'posup': this.tone(t, 'triangle', 660, 990, 0.12, 0.22); break;
+      case 'posdown': this.tone(t, 'triangle', 520, 330, 0.16, 0.2); break;
+      case 'clap': this.noiseBurst(t, 0.045, 1900, 0.9, 0.75 * vol); this.noiseBurst(t + 0.008, 0.09, 900, 0.7, 0.4 * vol); break; // two palms
       case 'grab': this.noiseBurst(t, 0.16, 900, 0.8, 0.3 * vol, 'lowpass'); this.noiseBurst(t + 0.12, 0.3, 420, 1.2, 0.16 * vol, 'lowpass'); break;
       case 'snap': this.noiseBurst(t, 0.03, 2600, 1.4, 0.5 * vol); this.noiseBurst(t + 0.025, 0.05, 1200, 1, 0.4 * vol); break;
       case 'thud': this.noiseBurst(t, 0.14, 180, 0.8, 0.5 * vol, 'lowpass'); break;

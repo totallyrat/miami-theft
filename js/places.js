@@ -349,7 +349,7 @@ export class Places {
     if (!G.save.spend(500)) { G.ui.toast("You can't afford a respray ($500)"); return; }
     const cols = v.def.cols.length > 1 ? v.def.cols : [0xd62828, 0x3a86ff, 0x06d6a0, 0xffd23f, 0xff006e, 0x111111, 0xffffff];
     v.paint.setHex(pick(cols.filter((c) => c !== v.paint.getHex())) || cols[0]);
-    v.health = v.maxHealth; v.fireT = 0; v.known = null;
+    v.mend(); v.known = null;
     if (v.ownedRec) { v.ownedRec.paint = v.paint.getHex(); G.save.dirty(); }
     if (G.police.stars) { G.police.clear(); G.ui.toast('🎨 New paint, new you. The cops lost you.'); }
     else G.ui.toast('🎨 Fresh paint + repaired');

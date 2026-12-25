@@ -6,12 +6,13 @@
 // against the AI, or online host one for your friends (everyone with a hangar gets the invite; whoever joins lines up on
 // the grid with you, no AI, and everyone's rings, finishes and crashes are shared).
 import * as THREE from './three.js';
-import { G, bus, clamp, dist, rand, pick, fmtMoney, escapeHtml } from './game.js';
+import { G, bus, clamp, dist, angDiff, rand, pick, fmtMoney, escapeHtml } from './game.js';
 import { GeoBuilder } from './models.js';
 import { Character, randomPedLook } from './characters.js';
 import { AIRPORT as A } from './map.js';
 import { autopilot, guide } from './flight.js';
 import { boardPos } from './airport.js';
+import { T, INTRO, THEME } from './raceshow.js';
 
 const RW = A.runways[0];                 // 09/27, take-off towards the east
 const RING_R = 15;                       // ring radius (a stunt plane spans 8 m)
@@ -147,8 +148,7 @@ export class AirRaces {
     this.scene = scene;
     this.state = 'idle';
     this.race = null;
-    this.hud = document.createElement('div'); this.hud.id = 'airhud'; this.hud.style.display = 'none';
-    document.getElementById('hud').appendChild(this.hud);
+    this.show = G.raceShow; // the camera, the countdown and the racing HUD (raceshow.js)
     this.tag = document.createElement('div'); this.tag.className = 'ringtag'; this.tag.style.display = 'none';
     (document.getElementById('tags') || document.getElementById('hud')).appendChild(this.tag);
     // ring look: one torus + a faint disc, shared materials per state
@@ -189,13 +189,13 @@ export class AirRaces {
     bus.emit('sound', 'ui');
   }
   why() { const w = this.whyNot(); if (w) G.ui.toast('✈️ ' + w); return w; }
-  cancelHost() { const L = this.lobby; if (!L) return; this.lobby = null; this.send({ ev: 'off', rid: L.rid }); G.ui.toast('✈️ Race called off'); }
+  cancelHost() { const L = this.lobby; if (!L) return; this.lobby = null; this.send({ ev: 'off', rid: L.rid }); G.ui.toast('✈️ Race called off', 0, 'race'); }
   joinOnline(rid) {
     const inv = this.invites.get(rid);
     if (!inv || this.lobby || this.joined || this.why()) return;
     this.joined = rid;
     this.send({ ev: 'join', rid, name: this.myName() });
-    G.ui.toast(`✈️ You're on ${inv.hostName}'s race. Wait for the start`, 3000);
+    G.ui.toast(`✈️ You're on ${inv.hostName}'s race. Wait for the start`, 3000, 'race');
   }
   leaveOnline() { const rid = this.joined; if (!rid) return; this.joined = null; this.send({ ev: 'unjoin', rid }); }
   hostGo() {
@@ -215,15 +215,15 @@ export class AirRaces {
       case 'host': {
         if (!def || !this.hasHangar()) return;
         this.invites.set(m.rid, { rid: m.rid, host: from, hostName: String(m.name || 'A pilot').slice(0, 20), def, lined: [[from, m.name]], t: clamp(+m.left || LOBBY_T, 5, LOBBY_T) });
-        G.ui.toast(`✈️ ${m.name || 'A pilot'} is hosting a Plane Race: ${def.name}. Join in the Race app`, 5000);
+        G.ui.toast(`✈️ ${m.name || 'A pilot'} is hosting a Plane Race: ${def.name}. Join in the Race app`, 5000, 'race');
         this.say(`${m.name || 'A pilot'} is hosting ${def.name}. Race app → Plane Races to join.`);
         bus.emit('sound', 'ping');
         break;
       }
-      case 'join': if (L && L.rid === m.rid && !L.lined.some((r) => r[0] === from) && L.lined.length < 10) { L.lined.push([from, String(m.name || 'Pilot').slice(0, 20)]); this.send({ ev: 'lined', rid: L.rid, lined: L.lined, left: Math.round(L.t) }); G.ui.toast(`✈️ ${m.name || 'A pilot'} is on your race`); bus.emit('sound', 'ui'); } break;
+      case 'join': if (L && L.rid === m.rid && !L.lined.some((r) => r[0] === from) && L.lined.length < 10) { L.lined.push([from, String(m.name || 'Pilot').slice(0, 20)]); this.send({ ev: 'lined', rid: L.rid, lined: L.lined, left: Math.round(L.t) }); G.ui.toast(`✈️ ${m.name || 'A pilot'} is on your race`, 0, 'race'); bus.emit('sound', 'ui'); } break;
       case 'unjoin': if (L && L.rid === m.rid) { L.lined = L.lined.filter((r) => r[0] !== from); this.send({ ev: 'lined', rid: L.rid, lined: L.lined, left: Math.round(L.t) }); } break;
       case 'lined': { const inv = this.invites.get(m.rid); if (inv && inv.host === from && Array.isArray(m.lined)) { inv.lined = m.lined.slice(0, 10); inv.t = clamp(+m.left || inv.t, 1, LOBBY_T); } break; }
-      case 'off': { const inv = this.invites.get(m.rid); if (inv && inv.host === from) { this.invites.delete(m.rid); if (this.joined === m.rid) { this.joined = null; G.ui.toast(`✈️ ${inv.hostName} called off the race`); } } break; }
+      case 'off': { const inv = this.invites.get(m.rid); if (inv && inv.host === from) { this.invites.delete(m.rid); if (this.joined === m.rid) { this.joined = null; G.ui.toast(`✈️ ${inv.hostName} called off the race`, 0, 'race'); } } break; }
       case 'go': {
         const inv = this.invites.get(m.rid);
         this.invites.delete(m.rid);
@@ -323,8 +323,13 @@ export class AirRaces {
     course.rings.forEach((r, i) => { const m = R.ringMeshes[i].g; m.position.set(r.x, r.y, r.z); m.rotation.y = Math.atan2(r.nx, r.nz); });
     this.state = 'grid';
     G.minimap.clearRoute();
-    G.ui.bigText(def.name.toUpperCase(), '#4dd8ff', `${course.rings.length} rings · ${(course.len / 1000).toFixed(1)} km${R.humans.size ? ` · ${R.humans.size + 1} pilots online` : ''}`);
-    G.ui.toast(G.isTouch ? '✈️ Hold the gas on GO: it lifts off by itself' : '✈️ Hold W on GO: it lifts off by itself. Shift climbs, Space sinks', 6000);
+    // the same start as on the road: down from the sky, past every plane, and in behind yours
+    const cars = [], add = (i, o) => cars.push({ pos: i + 1, side: i % 2 ? 1 : -1, at: { x: slots[i][0], y: 0, z: RW.z + slots[i][1], yaw }, ...o });
+    if (online) online.racers.forEach(([id, name], i) => { if (slots[i]) add(i, { me: id === me, name: id === me ? this.myName() : String(name || 'Pilot'), v: id === me ? pv : () => { const h = R.humans.get(id); return h ? this.humanVeh(h) : null; } }); }); else add(mine, { me: true, name: this.myName(), v: pv });
+    for (const p of R.pilots) add(slots.findIndex((q) => dist(q[0], RW.z + q[1], p.v.x, p.v.z) < 1), { name: p.name, v: p.v });
+    cars.sort((a, b) => a.pos - b.pos); R.total = INTRO + T.hold;
+    this.show.begin({ air: true, cars, yaw, x: x0, z: RW.z, depth: 30, col: THEME.air, name: def.name, sub: ['Plane race', `${course.rings.length} rings`, `${(course.len / 1000).toFixed(1)} km`] });
+    G.ui.toast(G.isTouch ? '✈️ Hold the gas on GO: it lifts off by itself' : '✈️ Hold W on GO: it lifts off by itself. Shift climbs, Space sinks', 15000);
   }
 
   // ring crossing: the segment p0→p1 goes through the ring's plane within r of its centre
@@ -352,10 +357,9 @@ export class AirRaces {
     if (!R) return;
     R.t += dt;
     if (this.state === 'grid') {
-      const left = 4.5 - R.t, n = Math.ceil(left);
-      if (n !== R.count && n <= 3 && n >= 1) { R.count = n; G.ui.bigText(String(n), '#ffd23f'); bus.emit('sound', 'ping'); }
+      const left = R.total - R.t; this.show.tick(left);
       if (left <= 0) {
-        this.state = 'racing'; R.t = 0; G.ui.bigText('GO!', '#3dff8b'); bus.emit('sound', 'cash');
+        this.state = 'racing'; R.t = 0; this.show.go();
         R.player.v.frozen = false;
         for (const p of R.pilots) p.v.frozen = false;
       }
@@ -376,7 +380,7 @@ export class AirRaces {
       if (R.rid) this.send({ ev: 'k', rid: R.rid, k: me.k });
       bus.emit('sound', me.k >= R.course.rings.length ? 'cash' : 'ui');
       if (me.k >= R.course.rings.length) { me.done = true; this.finish(me, me.time); }
-      else if (me.k === R.course.rings.length - 1) G.ui.bigText('FINAL RING', '#3dff8b');
+      else { this.show.flash('cp'); if (me.k === R.course.rings.length - 1) this.show.call('FINAL RING', '', 'hot'); }
     } else if (ring && this.crossed(ring, me.px, me.py, me.pz, v.x, v.y, v.z, RING_R * 4)) { G.ui.toast('❌ Missed the ring: turn around and fly through it'); bus.emit('sound', 'click'); }
     me.px = v.x; me.py = v.y; me.pz = v.z;
   }
@@ -404,15 +408,17 @@ export class AirRaces {
   }
   updateHud() {
     const R = this.race, me = R.player, v = me.v, cam = G.camera;
-    if (this.state === 'done' || me.done || !v) { this.hud.style.display = this.state === 'done' ? 'none' : this.hud.style.display; this.tag.style.display = 'none'; return; }
+    if (this.state === 'done' || me.done || !v || (this.state === 'grid' && this.show.phase !== 'settle')) { this.tag.style.display = 'none'; return; }
     const ring = R.course.rings[me.k];
     const st = this.standings(), pos = st.indexOf(me) + 1;
     const d = ring ? Math.round(Math.hypot(v.x - ring.x, v.y - ring.y, v.z - ring.z)) : 0;
     const dy = ring ? Math.round(ring.y - v.y) : 0;
-    this.hud.style.display = 'flex';
-    this.hud.innerHTML = `<div class="rh-pos"><b>${pos}</b><small>/${st.length}</small></div>
-      <div class="rh-info"><span>RING <b>${Math.min(me.k + 1, R.course.rings.length)}/${R.course.rings.length}</b></span><span>⏱ <b>${fmtTime(this.state === 'racing' ? me.time : 0)}</b></span><span>Next <b>${d} m</b> ${Math.abs(dy) > 8 ? `<b class="${dy > 0 ? 'up' : 'dn'}">${dy > 0 ? '▲' : '▼'} ${Math.abs(dy)} m</b>` : ''}</span></div>
-      ${v.y < 15 && v.vel && v.vel.y < -4 && !v.grounded ? '<div class="rh-warn">⚠ PULL UP</div>' : ''}`;
+    if ((this.hudT = (this.hudT || 0) - (G.dt || 0)) <= 0) {
+      this.hudT = 0.08; const n = R.course.rings.length, id = (a) => (a.isPlayer ? 'me' : a.id || a.name), of = (a) => (a.done ? n : this.progressOf(a.k, a.v));
+      const a = ring ? angDiff(Math.atan2(ring.x - v.x, ring.z - v.z), v.yaw) : 0, side = Math.abs(a) > 0.45, kind = me.k === n - 1 && !side ? 'fin' : side ? (Math.abs(a) > 1.2 ? 'turn' : 'bend') : Math.abs(dy) > 22 ? (dy > 0 ? 'up' : 'dn') : 'go';
+      this.show.draw({ pos, n: st.length, lap: [Math.min(me.k + 1, n), n, 'RING'], time: this.state === 'racing' ? me.time : 0, turn: ring ? { kind, flip: side && a > 0, d: Math.round(d / 10) * 10, k: clamp(1 - d / 500, 0, 1) } : null, warn: v.y < 15 && v.vel && v.vel.y < -4 && !v.grounded ? 'Pull up' : me.away ? 'Get back in' : '',
+        tower: st.slice(0, 7).map((q, i) => ({ id: id(q), p: i + 1, name: q.isPlayer ? 'You' : q.name, gap: q.crashed ? 'Out' : `${Math.min(n, q.k)}/${n}`, me: q.isPlayer, out: q.crashed })), prog: st.filter((q) => !q.crashed).map((q) => ({ id: id(q), k: of(q) / n, me: q.isPlayer })) });
+    }
     // a marker on screen over the next ring (pinned to the screen edge when it's off-screen or behind you)
     if (!ring || !cam) { this.tag.style.display = 'none'; return; }
     const p = this.v3.set(ring.x, ring.y, ring.z).project(cam);
@@ -439,18 +445,19 @@ export class AirRaces {
     const R = this.race;
     if (!R || this.state === 'done') return;
     this.state = 'done'; R.doneT = 0;
-    this.hud.style.display = 'none'; this.tag.style.display = 'none';
+    this.tag.style.display = 'none';
     const st = this.standings(), pos = st.indexOf(R.player) + 1;
     const prize = how === 'finished' ? Math.round(R.def.prize * ([1, 0.5, 0.25][pos - 1] || 0)) : 0;
     if (R.rid) this.send({ ev: 'res', rid: R.rid, time: how === 'finished' ? R.player.time : null });
-    if (how === 'crash') G.ui.bigText('CRASHED', '#ff3b3b', 'Did not finish');
-    else if (how === 'dnf') G.ui.bigText('DNF', '#ff3b3b', 'You left your plane');
-    else G.ui.bigText(pos === 1 ? 'YOU WIN!' : `${pos}${['st', 'nd', 'rd'][pos - 1] || 'th'} PLACE`, pos === 1 ? '#3dff8b' : '#ffd23f', `${fmtTime(R.player.time)}${prize ? ' · ' + fmtMoney(prize) : ''}`);
+    const old = (G.save.data.airRecords || {})[R.def.id], ok = how === 'finished', tOf = (a) => { const r = R.results.find((x) => x.who === a); return r ? fmtTime(r.time) : a.crashed || (a.isPlayer && !ok) ? 'Out' : 'Flying'; };
+    this.show.finish({ dnf: !ok, win: ok && pos === 1 && st.length > 1, title: how === 'crash' ? 'Crashed' : !ok ? 'Did not finish' : pos === 1 ? 'You win!' : `${pos}${['st', 'nd', 'rd'][pos - 1] || 'th'} place`, sub: ok ? `${R.def.name} · ${fmtTime(R.player.time)}${old && R.player.time < old ? ' · your best yet' : ''}` : R.def.name,
+      rows: st.slice(0, 8).map((q, i) => ({ pos: i + 1, name: q.isPlayer ? 'You' : q.name, time: tOf(q), me: q.isPlayer })), foot: prize ? '+' + fmtMoney(prize) : '' });
+    bus.emit('sound', !ok ? 'failed' : pos === 1 ? 'passed' : 'racego');
     const d = G.save.data;
     if (prize) { G.save.addMoney(prize); bus.emit('sound', 'cash'); }
     if (how === 'finished') {
       d.airRecords = d.airRecords || {};
-      if (!d.airRecords[R.def.id] || R.player.time < d.airRecords[R.def.id]) { if (d.airRecords[R.def.id]) G.ui.toast('⏱ New personal best!'); d.airRecords[R.def.id] = R.player.time; }
+      if (!d.airRecords[R.def.id] || R.player.time < d.airRecords[R.def.id]) d.airRecords[R.def.id] = R.player.time;
     }
     d.stats.airRaces = (d.stats.airRaces || 0) + 1;
     if (pos === 1 && how === 'finished') d.stats.airWins = (d.stats.airWins || 0) + 1;
@@ -459,6 +466,7 @@ export class AirRaces {
     setTimeout(() => this.say(`${R.def.name} results: ${lines.join(' · ')}`), 1500);
   }
   cleanup() {
+    this.show.over();
     const R = this.race;
     if (!R) return;
     for (const m of R.ringMeshes) this.scene.remove(m.g);
@@ -472,7 +480,7 @@ export class AirRaces {
     const pv = R.player.v;
     if (pv) { pv.keep = false; pv.racer = false; pv.frozen = false; }
     this.race = null; this.state = 'idle';
-    this.hud.style.display = 'none'; this.tag.style.display = 'none';
+    this.tag.style.display = 'none';
   }
 
   // ---------------------------------------------- Tony: ask nicely and Hangar 4 is yours

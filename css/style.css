@@ -41,7 +41,7 @@ body.cutscene #letterbox i { height: 11vh; }
 #cutsub b { color: #ffd23f; }
 #cutskip { display: none; position: fixed; right: calc(16px + var(--sar)); bottom: calc(3vh + var(--sab)); z-index: 17; border: 1px solid rgba(255, 255, 255, 0.4); background: rgba(0, 0, 0, 0.4); color: #fff; padding: 8px 16px; border-radius: 0; font-weight: 700; }
 body.cutscene #cutskip { display: block; }
-body.cutscene #hud > *:not(#toasts):not(#bigtext):not(#tags), body.cutscene #touch { display: none !important; }
+body.cutscene #hud > *:not(#notes):not(#bigtext):not(#tags), body.cutscene #touch { display: none !important; }
 
 /* ---------------------------------------------------------------- UNDR: the DJ booth's YouTube player */
 #ytbox { position: fixed; left: calc(12px + var(--sal)); bottom: calc(170px + var(--sab)); z-index: 30; width: 210px; border-radius: 0; overflow: hidden; background: #0b0614; border: 1px solid rgba(41, 240, 255, 0.5); box-shadow: 0 0 24px rgba(255, 47, 160, 0.35); display: none; }
@@ -75,19 +75,10 @@ body.cutscene #hud > *:not(#toasts):not(#bigtext):not(#tags), body.cutscene #tou
 .tu-lv b { display: block; font-size: 12px; } .tu-lv small { font-size: 10px; opacity: 0.75; } .tu-lv em { color: #51cf66; font-style: normal; font-weight: 800; }
 .tu-lv.on { border-color: #ff9f1a; background: rgba(255, 159, 26, 0.15); }
 
-/* racing HUD */
-#racehud { position: absolute; top: 64px; left: 50%; transform: translateX(-50%); display: flex; gap: 10px; align-items: center; background: rgba(10, 10, 14, 0.72); border: 1px solid rgba(255, 210, 63, 0.4); border-radius: 0; padding: 6px 14px; color: #fff; font-family: inherit; pointer-events: none; z-index: 5; }
-#racehud .rh-pos b { font-size: 30px; font-weight: 900; color: #ffd23f; } #racehud .rh-pos small { font-size: 14px; opacity: 0.8; }
-#racehud .rh-info { display: flex; gap: 12px; font-size: 12px; opacity: 0.9; } #racehud .rh-info b { font-size: 14px; }
-#racehud .rh-warn { color: #ff6b6b; font-weight: 800; font-size: 12px; }
 #speedo .gear { font-style: normal; font-weight: 900; margin-left: 6px; color: #ffd23f; }
 #speedo .rpm { display: block; height: 4px; width: 100%; background: rgba(255, 255, 255, 0.15); border-radius: 0; margin-top: 3px; overflow: hidden; }
 #speedo .rpm i { display: block; height: 100%; background: #3dff8b; }
 
-#racehud .rh-join { font-size: 14px; font-weight: 700; } #racehud .rh-join b { color: #ffd23f; font-size: 16px; }
-#racehud .rh-join.bad { color: #ff8a8a; }
-#racehud .rh-bar { display: block; height: 5px; margin-top: 5px; background: rgba(255, 255, 255, 0.15); border-radius: 0; overflow: hidden; }
-#racehud .rh-bar i { display: block; height: 100%; background: #3dff8b; }
 
 #speedo .pl { display: block; font-size: 10px; opacity: 0.85; white-space: nowrap; }
 #speedo .stall { display: block; color: #ff3b3b; font-weight: 900; font-size: 12px; animation: blink 0.5s steps(2) infinite; }
@@ -96,11 +87,6 @@ body.cutscene #hud > *:not(#toasts):not(#bigtext):not(#tags), body.cutscene #tou
 #warnbig small { display: block; font-size: 16px; color: #fff; }
 
 /* ---------- Plane Races */
-#airhud { position: absolute; top: 64px; left: 50%; transform: translateX(-50%); display: flex; gap: 10px; align-items: center; background: rgba(10, 14, 22, 0.74); border: 1px solid rgba(77, 216, 255, 0.45); border-radius: 0; padding: 6px 14px; color: #fff; pointer-events: none; z-index: 5; white-space: nowrap; }
-#airhud .rh-pos b { font-size: 30px; font-weight: 900; color: #4dd8ff; } #airhud .rh-pos small { font-size: 14px; opacity: 0.8; }
-#airhud .rh-info { display: flex; gap: 12px; font-size: 12px; opacity: 0.92; } #airhud .rh-info b { font-size: 14px; }
-#airhud .up { color: #3dff8b; } #airhud .dn { color: #ff922b; }
-#airhud .rh-warn { color: #ff6b6b; font-weight: 900; font-size: 13px; animation: blink 0.5s steps(2) infinite; }
 .ringtag { position: absolute; left: 0; top: 0; padding: 3px 9px; border-radius: 0; background: rgba(255, 210, 63, 0.92); color: #111; font-weight: 800; font-size: 12px; pointer-events: none; white-space: nowrap; box-shadow: 0 0 12px rgba(255, 210, 63, 0.6); will-change: transform; }
 .ringtag.fin { background: rgba(61, 255, 139, 0.92); box-shadow: 0 0 12px rgba(61, 255, 139, 0.6); }
 .ringtag.edge { border: 2px solid #fff; }
