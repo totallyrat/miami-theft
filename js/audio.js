@@ -106,6 +106,18 @@ export class Audio {
     if (Math.abs(k - (this.rainK || 0)) > 0.02 || k === 0 && this.rainK) { this.rainK = k; this.rainG.gain.setTargetAtTime(k * 0.13, this.ctx.currentTime, 0.4); this.rainF.frequency.setTargetAtTime(700 + k * 1300, this.ctx.currentTime, 0.4); }
   }
 
+  // the air rushing past when you fall or hang under the parachute (moves.js, 0..1)
+  wind(k) {
+    if (!this.ready || this.ctx.state !== 'running') return;
+    if (!this.windG) {
+      if (k < 0.02) return;
+      const s = this.ctx.createBufferSource(), f = this.ctx.createBiquadFilter(), g = this.windG = this.ctx.createGain();
+      s.buffer = this.noise; s.loop = true; f.type = 'bandpass'; f.frequency.value = 400; f.Q.value = 0.6; g.gain.value = 0;
+      s.connect(f); f.connect(g); g.connect(this.sfx); s.start(); this.windF = f;
+    }
+    if (Math.abs(k - (this.windK || 0)) > 0.02 || k === 0 && this.windK) { this.windK = k; this.windG.gain.setTargetAtTime(Math.min(1, k) * 0.34, this.ctx.currentTime, 0.12); this.windF.frequency.setTargetAtTime(300 + k * 900, this.ctx.currentTime, 0.15); }
+  }
+
   play(name, x, z) {
     // iPad pauses the audio clock while a voice line plays: anything queued meanwhile would all fire in the same
     // instant when the line ends (one loud beep). Drop one-shots until the clock runs again.
@@ -160,6 +172,9 @@ export class Audio {
       case 'bubbles': for (let i = 0; i < 9; i++) { const f = 240 + Math.random() * 520; this.tone(t + i * 0.045 + Math.random() * 0.04, 'sine', f, f * 1.9, 0.05, 0.07 * vol); } break;
       case 'breath': this.noiseBurst(t, 0.9, 700, 0.8, 0.05 * vol, 'bandpass'); for (let i = 0; i < 7; i++) { const f = 180 + Math.random() * 300; this.tone(t + 0.9 + i * 0.09 + Math.random() * 0.05, 'sine', f, f * 1.7, 0.06, 0.035 * vol); } break;
       case 'crash': this.noiseBurst(t, 0.3, 400, 0.6, 0.7 * vol, 'lowpass'); this.noiseBurst(t, 0.15, 3000, 1, 0.3 * vol); break;
+      case 'hop': this.noiseBurst(t, 0.13, 520, 0.8, 0.34 * vol, 'lowpass'); this.noiseBurst(t + 0.03, 0.1, 1500, 0.7, 0.1 * vol); break;
+      case 'rattle': for (const [d, f] of [[0, 3100], [0.05, 4200], [0.11, 3600]]) this.noiseBurst(t + d, 0.07, f, 5, 0.16 * vol); this.noiseBurst(t, 0.12, 420, 0.8, 0.16 * vol, 'lowpass'); break;
+      case 'chute': { const f = this.noiseBurst(t, 0.9, 500, 0.6, 0.75); f.frequency.setValueAtTime(1500, t); f.frequency.exponentialRampToValueAtTime(260, t + 0.45); this.noiseBurst(t + 0.28, 0.35, 240, 0.7, 0.9, 'lowpass'); this.tone(t + 0.28, 'sine', 90, 45, 0.3, 0.45); break; }
       case 'drop': this.tone(t, 'sine', 300, 150, 0.2, 0.3); break;
       case 'scream': this.tone(t, 'sawtooth', 900, 1200, 0.4, 0.06 * vol); break;
       case 'glass': this.noiseBurst(t, 0.18, 4200, 0.7, 0.55 * vol, 'highpass'); this.noiseBurst(t + 0.02, 0.1, 900, 1, 0.3 * vol, 'lowpass');

@@ -73,7 +73,8 @@ export class Hub {
     return `<div class="hbw"><div class="hb-main"><h2>Public servers</h2>
         <div class="hb-list">${rows || `<div class="hb-empty${!B || (!B.ready && !B.failed) ? ' wait' : ''}">${ico('online')}<p>${empty}</p></div>`}</div></div>
       <div class="hb-sidebar">
-        <section class="hb-box hot"><h3>Start a server</h3><p>It runs on this device, for up to 10 players. Everyone keeps their own money, cars and garage.</p>
+        ${N.limbo ? `<section class="hb-box lost"><h3>Server ${N.limbo} has no host</h3><p>Take over and it goes on with you. Whoever is still around gets back in by itself.</p><button class="cta" data-h="takeover"${busy ? ' disabled' : ''}>${busy === 'take' ? 'Taking over' : 'Take over'}</button></section>` : ''}
+        <section class="hb-box hot"><h3>Start a server</h3><p>For up to 10 players. Everyone keeps their own money, cars and garage. When you leave, somebody else takes over as the host.</p>
           <div class="seg wide"><button data-h="pub" data-v="0" class="${pub ? '' : 'on'}">${ico('lock')} Code only</button><button data-h="pub" data-v="1" class="${pub ? 'on' : ''}">${ico('online')} Public</button></div>
           <small>${pub ? 'Anyone playing can see your name in the list and join.' : 'Only people you give the code to can join.'}</small>
           <button class="cta" data-h="host"${busy ? ' disabled' : ''}>${busy === 'host' ? 'Starting' : 'Start server'}</button></section>
@@ -92,12 +93,19 @@ export class Hub {
         <button data-h="show" data-v="${r.id}" title="Show on the map" aria-label="Show ${escapeHtml(r.name)} on the map">${ico('pin')}</button><button data-h="msg" data-v="${r.id}" title="Message" aria-label="Message ${escapeHtml(r.name)}">${ico('chat')}</button>${N.isHost ? (this.kickAsk === r.id ? `<button class="bad" data-h="kick" data-v="${r.id}">Remove</button>` : `<button data-h="kickask" data-v="${r.id}" title="Remove from the server" aria-label="Remove ${escapeHtml(r.name)} from the server">${ico('x')}</button>`) : ''}</div>`;
     return `<div class="hbw"><div class="hb-main"><h2>Open jobs</h2><div class="hb-list">${myRow}${jobs.map(jobRow).join('') || (myRow ? '' : `<div class="hb-empty slim"><p>Nobody has a job open. Start a mission or a heist and others can join you from here.</p></div>`)}</div>
         <h2>Players <small>${rem.length + 1} of 10</small></h2><div class="hb-list"><div class="hb-row mine"><i>${escapeHtml([...G.save.data.name][0] || '?').toUpperCase()}</i><span><b>${escapeHtml(G.save.data.name)}</b><small>You${N.isHost ? ', hosting this server' : ''}, garage ${N.garageIndex + 1}</small></span></div>${rem.map(row).join('')}</div></div>
-      <div class="hb-sidebar"><section class="hb-box hot"><h3>${N.isHost ? 'Your server' : 'This server'}</h3>
+      <div class="hb-sidebar"><section class="hb-box hot"><h3>${N.isHost ? 'Your server' : 'This server'}</h3>${N.seek ? '<p class="hb-seek">The host is gone. Looking for a new one</p>' : ''}
           ${N.code ? `<div class="hb-code" aria-label="Server code">${[...N.code].map((c) => `<b>${c}</b>`).join('')}</div><p>Friends join with this code, or with the link.</p><div class="hb-two"><button class="ghost" data-h="copy" data-v="code">${ico('copy')} Copy code</button><button class="ghost" data-h="copy" data-v="link">${ico('copy')} Copy link</button></div>` : `<p>${escapeHtml(N.serverUrl || '')}</p>`}
           ${N.isHost ? `<div class="seg wide"><button data-h="live" data-v="0" class="${N.pub ? '' : 'on'}">${ico('lock')} Code only</button><button data-h="live" data-v="1" class="${N.pub ? 'on' : ''}">${ico('online')} Public</button></div><small>${N.pub ? 'Anyone playing can find and join it.' : 'Only people with the code can join.'}</small>` : ''}</section>
         <section class="hb-box"><label class="tog2" data-h="openjobs"><span><b>Let others join my jobs</b><small>Missions and heist lobbies you start show up in the list. Helpers get half a mission's pay on top of yours.</small></span><i class="sw3${C.open ? ' on' : ''}"></i></label></section>
-        <button class="hb-leave" data-h="leave">${N.isHost ? 'Close the server' : 'Leave the server'}</button></div></div>`;
+        <button class="hb-leave" data-h="leave">Leave the server</button>${this.after()}</div></div>`;
   }
+  // what happens to the server when I go
+  after() {
+    const N = G.net; if (!N.isHost || !N.S) return ''; const id = N.S.heir, r = id && N.remotes.get(id);
+    return `<small class="hb-after">${r ? `${escapeHtml(r.name)} takes over as the host.` : N.remotes.size ? 'Nobody else here can take over by itself.' : 'You\'re the only one here, so it closes.'}</small>`;
+  }
+  // the button under "Server disconnected"
+  startNew() { this.start('host', { mode: 'host', pub: !!G.save.data.settings.hostPublic }); }
   openLabel(a) { return !G.coop.open ? 'Yours. Others can\'t join it' : a.o ? 'Yours. Others can join it' : 'Yours. Others can join once you\'re outside'; }
 
   // ================================================================ Progress
@@ -165,6 +173,7 @@ export class Hub {
         if (navigator.clipboard) navigator.clipboard.writeText(text).then(() => say(true), () => say(false)); else say(false);
         break;
       }
+      case 'takeover': this.busy = 'take'; this.online(); N.takeOver().then((ok) => { this.busy = null; if (!ok) G.ui.toast('Still can\'t get through. Check your internet connection'); this._k = null; if (this.mm.isOpen && this.tab === 'online') this.online(); }); break;
       case 'leave': N.leave(); this._k = null; N.browse(); this.online(); break;
       case 'openjobs': G.coop.setOpen(!G.coop.open); this.online(); break;
       case 'quick': G.coop.join(v); break;

@@ -5,7 +5,7 @@ import { deckStep } from './decks.js';
 import { diveLegs } from './dive.js';
 import * as THREE from './three.js';
 import { hatGeo, hatOf, wearGeo, WEAR } from './hats.js';
-import { G, clamp, lerp, angWrap, smooth } from './game.js';
+import { G, clamp, lerp, angWrap, smooth, bus } from './game.js';
 import { MODELS, GeoBuilder, F } from './models.js';
 import { MAT } from './render.js';
 
@@ -339,7 +339,7 @@ function writePose(b, c, row) {
   _q.setFromEuler(_e);
   _p.set(c.x + pose.rootX, c.y + pose.rootY, c.z + pose.rootZ);
   _m.compose(_p, _q, _s);
-  computeAngles(c, pose);
+  computeAngles(c, pose); if (pose.soft > 0) soften(pose); else pose.softA = null;
   const ik = pose.ik && pose.ik.f >= G.frame - 1 ? pose.ik : null; // hands and feet with somewhere to be (seating.js)
   if (ik) { POSE[0] = ik.stand ? POSE[0] + ik.lean : ik.lean; if (!ik.stand && !pose.aim) { POSE[1] = ik.twist; POSE[2] = ik.roll; } else if (ik.stand && ik.turn !== undefined) { POSE[1] += ik.turn; POSE[2] += ik.side; } }
   for (let i = 0; i < b.parents.length; i++) {
@@ -409,6 +409,16 @@ function sitAngles(P) {
   if (P.slump) { set(0, 0.62, 0.15, 0.3); set(1, 0.05, 0, 0.2); set(3, 0.1, 0, -0.15); set(2, -0.1, 0, 0); set(4, -0.1, 0, 0); } // dead in the seat
   // swinging a leg over the bike while mounting
   if (bike && P.mount > 0 && P.mount < 1) { const k = Math.sin(P.mount * Math.PI); SITP[7 * 3] -= k * 0.6; SITP[7 * 3 + 2] -= k * 0.9; SITP[8 * 3] -= k * 0.8; }
+}
+
+// vaulting, climbing, falling: every pose flows into the next one (P.soft: how quickly)
+function soften(P) {
+  let A = P.softA; if (!A) { A = P.softA = new Float32Array(32); A.set(P.lastA || POSE); A[31] = -1; if (!P.lastA) { A[27] = P.rootPitch; A[28] = P.rootRoll; A[29] = P.rootY; } P.softX = P.rootX; P.softZ = P.rootZ; }
+  if (A[31] !== G.frame % 65536) {
+    A[31] = G.frame % 65536; const k = 1 - Math.exp(-P.soft * Math.min(0.05, G.dt || 0.016)); for (let i = 0; i < 27; i++) A[i] += (POSE[i] - A[i]) * k;
+    A[27] += (P.rootPitch - A[27]) * k; A[28] += (P.rootRoll - A[28]) * k; A[29] += (P.rootY - A[29]) * k; P.softX += (P.rootX - P.softX) * k; P.softZ += (P.rootZ - P.softZ) * k;
+  }
+  for (let i = 0; i < 27; i++) POSE[i] = A[i]; P.rootPitch = A[27]; P.rootRoll = A[28]; P.rootY = A[29]; P.rootX = P.softX; P.rootZ = P.softZ;
 }
 
 function computeAngles(c, P) {
@@ -490,7 +500,11 @@ function computeAngles(c, P) {
       const st = s * 0.42 * w; mixA(5, -1.0 - st, 0, 0.1, sn); mixA(7, -1.0 + st, 0, -0.1, sn); mixA(6, 1.35 + Math.max(0, cph) * 0.45 * w, 0, 0, sn); mixA(8, 1.35 + Math.max(0, -cph) * 0.45 * w, 0, 0, sn);
       POSE[0] += (0.55 - POSE[0]) * sn; P.rootY = P.rootY * (1 - sn) - 0.29 * sn; if (!(P.aimT > 0.1)) { mixA(1, -0.75 + s * 0.12 * w, 0, 0.2, sn); mixA(2, -1.15, 0, 0, sn); if (!(P.holdT > 0.3)) { mixA(3, -0.75 - s * 0.12 * w, 0, -0.2, sn); mixA(4, -1.15, 0, 0, sn); } }
     }
-    if (P.activity) activityPose(P, set);
+    // off the ground: knees up, arms out. And coming down on it: knees soak it up
+    const air = P.airT || 0, sq = P.squat || 0;
+    if (air > 0.01 && !P.activity) { mixA(5, -0.95, 0, 0.1, air); mixA(6, 1.15, 0, 0, air); mixA(7, 0.1, 0, -0.1, air); mixA(8, 0.85, 0, 0, air); if (!(P.aimT > 0.1)) { mixA(1, -0.35, 0, 0.75, air); mixA(2, -0.55, 0, 0, air); if (!(hold > 0.3)) { mixA(3, 0.25, 0, -0.7, air); mixA(4, -0.6, 0, 0, air); } } POSE[0] += 0.12 * air; }
+    if (sq > 0.01 && !P.activity) { POSE[15] -= 0.95 * sq; POSE[18] += 1.5 * sq; POSE[21] -= 0.75 * sq; POSE[24] += 1.4 * sq; POSE[0] += 0.4 * sq; P.rootY -= 0.3 * sq; }
+    if (P.activity) activityPose(P, set, c.yaw);
   }
   if (sb > 0) {
     sitAngles(P);
@@ -499,7 +513,7 @@ function computeAngles(c, P) {
 }
 
 // dancing, workouts, sleeping, drinking, DJing (P.actT = seconds into it)
-function activityPose(P, set) {
+function activityPose(P, set, yaw = 0) {
   const t = P.actT !== undefined ? P.actT : P.idleT, s = Math.sin, c = Math.cos;
   switch (P.activity) {
     case 'dance': {
@@ -576,6 +590,39 @@ function activityPose(P, set) {
     case 'vault': { // hands on top, legs swinging over to the side
       const k = t; set(0, 0.5 - k * 0.3, 0, 0.12); set(1, -0.75 + k * 0.9, 0, 0.3); set(2, -0.2, 0, 0); set(3, -0.75 + k * 0.4, 0, -0.35); set(4, -0.3, 0, 0);
       set(5, -1.35 + k * 0.5, 0, 0.55 * (1 - k)); set(6, 1.1 - k * 0.5, 0, 0); set(7, -1.15 + k * 0.2, 0, 0.35 * (1 - k)); set(8, 1.35 - k * 0.7, 0, 0); P.rootRoll = -0.22 * Math.sin(k * Math.PI); P.rootY = -0.35 * (1 - k);
+      break;
+    }
+    // ---- moves.js. t: how far into it, 0 to 1
+    case 'over': { // a hand on the rail, legs swinging past on the other side of it
+      const a = s(Math.min(1, t) * Math.PI), q = t < 0.5 ? 1 : 1 - (t - 0.5) * 2; set(0, 0.15 + a * 0.55, 0.15 * a, 0.3 * a); set(1, -0.5 * a, 0, 0.35); set(2, -0.15, 0, 0); set(3, 0.35 * a - 0.7 * (1 - q), 0, -0.6 - a * 0.9); set(4, -0.8 + 0.4 * a, 0, 0);
+      set(5, -1.35 * a - 0.45 * (1 - q), 0, -0.45 * a); set(6, 1.5 * a * q + 0.25, 0, 0); set(7, -1.05 * a + 0.35 * (1 - q), 0, -0.95 * a); set(8, 0.55 * a + 0.2, 0, 0); P.rootRoll = -0.62 * a; P.rootPitch = 0.1 * a;
+      const h = 0.55 * a; P.rootX = -c(yaw) * h; P.rootZ = s(yaw) * h; P.rootY = 0.1 * a; // (it leans over the hand: hips stay on the line, feet go wide)
+      break;
+    }
+    case 'haul': { // hands on top, push up, a knee over, and on
+      const r = clamp(t / 0.3, 0, 1), p = clamp((t - 0.28) / 0.4, 0, 1), o = clamp((t - 0.66) / 0.34, 0, 1), up = r * (1 - p); set(0, 0.1 + p * 0.65 * (1 - o * 0.8), 0, 0); set(1, -2.6 * up - 0.7 * p * (1 - o), 0, 0.18); set(2, -0.4, 0, 0); set(3, -2.6 * up - 0.7 * p * (1 - o), 0, -0.18); set(4, -0.4, 0, 0);
+      const w = s(t * 15) * 0.35 * (1 - o); set(5, -0.75 * r + w - 0.9 * s(o * Math.PI), 0, 0.12); set(6, 1.05 * r - w + 0.8 * s(o * Math.PI) - 0.8 * o, 0, 0); set(7, -0.35 * r - w - 0.35 * s(o * Math.PI), 0, -0.12); set(8, 0.95 * r + w - 0.7 * o, 0, 0); P.rootPitch = 0.1 * p * (1 - o);
+      break;
+    }
+    case 'scale': { // up the wire (hands and feet find it by themselves), then a leg over the top
+      const o = clamp((t - 0.5) * 2, 0, 1), a = s(o * Math.PI); set(0, -0.05 + 0.75 * a, 0, 0.15 * a); set(1, -2.3 * (1 - o) - 0.6 * a, 0, 0.2); set(2, -0.7, 0, 0); set(3, -2.3 * (1 - o) - 0.6 * a, 0, -0.2); set(4, -0.7, 0, 0);
+      set(5, -0.9 - 0.7 * a + 0.7 * o, 0, 0.12 + 0.75 * a); set(6, 1.2 - 0.6 * o, 0, 0); set(7, -0.8 + 0.4 * o - 0.4 * a, 0, -0.12 + 0.2 * a); set(8, 1.2 - 0.5 * o, 0, 0); P.rootRoll = -0.3 * a; P.rootPitch = 0.1 * a;
+      break;
+    }
+    case 'sky': { // flat on the air, arms and legs out; going somewhere: arms back, head down
+      const g = P.mB || 0, q = 1 - g, n = s(P.idleT * 9) * 0.03, n2 = s(P.idleT * 11 + 1) * 0.03, p = 1.32 + g * 0.18; set(0, -0.12 * q, 0, 0); set(1, 0.12 + g * 0.3, 0, 1.45 * q + 0.42 * g + n); set(2, -0.12, 0, 1.25 * q); set(3, 0.12 + g * 0.3, 0, -1.45 * q - 0.42 * g + n2); set(4, -0.12, 0, -1.25 * q);
+      set(5, 0.18 * q + n2, 0, 0.38 * q + 0.1); set(6, 0.85 * q + 0.12, 0, 0); set(7, 0.18 * q + n, 0, -0.38 * q - 0.1); set(8, 0.85 * q + 0.12, 0, 0);
+      const h = 0.95 * s(p); P.rootPitch = p; P.rootX = -s(yaw) * h; P.rootZ = -c(yaw) * h; P.rootY = 0.95 - 0.95 * c(p); P.rootRoll = -(P.mA || 0) * 0.45;
+      break;
+    }
+    case 'canopy': { // hanging in the straps, a handle in each hand: pull one and it turns that way
+      const e = P.mA || 0, g = P.mB || 0, l = clamp(-e, 0, 1) + clamp(-g, 0, 1) * 0.9, r = clamp(e, 0, 1) + clamp(-g, 0, 1) * 0.9, w = s(P.idleT * 1.7) * 0.06; set(0, 0.04, 0, 0); set(1, -2.55 + l * 1.5, 0, 0.42); set(2, -0.55 + l * 0.2, 0, 0); set(3, -2.55 + r * 1.5, 0, -0.42); set(4, -0.55 + r * 0.2, 0, 0);
+      set(5, -0.32 + w - g * 0.15, 0, 0.07); set(6, 0.5, 0, 0); set(7, -0.22 - w - g * 0.15, 0, -0.07); set(8, 0.42, 0, 0); P.rootRoll = e * 0.3; P.rootPitch = 0.06 + clamp(g, 0, 1) * 0.16 - clamp(-g, 0, 1) * 0.2;
+      break;
+    }
+    case 'roll': { // over the shoulder and back on your feet
+      const k = clamp(t, 0, 1), a = k * Math.PI * 2, q = s(k * Math.PI), L = 0.95 + 0.17 * q; set(0, 1.0 * q, 0, 0); set(1, -1.3 * q, 0, 0.2); set(2, -1.3 * q, 0, 0); set(3, -1.3 * q, 0, -0.2); set(4, -1.3 * q, 0, 0); set(5, -1.75 * q, 0, 0.1); set(6, 2.05 * q, 0, 0); set(7, -1.6 * q, 0, -0.1); set(8, 1.95 * q, 0, 0);
+      P.rootPitch = a; P.rootX = -s(yaw) * L * s(a); P.rootZ = -c(yaw) * L * s(a); const z1 = clamp((k - 0.5) / 0.25, 0, 1), z2 = clamp((k - 0.78) / 0.22, 0, 1), H = 0.95 - 0.52 * (k < 0.5 ? q : 1) - 0.2 * z1 * z1 * (3 - 2 * z1) + 0.72 * z2 * z2 * (3 - 2 * z2); P.rootY = H - L * c(a); // (H: how high the hips are, lowest on your back)
       break;
     }
     case 'fish': { // both hands on a rod, a little give in the knees
@@ -693,9 +740,10 @@ export class Character {
     if (water && map.pools.length) { const pl = map.poolAt(nx, nz); if (pl) swimY = pl.y - 0.12; } // a garden pool
     // upper floors of apartment towers, gyms, rooftops (+ the rooftop pools)
     const fr = this.floorRef;
-    if (fr) { if (fr.swim) { water = true; swimY = fr.y; } else { gy = fr.y; water = false; } }
+    if (fr) { if (fr.swim) { water = true; swimY = fr.y; } else { gy = fr.y; water = false; if (fr.roof && this.y > gy + 0.4) gy = Math.max(gy, G.city.topAt(nx, nz, 0.15, this.y + 0.3)); } } // (on a roof you can stand on the lift house, the bar...)
     else if (this.y > gy + 0.5) { const roof = G.city.topAt(nx, nz, 0.15, this.y + 0.3); if (roof > gy) { gy = roof; water = false; } } // up on a roof (out of a helicopter)
-    if (water) { this.swimming = true; if (ny < swimY) { ny = swimY; this.vy = 0; } this.grounded = true; }
+    if (water && ny > swimY + 0.3 && !(fr && fr.swim)) { this.swimming = false; this.grounded = false; } // still in the air over it
+    else if (water) { if (!this.swimming && this.vy < -5 && this.isPlayer) bus.emit('sound', 'splash', nx, nz); this.swimming = true; if (ny < swimY) { ny = swimY; this.vy = 0; } this.grounded = true; }
     else {
       this.swimming = false;
       if (ny <= gy) { ny = gy; this.vy = 0; this.grounded = true; }

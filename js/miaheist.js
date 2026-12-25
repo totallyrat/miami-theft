@@ -8,6 +8,7 @@
 // own plane and runs their own copy, and the crew keeps each other in step (cards, guards down, alarm, vault, money).
 import * as THREE from './three.js';
 import { G, bus, dist, rand, pick, angDiff, fmtMoney } from './game.js';
+import { crewLead } from './crewkeep.js';
 import { GeoBuilder, F } from './models.js';
 import { MAT } from './render.js';
 import { Character } from './characters.js';
@@ -62,7 +63,7 @@ export class MiaHeist {
   constructor(scene) {
     this.scene = scene; this.run = null; this.parts = []; this.t = 0; this.where = null;
     bus.on('gunshot', (s) => { const r = this.run; if (r && r.lvl && !r.alarm && s === G.player.char && !['fist', 'knife', 'bat'].includes(G.player.equipped || 'fist')) this.alarm('Gunshots'); });
-    bus.on('missionFailed', (def, why) => { const r = this.run; if (!r || def !== r.def) return; if (r.outOfLives) this.send('fail', { team: true }); else this.send(r.lead === this.me() && !/wasted/i.test(why || '') ? 'fail' : 'out', { why }); this.end(false); });
+    bus.on('missionFailed', (def, why) => { const r = this.run; if (!r || def !== r.def) return; if (r.outOfLives) this.send('fail', { team: true }); else this.send(crewLead(r) === this.me() && !/wasted/i.test(why || '') ? 'fail' : 'out', { why }); this.end(false); });
     bus.on('missionComplete', (def) => { const r = this.run; if (r && def === r.def) this.end(true); });
     G.player.reviveHooks.push(() => this.reviveHook());
   }
@@ -106,7 +107,7 @@ export class MiaHeist {
       case 'life': if (typeof m.lives === 'number' && m.lives < r.lives) { r.lives = Math.max(0, m.lives | 0); G.ui.toast(`${who} went down · ${r.lives} team ${r.lives === 1 ? 'life' : 'lives'} left`, 3500); } break;
       case 'done': G.ui.toast(`${who} got away from MIA`, 3500); break;
       case 'out': G.ui.toast(`${who} is out of the job`, 4000); r.mates = r.mates.filter((id) => id !== m.from); break;
-      case 'fail': if (!(m.from === r.lead || m.team)) break; if (G.missions.active && G.missions.active.def === r.def) G.missions.fail(m.team ? 'The crew is out of lives.' : `${who} called it off.`); else { r.cancel = true; if (G.cutscene.active) G.cutscene.skip(); this.end(false); } break;
+      case 'fail': if (!(m.from === crewLead(r) || m.team)) break; if (G.missions.active && G.missions.active.def === r.def) G.missions.fail(m.team ? 'The crew is out of lives.' : `${who} called it off.`); else { r.cancel = true; if (G.cutscene.active) G.cutscene.skip(); this.end(false); } break;
     }
   }
 

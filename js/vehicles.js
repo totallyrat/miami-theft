@@ -1453,6 +1453,7 @@ export class Vehicles {
     this.updateDoors(dt);
     if (G.net) G.net.renderVehicles(r);
     if (G.drones) G.drones.render(r);
+    if (G.moves) G.moves.render(r); // parachutes
     for (const d of this.debris) { _dm.compose(_dv.set(d.x, d.y, d.z), d.q, _one); r.pushRaw(d.key, () => d.geo, 16, _dm, d.color); }
     r.end();
   }

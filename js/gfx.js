@@ -44,8 +44,8 @@ export function bindGfx(root) {
     const x = crosses(n);
     el.classList.toggle('cross', x);
     if (x) {
-      const up = isUltra(k), host = G.net && G.net.connected && G.net.isHost;
-      warn.innerHTML = `<b>${up ? 'Ultra restarts the game' : 'Leaving Ultra restarts the game'}</b><span>It loads a different engine. You come back in the same spot${host ? ', but your server closes: you are hosting it' : G.net && G.net.connected ? ' and rejoin the server' : ''}.</span><div><button data-gfx="go">Restart in ${escapeHtml(QUALITY[k].name)}</button><button data-gfx="no" class="ghost">Keep ${escapeHtml(QUALITY[STOPS[live]].name)}</button></div>`;
+      const up = isUltra(k);
+      warn.innerHTML = `<b>${up ? 'Ultra restarts the game' : 'Leaving Ultra restarts the game'}</b><span>It loads a different engine. You come back in the same spot${G.net && G.net.connected ? ' and on the same server' : ''}.</span><div><button data-gfx="go">Restart in ${escapeHtml(QUALITY[k].name)}</button><button data-gfx="no" class="ghost">Keep ${escapeHtml(QUALITY[STOPS[live]].name)}</button></div>`;
       if (!told) { told = true; G.ui.toast(up ? 'Ultra levels restart the game' : 'Leaving Ultra restarts the game'); }
     } else told = false;
     warn.hidden = !x;
@@ -77,7 +77,7 @@ export function restartInto(key) {
     const id = v.ownedRec ? v.ownedRec.id : null;
     r.veh = { type: v.type, paint: v.paint.getHex(), x: v.x, z: v.z, yaw: v.yaw, id };
   }
-  if (G.net && G.net.connected && !G.net.isHost && G.net.code) r.join = G.net.code;
+  const N = G.net; if (N && N.connected && N.code) { if (!N.isHost || N.S.heir) r.join = N.code; else r.host = { pub: N.pub, code: N.code }; } // (the host hands the server over and comes back as a player; alone, it starts it again)
   G.save.write();
   try { sessionStorage.setItem(KEY, JSON.stringify(r)); } catch (e) { /* private mode: a plain restart */ }
   const L = document.getElementById('loading'), t = document.getElementById('loadtxt'), b = document.getElementById('loadbar');

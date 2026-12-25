@@ -198,6 +198,25 @@ export class UI {
   closeDialog() { this.el.dialog.classList.remove('open'); document.body.classList.remove('dlg-open'); this.el.dialog.innerHTML = ''; G.uiOpen = false; G.input.blockKeys = false; }
   get dialogOpen() { return this.el.dialog.classList.contains('open'); }
 
+  // the server is gone and nobody took over by itself (net.js). Two ways on: be the host yourself, or a new server
+  get lostOpen() { return this.dialogOpen && !!this.el.dialog.querySelector('.srvlost'); }
+  serverLost({ code, why, heist, url }) {
+    if (G.phone.open) G.phone.toggle(false);
+    this.dialog(`<h2>Server disconnected</h2><div class="srvlost"><p>${escapeHtml(why)}${heist ? ' Your heist was stopped.' : ''}</p>
+      <div class="sl-two"><button class="cta" id="sl-take">${url ? 'Reconnect' : 'Take over'}</button><button class="cta ghost" id="sl-new">Start new server</button></div>
+      <small>${url ? '' : `Take over and you're the host of ${escapeHtml(code || 'this server')} from here. Whoever is still around gets back in by itself. `}A new server has a new code.</small></div>`, (d) => {
+      const take = d.querySelector('#sl-take'), fresh = d.querySelector('#sl-new'), says = take.textContent;
+      take.addEventListener('click', async () => {
+        take.disabled = fresh.disabled = true; take.textContent = url ? 'Connecting' : 'Taking over';
+        const ok = url ? await G.net.joinServer(url).then(() => true, () => false) : await G.net.takeOver();
+        if (ok) { if (this.lostOpen) this.closeDialog(); return; } if (!this.lostOpen) return;
+        take.disabled = fresh.disabled = false; take.textContent = says; this.toast('Still can\'t get through. Check your internet connection');
+      });
+      fresh.addEventListener('click', () => { this.closeDialog(); G.minimap.openFull('online'); G.minimap.hub.startNew(); });
+      d.querySelector('.x').addEventListener('click', () => { if (G.net.limbo) G.net.limboOver(); }); // (you go on by yourself)
+    });
+  }
+
   openDealer(kind, title) {
     const bikes = kind === 'bikes', list = Object.values(VEH).filter((d) => d.price > 0 && d.kind !== 'boat' && d.kind !== 'plane' && d.kind !== 'heli' && (bikes ? d.kind === 'bike' : d.kind !== 'bike')).sort((a, b) => a.price - b.price);
     const SORT = { Economy: 'street', Classic: 'street', Utility: 'work', Sport: 'fast', Muscle: 'fast', Super: 'fast', Luxury: 'special', Fun: 'special', Lowrider: 'special', Military: 'special', Emergency: 'special' };
@@ -245,6 +264,7 @@ export class UI {
         <label><span>Frame rate limit</span><span class="seg" data-seg="fpsCap">${[30, 60].map((v) => `<button data-v="${v}" class="${s.fpsCap === v ? 'on' : ''}">${v}</button>`).join('')}</span></label>
         ${tog('showFps', 'Show frame rate')}
         <h3>Sound</h3>${rng('volume', 'Effects', 0, 1, 0.05)}${rng('music', 'Radio', 0, 1, 0.05)}${tog('voices', 'Voices', 'Dialogue is read aloud')}
+        <h3>Online</h3>${tog('takeover', 'Take over as host', 'When the host leaves, the server can go on with you as the new host')}
         <h3>Controls</h3>${rng('sens', 'Look speed', 0.3, 2.5, 0.1)}${tog('invertY', 'Invert up and down')}${tog('aimAssist', 'Aim assist', 'Always on with touch')}${tog('flightAssist', 'Flight assist', 'Planes take off, turn and land the easy way. Off: the real thing, stalls and all')}${G.isTouch ? rng('tsize', 'Button size', 0.8, 1.35, 0.05) + tog('pedals', 'Gas and brake pedals', 'Off: the stick does the driving') : ''}
       </div></section>
       <section data-p="controls" class="${tab === 'controls' ? 'on' : ''}">${this.helpHtml()}</section></div></div>`;
@@ -276,12 +296,14 @@ export class UI {
       <p><b>WASD</b> move or drive, <b>mouse</b> look (click to lock), <b>Shift</b> sprint<br>
       <b>Left click</b> shoot, <b>right click</b> aim, <b>R</b> reload, <b>1 to 9</b> toolbar, <b>Q</b>, <b>X</b> or <b>wheel</b> switch weapon<br>
       <b>F</b> get in or out, <b>E</b> use (hold to drill), <b>Space</b> jump or handbrake<br>
+      <b>Space</b> at a rail, wall or fence takes you over it. Keep it held while you run and it happens by itself<br>
       <b>Tab</b> or <b>P</b> phone, <b>M</b> map, <b>H</b> horn or siren, <b>V</b> camera, <b>C</b> sneak, or look back in a car, <b>Esc</b> pause</p>
       <h3>Bikes</h3><p><b>Shift</b> wheelie (lean back), <b>Space</b> stoppie (lean forward)</p>
       <h3>Planes</h3><p>Hold <b>W</b> to take off, <b>A</b> and <b>D</b> turn, <b>Shift</b> climb, <b>Space</b> sink or brake, <b>S</b> slow down and land. The wheels come up and down by themselves (<b>G</b> does it by hand)</p>
       <h3>Helicopters</h3><p><b>W</b> and <b>S</b> tilt it forward and back, <b>A</b> and <b>D</b> turn, <b>Shift</b> up, <b>Space</b> down. Let go and it stops in a hover</p>
+      <h3>Parachute</h3><p>Always on your back. Climb over the rail of a roof, or press <b>F</b> in a plane or helicopter, then <b>Space</b> opens it. <b>A</b> and <b>D</b> steer, <b>W</b> dives, <b>S</b> brakes before you land, <b>F</b> lets go</p>
       <h3>Boats and diving</h3><p><b>F</b> aboard, at the wheel and up again. Face the water on deck to fish or dive, and jump the rail to get off. Under water: <b>WASD</b> where you look, <b>Space</b> up, <b>C</b> down, <b>Shift</b> kick</p></div>
-      <div><h3>Touch</h3><p>Your left thumb moves, your right thumb looks. Tap <b>Run</b> (») once to keep running until you stop. Buttons for doors, cars and weapons show up when they are useful. In a car the stick steers and the pedals are on the right; in a plane, pull the stick down to climb. The round buttons at the top are your phone, headwear, camera and menu. Tap the toolbar to switch weapons and the small map for the big one. Button size and pedals are in Settings.</p>
+      <div><h3>Touch</h3><p>Your left thumb moves, your right thumb looks. Tap <b>Run</b> (») once to keep running until you stop. Buttons for doors, cars and weapons show up when they are useful. Jump at a rail or fence to get over it. In the air the big button opens your parachute, and the stick steers it. In a car the stick steers and the pedals are on the right; in a plane, pull the stick down to climb. The round buttons at the top are your phone, headwear, camera and menu. Tap the toolbar to switch weapons and the small map for the big one. Button size and pedals are in Settings.</p>
       <h3>Gamepad</h3><p>Sticks move and look, <b>RT</b> fire or gas, <b>LT</b> aim, <b>A</b> jump, <b>Y</b> get in, <b>X</b> use, <b>LB</b> and <b>RB</b> weapons (lean on bikes), <b>Start</b> phone, <b>Back</b> map</p>
       <h3>Making money</h3><p>Aim at a cashier to rob a store. The mansions on the bay islands have safes, art and jewels: sneak in, or don't. Banks have vaults: buy a drill on Zamazama. Wheelies and stoppies pay by the second. Jobs are on your phone, and races start at the flag pins on the map.</p></div></div>`;
   }
@@ -359,12 +381,13 @@ export class UI {
     }
     // prompt (interactions + vehicles)
     let ptxt = null, key = 'E';
-    if (G.places.prompt) { ptxt = noKeys(G.places.prompt.text); }
+    const mt = G.moves.tip();
+    if (mt) { ptxt = mt.text; key = mt.key; } else if (G.places.prompt) { ptxt = noKeys(G.places.prompt.text); }
     else if (!c.vehicle && P.nearVehicle && P.state === 'alive') { const v = P.nearVehicle; ptxt = (v.driver ? 'Steal ' : 'Enter ') + v.def.name; key = 'F'; }
     if (ptxt !== this._ptxt || key !== this._pkey) {
       this._ptxt = ptxt; this._pkey = key;
       this.el.prompt.style.display = ptxt ? 'flex' : 'none';
-      if (ptxt) this.el.prompt.innerHTML = `<span class="key">${G.isTouch ? ico(key === 'F' ? 'car' : 'use') : key}</span><span class="txt">${escapeHtml(ptxt)}</span>`;
+      if (ptxt) this.el.prompt.innerHTML = `<span class="key">${G.isTouch ? ico(key === 'Space' ? 'jump' : key === 'F' ? 'car' : 'use') : key}</span><span class="txt">${escapeHtml(ptxt)}</span>`;
     }
     // robbery / drill progress
     if (this._robT > 0) {
@@ -387,6 +410,7 @@ export class UI {
     if (v && v.kind === 'plane' && v.vel) { this.el.speedo.style.display = 'block'; const alt = Math.max(0, v.y - Math.max(0, G.map.groundY(v.x, v.z))); this.el.speedo.innerHTML = `<b>${Math.round(v.vel.length() * 3.6)}</b><small>km/h</small><span class="pl">ALT ${Math.round(alt)} m · THR ${Math.round(v.thr * 100)}% · GEAR ${v.gearOk === false ? 'BROKEN' : v.gearDown ? (v.gearT > 0.95 ? 'DOWN' : '···') : (v.gearT < 0.05 ? 'UP' : '···')}</span>${!v.grounded && Math.abs(v.aoa || 0) > 0.24 ? '<span class="stall">STALL</span>' : ''}${v.broken ? '<span class="stall">ENGINE OUT</span>' : ''}`; }
     else if (v && v.def.fly) { this.el.speedo.style.display = 'block'; this.el.speedo.innerHTML = `<b>${Math.round(Math.hypot(v.vx, v.vz) * 3.6)}</b><small>km/h</small><span class="pl">ALT ${Math.round(Math.max(0, v.alt || 0))} m · ROTOR ${Math.round((v.spool || 0) * 100)}%${v.grounded ? ' · ON THE SKIDS' : ''}</span>${v.broken ? '<span class="stall">ENGINE OUT</span>' : ''}`; }
     else if (v) { this.el.speedo.style.display = 'block'; this.el.speedo.innerHTML = `<b>${Math.round(Math.abs(v.speed) * 3.6)}</b><small>km/h</small>${v.kind === 'car' && v.gear ? `<i class="gear">${v.reverse ? 'R' : v.gear}</i><span class="rpm"><i style="width:${Math.round(Math.min(1, (v.rpm || 0) / v.spec.redline) * 100)}%"></i></span>` : ''}${v.health < v.maxHealth * 0.3 ? '<em>🔥</em>' : ''}`; }
+    else if (G.moves.air) { this.el.speedo.style.display = 'block'; this.el.speedo.innerHTML = `<b>${Math.round(Math.max(0, G.moves.h || 0))}</b><small>m up</small><span class="pl">${Math.round(Math.hypot(c.vx, c.vz) * 3.6)} km/h · DOWN ${Math.round(Math.max(0, -c.vy) * 3.6)} km/h</span>`; }
     else this.el.speedo.style.display = 'none';
     // wheelie gauge
     this.updateTrick(v);
@@ -395,7 +419,7 @@ export class UI {
     const dr = !!(G.bases && G.bases.drone); // flying a drone: the plane buttons climb/sink, the car button lands
     const rv = G.ride && G.ride.active ? G.ride.vehicle() : null; // riding along in a friend's car
     const vgun = !dr && !!(v || rv) && !!P.driveByGun(v || rv); // drive-by buttons
-G.input.touch.update({ v, drone: dr, pass: !!rv, lim: !!P.limited, dive: !!G.sea.dive, swim: !!c.swimming, sneak: !!c.sneaking, gun: P.isGun(), vgun, near: !v && !rv && !!P.nearVehicle, use: !!(pr && pr.fn) || P.equipped === 'drill', hold: holdP, police: !!(v && v.police) });
+G.input.touch.update({ v, drone: dr, pass: !!rv, lim: !!P.limited, dive: !!G.sea.dive, swim: !!c.swimming, fall: G.moves.sky, chute: !!G.moves.open, sneak: !!c.sneaking, gun: P.isGun(), vgun, near: !v && !rv && !!P.nearVehicle, use: !!(pr && pr.fn) || P.equipped === 'drill', hold: holdP, police: !!(v && v.police) });
     this.updateSpeech(dt);
   }
 

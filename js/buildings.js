@@ -106,12 +106,8 @@ export function buildHomeExterior(city, bd) {
   const dx = L + 4; // the desk (homeLobby)
   // ----- colliders: hollow shell (so you can walk into the lobby; at height they're the outer walls)
   const hh = h + 3;
-  wcol(city, fr, L, back, R, back + 0.6, -5, hh);
-  wcol(city, fr, L, back, L + 0.6, front, -5, hh);
-  wcol(city, fr, R - 0.6, back, R, front, -5, hh);
-  wcol(city, fr, L, front - 0.6, -2.3, front, -5, hh);
-  wcol(city, fr, 2.3, front - 0.6, R, front, -5, hh);
-  wcol(city, fr, -2.3, front - 0.6, 2.3, front, 4.2, hh);
+  // (they reach above the rail so nothing flies into the roof; vt: the rail itself, which you can go over: moves.js)
+  for (const [x0, z0, x1, z1, y] of [[L, back, R, back + 0.6, -5], [L, back, L + 0.6, front, -5], [R - 0.6, back, R, front, -5], [L, front - 0.6, -2.3, front, -5], [2.3, front - 0.6, R, front, -5], [-2.3, front - 0.6, 2.3, front, 4.2]]) wcol(city, fr, x0, z0, x1, z1, y, hh).vt = h + 1.1;
   wcol(city, fr, L, lz0 - 0.4, R, lz0, -5, LOBBY_H + 0.2);      // lobby back wall (the core behind is solid)
   wcol(city, fr, L, back, R, lz0 - 0.4, -5, LOBBY_H + 0.1);     // the building core at street level
   wcol(city, fr, L, lz0, R, front, LOBBY_H + 0.15, LOBBY_H + 0.45); // lobby ceiling (camera)
@@ -318,6 +314,16 @@ export class Homes {
     fl.colliders.forEach((c) => (c.on = false));
     if (fl.mesh) fl.mesh.visible = false; if (fl.glass) fl.glass.visible = false;
     G.player.activity = null;
+  }
+  // over the rail or off in a helicopter: you're not up there any more. And down onto a roof from the air: you are
+  leaveRoof() { if (this.at && this.at.dest.k === 'roof') { this.deactivate(); this.at = null; G.player.char.floorRef = null; } }
+  landRoof(c) {
+    if (this.at || c.floorRef || c.y < 8 || G.player.interior) return;
+    for (const H of this.homes) {
+      if (!H.roof || c.y < H.h - 0.4 || c.y > H.h + 5 || Math.abs(c.x - H.cx) > 60 || Math.abs(c.z - H.cz) > 60) continue;
+      const fl = this.floor(H, 'roof', () => roofFloor(H)), f = fl.floorRef; if (c.x < f.x0 || c.x > f.x1 || c.z < f.z0 || c.z > f.z1) continue;
+      this.at = { H, fl, dest: { k: 'roof' } }; c.floorRef = f; return;
+    }
   }
   leaveAll() { this.deactivate(); this.at = null; G.player.char.floorRef = null; if (this.club && G.player.interior === this.club) { this.club.npcs.forEach((c) => G.npc.remove(c)); this.club.npcs = []; clubVisible(this.club, false); G.player.interior = null; this.stopDJ(false); } }
 
@@ -632,7 +638,7 @@ function roofFloor(H) {
   const [cx0, cz0] = poiToWorld(fr, -R, -Fz), [cx1, cz1] = poiToWorld(fr, R, Fz);
   const lights = [H.roofElev[0], H.h + 2.5, H.roofElev[1]];
   if (H.bar) lights.push(H.bar[0], H.h + 2.5, H.bar[1]);
-  return { cols: [], spots, lights, y: H.h, spawn: H.roofElev, spawnYaw: H.yaw, floorRef: { y: H.h, x0: Math.min(cx0, cx1), x1: Math.max(cx0, cx1), z0: Math.min(cz0, cz1), z1: Math.max(cz0, cz1) } };
+  return { cols: [], spots, lights, y: H.h, spawn: H.roofElev, spawnYaw: H.yaw, floorRef: { roof: true, y: H.h, x0: Math.min(cx0, cx1), x1: Math.max(cx0, cx1), z0: Math.min(cz0, cz1), z1: Math.max(cz0, cz1) } };
 }
 
 // ================================================================= UNDR (lives in the "interior dimension")

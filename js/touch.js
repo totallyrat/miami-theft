@@ -133,7 +133,7 @@ export class Touch {
   update(c) {
     if (!G.isTouch) return;
     const S = G.save.data.settings, ped = S.pedals !== false, v = c.v;
-    const mode = c.dive ? 'dive' : c.drone ? 'drone' : v ? (v.kind === 'plane' ? 'plane' : v.def.fly ? 'heli' : v.kind === 'boat' ? 'boat' : v.kind === 'bike' ? 'bike' : v.def.hop ? 'hop' : 'car') : c.pass ? 'pass' : c.lim ? 'talk' : c.swim ? 'swim' : 'foot';
+    const mode = c.dive ? 'dive' : c.drone ? 'drone' : v ? (v.kind === 'plane' ? 'plane' : v.def.fly ? 'heli' : v.kind === 'boat' ? 'boat' : v.kind === 'bike' ? 'bike' : v.def.hop ? 'hop' : 'car') : c.pass ? 'pass' : c.lim ? 'talk' : c.swim ? 'swim' : c.chute ? 'chute' : c.fall ? 'fall' : 'foot';
     const pedals = mode === 'plane' || (ped && (mode === 'car' || mode === 'bike' || mode === 'hop' || mode === 'boat'));
     if (mode !== this.mode) { this.drop(); this.mode = mode; }
     if (c.gun !== this.gun) { this.gun = c.gun; if (!c.gun && !c.vgun && this.in.aimToggle) { this.in.aimToggle = false; this.btn.aim.classList.remove('lit'); } }
@@ -146,6 +146,8 @@ export class Touch {
     let T;
     if (mode === 'foot') { T = { fire: WALK.fire, sprint: WALK.sprint, jump: WALK.jump, lookBack: WALK.lookBack }; if (c.gun) { T.aim = WALK.aim; T.reload = WALK.reload; } }
     else if (mode === 'dive') T = { fire: WALK.fire, sprint: WALK.sprint, jump: [8, 104, 66], lookBack: [84, 98, 60] };
+    else if (mode === 'fall') T = { jump: [28, 60, 104] };
+    else if (mode === 'chute') T = { jump: [16, 84, 74], enter: [112, 40, 58] };
     else if (mode === 'swim' || mode === 'talk') T = {};
     else {
       const all = { car: ped ? CAR : CAR1, bike: ped ? BIKE : BIKE1, hop: ped ? HOP : BIKE1, boat: ped ? BOAT : BOAT1, plane: PLANE, heli: HELI, drone: HELI, pass: RIDE }[mode];
@@ -154,11 +156,12 @@ export class Touch {
     }
     if (!v && !c.drone && !c.pass) {
       if (c.hold) T.use = [160, 64, 86]; else if (c.use) T.use = WALK.use;
-      if (c.near && mode !== 'talk') T.enter = WALK.enter;
+      if (c.near && mode !== 'talk' && mode !== 'chute') T.enter = WALK.enter;
     } else if (c.use || c.hold) T.use = [186, 4, 58];
     // what's drawn on them
     const text = { gas: this.fly ? 'Power' : 'Gas', brake: this.fly ? 'Less' : 'Brake', wheelie: mode === 'heli' || mode === 'drone' ? 'Up' : mode === 'hop' ? 'Hop' : 'Wheelie', stoppie: mode === 'heli' || mode === 'drone' ? 'Down' : mode === 'hop' ? 'Rock' : 'Stoppie' };
     if (c.hold) text.use = 'Hold'; if (mode === 'dive') { text.jump = 'Up'; text.lookBack = 'Down'; }
+    if (mode === 'fall') text.jump = 'Chute'; if (mode === 'chute') { text.jump = 'Brake'; text.enter = 'Let go'; }
     const icon = { ...ICON, fire: (mode === 'foot' || mode === 'dive') && !c.gun ? 'fist' : 'fire', enter: v || c.pass || c.drone ? 'out' : 'car', horn: c.police ? 'siren' : 'horn' };
     for (const a of ACTS) {
       const b = this.btn[a], p = T[a];
@@ -171,7 +174,7 @@ export class Touch {
     }
     const cl = this.root.classList;
     cl.toggle('m-bar', this.bar); cl.toggle('m-fly', this.fly); cl.toggle('m-talk', mode === 'talk');
-    document.body.classList.toggle('seated', !!v || !!c.pass || !!c.drone);
+    document.body.classList.toggle('seated', (!!v || !!c.pass || !!c.drone) || !!(G.moves && G.moves.air));
     this.q.hat.style.display = hat ? '' : 'none'; this.q.hat.classList.toggle('lit', worn); this.q.phone.classList.toggle('lit', G.phone.open);
   }
 }

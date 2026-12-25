@@ -60,6 +60,7 @@ export class Ride {
   leave() {
     const R = this.cur;
     if (!R || R.phase !== 'seated') return;
+    if (G.moves.flying(R.v)) { const o = R.v.kind === 'bike' ? { x: -1, z: 0 } : seatDoor(R.v, R.seat), [x, z] = toWorld(R.v, o.x * 1.3, o.z); this.cur = null; G.player.endDriveBy(); G.moves.leap(R.v, x, z); return; } // in the air: you jump
     R.phase = 'out'; R.t = 0;
     if (R.v.kind === 'car') R.board = Math.hypot(R.v.vx, R.v.vz) < 4 ? new Boarding(G.player.char, R.v, R.seat, true) : (G.vehicles.door(R.v, 1, 0, R.seat), null);
   }
@@ -105,7 +106,7 @@ export class Ride {
       if (input.slot >= 0) G.ui.useSlot(input.slot);
       P.updateDriveBy(dt, input, v); // drive-bys while they drive
     }
-    if (R.phase === 'seated' && input.pressed.enter) { P.endDriveBy(); this.leave(); }
+    if (R.phase === 'seated' && input.pressed.enter) { P.endDriveBy(); this.leave(); if (!this.cur) return; }
     if (R.phase === 'out' && R.t > 0.45) {
       const dp = v.kind === 'bike' ? { x: -1.0, z: -0.5 } : seatDoor(v, R.seat), [dx, dz] = toWorld(v, dp.x * 1.25, dp.z);
       this.cur = null;

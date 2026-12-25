@@ -9,7 +9,9 @@ function varint(n) { const out = []; do { let d = n % 128; n = Math.floor(n / 12
 function str(s) { const b = enc.encode(s); return [b.length >> 8, b.length & 255, ...b]; }
 function packet(type, body) { const a = new Uint8Array(1 + varint(body.length).length + body.length); const h = [type, ...varint(body.length)]; a.set(h, 0); a.set(body, h.length); return a; }
 export const PK = {
-  connect: (id, keepalive = 30) => packet(0x10, Uint8Array.from([...str('MQTT'), 4, 0x02, keepalive >> 8, keepalive & 255, ...str(id)])),
+  // will: what the relay says for you when your connection breaks off { topic, text }
+  connect: (id, keepalive = 25, will = null) => packet(0x10, Uint8Array.from([...str('MQTT'), 4, will ? 0x06 : 0x02, keepalive >> 8, keepalive & 255, ...str(id), ...(will ? [...str(will.topic), ...str(will.text)] : [])])),
+  unsubscribe: (topic, pid = 1) => packet(0xa2, Uint8Array.from([pid >> 8, pid & 255, ...str(topic)])),
   subscribe: (topic, pid = 1) => packet(0x82, Uint8Array.from([pid >> 8, pid & 255, ...str(topic), 0])),
   publish: (topic, text) => { const t = str(topic), p = enc.encode(text), b = new Uint8Array(t.length + p.length); b.set(t, 0); b.set(p, t.length); return packet(0x30, b); },
   ping: () => Uint8Array.from([0xc0, 0]),
@@ -37,7 +39,7 @@ export function readPublish(flags, body) {
 
 export class Relay {
   // resolves once the broker accepted us
-  static open(url, timeout = 7000) {
+  static open(url, timeout = 7000, will = null) {
     return new Promise((res, rej) => {
       let ws;
       try { ws = new WebSocket(url, 'mqtt'); } catch (e) { rej(e); return; }
@@ -45,7 +47,7 @@ export class Relay {
       const r = new Relay(ws);
       const to = setTimeout(() => { rej(new Error('relay timeout')); try { ws.close(); } catch (e) { } }, timeout);
       r.onconnack = (ok) => { clearTimeout(to); if (ok) res(r); else { rej(new Error('relay refused')); ws.close(); } };
-      ws.onopen = () => ws.send(PK.connect('mt' + Math.random().toString(36).slice(2, 12)));
+      ws.onopen = () => ws.send(PK.connect('mt' + Math.random().toString(36).slice(2, 12), 25, will));
       ws.onerror = () => { clearTimeout(to); rej(new Error('relay unreachable')); };
     });
   }
@@ -61,9 +63,11 @@ export class Relay {
       }).slice();
     };
     ws.onclose = () => { clearInterval(this.pingT); if (this.onclose) this.onclose(); };
-    this.pingT = setInterval(() => this.raw(PK.ping()), 20000);
+    this.pingT = setInterval(() => this.ping(), 10000);
   }
   raw(a) { if (this.ws.readyState === 1) this.ws.send(a); }
+  ping() { this.raw(PK.ping()); }
+  unsubscribe(topic) { this.raw(PK.unsubscribe(topic, this.pid++ & 0xffff || 1)); }
   subscribe(topic) { this.raw(PK.subscribe(topic, this.pid++ & 0xffff || 1)); }
   publish(topic, text) { this.raw(PK.publish(topic, text)); }
   close() { clearInterval(this.pingT); this.onclose = null; try { this.raw(PK.disconnect()); this.ws.close(); } catch (e) { } }

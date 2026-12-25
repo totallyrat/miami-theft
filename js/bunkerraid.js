@@ -12,6 +12,7 @@
 // The sea gate set + the bunker are built far outside the map like the other heist levels.
 import * as THREE from './three.js';
 import { G, bus, dist, rand, pick, angDiff, fmtMoney } from './game.js';
+import { crewLead } from './crewkeep.js';
 import { GeoBuilder, F } from './models.js';
 import { MAT } from './render.js';
 import { Character } from './characters.js';
@@ -257,7 +258,7 @@ export class BunkerRaid {
       const r = this.run;
       if (!r || def !== r.def) return;
       if (r.outOfLives) this.send('fail', { why: 'The crew is out of lives', team: true });
-      else this.send(r.lead === this.me() && !/wasted/i.test(why || '') ? 'fail' : 'out', { why });
+      else this.send(crewLead(r) === this.me() && !/wasted/i.test(why || '') ? 'fail' : 'out', { why });
       this.end(false);
     });
     bus.on('missionComplete', (def) => { const r = this.run; if (r && def === r.def) this.end(true); });
@@ -458,7 +459,7 @@ export class BunkerRaid {
       case 'done': G.ui.toast(`🌊 ${who} made it back to the Moray`, 3500); break;
       case 'out': G.ui.toast(`🗼 ${who} is out of the raid${m.why ? ` (${String(m.why).replace(/\.$/, '')})` : ''}`, 4000); r.mates = r.mates.filter((id) => id !== m.from); break;
       case 'fail':
-        if (!(m.from === r.lead || m.team)) break;
+        if (!(m.from === crewLead(r) || m.team)) break;
         if (G.missions.active && G.missions.active.def === r.def) G.missions.fail(m.team ? 'The crew is out of lives.' : `${who} called it off.`);
         else { G.ui.toast(m.team ? '🗼 The crew is out of lives' : `🗼 ${who} called it off`, 3500); r.cancel = true; if (G.cutscene.active) G.cutscene.skip(); this.end(false); }
         break;

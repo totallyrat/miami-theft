@@ -113,6 +113,12 @@ function text(b, str, cx, y, z, px, col, flag = F.EMIT, font = 0) {
   }
 }
 export { text };
+// a wire fence you see through: posts, a top rail, wires across (and on Ultra the mesh itself)
+export function wires(city, d, x0, z0, x1, z1, y0, h) {
+  const W = 0x9aa0a6, ns = z1 - z0 > x1 - x0, L = ns ? z1 - z0 : x1 - x0, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, line = (y, r, c) => (ns ? d.boxMM(cx - r, y - r, z0, cx + r, y + r, z1, c, F.METAL) : d.boxMM(x0, y - r, cz - r, x1, y + r, cz + r, c, F.METAL));
+  if (city.q.ultra) d.boxMM(x0, y0, z0, x1, h, z1, W, F.GLASS); line(h, 0.035, 0x7c838a); line(y0 + 0.08, 0.02, 0x7c838a); const n = city.q.draw > 500 ? 11 : 7; for (let k = 1; k < n; k++) line(y0 + (h - y0) * k / n, 0.009, W);
+  for (let i = 0, m = Math.max(1, Math.round(L / 3.2)); i <= m; i++) { const t = L * i / m; d.cyl(ns ? cx : x0 + t, y0 - 0.1, ns ? z0 + t : cz, 0.04, h - y0 + 0.16, 6, 0x7c838a, F.METAL); }
+}
 export const textPx = (str, w, h) => Math.min(w / Math.max(1, str.length * 4 - 1), h / 5);
 
 // --------------------------------------------------------------------- context
@@ -1311,7 +1317,8 @@ export function buildPlaza(city, bk, lot) {
     }
     b.boxMM(cx - cw / 2, 0.176, cz - 0.05, cx + cw / 2, 0.18, cz + 0.05, 0xffffff);
     // chain-link fence
-    for (const [ax, az, bx2, bz] of [[x0, z0, x1, z0 + 0.05], [x0, z1 - 0.05, x1, z1], [x0, z0, x0 + 0.05, z1], [x1 - 0.05, z0, x1, z1]]) d.boxMM(ax, 0.15, az, bx2, 3.2, bz, 0x9aa0a6, F.GLASS);
+    // (with a way in on both long sides; anywhere else you climb it)
+    for (const [ax, az, bx2, bz] of [[x0, z0, x1, z0 + 0.05], [x0, z1 - 0.05, x1, z1], [x0, z0, x0 + 0.05, cz - 1.3], [x0, cz + 1.3, x0 + 0.05, z1], [x1 - 0.05, z0, x1, cz - 1.3], [x1 - 0.05, cz + 1.3, x1, z1]]) { wires(city, d, ax, az, bx2, bz, 0.15, 3.2); city.collider(ax - 0.03, az - 0.03, bx2 + 0.03, bz + 0.03, 3.2, 'wall').climb = true; }
   } else {
     const pave = kind === 'square' ? r.pick([0xd7cdb8, 0xc9c1b2, 0xe0d6c4]) : 0x5f9e4c;
     b.boxMM(x0, 0.15, z0, x1, 0.18, z1, pave, kind === 'square' ? F.WALK : F.GRASS, { bottom: false });

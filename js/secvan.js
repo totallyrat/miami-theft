@@ -10,6 +10,7 @@
 // messages); everyone else gets a copy that follows it. Hits on the copy (the driver, rams, rockets) go to the leader.
 // Everyone grabs their own cases and gets paid their own take.
 import { G, bus, dist, clamp, rand, pick, fmtMoney, escapeHtml } from './game.js';
+import { crewLead } from './crewkeep.js';
 import { Character } from './characters.js';
 import { LeaderBrain, routePath } from './crew.js';
 import { HostileBrain } from './missions.js';
@@ -207,7 +208,7 @@ export class SecVan {
         break;
       case 'out': G.ui.toast(`🚚 ${who} is out${m.why ? ` (${m.why.replace(/\.$/, '')})` : ''}`, 3500); r.mates = r.mates.filter((id) => id !== m.from); break;
       case 'done': G.ui.toast(`💰 ${who} got away with the cases`, 3500); break;
-      case 'fail': if ((m.from === r.lead || m.team) && G.missions.active && G.missions.active.def === r.def) G.missions.fail(m.why || 'The truck got away.'); break;
+      case 'fail': if ((m.from === crewLead(r) || m.team) && G.missions.active && G.missions.active.def === r.def) G.missions.fail(m.why || 'The truck got away.'); break;
     }
   }
 
@@ -221,18 +222,21 @@ export class SecVan {
     r.backN = r.loaders.filter((c) => !c.dead).length;
     r.loaders = [];
     bus.emit('sound', 'door', v.x, v.z);
-    if (r.auth) {
-      const to = this.curb(r.B, null);
-      const pts = routePath(v.x, v.z, to.x, to.z, { drive: true });
-      pts.push([to.x, to.z]);
-      v.ctrl.handbrake = false;
-      if (this.drv && !this.drv.dead) {
-        this.drv.brain = new LeaderBrain(this.drv, { pts, drive: v, speed: r.spooked ? FLEE : CALM, onArrive: () => this.arrived() });
-        this.drv.brain.onHurt = () => this.spook('They\'re shooting at the truck');
-      }
-      if (!fromNet) this.send('depart');
-    }
+    if (r.auth) { this.drive(); if (!fromNet) this.send('depart'); }
     G.ui.toast(`🚚 The truck is leaving ${r.A.name}`, 3000);
+  }
+  // whoever led the job is gone: the truck drives on from my game
+  takeWheel() { const r = this.run, v = this.van; if (!r || r.auth || !v || v.removed) return; r.auth = true; r.tgt = null; if (r.down) return; v.static = false; if (r.phase !== 'loading') this.drive(); }
+  drive() {
+    const r = this.run, v = this.van;
+    const to = this.curb(r.B, null);
+    const pts = routePath(v.x, v.z, to.x, to.z, { drive: true });
+    pts.push([to.x, to.z]);
+    v.ctrl.handbrake = false;
+    if (this.drv && !this.drv.dead) {
+      this.drv.brain = new LeaderBrain(this.drv, { pts, drive: v, speed: r.spooked ? FLEE : CALM, onArrive: () => this.arrived() });
+      this.drv.brain.onHurt = () => this.spook('They\'re shooting at the truck');
+    }
   }
   arrived() {
     const r = this.run;

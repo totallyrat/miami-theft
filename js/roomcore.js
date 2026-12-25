@@ -2,7 +2,7 @@
 // No DOM: plain JS so `node server/server.js` can use it as-is.
 import { safeName, cleanChat } from './names.js';
 export const MAX_PLAYERS = 10;
-export const PROTOCOL = 1;
+export const PROTOCOL = 2;
 
 export class RoomCore {
   // send(clientId, msg) delivers one message to one client
@@ -16,7 +16,7 @@ export class RoomCore {
     this.authority = null; // Ultra host that simulates traffic + police for everyone
   }
 
-  broadcast(msg, except) { for (const id of this.players.keys()) if (id !== except && this.players.get(id).ready) this.send(id, msg); }
+  broadcast(msg, except) { if (this.all) { this.all(msg, except); return; } for (const id of this.players.keys()) if (id !== except && this.players.get(id).ready) this.send(id, msg); }
 
   freeGarage() {
     const used = new Set([...this.players.values()].map((p) => p.garage));
@@ -26,7 +26,7 @@ export class RoomCore {
 
   addClient(id) {
     // wait for "hello" before counting the player
-    this.players.set(id, { id, name: 'Player', look: null, garage: -1, gangId: null, ready: false });
+    this.players.set(id, { id, name: 'Player', look: null, garage: -1, gangId: null, ready: false, ultra: false });
   }
 
   removeClient(id) {
@@ -36,10 +36,20 @@ export class RoomCore {
     this.invites.delete(id);
     if (p.gangId) this.leaveGang(p, true);
     if (p.ready) { this.broadcast({ t: 'leave', id }); this.log(`${p.name} left`); }
-    if (this.authority === id) { this.authority = null; this.broadcast({ t: 'authority', id: null }); }
+    if (this.authority === id) { this.authority = this.nextUltra(); this.broadcast({ t: 'authority', id: this.authority }); }
   }
+  nextUltra() { for (const p of this.players.values()) if (p.ready && p.ultra) return p.id; return null; }
 
-  publicPlayer(p) { return { id: p.id, name: p.name, look: p.look, garage: p.garage, gangId: p.gangId }; }
+  // a room that's already going, carried on by another host (session.js): the same players, garages and gangs
+  load(s) {
+    for (const p of s.players || []) if (p && p.id && !this.players.has(p.id)) this.players.set(p.id, { id: p.id, name: safeName(p.name, 'Player'), look: p.look || null, garage: p.garage >= 0 ? p.garage : this.freeGarage(), gangId: p.gangId || null, ready: true, ultra: !!p.u });
+    for (const g of s.gangs || []) { this.gangs.set(g.id, { id: g.id, name: g.name, color: g.color, leader: g.leader, members: [...g.members] }); this.nextGang = Math.max(this.nextGang, (parseInt(String(g.id).slice(1), 10) || 0) + 1); }
+    for (const id in s.invites || {}) this.invites.set(id, new Set(s.invites[id]));
+    this.dj = s.dj || null; this.authority = this.players.has(s.authority) ? s.authority : this.nextUltra();
+  }
+  sync() { const g = this.gangState(); return { t: 'sync', players: [...this.players.values()].filter((p) => p.ready).map((p) => this.publicPlayer(p)), authority: this.authority, gangs: g.gangs, invites: g.invites }; }
+
+  publicPlayer(p) { return { id: p.id, name: p.name, look: p.look, garage: p.garage, gangId: p.gangId, u: p.ultra ? 1 : 0 }; }
 
   gangState() {
     const invites = {};
@@ -53,20 +63,20 @@ export class RoomCore {
     if (!p.ready && msg.t !== 'hello') return;
     switch (msg.t) {
       case 'hello': {
-        if (p.ready) return;
-        const readyCount = [...this.players.values()].filter((x) => x.ready).length;
-        const garage = this.freeGarage();
-        if (readyCount >= MAX_PLAYERS || garage < 0) { this.send(id, { t: 'full' }); return; }
-        p.name = safeName(msg.name, 'Player ' + (readyCount + 1));
-        p.look = msg.look || null;
-        p.garage = garage;
-        p.ready = true;
-        // the first Ultra player (in browser hosting: the host) runs the shared world
-        if (msg.ultra && !this.authority) { this.authority = id; this.broadcast({ t: 'authority', id }, id); }
-        this.send(id, { t: 'welcome', id, garage, proto: PROTOCOL, authority: this.authority, dj: this.dj || null, players: [...this.players.values()].filter((x) => x.ready && x.id !== id).map((x) => this.publicPlayer(x)) });
+        const readyCount = [...this.players.values()].filter((x) => x.ready).length, back = p.ready; // (back: they lost us for a moment)
+        if (!back) {
+          const re = msg.re || {}, used = new Set([...this.players.values()].map((x) => x.garage)), want = Number.isInteger(re.g) && re.g >= 0 && re.g < MAX_PLAYERS && !used.has(re.g), garage = want ? re.g : this.freeGarage();
+          if (readyCount >= MAX_PLAYERS || garage < 0) { this.send(id, { t: 'full' }); this.players.delete(id); return; }
+          p.name = safeName(msg.name, 'Player ' + (readyCount + 1)); p.look = msg.look || null; p.garage = garage; p.ready = true; p.ultra = !!msg.ultra;
+          const g = this.gangs.get(re.gid); if (g && g.members.includes(id)) p.gangId = g.id; // (their gang is still here)
+          // the first Ultra player (in browser hosting: the host) runs the shared world
+          if (p.ultra && !this.authority) { this.authority = id; this.broadcast({ t: 'authority', id }, id); }
+        }
+        this.send(id, { t: 'welcome', id, garage: p.garage, proto: PROTOCOL, authority: this.authority, dj: this.dj || null, players: [...this.players.values()].filter((x) => x.ready && x.id !== id).map((x) => this.publicPlayer(x)) });
         this.send(id, this.gangState());
+        if (back) return;
         this.broadcast({ t: 'join', p: this.publicPlayer(p) }, id);
-        this.log(`${p.name} joined (garage ${garage + 1})`);
+        this.log(`${p.name} joined (garage ${p.garage + 1})`);
         break;
       }
       case 'st': msg.id = id; this.broadcast(msg, id); break;            // movement state, relayed

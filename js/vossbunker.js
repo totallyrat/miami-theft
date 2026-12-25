@@ -29,9 +29,9 @@ export function buildVossExterior(city) {
     const len = Math.hypot(x1 - x0, z1 - z0), n = Math.max(1, Math.round(len / 4));
     for (let i = 0; i <= n; i++) { const x = x0 + (x1 - x0) * i / n, z = z0 + (z1 - z0) * i / n; d.box(x, 0, z, 0.14, 3.4, 0.14, 0x6a6f76, F.METAL); }
     const t = 0.04, ax = Math.min(x0, x1) - (x0 === x1 ? t : 0), bx = Math.max(x0, x1) + (x0 === x1 ? t : 0), az = Math.min(z0, z1) - (z0 === z1 ? t : 0), bz = Math.max(z0, z1) + (z0 === z1 ? t : 0);
-    d.boxMM(ax, 0.1, az, bx, 3.0, bz, 0x9aa0a6, F.GLASS);
+    if (city.q.ultra) d.boxMM(ax, 0.1, az, bx, 3.0, bz, 0x9aa0a6, F.GLASS); for (const y of [0.3, 0.8, 1.3, 1.8, 2.3, 2.8]) d.boxMM(Math.min(x0, x1) - 0.012, y, Math.min(z0, z1) - 0.012, Math.max(x0, x1) + 0.012, y + 0.024, Math.max(z0, z1) + 0.012, 0x9aa0a6, F.METAL);
     d.boxMM(ax, 3.2, az, bx, 3.28, bz, 0x2a2a2a);
-    col(ax - 0.1, az - 0.1, bx + 0.1, bz + 0.1, 3.4);
+    city.collider(ax - 0.1, az - 0.1, bx + 0.1, bz + 0.1, 3.4).climb = true;
   };
   fence(V.x0, V.z0, V.x1, V.z0); fence(V.x0, V.z1, V.x1, V.z1); fence(V.x1, V.z0, V.x1, V.z1);
   fence(V.x0, V.z0, V.x0, V.z - 7); fence(V.x0, V.z + 7, V.x0, V.z1);

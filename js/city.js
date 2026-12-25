@@ -187,6 +187,14 @@ export class City {
     return out.hit;
   }
 
+  // every box near a spot, each once (moves.js: what's there to climb)
+  around(x, z, r, out) {
+    for (let i = Math.floor((x - r) / CELL); i <= Math.floor((x + r) / CELL); i++) for (let j = Math.floor((z - r) / CELL); j <= Math.floor((z + r) / CELL); j++) {
+      const a = this.grid.get(i * 100000 + j);
+      if (a) for (const c of a) if (c.on && x + r > c.x0 && x - r < c.x1 && z + r > c.z0 && z - r < c.z1 && !out.includes(c)) out.push(c);
+    }
+    return out;
+  }
   // the highest box top under a circle (a roof you can set a helicopter down on), counting only tops at or below
   // maxY; -Infinity if there's none
   topAt(x, z, r, maxY = Infinity) {

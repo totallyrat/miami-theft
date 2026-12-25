@@ -14,6 +14,7 @@
 // the code, the vault door, the loot and guard takedowns ('isle' messages). Getting in and out is per person.
 import * as THREE from './three.js';
 import { G, bus, dist, clamp, rand, pick, angDiff, fmtMoney, escapeHtml } from './game.js';
+import { crewLead } from './crewkeep.js';
 import { Character } from './characters.js';
 import { ISLAND, PORT } from './map.js';
 import { MLEVEL, ML, MSPOTS, MGUARDS, buildMansion, supplyBoatMesh, speedBoatMesh, lootMesh } from './island.js';
@@ -111,7 +112,7 @@ export class IslandRaid {
     this.hud = document.createElement('div'); this.hud.id = 'isleHud'; this.hud.style.display = 'none';
     (document.getElementById('hud') || document.body).appendChild(this.hud);
     bus.on('gunshot', (shooter) => this.onShot(shooter)); // (the bus passes three arguments: no weapon id)
-    bus.on('missionFailed', (def, why) => { const r = this.run; if (r && def === r.def) { if (r.outOfLives) this.send('fail', { why: 'The crew is out of lives', team: true }); else this.send(r.lead === this.me() && !/wasted/i.test(why || '') ? 'fail' : 'out', { why }); this.end(false); } });
+    bus.on('missionFailed', (def, why) => { const r = this.run; if (r && def === r.def) { if (r.outOfLives) this.send('fail', { why: 'The crew is out of lives', team: true }); else this.send(crewLead(r) === this.me() && !/wasted/i.test(why || '') ? 'fail' : 'out', { why }); this.end(false); } });
     // team lives: 3 for the crew. Go down on the island with one left and you're back where you came ashore
     G.player.reviveHooks.push(() => this.reviveHook());
     bus.on('missionComplete', (def) => { const r = this.run; if (r && def === r.def) this.end(true); });
@@ -225,7 +226,7 @@ export class IslandRaid {
       case 'kill': { const g = r.guards[m.i | 0]; if (g && (m.i | 0) < r.baseN && !g.char.dead) { g.char.health = 0; g.char.die(null, 'fist'); } break; }
       case 'out': G.ui.toast(`🏝 ${who} is out of the raid${m.why ? ` (${m.why.replace(/\.$/, '')})` : ''}`, 4000); r.mates = r.mates.filter((id) => id !== m.from); break;
       case 'done': G.ui.toast(`💰 ${who} got off the island`, 3500); break;
-      case 'fail': if ((m.from === r.lead || m.team) && G.missions.active && G.missions.active.def === r.def) G.missions.fail(m.team ? 'The crew is out of lives.' : `${who} called it off.`); break;
+      case 'fail': if ((m.from === crewLead(r) || m.team) && G.missions.active && G.missions.active.def === r.def) G.missions.fail(m.team ? 'The crew is out of lives.' : `${who} called it off.`); break;
     }
   }
 

@@ -53,6 +53,7 @@ import { RaceShow } from './raceshow.js';
 import { Groups } from './groups.js';
 import { AirRaces } from './airrace.js';
 import { Heists } from './heists.js';
+import { keepCrews } from './crewkeep.js';
 import { Admin } from './admin.js';
 import { Bases } from './bases.js';
 import { Doors } from './doors.js';
@@ -81,6 +82,7 @@ import { SkyRide } from './skyride.js';
 import { Ryder } from './ryder.js';
 import { Sea } from './sea.js';
 import { Estates } from './estateraid.js';
+import { Moves } from './moves.js';
 import { Decks } from './decks.js';
 import { KeysLife } from './keyslife.js';
 import { WildLife } from './backcountry.js';
@@ -198,7 +200,7 @@ async function boot() {
   G.autoland = new AutoLand();
   G.elevator = new Elevator(R.scene);
   G.ride = new Ride();
-  G.heists = new Heists(R.scene);
+  G.heists = new Heists(R.scene); keepCrews();
   G.milops = new MilOps(R.scene);
   G.billboards = new Billboards(R.scene);
   G.aitakedown = new AITakedown(R.scene);
@@ -218,6 +220,7 @@ async function boot() {
   G.wildLife = new WildLife(R.scene);     // the Everglades and South Dade: people, cows, gators, flamingos, sawgrass
   G.keysLife = new KeysLife(R.scene);     // the Keys: people, the lighthouse, deer and roosters
   G.marina = new Marina(R.scene);         // the piers: shops, moored boats, Solana Yachts, boat calling
+  G.moves = new Moves();                  // vaulting, climbing, the parachute
   G.decks = new Decks();                  // walking about on boats
   G.estates = new Estates(R.scene);       // the mansions on the bay islands: guards, alarms, safes
   G.loot = new Loot();                   // robbery money: yours once the cops have lost you
@@ -316,6 +319,7 @@ function startGame() {
     v.keep = !!rec; if (rec) { v.ownedRec = rec; v.owned = true; rec.out = true; }
     P.spawnAt(V.x, V.z, V.yaw); P.enterVehicle(v);
   }
+  if (rs && rs.host) setTimeout(() => G.netStart({ mode: 'host', pub: rs.host.pub, code: rs.host.code }), 1500);
   if (rs && rs.join) setTimeout(() => G.netStart({ mode: 'join', code: rs.join }), 1500);
   // first time: the phone pops up and asks who you are
   if (!d.named && cg.on) setTimeout(G.finishWelcome, 900); // (CrazyGames: straight into the game, with the name you have there)
@@ -337,7 +341,7 @@ G.netStart = async (opts) => {
   try {
     if (opts.mode === 'host') {
       say('Creating a game...');
-      const code = await G.net.host({ pub: opts.pub });
+      const code = await G.net.host({ pub: opts.pub, code: opts.code });
       startGame();
       const url = cg.link(code);
       G.phone.ensureThread('all', 'Everyone (server)', '🌐', '#1e6bff');
@@ -436,7 +440,7 @@ function frame(now) {
   if (!paused) {
     G.player.update(dt, input);
     G.vehicles.update(dt);
-    G.decks.carry(dt);
+    G.decks.carry(dt); G.moves.update(dt);
     G.metro.update(dt);
     G.airport.update(dt); G.skies.update(dt);
     G.races.update(dt);

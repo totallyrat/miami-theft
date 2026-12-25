@@ -113,15 +113,15 @@ function fenceLine(city, x0, z0, x1, z1) {
   for (let i = 0; i < n; i++) {
     const ax = x0 + (x1 - x0) * i / n, az = z0 + (z1 - z0) * i / n, bx = x0 + (x1 - x0) * (i + 1) / n, bz = z0 + (z1 - z0) * (i + 1) / n;
     const b = city.B((ax + bx) / 2, (az + bz) / 2), d = city.D((ax + bx) / 2, (az + bz) / 2);
-    b.quad([ax, 0, az], [bx, 0, bz], [bx, H, bz], [ax, H, az], 0x9aa0a6, F.GLASS);
-    b.quad([bx, 0, bz], [ax, 0, az], [ax, H, az], [bx, H, bz], 0x9aa0a6, F.GLASS);
+    if (city.q.ultra) { b.quad([ax, 0, az], [bx, 0, bz], [bx, H, bz], [ax, H, az], 0x9aa0a6, F.GLASS); b.quad([bx, 0, bz], [ax, 0, az], [ax, H, az], [bx, H, bz], 0x9aa0a6, F.GLASS); }
+    for (const [y, r] of [[H, 0.035], [2.7, 0.012], [2.25, 0.012], [1.8, 0.012], [1.35, 0.012], [0.9, 0.012], [0.45, 0.012], [0.06, 0.02]]) d.boxMM(Math.min(ax, bx) - r, y - r, Math.min(az, bz) - r, Math.max(ax, bx) + r, y + r, Math.max(az, bz) + r, 0x9aa0a6, F.METAL); // (you see through it on every setting)
     const segL = Math.hypot(bx - ax, bz - az);
     for (let k = 0; k <= Math.floor(segL / 5); k++) { const t = k * 5 / segL; d.box(ax + (bx - ax) * t, 0, az + (bz - az) * t, 0.12, H + 0.5, 0.12, 0x6d7278, F.METAL, { bottom: false }); }
     // barbed wire: two strands leaning out
     d.quad([ax, H + 0.25, az], [bx, H + 0.25, bz], [bx, H + 0.3, bz], [ax, H + 0.3, az], 0x3a3a3a);
     d.quad([bx, H + 0.25, bz], [ax, H + 0.25, az], [ax, H + 0.3, az], [bx, H + 0.3, bz], 0x3a3a3a);
   }
-  city.collider(Math.min(x0, x1) - 0.2, Math.min(z0, z1) - 0.2, Math.max(x0, x1) + 0.2, Math.max(z0, z1) + 0.2, H + 0.4, 'wall');
+  city.collider(Math.min(x0, x1) - 0.2, Math.min(z0, z1) - 0.2, Math.max(x0, x1) + 0.2, Math.max(z0, z1) + 0.2, H + 0.4, 'wall').climb = true;
 }
 function fences(city, refs) {
   const L = A.land, GW = 7;

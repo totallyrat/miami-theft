@@ -21,7 +21,10 @@ Then open http://localhost:8090 (`python3 serve.py 8080` for another port). It's
 
 ## Multiplayer (up to 10 players, everyone gets their own garage)
 
-1. **Host in the browser (works on an iPad):** Phone → *Online* → *Host*. You get a 4-letter room code. Friends type the code under *Join with code* in their Online app, or open `yourgame-url/?join=CODE`. The host's device *is* the server; messages travel through a free public MQTT relay over secure WebSockets (HiveMQ, with Mosquitto and EMQX as fallbacks), so it works between any two networks, phone data included, with nothing to install. The relay is public: room traffic (names, positions, chat) isn't private, so don't share anything sensitive in chat.
+1. **Host in the browser (works on an iPad):** Phone → *Online* → *Host*. You get a 4-letter room code. Friends type the code under *Join with code* in their Online app, or open `yourgame-url/?join=CODE`. The host's device runs the room; messages travel through a free public MQTT relay over secure WebSockets (HiveMQ, with Mosquitto and EMQX as fallbacks), so it works between any two networks, phone data included, with nothing to install. The relay is public: room traffic (names, positions, chat) isn't private, so don't share anything sensitive in chat.
+   - **The server outlives its host.** When the host leaves, closes the page or loses the connection, the next player takes over by itself with the same code, players, garages and gangs (computers first, then phones and tablets, then whoever's been there longest). Everybody waits a few seconds first, in case the host comes back. A host who comes back later is let in as a player.
+   - Settings → *Take over as host* (on by default) decides if the server may move to your device. If nobody can take over, the game says *Server disconnected* with two buttons: **Take over** (also when the switch is off; whoever is still around is back in by itself) and **Start new server**. An online heist stops only then.
+   - **Public servers** show up in the map menu's *Online* tab within a second, also while the host's tab is in the background.
 2. **Dedicated server:** `node server/server.js 8080` (Node 16+, zero dependencies). It prints the address for friends on your Wi-Fi. They join with `ws://<ip>:8080` in the phone's Online app. A page served over https (itch.io, GitHub Pages) can only connect to `wss://`, so put the server behind an https proxy, or have everyone play from the server's own `http://` address.
 
 Shared between players: positions, vehicles, wheelies, shooting/damage, chat, location sharing, gangs (no friendly fire, gang chat, coloured blips), group chats, Race groups and their races, wardrobe changes, and the track playing in UNDR.
@@ -73,6 +76,12 @@ device? **Ultra (Extra)** adds on top: sharper and wider sun shadows (4K shadow 
 
 ## What's in it
 
+**The Freefall update:**
+- **A parachute, always on your back:** climb over the rail of any tower roof, or press F in a plane or helicopter, then Space opens it. A and D steer, W dives, S brakes for a soft landing. Land hard while running and you roll out of it. Friends online see your canopy.
+- **Over everything:** Space at a rail or low wall and you vault it, at a high wall or a fence and you climb it (the airport's and the compounds' too), and out of the water onto a sea wall. It goes quicker and smoother when you run; keep Space held and it happens by itself.
+- **Servers that don't end when the host leaves:** somebody else takes over by itself. See *Multiplayer*.
+- **Zamazama cart:** the round + puts things in your cart, and everything comes in one delivery. *Buy* still orders right away. *For You* starts with what you buy the most.
+
 **The Race update:**
 - **Races have their own look.** Fill the bar in the start circle and the camera shoots up to the sky. In a hosted race that's the lobby: the route, who's in, the countdown, *Start Race* and *Cancel Race* if it's yours, and *Leave* for everybody. Then it swings back down over the track with its name, goes round the cars on the grid, and drops in behind you for the last two lamps.
 - **Speed you can see:** the camera falls back and white lines rush past the faster you go. Big arrow walls, gates and arrows on the road show every corner before you're in it. Off the track, in the water or missing a wheel, you're back on it 3 seconds later.
@@ -105,7 +114,7 @@ device? **Ultra (Extra)** adds on top: sharper and wider sun shadows (4K shadow 
 **The Bay update:**
 - **Bigger islands, better bridges:** the four islands between Downtown and Miami Beach (Isla Rivo, Isla Lido, Isla Marino and Star Island) are far larger, with their own streets, gardens and docks. The causeways are now a cable-stayed Julia Tuttle, twin arches on the MacArthur and low stone spans on the Venetian, and boats pass under the raised ones.
 - **32 mansions you can raid, any time:** no job, no lobby. Climb the fence or the trellis, pick a lock, slip past the guards and cameras, cut the alarm, crack the safes and take the art, watches and jewels lying about. Or walk in shooting: then the alarm goes and the police come. What you carry is yours once you're off the property. Richer houses have more guards.
-- **Sneaking and climbing:** C to sneak (the crouch button on a touch screen), and you vault low walls and climb fences by jumping at them.
+- **Sneaking and climbing:** C to sneak (the crouch button on a touch screen), and you get over walls and fences by jumping at them.
 - **Boats you can walk on:** press F to climb aboard, walk the deck, go below, take the wheel, sit down or lie in the sun. Friends online can stand or sit on your deck while you sail.
 - **Luxury yachts:** the **Riptide 32** ($145,000), **Bahía 48** ($420,000), **Azucena 72** ($1,650,000) and **Leviathan 115** ($5,900,000) at **Solana Yachts**, in the hull colour you want. Look around the ones for sale first: they're tied up outside.
 - **Four piers:** Flamingo Pier (Downtown) and Sunset Harbour (Miami Beach) have shops, food, a bar and the yacht broker; Edgewater Pier and Dinner Key Docks are smaller. Ring the bell on any pier, or use the new **Harbor app** on your phone, and your boat comes to you.
@@ -385,6 +394,9 @@ js/cg.js                      CrazyGames SDK (only in the packed build): save, m
 js/raceshow.js, js/racetrack.js  the race camera, sky lobby, HUD and speed effects / arrows, gates and respawn
 js/notes.js, js/social.js     notifications / interactions with other players
 js/net.js, js/roomcore.js     multiplayer client + shared room logic
+js/session.js                 a server through the relay: who's in it, handing it to the next host, the public list
+js/crewkeep.js                online heists when a player or the server goes
+js/moves.js                   over rails and fences, falling, the parachute
 js/relay.js                   tiny MQTT-over-WebSocket client (the browser multiplayer relay)
 server/server.js              optional dedicated server (Node, no dependencies)
 tools/convert_models.py       rebuilds assets/models.bin from Models/ (Blender 3.x)

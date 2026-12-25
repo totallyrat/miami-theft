@@ -1,20 +1,20 @@
 // Multiplayer client. Two ways to play together:
 //  * Host in the browser (any device, even an iPad): messages go through a public MQTT relay (relay.js), friends join with a 4-letter code.
+//    The server lives on when the host goes: session.js has who's in it, who's next, and the public list.
 //  * Dedicated server: `node server/server.js` (tiny, zero dependencies), friends connect via ws://host:8080
 // World NPCs/traffic/cops are local to each player; players, their vehicles, shots, chat and gangs are shared.
 import * as THREE from './three.js';
 import { G, bus, clamp, lerp, angLerp, escapeHtml, dist } from './game.js';
-import { RoomCore, PROTOCOL } from './roomcore.js';
-import { Relay, BROKERS } from './relay.js';
-import { safeName } from './names.js';
+import { PROTOCOL } from './roomcore.js';
+import { Session, Listing, makeCode } from './session.js';
 import { placePassenger } from './crew.js';
 import { EMOTE_IDS } from './social.js';
+import { ACTS } from './moves.js';
 import { Character, ALL_PEOPLE } from './characters.js';
 import { Vehicle, VEH, seatsShow } from './vehicles.js';
 import { angDiff } from './game.js';
 import { WEAPONS, rayVehicle } from './weapons.js';
 
-const TOPIC = 'miamitheft/v2/', LISTING = TOPIC + 'pub';
 const TYPES = Object.keys(VEH);
 const STATES = ['stand', 'sit', 'bike', 'swim', 'ragdoll', 'dead'];
 const MODELS_N = ['male', 'female', 'cop', 'swat', 'pedA', 'pedB', 'pedC', 'pedD', ...ALL_PEOPLE.slice(4)];
@@ -24,17 +24,16 @@ const unhex = (h) => [((h >> 16) & 255) / 255, ((h >> 8) & 255) / 255, (h & 255)
 const SEND_HZ = 10;
 const DELAY = 0.12; // interpolation delay (s)
 
-function makeCode() { const a = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; let s = ''; for (let i = 0; i < 4; i++) s += a[(Math.random() * a.length) | 0]; return s; }
-
 export class Net {
   constructor() {
-    this.connected = false;
-    this.isHost = false;
+    this.connected = false; this.S = null; // (S: the session, when we play through the relay)
     this.myId = null;
     this.garageIndex = 0;
     this.remotes = new Map();
     this.gangList = []; this.invites = {};
-    this.sendT = 0;
+    this.sendT = 0; this.seek = false; this.was = null; this.djVid = null;
+    addEventListener('pagehide', () => { if (this.S) this.S.leave(); }); // (closing the page: hand the server over, say goodbye)
+    addEventListener('pageshow', (e) => { if (e.persisted && this.S && this.S.dead) { this.S = null; this.drop(); } });
     this.tagsEl = document.getElementById('tags');
     this.authority = null;
     this.vprox = new Map(); this.cprox = new Map(); this.npcChars = []; this.taken = new Set();
@@ -59,126 +58,68 @@ export class Net {
   }
 
   // ------------------------------------------------------------ connect
-  // Browser hosting goes through a public MQTT relay (see relay.js): every message travels host <-> broker <-> client
-  // over wss://, so it works between any two networks without WebRTC/TURN. Topics: <base>/h to the host,
-  // <base>/c/<id> to one client.
-  async openRelay(from = 0) {
-    let last = null;
-    for (let i = from; i < BROKERS.length; i++) {
-      try { return { relay: await Relay.open(BROKERS[i]), idx: i }; } catch (e) { last = e; }
-    }
-    throw new Error('Could not reach the multiplayer relay (are you offline?)');
-  }
+  get isHost() { return !!(this.S && this.S.isHost); }
+  get pub() { return !!(this.S && this.S.pub); }
+  get code() { return this.S && !this.S.limbo && !this.S.dead ? this.S.code : null; }
+  // the server we were on is without a host, and we're still listening for one (its code)
+  get limbo() { return this.S && this.S.limbo ? this.S.code : null; }
   async host(opts = {}) {
-    this.isHost = true; this.pub = !!opts.pub; this.banned = new Set(); this.pubT = 0;
-    const room = this.room = new RoomCore((id, msg) => this.roomSend(id, msg), (m) => G.ui.toast('🌐 ' + m, 0, 'mp'));
-    const { relay } = await this.openRelay();
-    const code = this.code = makeCode();
-    this.relay = relay;
-    const base = TOPIC + code;
-    relay.subscribe(base + '/h');
-    const seen = this.seen = new Map();
-    relay.onmessage = (topic, text) => {
-      let w; try { w = JSON.parse(text); } catch (e) { return; }
-      const id = w && w.f;
-      if (!id || typeof id !== 'string' || id === this.localId || this.banned.has(id)) return;
-      if (w.m && w.m.t === 'bye') { if (seen.delete(id)) room.removeClient(id); return; }
-      if (!seen.has(id)) room.addClient(id);
-      seen.set(id, Date.now());
-      room.handle(id, w.m);
-    };
-    relay.onclose = () => this.onClose('Lost the connection to the relay');
-    // players who go quiet for 15 s are gone (closed the tab, lost signal)
-    this.reapT = setInterval(() => { const now = Date.now(); for (const [id, t] of seen) if (now - t > 15000) { seen.delete(id); room.removeClient(id); } }, 3000);
-    this.localId = 'host';
-    room.addClient(this.localId);
-    this.sendRaw = (msg) => room.handle(this.localId, msg);
-    this.onOpen();
-    return code;
-  }
-  // ---- the public list: a public server says it exists every few seconds, on one shared topic
-  listMyself(gone) {
-    if (!this.relay || !this.isHost) return;
-    const jobs = [...this.remotes.values()].filter((r) => r.act && r.act.o).length + (G.coop && G.coop.now().o ? 1 : 0);
-    this.relay.publish(LISTING, JSON.stringify(gone ? { v: PROTOCOL, c: this.code, x: 1 } : { v: PROTOCOL, c: this.code, h: G.save.data.name, n: 1 + this.remotes.size, m: 10, u: G.R.ultra ? 1 : 0, j: jobs }));
-  }
-  setPublic(on) { if (!this.isHost || this.pub === !!on) return; this.pub = !!on; this.pubT = 0; if (!on) this.listMyself(true); bus.emit('netChanged'); }
-  // listen to the list while the Online tab is open. Anyone can write to it, so nothing in it is trusted
-  async browse() {
-    if (this.browsing) return;
-    const B = this.browsing = { relays: [], found: new Map(), ready: false };
-    await Promise.all(BROKERS.map(async (url) => {
-      try {
-        const r = await Relay.open(url, 6000);
-        if (this.browsing !== B) { r.close(); return; }
-        B.relays.push(r); B.ready = true;
-        r.onmessage = (topic, text) => {
-          if (text.length > 400) return;
-          let m; try { m = JSON.parse(text); } catch (e) { return; }
-          if (!m || m.v !== PROTOCOL || !/^[A-Z2-9]{4}$/.test(m.c)) return;
-          if (m.x) { if (B.found.delete(m.c)) bus.emit('serverList'); return; }
-          if (!B.found.has(m.c) && B.found.size >= 60) return;
-          const num = (v, a, b) => Math.max(a, Math.min(b, Math.floor(+v) || 0)), had = B.found.has(m.c);
-          B.found.set(m.c, { code: m.c, host: safeName(m.h), n: num(m.n, 1, 10), max: 10, ultra: !!m.u, jobs: num(m.j, 0, 10), t: Date.now() });
-          bus.emit('serverList', had);
-        };
-        r.subscribe(LISTING);
-        bus.emit('serverList');
-      } catch (e) { /* that one is down: the others will do */ }
-    }));
-    if (this.browsing === B && !B.relays.length) { B.failed = true; bus.emit('serverList'); }
-  }
-  stopBrowsing() { const B = this.browsing; this.browsing = null; if (B) for (const r of B.relays) r.close(); }
-  servers() { const B = this.browsing; if (!B) return []; for (const [c, s] of B.found) if (Date.now() - s.t > 26000) B.found.delete(c); return [...B.found.values()].filter((s) => s.code !== this.code).sort((a, b) => (a.n >= a.max) - (b.n >= b.max) || b.n - a.n); }
-  // the host can take somebody off the server for good
-  kick(id) {
-    const r = this.remotes.get(id);
-    if (!this.isHost || !this.room || !r) return;
-    this.roomSend(id, { t: 'kicked' });
-    this.banned.add(id); if (this.seen) this.seen.delete(id);
-    this.room.removeClient(id);
-  }
-  roomSend(id, msg) {
-    if (id === this.localId) { this.onMessage(msg); return; }
-    if (this.relay) this.relay.publish(TOPIC + this.code + '/c/' + id, JSON.stringify(msg));
+    this.endSession(); const S = this.S = new Session(this, opts.code || makeCode(), opts.pub);
+    try { await S.create(); } catch (e) { if (this.S === S) this.S = null; throw e; }
+    return S.code;
   }
   async join(code) {
-    this.code = code.toUpperCase().replace(/[^A-Z0-9]/g, '');
-    const base = TOPIC + this.code, me = 'p' + Math.random().toString(36).slice(2, 10);
-    // the host sits on the first relay it could reach: try them in the same order until it answers
-    for (let i = 0; i < BROKERS.length; i++) {
-      let r;
-      try { r = await this.openRelay(i); } catch (e) { break; }
-      i = r.idx;
-      const relay = r.relay;
-      relay.subscribe(base + '/c/' + me);
-      const ok = await new Promise((res) => {
-        let done = false;
-        relay.onmessage = (topic, text) => {
-          let m; try { m = JSON.parse(text); } catch (e) { return; }
-          this.lastHost = Date.now();
-          if (!done) { done = true; clearInterval(hi); res(true); }
-          this.onMessage(m);
-        };
-        this.sendRaw = (msg) => relay.publish(base + '/h', JSON.stringify({ f: me, m: msg }));
-        const hi = setInterval(() => { if (!done) this.onOpen(); }, 1200);
-        this.onOpen();
-        setTimeout(() => { if (!done) { done = true; clearInterval(hi); res(false); } }, 5000);
-      });
-      if (ok) {
-        this.relay = relay; this.myRelayId = me; this.lastHost = Date.now();
-        relay.onclose = () => this.onClose('Lost the connection to the relay');
-        this.hostWatch = setInterval(() => { if (this.connected && Date.now() - this.lastHost > 15000) this.leave('The host left the game'); }, 2000);
-        return;
-      }
-      relay.close();
-    }
-    this.sendRaw = null;
-    throw new Error('No game found with code ' + this.code);
+    this.endSession(); const S = this.S = new Session(this, code.toUpperCase().replace(/[^A-Z0-9]/g, ''), false);
+    try { await S.join(); } catch (e) { if (this.S === S) this.S = null; throw e; }
+  }
+  endSession() { const S = this.S; this.S = null; if (S) S.close(); }
+  setPublic(on) { if (!this.isHost || this.pub === !!on) return; this.S.setPublic(on); bus.emit('netChanged'); }
+  // the public list, while the Online tab is open
+  browse() { if (!this.browsing) this.browsing = new Listing(() => bus.emit('serverList')); }
+  stopBrowsing() { const B = this.browsing; this.browsing = null; if (B) B.close(); }
+  servers() { return this.browsing ? this.browsing.list(this.code || this.limbo) : []; }
+  // the host can take somebody off the server for good
+  kick(id) { if (this.isHost && this.remotes.has(id)) this.S.kick(id); }
+
+  // ---- what the session asks us
+  // could the server move to this device? 0 no (switched off in Settings), 1 if need be (a phone or tablet, or a tab in the back), 2 yes
+  can() { return G.save.data.settings.takeover === false ? 0 : document.hidden || G.isTouch ? 1 : 2; }
+  hello() { const d = G.save.data; return { t: 'hello', name: d.name, look: d.look, ver: PROTOCOL, ultra: !!G.R.ultra, re: this.connected ? { g: this.garageIndex, gid: this.myGangId || null } : this.was || undefined }; }
+  advert() { return { h: G.save.data.name, n: 1 + this.remotes.size, u: G.R.ultra ? 1 : 0, j: [...this.remotes.values()].filter((r) => r.act && r.act.o).length + (G.coop && G.coop.now().o ? 1 : 0) }; }
+  // everything a new host needs to carry on: who's here (in the order they came), the gangs, the music
+  seed(order) {
+    const d = G.save.data, at = (id) => { const i = order.indexOf(id); return i < 0 ? 99 : i; };
+    const all = [{ id: this.myId, name: d.name, look: d.look, garage: this.garageIndex, gangId: this.myGangId, u: G.R.ultra ? 1 : 0 }, ...[...this.remotes.values()].map((r) => ({ id: r.id, name: r.name, look: r.look, garage: r.garage, gangId: r.gangId, u: r.ultra ? 1 : 0 }))];
+    return { players: all.sort((a, b) => at(a.id) - at(b.id)), gangs: this.gangList, invites: this.invites, dj: this.djVid || null, authority: this.authority };
+  }
+
+  // ---- what the session tells us
+  hostName(id) { const r = this.remotes.get(id); return r ? r.name : 'The host'; }
+  // the host is gone, and somebody may take over: say so when it takes a while
+  seeking(on, why) {
+    clearTimeout(this.seekW); this.seek = on;
+    if (on) this.seekW = setTimeout(() => { if (!this.seek) return; this.seekSaid = true; G.ui.toast(why === 'me' ? '🌐 You lost the connection. Getting you back in' : '🌐 The host is gone. Looking for a new one', 5000, 'mp'); }, 1600);
+    else if (this.seekSaid) { this.seekSaid = false; G.ui.toast('🌐 Everybody is back', 0, 'mp'); }
+    bus.emit('netChanged');
+  }
+  newHost(id, from, was) { this.seekSaid = false; G.ui.toast(`🌐 ${was ? 'You\'re back. ' : ''}${this.hostName(id)} is the host now`, 0, 'mp'); bus.emit('netChanged'); }
+  tookOver(from, why) {
+    const d = G.save.data; this.seekSaid = false; G.ui.toast(`🌐 You're the host now. ${this.hostName(from)} ${why === 'left' ? 'left' : 'lost the connection'}, and the server goes on with you`, 7000, 'mp'); bus.emit('sound', 'ping');
+    if (!d.hostTip) { d.hostTip = 1; G.save.dirty(); G.ui.toast('🌐 Rather not be the host? Settings has a switch for it', 6000, 'mp'); } bus.emit('netChanged');
+  }
+  // nobody took over
+  gaveUp(why, by) {
+    const n = this.hostName(by); this.stoppedHeist = false; this.drop();
+    G.ui.serverLost({ code: this.limbo, why: why === 'me' ? 'Your connection dropped out and didn\'t come back.' : `${n} ${why === 'left' ? 'left' : 'lost the connection'}, and nobody could take over by itself.`, heist: this.stoppedHeist });
+  }
+  limboOver() { this.endSession(); if (G.ui.lostOpen) G.ui.closeDialog(); bus.emit('netChanged'); }
+  // the button under it
+  async takeOver() {
+    const S = this.S; if (!S || !S.limbo) return false; const ok = await S.takeOver(); if (this.S !== S) return false; if (ok && G.ui.lostOpen) G.ui.closeDialog(); if (ok && S.isHost) G.ui.toast(`🌐 You're the host now. The server is up again, still with code ${S.code}`, 7000, 'mp'); return ok;
   }
   joinServer(url) {
     if (!/^wss?:\/\//.test(url)) url = (location.protocol === 'https:' ? 'wss://' : 'ws://') + url;
-    this.serverUrl = url;
+    this.serverUrl = url; this.endSession();
     return new Promise((res, rej) => {
       let ws;
       try { ws = new WebSocket(url); } catch (e) { rej(e); return; }
@@ -186,34 +127,28 @@ export class Net {
       ws.onopen = () => { clearTimeout(to); this.ws = ws; this.sendRaw = (m) => ws.readyState === 1 && ws.send(JSON.stringify(m)); this.onOpen(); res(); };
       ws.onmessage = (e) => this.onMessage(JSON.parse(e.data));
       ws.onerror = () => { clearTimeout(to); rej(new Error('Could not reach ' + url + (location.protocol === 'https:' && url.startsWith('ws:') ? ' (https pages need wss://)' : ''))); };
-      ws.onclose = () => { if (this.connected) this.onClose('Disconnected from server'); };
+      ws.onclose = () => { if (this.ws !== ws) return; this.ws = null; if (this.connected) { this.stoppedHeist = false; this.drop(); G.ui.serverLost({ url, why: 'The connection to the server broke off.', heist: this.stoppedHeist }); } };
     });
   }
 
-  onOpen() {
-    const d = G.save.data;
-    this.sendRaw({ t: 'hello', name: d.name, look: d.look, ver: PROTOCOL, ultra: !!G.R.ultra });
-  }
-  send(msg) { if (this.sendRaw && this.connected) this.sendRaw(msg); }
+  onOpen() { this.sendRaw(this.hello()); }
+  send(msg) { if (!this.connected) return; if (this.S) this.S.send(msg); else if (this.sendRaw) this.sendRaw(msg); }
 
+  // out of the server, because you want to (or the host said so). A host hands it to the next one first
   leave(reason = null) {
-    try { if (this.relay && this.myRelayId && this.sendRaw) this.sendRaw({ t: 'bye' }); } catch (e) { }
-    try { if (this.relay) this.relay.close(); } catch (e) { }
-    try { if (this.ws) this.ws.close(); } catch (e) { }
-    this.onClose(reason);
-  }
-  onClose(reason) {
-    const was = this.connected;
-    if (this.pub) this.listMyself(true);
-    this.pub = false;
-    this.connected = false;
-    for (const id of [...this.remotes.keys()]) this.removeRemote(id);
-    this.clearProxies(); this.authority = null; if (G.weather) G.weather.unfollow();
-    clearInterval(this.reapT); clearInterval(this.hostWatch);
-    if (this.relay) { this.relay.onclose = null; try { this.relay.close(); } catch (e) { } }
-    this.relay = null; this.myRelayId = null; this.seen = null; this.sendRaw = null;
-    this.ws = null; this.room = null; this.isHost = false; this.code = null;
+    const was = this.connected, S = this.S, ws = this.ws; this.S = null; this.ws = null;
+    try { if (S) S.leave(); if (ws) ws.close(); } catch (e) { /* gone already */ }
+    this.drop(true); this.was = null;
     if (reason && was) { G.ui.toast('🌐 ' + reason, 0, 'mp'); G.ui.bigText('DISCONNECTED', '#4da3ff', reason); }
+  }
+  // not on a server any more (quiet: you left yourself)
+  drop(quiet) {
+    if (this.connected) this.was = { g: this.garageIndex, gid: this.myGangId || null }; // (what's yours if you get back in)
+    clearTimeout(this.seekW); this.seek = false; this.connected = false;
+    if (!quiet) bus.emit('serverLost');
+    for (const id of [...this.remotes.keys()]) this.removeRemote(id);
+    this.clearProxies(); this.authority = null; this.djVid = null; if (G.weather) G.weather.unfollow();
+    this.sendRaw = null; this.gangList = []; this.invites = {}; this.myGangId = null;
     bus.emit('netChanged');
     G.ui.buildInv();
   }
@@ -221,20 +156,26 @@ export class Net {
   // ------------------------------------------------------------ messages
   onMessage(m) {
     switch (m.t) {
-      case 'welcome':
-        this.connected = true; this.myId = m.id; this.garageIndex = m.garage;
+      case 'welcome': {
+        const back = this.connected || this.was && this.S && !this.S.isHost; if (this.connected) this.match(m.players); // (back in: who's still here?)
+        this.connected = true; this.myId = m.id; this.garageIndex = m.garage; this.djVid = m.dj || null;
         this.setAuthority(m.authority || null);
         for (const p of m.players) this.addRemote(p);
         if (G.groups) for (const p of m.players) G.groups.hello(p.id, true); // who's who (for group chats + Race groups)
         if (m.dj && G.homes) G.homes.setDJ(m.dj, false);
-        G.ui.toast(`🌐 Connected! Your garage is #${m.garage + 1}`, 0, 'mp');
+        if (this.S && this.S.limbo) { this.S.limbo = null; if (G.ui.lostOpen) G.ui.closeDialog(); }
+        G.ui.toast(back ? '🌐 You\'re back on the server' : `🌐 Connected! Your garage is #${m.garage + 1}`, 0, 'mp'); this.was = null;
         bus.emit('netChanged');
         break;
+      }
+      // a new host's list of who's here
+      case 'sync': if (!this.connected) break; this.match(m.players); for (const p of m.players) { this.addRemote(p); const r = this.remotes.get(p.id); if (r) { r.garage = p.garage; r.gangId = p.gangId; r.ultra = !!p.u; } } this.gangList = m.gangs || []; this.invites = m.invites || {}; this.setAuthority(m.authority || null); this.refreshGangColors(); bus.emit('netChanged'); break;
+      case 'again': if (this.S) this.S.again(); break;
       case 'kicked': this.leave('The host removed you from the server'); break;
       case 'act': case 'coop': if (G.coop) G.coop.onNet(m); break;
       case 'full': G.ui.toast('🌐 That game is full (10/10)', 0, 'mp'); this.leave(); break;
       case 'join': this.addRemote(m.p); G.ui.toast(`🌐 ${m.p.name} joined`, 0, 'mp'); bus.emit('netChanged'); break;
-      case 'leave': { const r = this.remotes.get(m.id); if (r) G.ui.toast(`🌐 ${r.name} left`, 0, 'mp'); if (G.groups) G.groups.onLeave(m.id); this.removeRemote(m.id); bus.emit('netChanged'); break; }
+      case 'leave': this.gone(m.id); bus.emit('netChanged'); break;
       case 'whoami': case 'grp': if (G.groups) G.groups.onNet(m); break;
       case 'st': this.onState(m); break;
       case 'look': { const r = this.remotes.get(m.id); if (r && m.look) { const L = r.look = m.look; r.char.setModel(L.model || 'male'); r.char.paint = L.shirt; r.char.paint2 = L.pants; r.char.skin = L.skin; r.char.hat = L.hat || null; } break; }
@@ -246,7 +187,7 @@ export class Net {
       case 'emote': if (G.social) G.social.onNet(m); break;
       case 'blift': if (G.bases) G.bases.onNet(m); break;
       case 'dj':
-        if (!G.homes || G.cg.on) break; // (no YouTube on CrazyGames)
+        this.djVid = m.vid || null; if (!G.homes || G.cg.on) break; // (no YouTube on CrazyGames)
         if (m.vid) { G.homes.playerDJ = false; G.homes.setDJ(m.vid, false); if (G.player.interior === G.homes.club) G.ui.toast(`🎧 ${m.by} is on the decks in UNDR`); }
         else { G.homes.dj = null; G.homes.stopDJ(false); }
         break;
@@ -316,9 +257,12 @@ export class Net {
     tag.className = 'nametag';
     tag.textContent = p.name;
     this.tagsEl.appendChild(tag);
-    this.remotes.set(p.id, { id: p.id, name: p.name, look, char: c, buf: [], veh: null, tag, gangId: p.gangId, garage: p.garage, stars: 0 });
+    this.remotes.set(p.id, { id: p.id, name: p.name, look, char: c, buf: [], veh: null, tag, gangId: p.gangId, garage: p.garage, ultra: !!p.u, stars: 0 });
     this.refreshGangColors();
   }
+  // somebody left the server
+  gone(id) { const r = this.remotes.get(id); if (!r) return; G.ui.toast(`🌐 ${r.name} left`, 0, 'mp'); if (G.groups) G.groups.onLeave(id); this.removeRemote(id); bus.emit('playerLeft', id, r.name); }
+  match(players) { const here = new Set(players.map((p) => p.id)); for (const id of [...this.remotes.keys()]) if (!here.has(id)) this.gone(id); }
   removeRemote(id) {
     const r = this.remotes.get(id);
     if (!r) return;
@@ -376,7 +320,6 @@ export class Net {
   // ------------------------------------------------------------ per frame
   update(dt) {
     if (!this.connected) return;
-    if (this.pub && (this.pubT -= dt) <= 0) { this.pubT = 8; this.listMyself(); }
     if (this.isAuthority) { this.npcT -= dt; if (this.npcT <= 0) { this.npcT = 0.12; this.sendNPC(); } }
     if (this.ultraClient) this.smoothProxies(dt);
     // send my state at 10 Hz
@@ -390,6 +333,7 @@ export class Net {
       const own = v || G.decks.shared(), dk = G.decks.field(); if (dk) msg.k = dk; if (own && !v) msg.d = 1; // (my boat, with nobody at the wheel)
       if (ps.diveP !== undefined && ps.diveP !== null) msg.u = [f(ps.diveP), f(ps.kick || 0), f(ps.jab || 0)]; // under water
       if (G.sea.fish && !dk) msg.f = 1; if (ps.activity === 'leap') msg.j = [f(ps.leap || 0), f(ps.leapA || 0), f(ps.leapIn || 0)]; // fishing off a pier; going in head first
+      const mvF = G.moves.field(); if (mvF) msg.m = mvF; // over a fence, falling, under a parachute
       if (ps.sneak > 0.5) msg.q = 1; // crouched
       const em = G.social && G.social.field(); if (em) msg.e = em;
       if (own) msg.c = (([v]) => [TYPES.indexOf(v.type), v.paint.getHex(), f(v.x), f(v.y), f(v.z), f(v.yaw), f(v.wheelie), f(v.roll), f(v.pitch), v.siren ? 1 : 0, f(v.speed), v.destroyed ? 1 : 0, f(v.turret || 0)])([own]);
@@ -414,7 +358,9 @@ export class Net {
       const P = ch.pose, A = c2.a;
       P.state = st; P.walk = A[1]; P.run = A[2]; P.aim = !!A[3]; P.aimPitch = A[4]; P.aimTwist = A[8] || 0; P.handsUp = !!A[5]; P.fall = A[6]; P.phase = lerp(a.a[7], A[7], t);
       const U = c2.u, wasA = r.netAct; P.diveP = U ? lerp(a.u ? a.u[0] : U[0], U[0], t) : null; if (U) { P.kick = U[1]; P.jab = U[2]; }
-      r.netAct = c2.j ? 'leap' : c2.f ? 'fish' : null; if (c2.j) { P.leap = c2.j[0]; P.leapA = c2.j[1]; P.leapIn = c2.j[2]; } if (r.netAct) P.activity = r.netAct; else if (wasA) P.activity = null;
+      const mv = Array.isArray(c2.m) ? c2.m : null; r.netAct = c2.j ? 'leap' : c2.f ? 'fish' : mv ? ACTS[mv[0]] || null : null;
+      if (mv) { P.soft = 14; P.actT = +mv[1] || 0; P.mA = (P.mA || 0) + ((+mv[2] || 0) - (P.mA || 0)) * Math.min(1, dt * 8); P.mB = (P.mB || 0) + ((+mv[3] || 0) - (P.mB || 0)) * Math.min(1, dt * 8); r.softT = 0.3; } else if (r.softT > 0 && (r.softT -= dt) <= 0) P.soft = 0;
+      if (mv && mv[4]) r.chuteT = Math.max((r.chuteT || 0) + dt, +mv[4] - 0.3); else r.chuteT = undefined; if (c2.j) { P.leap = c2.j[0]; P.leapA = c2.j[1]; P.leapIn = c2.j[2]; } if (r.netAct) P.activity = r.netAct; else if (wasA) P.activity = null;
       ch.dead = P.state === 'dead'; ch.health = c2.h;
       ch.sneaking = !!c2.q; P.sneak = (P.sneak || 0) + ((c2.q ? 1 : 0) - (P.sneak || 0)) * Math.min(1, dt * 10);
       ch.hidden = !!c2.i && c2.i !== this.roomKey(); // inside somewhere else: don't draw them (same room: you see each other)

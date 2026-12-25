@@ -184,7 +184,7 @@ function compound(city, B) {
     for (let i = 0; i <= n; i++) { const p = u0 + (u1 - u0) * i / n; bx(d, p - 0.06, p + 0.06, 0.9, 2.9, -0.06, 0.06, 0x5a5f66, F.METAL); bx(d, p - 0.04, p + 0.04, 2.85, 3.3, o * 0.05, o * 0.4, 0x5a5f66, F.METAL); }
     for (let y = 1.12; y < 2.85; y += 0.28) bx(d, u0, u1, y, y + 0.018, -0.012, 0.012, 0x9aa0a6, F.METAL); for (let p = u0 + 0.3; p < u1; p += 0.5) bx(d, p, p + 0.018, 1.0, 2.85, -0.01, 0.01, 0x9aa0a6, F.METAL);
     for (let k = 0; k < 3; k++) bx(d, u0, u1, 2.98 + k * 0.13, 3.0 + k * 0.13, o * (0.12 + k * 0.12), o * (0.14 + k * 0.12), 0xb9bec4, F.METAL);
-    hz ? city.collider(u0, at - 0.2, u1, at + 0.2, 3.2, 'wall') : city.collider(at - 0.2, u0, at + 0.2, u1, 3.2, 'wall');
+    (hz ? city.collider(u0, at - 0.2, u1, at + 0.2, 3.2, 'wall') : city.collider(at - 0.2, u0, at + 0.2, u1, 3.2, 'wall')).climb = true;
   };
   for (const side of 'NSWE') { const g = gates.find((q) => q.side === side); if (!g) seg(-R, R, side); else { seg(-R, -g.w / 2 - 0.6, side); seg(g.w / 2 + 0.6, R, side); } }
   for (const g of gates) FN.at(b, g.x, 0, g.z, g.yaw, () => { // gate posts with lamps, the rail it rolls on, a sign

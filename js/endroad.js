@@ -8,6 +8,7 @@
 // Crews of up to 4 each run their own copy, kept in step over the network (ev 'eotr'); the host drives the chase car.
 import * as THREE from './three.js';
 import { G, bus, dist, rand, angDiff, clamp, fmtMoney } from './game.js';
+import { crewLead } from './crewkeep.js';
 import { GeoBuilder, F } from './models.js';
 import { MAT } from './render.js';
 import { Character } from './characters.js';
@@ -206,7 +207,7 @@ export class EndRoad {
       const r = this.run;
       if (!r || def !== r.def) return;
       if (r.outOfLives) this.send('fail', { why: 'The crew is out of lives', team: true });
-      else this.send(r.lead === this.me() && !/wasted/i.test(why || '') ? 'fail' : 'out', { why });
+      else this.send(crewLead(r) === this.me() && !/wasted/i.test(why || '') ? 'fail' : 'out', { why });
       this.end(false);
     });
     bus.on('missionComplete', (def) => { const r = this.run; if (r && def === r.def) this.end(true); });
@@ -669,7 +670,7 @@ export class EndRoad {
       case 'life': if (typeof m.lives === 'number' && m.lives < r.lives) { r.lives = Math.max(0, m.lives | 0); G.ui.toast(`🩹 ${who} went down · ${r.lives} team ${r.lives === 1 ? 'life' : 'lives'} left`, 3500); } break;
       case 'out': G.ui.toast(`🦩 ${who} is out of the job${m.why ? ` (${String(m.why).replace(/\.$/, '')})` : ''}`, 4000); r.mates = r.mates.filter((id) => id !== m.from); break;
       case 'fail':
-        if (!(m.from === r.lead || m.team)) break;
+        if (!(m.from === crewLead(r) || m.team)) break;
         if (G.missions.active && G.missions.active.def === r.def) G.missions.fail(m.team ? 'The crew is out of lives.' : `${who} called it off.`);
         else { G.ui.toast(m.team ? '🦩 The crew is out of lives' : `🦩 ${who} called it off`, 3500); r.cancel = true; if (G.cutscene.active) G.cutscene.skip(); this.end(false); }
         break;
@@ -901,7 +902,7 @@ export class EndRoad {
     if (!car || car.removed) return;
     // nearest of the crew: how hard he runs (he slows down when you fall behind, so it's a chase and not a race)
     let dmin = 1e9; for (const c of this.crewChars()) dmin = Math.min(dmin, dist(c.x, c.z, car.x, car.z));
-    const lead = r.lead === this.me();
+    const lead = crewLead(r) === this.me();
     C.netT += dt;
     if (lead || C.netT > 5) {
       let want = dmin > 160 ? 8 : dmin > 90 ? 15 : dmin > 45 ? 22 : 27;

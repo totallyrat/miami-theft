@@ -58,7 +58,7 @@ export class Player {
     c.x = x; c.z = z; c.y = Math.max(0, G.map.groundY(x, z)); c.yaw = yaw; c.vx = c.vz = c.vy = 0;
     if (c.dead || this.state !== 'alive' || c.health <= 0) c.health = this.maxHealth(); // respawns heal, walking through doors doesn't
     c.dead = false; c.pose.state = 'stand'; c.pose.fall = 0; c.hidden = false;
-    c.floorRef = null; c.deck = null; if (G.decks) G.decks.hop = null; this.activity = null; this.vault = null; c.sneaking = false; c.pose.sneak = 0; c.pose.activity = null;
+    c.floorRef = null; c.deck = null; if (G.decks) G.decks.hop = null; this.activity = null; if (G.moves) G.moves.reset(); c.sneaking = false; c.pose.sneak = 0; c.pose.activity = null;
     this.camYaw = yaw; this.camPitch = 0.12;
     this.state = 'alive';
   }
@@ -166,7 +166,7 @@ export class Player {
       if (c.knockT <= 0 && !c.dead) { P.state = 'stand'; P.fall = 0; }
       return;
     }
-    if (this.vault) { this.vaultStep(dt); return; }
+    if (G.moves.step(dt, input)) return; // over a fence, falling from high up, under the parachute (moves.js)
     const mv = input.move;
     const yaw = this.camYaw;
     // camera-relative movement (camera looks along +Z rotated by camYaw)
@@ -189,13 +189,10 @@ export class Player {
     if (input.pressed.lookBack && !lim) c.sneaking = !c.sneaking;
     if (c.sneaking && (sprint && mag > 0.1 || c.swimming || lim)) c.sneaking = false;
     P.sneak = smooth(P.sneak || 0, c.sneaking ? 1 : 0, 10, dt);
-    // jump: over a fence or a railing if there's one in front of you
     if (input.pressed.jump && c.deck && !lim && G.decks.edge(0.95) && G.decks.dive()) return; // off the edge of the deck: a header
-    if (input.pressed.jump && c.grounded && !lim && (c.swimming || !this.startVault())) if (!c.swimming) { c.vy = 6.2; c.grounded = false; c.sneaking = false; }
+    if (input.pressed.jump && c.grounded && !lim && !c.swimming) { c.vy = 6.2; c.grounded = false; c.sneaking = false; }
     P.jumpY = 0;
-    // fall damage
-    if (c.grounded && (this.lastVy || 0) < -13) { this.hurt((-this.lastVy - 13) * 9, null); }
-    this.lastVy = c.vy;
+    G.moves.land(dt); // how hard you came down
     // weapons
     P.aim = this.aiming; P.twoHand = !!(WEAPONS[this.equipped] && WEAPONS[this.equipped].twoHand);
     c.weapon = this.equipped === 'fist' || this.equipped === 'none' || c.swimming || lim ? null : this.equipped;
@@ -217,24 +214,6 @@ export class Player {
     else if (input.pressed.enter && G.ride) { const rc = G.ride.candidate(); if (rc) G.ride.join(rc); }
     if (input.slot >= 0) G.ui.slotKey(input.slot);
     c.animate(dt);
-  }
-
-  // a fence, a wall, a railing up to 2.6 m high: hands on top, up and over (or up onto it when it's wide)
-  startVault() {
-    const c = this.char; if (this.interior || c.floorRef || c.vehicle || c.deck) return false;
-    const m = Math.hypot(c.vx, c.vz) > 0.6, a = m ? Math.atan2(c.vx, c.vz) : c.yaw, dx = Math.sin(a), dz = Math.cos(a), C = G.city;
-    const hit = Math.min(C.raycast(c.x, c.y + 0.5, c.z, dx, 0, dz, 1.1), C.raycast(c.x, c.y + 0.9, c.z, dx, 0, dz, 1.1)); if (hit >= 1.1) return false;
-    const at = (d) => C.topAt(c.x + dx * d, c.z + dz * d, 0.02, c.y + 3.4), top = at(hit + 0.12), h = top - c.y; if (h < 0.55 || h > 2.65) return false;
-    if (C.collideCircle(c.x + dx * (hit + 0.15), c.z + dz * (hit + 0.15), 0.2, top + 0.05, { })) return false; // something on top of it
-    let far = hit + 0.12; while (far < hit + 1.3 && at(far) > top - 0.35) far += 0.1;
-    const thin = far < hit + 1.25, end = thin ? far + 0.45 : hit + 0.5; if (thin && C.collideCircle(c.x + dx * end, c.z + dz * end, 0.3, top + 0.05, { })) return false;
-    this.vault = { t: 0, T: 0.42 + h * 0.24, h, dx, dz, x: c.x, z: c.z, y: c.y, near: Math.max(0, hit - 0.34), end, top, thin }; c.yaw = a; c.sneaking = false; c.pose.sneak = 0; return true;
-  }
-  vaultStep(dt) {
-    const v = this.vault, c = this.char, P = c.pose; v.t += dt; const u = Math.min(1, v.t / v.T), s = (q) => q * q * (3 - 2 * q), up = s(Math.min(1, u / 0.66)), over = s(Math.max(0, (u - 0.5) / 0.5)), d = v.near * Math.min(1, u * 4) + (v.end - v.near) * over;
-    c.x = v.x + v.dx * d; c.z = v.z + v.dz * d; c.y = v.y + (v.top + (v.thin ? 0.05 : 0.02) - v.y) * up; c.vx = c.vy = c.vz = 0; c.grounded = true; c.weapon = null; this.aiming = P.aim = false; this.lastVy = 0;
-    c.animate(dt); P.walk = P.run = 0; P.activity = v.h > 1.2 && u < 0.5 ? 'climb' : 'vault'; P.actT = P.activity === 'climb' ? v.t * 1.7 : over;
-    if (u >= 1 || this.state !== 'alive') { this.vault = null; P.activity = null; c.vx = v.dx * (v.thin ? 2.6 : 1); c.vz = v.dz * (v.thin ? 2.6 : 1); c.grounded = false; c.y = v.top + 0.02; }
   }
 
   // workouts, sleeping, dancing, drinking: stand still and play the animation; move/jump/F to stop
@@ -558,6 +537,7 @@ export class Player {
     if (input.pressed.horn) { v.horn = 0.4; bus.emit('horn', v); }
     if (input.pressed.gear && v.kind === 'plane') v.toggleGear();
     if (v.police && input.pressed.horn) v.siren = !v.siren;
+    if (input.pressed.enter && G.moves.bail(v)) return; // out of a plane or a helicopter, up in the air
     if (input.pressed.enter && G.decks.stand()) return; // up from a boat's wheel: you're on her deck
     if (input.pressed.enter) {
       if (Math.abs(v.speed) > 9) this.exitVehicle(true);
@@ -775,6 +755,7 @@ export class Player {
         tx += -Math.cos(this.camYaw) * 0.65; tz += Math.sin(this.camYaw) * 0.65;
       }
     }
+    const mvC = v ? null : G.moves.cam(this, dt); if (mvC) { dist = mvC[0]; ty = c.y + mvC[1]; } // falling, or under the parachute
     if (this.interior) dist = Math.min(dist, this.interior.camMax || 3.2);
     else if (!v && G.R.indoorZone && G.R.indoorZone.estate) dist = Math.min(dist, 3.1); // in a mansion
     // riding a base lift: in close, looking down at you, inside the shaft and never under the platform
@@ -782,7 +763,7 @@ export class Player {
     if (lh) { dist = Math.min(dist, lh.dist); if (this.lookIdle > 0.6) this.camPitch = smooth(this.camPitch, lh.pitch, lh.rate || 0.6 + lh.k * 2.4, dt); }
     const dkF = !v && c.deck && c.deck.f; if (dkF && dkF[7]) dist = Math.min(dist, 2.5); // below deck, in the saloon
     const fl = c.floorRef;
-    if (fl && !fl.open) dist = Math.min(dist, 2.9);
+    const roofed = fl && !fl.open && !(G.homes.at && G.homes.at.dest.k === 'roof'); if (roofed) dist = Math.min(dist, 2.9);
     const foc = this.camFocus;
     if (foc && !v && this.lookIdle > 0.8 && foc.x !== undefined) { // scenes: drift towards whoever is talking
       const mx = (foc.x + c.x) / 2, mz = (foc.z + c.z) / 2;
@@ -803,7 +784,7 @@ export class Player {
     }
     const g = lh ? lh.floor : fl ? fl.y : G.map.groundY(cx, cz, v ? v.y + 1 : c.y + 0.6);
     if (cy < g + 0.4) cy = g + 0.4;
-    if (fl && !fl.open && cy > fl.y + 2.75) cy = fl.y + 2.75; // under the ceiling
+    if (roofed && cy > fl.y + 2.75) cy = fl.y + 2.75; // under the ceiling
     if (!v && c.deck) { cy = Math.max(cy, -0.75, c.y + 0.25); if (dkF && dkF[7]) cy = Math.min(cy, c.y + dkF[7] - 0.2); }
     const iz = this.interior;
     if (iz && iz.ceil && !lh) { const top = iz.ceil(cx, cz) - 0.25; if (cy > top) cy = Math.max(top, g + 0.4); } // under the room's own ceiling
@@ -814,7 +795,7 @@ export class Player {
     cam.position.set(cx, cy, cz);
     this.camLook.set(tx, ty + (v ? 0 : 0.05), tz);
     cam.lookAt(this.camLook);
-    const fovT = RS ? 66 : v ? (this.aiming ? 58 : 66) + clamp(Math.abs(v.speed) * 0.25, 0, 14) : this.aiming ? 52 : 65;
+    const fovT = RS ? 66 : v ? (this.aiming ? 58 : 66) + clamp(Math.abs(v.speed) * 0.25, 0, 14) : this.aiming ? 52 : mvC ? mvC[2] : 65;
     if (RS) { cam.fov = this.fovB = smooth(this.fovB || cam.fov, fovT, 4, dt); cam.fov += RS.f; cam.updateProjectionMatrix(); } else if ((this.fovB = 0, Math.abs(cam.fov - fovT) > 0.2)) { cam.fov = smooth(cam.fov, fovT, 4, dt); cam.updateProjectionMatrix(); }
     cam.updateMatrixWorld();
   }
