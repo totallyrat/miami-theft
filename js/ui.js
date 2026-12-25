@@ -1,6 +1,6 @@
 // HUD, inventory bar, prompts, dialogs, pause menu.
 import * as THREE from './three.js';
-import { G, bus, fmtMoney, clamp, escapeHtml } from './game.js';
+import { G, bus, fmtMoney, clamp, escapeHtml, noKeys } from './game.js';
 import { openShop } from './shopui.js';
 import { WEAPONS } from './weapons.js';
 import { VEH } from './vehicles.js';
