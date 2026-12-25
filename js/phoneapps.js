@@ -136,7 +136,7 @@ export const SCREENS = {
     return `<div class="th"><button class="cb" data-a="back" aria-label="Back">${PI.back}</button><button class="th-w" ${CONTACTS[t.id] ? `data-a="pcard" data-v="${t.id}"` : g ? 'data-a="ginfo"' : 'disabled'}>${face(t)}<b>${E(t.name)}</b>${sub ? `<small>${E(sub)}</small>` : ''}</button>${CONTACTS[t.id] ? `<button class="cb" data-a="callback" data-v="${t.id}" aria-label="Video call">${PI.video}</button>` : g ? `<button class="cb" data-a="ginfo" aria-label="Group info">${PI.info}</button>` : '<i></i>'}</div>
       <div class="msgs">${this.bubbles(t)}</div>
       ${t.id === 'tony' ? this.tonyReplies() : ''}${t.id === 'marisol' && G.offices ? G.offices.replies() : ''}${t.id === 'ruiz' && G.moray ? G.moray.replies() : ''}
-      ${canSend ? `<div class="composer"><button data-a="shareloc" aria-label="Share location">${PI.pin}</button><input id="chatin" type="text" maxlength="200" placeholder="Message" autocomplete="off"><button data-a="send" class="send" aria-label="Send">${PI.up}</button></div>` : ''}`;
+      ${canSend && G.cg.noChat ? '<p class="note">Chat is switched off here.</p>' : canSend ? `<div class="composer"><button data-a="shareloc" aria-label="Share location">${PI.pin}</button><input id="chatin" type="text" maxlength="200" placeholder="Message" autocomplete="off"><button data-a="send" class="send" aria-label="Send">${PI.up}</button></div>` : ''}`;
   },
   bubbles(t) {
     let last = 0;
@@ -377,14 +377,14 @@ export const SCREENS = {
       let o = big('Homes', bal) + (mine.length ? sec('Your keys') + `<div class="ls">${mine.map(({ h, u }) => li({ lead: sq('key', '#b4741a'), t: u.name, s: `${h.name} · ${SIZE_NAME[u.size]}`, end: route(h.doorX, h.doorZ, h.name, 'Go', 'q sm') })).join('')}</div>` : '') + sec('For sale');
       const list = G.map.homes.filter((h) => !h.office && !h.eqx && !h.tores), low = (h) => Math.min(...h.units.map((u) => u.price));
       for (const h of list.sort((a, b) => a.units.every(own) - b.units.every(own) || low(a) - low(b))) {
-        const perks = [h.garage && ['car', 'Garage'], h.gym && ['gym', 'Gym'], h.roof === 'pool' && ['drop', 'Rooftop pool'], h.roof && h.roof !== 'pool' && ['star', 'Rooftop bar']].filter(Boolean).map(([i, t]) => chip(PI[i] + t)).join('');
+        const perks = [h.garage && ['car', 'Garage'], h.gym && ['gym', 'Gym'], h.roof === 'pool' && ['drop', 'Rooftop pool'], h.roof && h.roof !== 'pool' && ['star', 'Rooftop terrace']].filter(Boolean).map(([i, t]) => chip(PI[i] + t)).join('');
         o += card(pic(h), E(h.name), stars({ high: 3, mid: 2, low: 1 }[h.tier]), E(G.map.districtAt(h.cx, h.cz)), perks, h.units.map((u) => line(`<b>${E(u.name)}</b><small>${SIZE_NAME[u.size]}</small>`, own(u) ? got('Yours') : buyBtn(this, 'u:' + u.id, u.price, 'ebuy', u.id, `data-h="${h.id}"`))).join(''), route(h.doorX, h.doorZ, h.name, 'Route to the lobby', 'q wide'), h.units.some(own));
       }
       return o;
     }
     if (tab === 'offices' && G.offices) {
       const O = G.offices, cur = O.mine();
-      let o = big('Offices', bal) + '<p class="lead">One at a time. Every office has Marisol at the front desk, the planning screen for the big jobs, a lounge and a bar. Moving trades your old one in at half price.</p>';
+      let o = big('Offices', bal) + '<p class="lead">One at a time. Every office has Marisol at the front desk, the planning screen for the big jobs, a lounge and a coffee bar. Moving trades your old one in at half price.</p>';
       for (const h of O.list) {
         const T = O.tier(h), m = cur === h, trade = cur && !m ? Math.round(cur.price * 0.5) : 0;
         o += card(pic(h), E(h.name), stars((T.stars.match(/★/g) || [1]).length), E(T.where), chip(PI.tower + Math.round(h.h) + ' m') + chip(PI.car + E(T.garage)) + chip(PI.heli + 'Helipad'), line(m ? '<b>Your office</b>' : `<b>Lease</b>${trade ? `<small>${fmtMoney(trade)} trade-in taken off</small>` : ''}`, m ? got('Yours') : buyBtn(this, 'o:' + h.id, h.price - trade, 'eoffice', h.id)), route(h.doorX, h.doorZ, h.name, 'Route to the lobby', 'q wide'), m);

@@ -46,7 +46,7 @@ const BARRACUDA = 'gangster';
 // ================================================================= SAN FUERARARA
 export const GANG = [
   // -------------------------------------------------------------- 1
-  { id: 'gang1', title: 'New Blood', meet: 'scene', contact: 'chato', pay: 2000,
+  { id: 'gang1', title: 'New Faces', meet: 'scene', contact: 'chato', pay: 2000,
     where: () => { const p = pat(); const r = G.map.nearestRoad(p.doorX + 48, p.doorZ - 10); return { x: r.x, z: r.z, label: 'Fuera Streets' }; },
     desc: 'Meet San Fuerarara. Take back Cuervo Street.',
     buddies: [{ id: 'chato', model: 'homie2', fromScene: 'chato' }],
@@ -67,7 +67,7 @@ export const GANG = [
       const there = S.lead('chato', [...routePath(cx, cz, H.gate[0], H.gate[1]), H.yard, H.door, H.inside], { waitFor: 11 });
       yield* S.talk([
         ['chato', "This is Fuera Streets. The city forgot about us, so we stopped asking it for stuff."],
-        ['chato', "Rent's cheap, the tacos are the best in Florida, and the cops only come when somebody's already dead."],
+        ['chato', "Rent's cheap, the tacos are the best in Florida, and the cops only come when it's already over."],
         ['you', "And the Barracudas?"],
         ['chato', "Salazar's fish. They want the corners, the docks, everything. They tag over our walls like it's a joke."],
         ['chato', "Santo doesn't think it's a joke."],

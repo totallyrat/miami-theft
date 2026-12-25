@@ -201,7 +201,7 @@ export class IslandRaid {
     if (r.lives <= 0) { r.outOfLives = true; return null; }
     r.lives--;
     this.send('life', { lives: r.lives });
-    G.ui.toast(`💀 ${r.lives ? `${r.lives} team ${r.lives === 1 ? 'life' : 'lives'} left` : 'That was the last team life'}`, 3500);
+    G.ui.toast(`🩹 ${r.lives ? `${r.lives} team ${r.lives === 1 ? 'life' : 'lives'} left` : 'That was the last team life'}`, 3500);
     return { go: () => {
       const P = G.player;
       if (r.inside) this.leaveHouse('front'); // (you're still down: this only takes the house away)
@@ -216,7 +216,7 @@ export class IslandRaid {
     const r = this.run, who = m.name || 'Your crew';
     if (!r || m.lead !== r.lead) return;
     switch (m.k) {
-      case 'life': if (typeof m.lives === 'number' && m.lives < r.lives) { r.lives = Math.max(0, m.lives | 0); G.ui.toast(`💀 ${who} went down · ${r.lives} team ${r.lives === 1 ? 'life' : 'lives'} left`, 3500); } break;
+      case 'life': if (typeof m.lives === 'number' && m.lives < r.lives) { r.lives = Math.max(0, m.lives | 0); G.ui.toast(`🩹 ${who} went down · ${r.lives} team ${r.lives === 1 ? 'life' : 'lives'} left`, 3500); } break;
       case 'loud': this.alarm(m.why || `${who} got spotted`, true); break;
       case 'code': if (!r.code) { r.code = true; if (m.code) r.codeStr = m.code; G.ui.toast(`💻 ${who} found the vault code: ${r.codeStr}`, 4200); } break;
       case 'charge': if (!r.charge && !r.vault) { r.charge = { t: m.t || CHARGE_T }; G.ui.toast(`🔥 ${who} planted the thermal charge`); } break;
@@ -385,7 +385,7 @@ export class IslandRaid {
       if (r.loud) {
         const a = CS.spawnChar(ANDRESK, HS.front[0], HS.z0 + 3, Math.PI); a.y = 4.55; a.pose.activity = 'point';
         CS.cut(HS.front[0] + 3, 5.5, HS.z0 - 8, HS.front[0], 5.6, HS.z0 + 3);
-        CS.say('Andresk', 'WHO LET THESE PEOPLE ON MY ISLAND? Kill them. Kill them and throw them to the sharks!');
+        CS.say('Andresk', 'WHO LET THESE PEOPLE ON MY ISLAND? Get rid of them! Throw them off my dock!');
         yield 3.6;
       } else {
         CS.say('Marisol', r.entry === 'boat' ? "You're in. Keep the overalls on and your head down. The house is straight up the path." : "You're on Cayo Negro. The house is in the middle of the island. The vault's under it.");

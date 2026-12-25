@@ -208,7 +208,7 @@ const SHOPS = {
 const WORDS = {
   cafe: ['CAFE', 'CAFECITO', 'COFFEE', 'ESPRESSO'], restaurant: ['TACOS', 'PIZZA', 'SUSHI', 'GRILL', 'CUBAN', 'BURGERS'],
   clothes: ['FASHION', 'STYLE', 'DENIM', 'SHOES', 'VINTAGE'], grocery: ['MARKET', 'BODEGA', 'DELI', '24H'],
-  bar: ['BAR', 'LOUNGE', 'TIKI', 'PUB', 'MOJITOS'], gallery: ['GALLERY', 'ART', 'STUDIO'], salon: ['NAILS', 'SALON', 'BARBER'],
+  bar: ['JUICE', 'LOUNGE', 'TIKI', 'SHAKES', 'SODA BAR'], gallery: ['GALLERY', 'ART', 'STUDIO'], salon: ['NAILS', 'SALON', 'BARBER'],
   pharmacy: ['PHARMACY', 'FARMACIA'], empty: ['FOR LEASE'],
 };
 const SIGNCOL = [0xff2fa0, 0x29f0ff, 0xffe14d, 0x3dff8b, 0xff7b3a, 0xb05cff, 0xffffff, 0xff4040];
@@ -258,7 +258,7 @@ function storefront(c, len, f, RC, SD, lobby, pierCol) {
       // sign
       const word = r.pick(WORDS[type] || WORDS.cafe), sc = r.pick(SIGNCOL);
       const sw = Math.min(xb - xa - 0.6, word.length * 0.75 + 1);
-      fq(d, (xa + xb) / 2 - sw / 2, ty + 0.15, (xa + xb) / 2 + sw / 2, YT - 0.28, -RC + 0.26, type === 'empty' ? 0xdddddd : 0x1a1c22);
+      fq(d, (xa + xb) / 2 - sw / 2, ty + 0.15, (xa + xb) / 2 + sw / 2, YT - 0.28, -RC + 0.26, type === 'empty' ? 0xdddddd : c.low ? shade(sc, 0.5) : 0x1a1c22); // (no lettering on Low, so the board takes its colour)
       if (!c.low) {
         const px = textPx(word, sw - 0.3, YT - 0.28 - ty - 0.35);
         text(d, word, (xa + xb) / 2, ty + 0.15 + (YT - 0.43 - ty - px * 5) / 2 + 0.07, -RC + 0.29, px, type === 'empty' ? 0x333333 : sc, type === 'empty' ? 255 : F.EMIT);

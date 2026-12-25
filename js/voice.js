@@ -73,7 +73,7 @@ export class Voice {
   }
   get on() {
     const s = G.save && G.save.data && G.save.data.settings;
-    return this.ok && (!s || (s.voices !== false && s.volume > 0));
+    return this.ok && !(G.cg && G.cg.mute) && (!s || (s.voices !== false && s.volume > 0));
   }
   // a display name ("Captain Reyes (radio)", "Tony", the player's own name) -> a profile key
   key(name) {
@@ -156,7 +156,7 @@ export class Voice {
     this.ducked = on;
     try {
       if (!on && ctx.state !== 'running') ctx.resume();
-      const s = G.save && G.save.data.settings, base = s ? s.volume : 0.7, g = A.master.gain, t = ctx.currentTime, low = base * 0.45;
+      const s = G.save && G.save.data.settings, base = A.level(), g = A.master.gain, t = ctx.currentTime, low = base * 0.45;
       g.cancelScheduledValues(t);
       g.setValueAtTime(on ? g.value : Math.min(g.value, low), t);
       g.linearRampToValueAtTime(on ? low : base, t + (on ? 0.12 : 1.0));

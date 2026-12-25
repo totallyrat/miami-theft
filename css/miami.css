@@ -646,3 +646,6 @@ body.diving #topright, body.diving #mission, body.diving #invbar { visibility: h
   #bunkerHud > div { margin-top: 0; } #bunkerHud .hh-b, #bunkerHud .hh-l { font-size: 13px; white-space: nowrap; } #bunkerHud .hh-l small, #bunkerHud .hh-s small { display: none; } #bunkerHud .hh-v { font-size: 16px; }
   #bunkerHud .hh-s { flex: 1 1 96px; } #bunkerHud .hh-s i { min-width: 50px; } .mia-cs { gap: 4px; } .mia-c { width: 20px; height: 13px; border-radius: 2px; }
 }
+/* small windows with a keyboard (a game site's frame can be 800 x 450): the toolbar makes room for the phone, the speed sits above it */
+@media (max-width: 1040px) { body:not(.touch):not(.racing) #speedo { bottom: calc(80px + var(--sab)); } }
+@media (max-width: 920px) { body:not(.touch) #invbar { left: calc(50% + 62px); } body:not(.touch) .slot { min-width: 44px; } body:not(.touch) .slot .sp { width: 40px; } body:not(.touch) .slot.sel { padding: 0 12px 0 8px; } }

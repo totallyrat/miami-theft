@@ -83,7 +83,7 @@ export const MISSIONS = [
       { type: 'goto', loc: L.poi('club'), text: 'Drive the VIP to Club Neon', time: 200, vehicle: true, msg: 'VIP is in. Club Neon, Wynwood. Clock is ticking!' },
     ], outro: 'The crowd went wild. You\'re on the guest list forever.' },
   { id: 'neon2', contact: 'neon', title: 'Street Race', pay: 1800, desc: 'Brickell to Ocean Drive, any vehicle, beat the clock.',
-    intro: 'Some rich kid bet me nobody can do Brickell to Ocean Drive in under 2 minutes. Prove him wrong.',
+    intro: 'Some rich kid says nobody can do Brickell to Ocean Drive in under 2 minutes. Prove him wrong.',
     steps: [{ type: 'race', time: 130, text: 'Race! Hit every checkpoint', points: [[-160, 500], [-160, 150], [110, 150], [400, 150], [700, 150], [900, 150], [1000, 360]] }],
     outro: 'He paid up. Here\'s your half. ⚡' },
   // ---------------------------------------------------------------- Reyes
@@ -133,7 +133,7 @@ export class Missions {
     bus.on('robbed', (s) => this.event('robbed', s));
     bus.on('vaultOpened', (s) => this.event('vault', s));
     bus.on('lostCops', () => this.event('lost'));
-    bus.on('playerWasted', (revived) => this.active && !revived && this.fail('You got wasted.'));
+    bus.on('playerWasted', (revived) => this.active && !revived && this.fail('You got knocked out.'));
     bus.on('playerBusted', () => this.active && this.fail('You got busted.'));
     bus.on('trickDone', (t) => this.event('trick', t));
     bus.on('pickup', (k) => { const m = this.active; if (m && m.stepData && m.def.steps[m.step] && m.def.steps[m.step].type === 'loot' && k.kind === 'cash') m.stepData.got++; });
@@ -330,7 +330,7 @@ export class Missions {
         break;
       case 'follow': {
         const L = a.stepData.leader;
-        if (!L || L.dead) return this.fail(s.who ? 'They were killed.' : 'The target is gone.');
+        if (!L || L.dead) return this.fail(s.who ? 'They were knocked out.' : 'The target is gone.');
         if (a.stepData.arrived && dist(L.x, L.z, pc.x, pc.z) < (s.drive ? 30 : 15)) { this.finishFollow(a, s); this.next(); break; }
         this.chatter(a, s);
         if (s.mode === 'tail') { const d = dist(L.x, L.z, pc.x, pc.z); G.ui.objective(`${s.text} · ${d < (s.drive ? 18 : 7) ? '⚠️ too close!' : d > (s.drive ? 110 : 55) ? '⚠️ losing them' : 'good distance'}`); }

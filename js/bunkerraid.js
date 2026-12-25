@@ -454,7 +454,7 @@ export class BunkerRaid {
       case 'hackp': if (typeof m.v === 'number' && r.stage === 'hack' && !r.sealed) r.hack = Math.max(r.hack, Math.min(0.985, m.v)); break;
       case 'seal': if (!r.sealed) { r.hackGo = true; r.hack = 1; this.seal(true); } break;
       case 'loot': this.take(m.i | 0, who); break;
-      case 'life': if (typeof m.lives === 'number' && m.lives < r.lives) { r.lives = Math.max(0, m.lives | 0); G.ui.toast(`💀 ${who} went down · ${r.lives} team ${r.lives === 1 ? 'life' : 'lives'} left`, 3500); } break;
+      case 'life': if (typeof m.lives === 'number' && m.lives < r.lives) { r.lives = Math.max(0, m.lives | 0); G.ui.toast(`🩹 ${who} went down · ${r.lives} team ${r.lives === 1 ? 'life' : 'lives'} left`, 3500); } break;
       case 'done': G.ui.toast(`🌊 ${who} made it back to the Moray`, 3500); break;
       case 'out': G.ui.toast(`🗼 ${who} is out of the raid${m.why ? ` (${String(m.why).replace(/\.$/, '')})` : ''}`, 4000); r.mates = r.mates.filter((id) => id !== m.from); break;
       case 'fail':
@@ -659,7 +659,7 @@ export class BunkerRaid {
       CS.glide(L.ox + DOCK_EDGE + 3.5, 2.2, hz + 3.5, hx, 1.0, hz, 1.2);
       yield* stroll(CS, pc, hx + 1.2, hz, SUB_AT.y + DECK_Y, 1.8);
       yield* stroll(CS, pc, L.ox + DOCK_EDGE + 1.6, L.oz + PLANK_Z, 0, 2.2);
-      if (r.loud) { CS.say('Tores security', 'WHO THE HELL IS THAT?!'); yield 1.4; }
+      if (r.loud) { CS.say('Tores security', 'WHO IS THAT?!'); yield 1.4; }
       else { CS.say('Pixel (radio)', "I'll wait in the sub. Find that keycard. Don't let anybody see you."); yield 2.4; }
     }, () => {
       self.bubEmit = null; CS.say(null); G.ui.black(false);
@@ -1101,8 +1101,8 @@ export class BunkerRaid {
     if (!r || r.stage === 'brief') return null;
     if (r.lives <= 0) { r.outOfLives = true; return null; }
     r.lives--;
-    if (r.online) { this.send('life', { lives: r.lives }); G.ui.toast(`💀 ${r.lives ? `${r.lives} team ${r.lives === 1 ? 'life' : 'lives'} left` : 'That was the last team life'}`, 3500); }
-    else G.ui.toast(`💀 Pixel patched you up · ${r.lives ? `${r.lives} more ${r.lives === 1 ? 'time' : 'times'}` : 'that was the last time'}`, 3500);
+    if (r.online) { this.send('life', { lives: r.lives }); G.ui.toast(`🩹 ${r.lives ? `${r.lives} team ${r.lives === 1 ? 'life' : 'lives'} left` : 'That was the last team life'}`, 3500); }
+    else G.ui.toast(`🩹 Pixel patched you up · ${r.lives ? `${r.lives} more ${r.lives === 1 ? 'time' : 'times'}` : 'that was the last time'}`, 3500);
     return { go: () => {
       const P = G.player, pts = this.bk.pts, at = r.stage === 'hack' || r.stage === 'vault' || r.stage === 'escape' ? pts.spawnAnte : pts.spawnDock;
       if (P.vehicle) P.exitVehicle(false);

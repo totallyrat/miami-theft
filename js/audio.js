@@ -9,6 +9,7 @@ export class Audio {
     const unlock = () => { this.init(); };
     addEventListener('pointerdown', unlock, { once: false, capture: true });
     addEventListener('keydown', unlock, { once: false, capture: true });
+    for (const k of ['touchend', 'click']) addEventListener(k, unlock, { capture: true, passive: true }); // (iOS only lets sound back in on these)
     bus.on('sound', (name, x, z) => this.play(name, x, z));
     bus.on('horn', (v) => this.horn(v));
     bus.on('money', (m, n, quiet) => { if (n > 0 && !quiet) this.play('cash'); });
@@ -59,10 +60,12 @@ export class Audio {
     this.radio = new Radio(ctx, this.musicGain, this.noise);
   }
 
+  level() { return G.cg && G.cg.mute ? 0 : G.save ? G.save.data.settings.volume : 0.7; } // (0 while CrazyGames has us muted)
+  nextTrack() { const r = this.radio; if (!r) return; const q = NEXT[r.set = ((r.set || 0) + 1) % NEXT.length]; r.prog = q[0]; r.lead = q[1]; }
   setVolume() {
     if (!this.ctx) return;
     const s = G.save ? G.save.data.settings : { volume: 0.7, music: 0.45 };
-    this.master.gain.value = s.volume;
+    this.master.gain.value = this.level();
     this.musicVol = s.music;
   }
 
@@ -276,6 +279,13 @@ const PROFILES = {
   diesel: { cyl: 4, sub: 0.6, hi: 0.15, lope: 0.15, bright: 0.7, noise: 1.6, pops: 0 },
 };
 
+// the DJ's other records: chords and a lead line each
+const NEXT = [
+  [[[57, 60, 64], [53, 57, 60], [48, 52, 55], [55, 59, 62]], [76, 74, 72, 69, 72, 74, 76, 79, 81, 79, 76, 74, 72, 74, 72, 69]],
+  [[[50, 53, 57], [58, 62, 65], [53, 57, 60], [48, 52, 55]], [74, 77, 81, 77, 74, 72, 74, 77, 79, 77, 74, 72, 69, 72, 74, 74]],
+  [[[52, 55, 59], [48, 52, 55], [55, 59, 62], [50, 54, 57]], [71, 76, 79, 83, 79, 76, 74, 76, 78, 76, 74, 71, 69, 71, 74, 76]],
+  [[[53, 56, 60], [49, 53, 56], [56, 60, 63], [51, 55, 58]], [72, 75, 77, 80, 77, 75, 72, 75, 80, 79, 77, 75, 72, 70, 68, 72]],
+];
 // ---------------------------------------------------------------- "Vice FM": endless procedural synthwave
 class Radio {
   constructor(ctx, out, noise) {

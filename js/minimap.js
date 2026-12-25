@@ -25,11 +25,11 @@ export const CATS = [
 const CAT = Object.fromEntries(CATS.map((c) => [c.id, c]));
 // type -> [category, name, icon, colour]
 const SUBS = {
-  sunny: ['stores', 'Sunny Mart', '🏪'], bodega: ['stores', 'Bodegas', '🥫'], liquor: ['stores', 'Liquor stores', '🍾'], gas: ['stores', 'Gas-N-Go', '⛽'],
+  sunny: ['stores', 'Sunny Mart', '🏪'], bodega: ['stores', 'Bodegas', '🥫'], liquor: ['stores', 'Soda shops', '🥤'], gas: ['stores', 'Gas-N-Go', '⛽'],
   pharm: ['stores', 'Pharmacies', '💊'], ammo: ['stores', 'AmmoStation', '🔫', '#b5541c'], cell: ['stores', 'CellFix', '📱'], pawn: ['stores', 'Pawn Kings', '💍'],
-  tees: ['stores', 'Beach Bum Tees', '👕'], surf: ['stores', 'Surf shops', '🏄'], vape: ['stores', 'Vape shops', '💨'], cigar: ['stores', 'Cigar shops', '🚬'],
+  tees: ['stores', 'Beach Bum Tees', '👕'], surf: ['stores', 'Surf shops', '🏄'], vape: ['stores', 'Comic shops', '📚'], cigar: ['stores', 'Record shops', '🎵'],
   cafes: ['food', 'Cafés', '☕'], donut: ['food', 'Donut Daze', '🍩'], pizza: ['food', 'Pizza', '🍕'], taco: ['food', 'Tacos El Santo', '🌮'],
-  patio: ['food', 'El Patio', '🌶'], club: ['food', 'Club Neon', '🎧', '#9b2fff'], hotel: ['food', 'Hotel Flamingo', '🏨'], casino: ['food', 'Flamingo Casino', '🎰', '#ff2fa0'],
+  patio: ['food', 'El Patio', '🌶'], club: ['food', 'Club Neon', '🎧', '#9b2fff'], hotel: ['food', 'Hotel Flamingo', '🏨'], casino: ['food', 'Flamingo Casino', '🦩', '#ff2fa0'],
   banks: ['money', 'Banks', '🏦'], reserve: ['money', 'Federal Reserve', '🏛', '#8a7322'], qb: ['money', 'QuickBuck', 'Q', '#10b65a'], jewel: ['money', 'Jewelers', '💎', '#1f9e9e'],
   garage: ['cars', 'Garages', 'P', '#3a4a66'], pgarage: ['cars', 'Private garages', 'P', '#5a3f8a'], dealer: ['cars', 'Sunset Motors', '🚗'], bikeshop: ['cars', 'Wheelie World', '🏍'],
   autoshop: ['cars', 'Auto Shops', '🔧'], spray: ['cars', 'Spray-N-Pray', '🎨'], chop: ['cars', "Rosa's Chop Shop", '🔩'], hopcity: ['cars', 'Hop City Customs', '🚙'],

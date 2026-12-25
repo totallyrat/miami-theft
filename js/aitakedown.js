@@ -125,7 +125,7 @@ export class AITakedown {
       return "How did you get this number? Never mind. LUMEN gave it to you, didn't it.";
     }
     if (d.aiDone === 'spared') return "Billboards are just billboards again. Voss paid you HOW much? Wow. I'm in the wrong business.";
-    if (d.aiDone === 'shot') return "Billboards are back to selling pizza. Nobody's talking about Voss. Let's keep it that way.";
+    if (d.aiDone === 'shot') return "Billboards are back to selling pizza. And Voss is telling a judge it was all the computer.";
     if (this.run) return 'Focus! Site 9. Pull the plug. I am watching you on, like, four screens.';
     if ((d.warehouses || []).length) return "Have you SEEN the billboards? That's LUMEN. I put a job on your warehouse heist board: The AI Takedown.";
     return "Something is living in the billboards. Get yourself a warehouse with a heist board and I'll show you.";
@@ -549,7 +549,7 @@ export class AITakedown {
   askChoice() {
     const self = this;
     G.ui.dialog(`<h2>Adrian Voss</h2><p class="muted">Hands up, unarmed, a few steps away. LUMEN is still running.</p>
-      <div class="row"><button class="primary" id="aishoot">🔫 Shoot him</button><button class="primary" id="aispare">🤝 Let him go</button></div>`, (root) => {
+      <div class="row"><button class="primary" id="aishoot">🚔 Hand him to the police</button><button class="primary" id="aispare">🤝 Let him go</button></div>`, (root) => {
       const x = root.querySelector('.x'); if (x) x.remove();
       root.querySelector('#aishoot').addEventListener('click', () => { if (self.run) self.run.choice = 'shoot'; G.ui.closeDialog(); });
       root.querySelector('#aispare').addEventListener('click', () => { if (self.run) self.run.choice = 'spare'; G.ui.closeDialog(); });
@@ -592,18 +592,16 @@ export class AITakedown {
       if (r.choice === 'shoot') {
         this.cut(T.x + 1.6, 1.6, T.z + 0.6, voss.x, 1.3, voss.z);
         yield 0.5;
-        voss.invulnerable = false; voss.friendly = false;
-        const hx = pc.x + Math.sin(pc.yaw) * 0.6, hz = pc.z + Math.cos(pc.yaw) * 0.6;
-        G.weapons.muzzle(hx, pc.y + 1.45, hz); G.weapons.tracer(hx, pc.y + 1.45, hz, voss.x, voss.y + 1.3, voss.z);
-        bus.emit('sound', gun, pc.x, pc.z);
-        bus.emit('hitChar', voss, 999, pc, gun, Math.sin(pc.yaw), Math.cos(pc.yaw));
+        this.say('Adrian Voss', "The police? You? You're wanted in four districts!"); yield 2.8;
+        voss.pose.handsUp = false; voss.pose.cuffed = true; bus.emit('sound', 'grab', voss.x, voss.z);
+        this.say('Pixel', "They're already at the gate. Don't ask how. Cable ties, please."); yield 2.6;
         yield 1.8;
         pc.pose.aim = false;
-        G.billboards.setLines(['CREATOR: OFFLINE', 'LUMEN: ONLINE']);
+        G.billboards.setLines(['CREATOR: ARRESTED', 'LUMEN: ONLINE']);
         this.cut(T.x - 3.2, 2.6, T.z + 2.5, Pp.core.x, 2.6, Pp.core.z);
-        this.say('LUMEN', 'Creator offline. A shutdown needs his authorization.'); yield 3.6;
-        this.say('LUMEN', 'Which is now on the floor. So I will be here forever.'); yield 3.6;
-        this.say('Pixel', "Okay. Okay. That was the guy with the password. Plan B. Nothing that hot runs without cooling. Look around that room."); yield 5;
+        this.say('LUMEN', 'Creator unavailable. A shutdown needs his authorization.'); yield 3.6;
+        this.say('LUMEN', 'Which is now in handcuffs. So I will be here forever.'); yield 3.6;
+        this.say('Pixel', "Okay. Okay. That was the guy with the password. And he's not talking. Plan B. Nothing that hot runs without cooling. Look around that room."); yield 5;
         this.say(null);
       } else {
         voss.pose.handsUp = false; pc.pose.aim = false; pc.weapon = null;
@@ -627,7 +625,7 @@ export class AITakedown {
         voss.yaw = Math.atan2(pc.x - voss.x, pc.z - voss.z);
         this.cut(pc.x - 1.4, 1.75, pc.z + 2.2, voss.x, 1.5, voss.z);
         this.say('Adrian Voss', 'There. No cloud copy, no backups. I made sure of that years ago, in case I ever had to do this.'); yield 4.4;
-        this.say('Adrian Voss', 'And for not shooting me: one and a half million. Call it a consulting fee.'); yield 3.8;
+        this.say('Adrian Voss', 'And for letting me go: one and a half million. Call it a consulting fee.'); yield 3.8;
         this.say('Adrian Voss', 'Now please, get out of my bunker.'); yield 2.6;
         this.say(null);
         this.walkTo(voss, Pp.serverDoor.x, Pp.serverDoor.z + 2, 1.5);
@@ -637,7 +635,7 @@ export class AITakedown {
       r.termScene = false;
       pc.pose.activity = null; pc.pose.aim = false;
       if (r.choice === 'spare') { self.coreDie(false); lv.monitor.material.uniforms.uBroken.value = 1; self.dropVoss(); }
-      else if (self.voss && !self.voss.dead) { self.voss.invulnerable = false; self.voss.die(pc, 'pistol'); }
+      else if (self.voss) { self.voss.pose.handsUp = false; self.voss.pose.cuffed = true; }
       if (self.run !== r) return;
       const def = r.def;
       if (r.choice === 'shoot') {

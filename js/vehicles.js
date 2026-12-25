@@ -1393,7 +1393,7 @@ export class Vehicles {
     v.corpse = null; v.runaway = null;
     const [x, z] = v.doorPos(1);
     c.vehicle = null; c.x = x; c.z = z; c.y = Math.max(0, G.map.groundY(x, z)); c.vx = c.vz = 0;
-    c.pose.slump = 0; c.pose.state = 'dead'; c.pose.fall = 1; c.pose.sitBlend = 0; c.deadT = 0;
+    c.pose.slump = 0; c.pose.state = 'dead'; c.pose.fall = 1; c.pose.sitBlend = 0; c.deadT = 0; c.wakes = !c.isCop && !c.hostile;
   }
   update(dt) {
     const L = this.list;

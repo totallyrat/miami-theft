@@ -666,7 +666,7 @@ export class EndRoad {
       case 'arrive': if (!r.arrived) this.arriveCasino(); break;
       case 'shp': if (typeof m.d === 'number') this.salHit(m.d, true); break;
       case 'fin': if (!r.down) this.finale(); break;
-      case 'life': if (typeof m.lives === 'number' && m.lives < r.lives) { r.lives = Math.max(0, m.lives | 0); G.ui.toast(`💀 ${who} went down · ${r.lives} team ${r.lives === 1 ? 'life' : 'lives'} left`, 3500); } break;
+      case 'life': if (typeof m.lives === 'number' && m.lives < r.lives) { r.lives = Math.max(0, m.lives | 0); G.ui.toast(`🩹 ${who} went down · ${r.lives} team ${r.lives === 1 ? 'life' : 'lives'} left`, 3500); } break;
       case 'out': G.ui.toast(`🦩 ${who} is out of the job${m.why ? ` (${String(m.why).replace(/\.$/, '')})` : ''}`, 4000); r.mates = r.mates.filter((id) => id !== m.from); break;
       case 'fail':
         if (!(m.from === r.lead || m.team)) break;
@@ -850,7 +850,7 @@ export class EndRoad {
     if (!fromNet) this.send('flee');
     const sal = r.sal, car = r.salCar;
     if (r.brisaGroup) r.brisaGroup.alert = true;
-    G.ui.speech(sal, 'YOU?! Tony sent his DOG? Kill them!');
+    G.ui.speech(sal, 'YOU?! Tony sent his DOG? Get them!');
     bus.emit('sound', 'crash');
     sal.pose.activity = null;
     let t = 0;
@@ -950,7 +950,7 @@ export class EndRoad {
     const group = { alert: false };
     CA_GUARDS.forEach(([lx, lz], i) => { const [x, z] = cw(lx, lz); r.caGuards.push(this.guard(x, z, p.yaw + Math.PI, group, i % 2 ? 'smg' : 'rifle')); });
     for (const i of r.caKilled) { const c = r.caGuards[i]; if (c) { c.synced = true; c.health = 0; c.dead = true; G.npc.remove(c); } }
-    G.ui.toast('🎰 He ran into the casino. Gunfire inside!', 3500);
+    G.ui.toast('🏃 He ran into the casino. Gunfire inside!', 3500);
     bus.emit('sound', 'explosion');
   }
   shakeCam(a) { if (G.cutscene.active) G.cutscene.shake(a, 0.4); else G.weapons.shake = Math.max(G.weapons.shake || 0, a); }
@@ -1086,8 +1086,8 @@ export class EndRoad {
     if (!r || r.stage === 'brief' || r.down) return null;
     if (r.lives <= 0) { r.outOfLives = true; return null; }
     r.lives--;
-    if (r.online) { this.send('life', { lives: r.lives }); G.ui.toast(`💀 ${r.lives ? `${r.lives} team ${r.lives === 1 ? 'life' : 'lives'} left` : 'That was the last team life'}`, 3500); }
-    else G.ui.toast(`💀 Tony's doctor patched you up · ${r.lives ? `${r.lives} more ${r.lives === 1 ? 'time' : 'times'}` : 'that was the last time'}`, 3500);
+    if (r.online) { this.send('life', { lives: r.lives }); G.ui.toast(`🩹 ${r.lives ? `${r.lives} team ${r.lives === 1 ? 'life' : 'lives'} left` : 'That was the last team life'}`, 3500); }
+    else G.ui.toast(`🩹 Tony's doctor patched you up · ${r.lives ? `${r.lives} more ${r.lives === 1 ? 'time' : 'times'}` : 'that was the last time'}`, 3500);
     return { go: () => {
       const P = G.player, pc = P.char;
       if (pc.vehicle) P.exitVehicle(false);
@@ -1141,7 +1141,7 @@ export class EndRoad {
     if (near(0, LINE_Z, 3.2) || near(SIDE.x, SIDE.z, 2.4)) { G.places.setPrompt('🎬 Start heist (the screen)', () => this.openScreen()); return; }
     if (near(-0.4, -14.0, 1.6)) { G.places.setPrompt('Elevator', () => this.hqElevator()); return; }
     if (near(17, 11, 2.2)) { G.places.setPrompt('🔫 Gear up from the weapons wall', () => { this.gear(LOADOUTS[this.sel.load]); G.ui.toast('🔫 Topped up from Tony\'s wall', 2200); }); return; }
-    if (near(-16.2, 10.5, 2.0)) { G.places.setPrompt('🍸 Pour yourself a drink', () => { G.player.activity = { type: 'drink', t: 0, dur: 3, label: "Tony's good rum" }; }); return; }
+    if (near(-16.2, 10.5, 2.0)) { G.places.setPrompt('☕ Pour yourself a coffee', () => { G.player.activity = { type: 'drink', t: 0, dur: 3, label: "Tony's good coffee" }; }); return; }
     if (near(-13, 5.3, 2.2)) { G.places.setPrompt('🎱 Shoot some pool', () => { G.player.activity = { type: 'point', t: 0, dur: 2.5, label: 'Corner pocket' }; setTimeout(() => G.ui.toast(Math.random() < 0.5 ? '🎱 Sunk it' : '🎱 Scratched', 1600), 2400); }); return; }
     // retired Tony hangs out by the bar
     if (s.runs > 0 && !this.tony) {

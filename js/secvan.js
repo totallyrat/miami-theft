@@ -176,7 +176,7 @@ export class SecVan {
     if (r.lives <= 0) { r.outOfLives = true; return null; }
     r.lives--;
     this.send('life', { lives: r.lives });
-    G.ui.toast(`💀 ${r.lives ? `${r.lives} team ${r.lives === 1 ? 'life' : 'lives'} left` : 'That was the last team life'}`, 3500);
+    G.ui.toast(`🩹 ${r.lives ? `${r.lives} team ${r.lives === 1 ? 'life' : 'lives'} left` : 'That was the last team life'}`, 3500);
     return { go: () => {
       const P = G.player, pc = P.char, v = this.van;
       // 70 m back from the truck, on the road: close enough to get back in it, far enough not to be shot getting up
@@ -193,7 +193,7 @@ export class SecVan {
     const r = this.run, who = m.name || 'Your crew';
     if (!r || m.lead !== r.lead) return;
     switch (m.k) {
-      case 'life': if (typeof m.lives === 'number' && m.lives < r.lives) { r.lives = Math.max(0, m.lives | 0); G.ui.toast(`💀 ${who} went down · ${r.lives} team ${r.lives === 1 ? 'life' : 'lives'} left`, 3500); } break;
+      case 'life': if (typeof m.lives === 'number' && m.lives < r.lives) { r.lives = Math.max(0, m.lives | 0); G.ui.toast(`🩹 ${who} went down · ${r.lives} team ${r.lives === 1 ? 'life' : 'lives'} left`, 3500); } break;
       case 'pos': if (!r.auth && r.tgt) { r.tgt.x = m.x; r.tgt.z = m.z; r.tgt.yaw = m.yaw; r.tgt.s = m.s || 0; r.tgt.at = performance.now(); if (m.stop && r.down) r.stopped = true; } break;
       case 'depart': if (!r.auth && r.phase === 'loading') this.depart(true); break;
       case 'spook': this.spook(m.why || `${who} spooked the truck`, true); break;

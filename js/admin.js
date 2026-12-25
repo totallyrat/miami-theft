@@ -56,7 +56,7 @@ export class Admin {
   // ---------------------------------------------------------------- tabs
   t_god() {
     const s = G.save.data.settings;
-    return `<div class="adm-card"><div><b>God mode</b><small>You can't be hurt, knocked out or wasted. Explosions, bullets, falls and crashes do nothing to you.</small></div>
+    return `<div class="adm-card"><div><b>God mode</b><small>You can't be hurt or knocked out. Explosions, bullets, falls and crashes do nothing to you.</small></div>
         <button class="adm-sw${s.god ? ' on' : ''}" data-do="god">${s.god ? 'ON' : 'OFF'}</button></div>
       <div class="adm-card"><div><b>Heal up</b><small>Full health and a fresh vest.</small></div><button class="adm-b" data-do="heal">Heal</button></div>
       <div class="adm-card"><div><b>Lose the cops</b><small>Clears your wanted level right now.</small></div><button class="adm-b" data-do="stars" ${G.police.stars ? '' : 'disabled'}>Clear ${'★'.repeat(G.police.stars) || 'stars'}</button></div>
@@ -95,7 +95,7 @@ export class Admin {
   aiCard(busy) {
     const d = G.save.data, A = G.aitakedown;
     if (!A) return '';
-    const st = d.aiDone === 'spared' ? 'Done ✓ · you let Voss go' : d.aiDone === 'shot' ? 'Done ✓ · you shot Voss' : A.run ? 'In progress' : 'Not done yet · it\'s on your warehouse heist board';
+    const st = d.aiDone === 'spared' ? 'Done ✓ · you let Voss go' : d.aiDone === 'shot' ? 'Done ✓ · you had Voss arrested' : A.run ? 'In progress' : 'Not done yet · it\'s on your warehouse heist board';
     return `<div class="adm-card"><div><b>🤖 The AI Takedown</b><small>${st}</small></div>
       <div class="adm-btns"><button class="adm-b ghost" data-do="aireset" ${!d.aiDone || busy || A.run ? 'disabled' : ''}>Reset (play again)</button></div></div>`;
   }

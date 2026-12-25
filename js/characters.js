@@ -562,7 +562,7 @@ function activityPose(P, set) {
     case 'grab': { const k = s(t * 9) * 0.15; set(0, 0.45, 0, 0); set(1, -1.3 + k, 0, 0.2); set(2, -0.4, 0, 0); set(3, -1.3 - k, 0, -0.2); set(4, -0.4, 0, 0); break; }
     case 'facepalm': set(3, -1.2, 0, -0.5); set(4, -2.5, 0, 0); set(0, 0.25, 0, 0); break;
     case 'handshake': { const k = s(t * 8) * 0.08; set(3, -1.0 + k, 0.1, -0.1); set(4, -0.4, 0, 0); break; }
-    case 'smoke': { const up = ((t % 5) < 1.4) ? 1 : 0; set(3, -0.5 - up * 0.3, 0, -0.3); set(4, -1.4 - up * 0.9, 0, 0); set(1, 0.1, 0, 0.12); break; }
+    case 'smoke': { const up = 0; set(3, -0.5 - up * 0.3, 0, -0.3); set(4, -1.4 - up * 0.9, 0, 0); set(1, 0.1, 0, 0.12); break; }
     case 'count': { const k = s(t * 7) * 0.12; set(1, -0.7, 0, 0.2); set(2, -1.0 + k, 0, 0); set(3, -0.7, 0, -0.2); set(4, -1.0 - k, 0, 0); set(0, 0.2, 0, 0); break; }
     case 'type': { const k = s(t * 14) * 0.05, k2 = s(t * 12 + 1) * 0.05; set(1, -0.9, 0, 0.15); set(2, -0.7 + k, 0, 0); set(3, -0.9, 0, -0.15); set(4, -0.7 + k2, 0, 0); set(0, 0.15, 0, 0); break; }
     case 'climb': { // a ladder: hands over hands, knees up, alternating (P.climbDir -1 going down)

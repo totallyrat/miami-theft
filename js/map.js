@@ -136,7 +136,7 @@ export const FISH_SPOTS = [
 ];
 // shipwrecks: the dive shop sells the tips that put them on your map (value = roughly what's down there, fresh)
 export const WRECKS = [
-  { id: 'belle', name: 'Biscayne Belle', what: '1926 rum runner', x: 640, z: -1340, tip: 1500, value: 11000 }, // (up north, close to the city)
+  { id: 'belle', name: 'Biscayne Belle', what: '1926 smuggler\'s launch', x: 640, z: -1340, tip: 1500, value: 11000 }, // (up north, close to the city)
   { id: 'pelican', name: 'The Lucky Pelican', what: '1962 shrimp trawler', x: -250, z: 2800, tip: 3000, value: 14000 },
   { id: 'liberty', name: 'SS Coral Liberty', what: 'WWII Liberty ship', x: 120, z: 3050, tip: 10000, value: 48000 },
   { id: 'garza', name: 'La Garza Real', what: '1715 Spanish galleon', x: -700, z: 3460, tip: 18000, value: 85000 },
@@ -348,8 +348,8 @@ const POI_DEFS = [
   { id: 'sunny2', type: 'shop', sub: 'sunny', name: 'Sunny Mart', x: -700, z: 300 },
   { id: 'sunny3', type: 'shop', sub: 'sunny', name: 'Sunny Mart', x: 850, z: -200 },
   { id: 'sunny4', type: 'shop', sub: 'sunny', name: 'Sunny Mart', x: -200, z: 120 },
-  { id: 'liquor1', type: 'shop', sub: 'liquor', name: 'Liquor Barn', x: -950, z: 600 },
-  { id: 'liquor2', type: 'shop', sub: 'liquor', name: 'Liquor Barn', x: 760, z: 500 },
+  { id: 'liquor1', type: 'shop', sub: 'liquor', name: 'Soda Barn', x: -950, z: 600 },
+  { id: 'liquor2', type: 'shop', sub: 'liquor', name: 'Soda Barn', x: 760, z: 500 },
   { id: 'gas1', type: 'shop', sub: 'gas', name: 'Gas-N-Go', x: -900, z: -400 },
   { id: 'gas2', type: 'shop', sub: 'gas', name: 'Gas-N-Go', x: -150, z: 560 },
   { id: 'jewel', type: 'shop', sub: 'jewel', name: 'Bling Bling Jewelers', x: 950, z: 150 },
@@ -374,7 +374,7 @@ const POI_DEFS = [
   { id: 'casino', type: 'casino', name: 'The Flamingo Casino', x: 850, z: -500 },
   // ---- added later: placed after everything above, so the older city keeps its layout
   { id: 'patio', type: 'landmark', sub: 'patio', name: 'El Patio (San Fuerarara)', x: -1430, z: 40 },
-  { id: 'fliquor', type: 'shop', sub: 'liquor', name: 'Fuera Liquors', x: -1320, z: 330 },
+  { id: 'fliquor', type: 'shop', sub: 'liquor', name: 'Fuera Sodas', x: -1320, z: 330 },
   { id: 'taco', type: 'landmark', sub: 'taco', name: 'Tacos El Santo', x: -1540, z: -280 },
   { id: 'hopcity', type: 'landmark', sub: 'hopcity', name: 'Hop City Customs', x: -1320, z: -420 },
   { id: 'reserve', type: 'bank', name: 'Gold Coast Federal Reserve', x: -110, z: 260, giant: true },
@@ -388,8 +388,8 @@ const POI_SIZE = {
 // Corner stores, QuickBuck bank branches and the Warehouses (heist HQs): squeezed in between the existing
 // buildings with soft reservations (the lot they land on is skipped, every other building stays put)
 export const STORE_KINDS = {
-  donut: 'Donut Daze', cell: 'CellFix', bodega: 'Bodega La Esquina', cigar: 'Calle Ocho Cigars', pawn: 'Pawn Kings', tees: 'Beach Bum Tees',
-  surf: 'Wave Riders Surf', vape: 'Cloud 9 Vapes', pizza: 'Slice Slice Baby', cafe2: 'Cafecito Express', sunny: 'Sunny Mart', liquor: 'Liquor Barn', pharm: 'MediQuick Pharmacy', ammo: 'AmmoStation',
+  donut: 'Donut Daze', cell: 'CellFix', bodega: 'Bodega La Esquina', cigar: 'Calle Ocho Records', pawn: 'Pawn Kings', tees: 'Beach Bum Tees',
+  surf: 'Wave Riders Surf', vape: 'Cloud 9 Comics', pizza: 'Slice Slice Baby', cafe2: 'Cafecito Express', sunny: 'Sunny Mart', liquor: 'Soda Barn', pharm: 'MediQuick Pharmacy', ammo: 'AmmoStation',
 };
 const MORE_STORES = [
   ['donut', -560, -420], ['cell', -250, -380], ['bodega', -620, 420], ['cigar', -880, 330], ['pawn', -1060, -240], ['tees', 880, -350],

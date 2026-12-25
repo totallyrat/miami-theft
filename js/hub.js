@@ -78,7 +78,7 @@ export class Hub {
           <small>${pub ? 'Anyone playing can see your name in the list and join.' : 'Only people you give the code to can join.'}</small>
           <button class="cta" data-h="host"${busy ? ' disabled' : ''}>${busy === 'host' ? 'Starting' : 'Start server'}</button></section>
         <section class="hb-box"><h3>Join with a code</h3><div class="hb-in"><input id="hb-code" data-enter="code" type="text" maxlength="4" placeholder="4KX9" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Server code"><button class="cta" data-h="code"${busy ? ' disabled' : ''}>${busy === 'join' ? 'Joining' : 'Join'}</button></div></section>
-        <details class="hb-box"><summary>Your own server address</summary><div class="hb-in"><input id="hb-url" data-enter="url" type="text" placeholder="wss://example.com" value="${escapeHtml(G.save.data.settings.server || '')}" autocomplete="off" spellcheck="false" aria-label="Server address"><button data-h="url" class="ghost">Connect</button></div></details>
+        ${G.cg.on ? '' : `<details class="hb-box"><summary>Your own server address</summary><div class="hb-in"><input id="hb-url" data-enter="url" type="text" placeholder="wss://example.com" value="${escapeHtml(G.save.data.settings.server || '')}" autocomplete="off" spellcheck="false" aria-label="Server address"><button data-h="url" class="ghost">Connect</button></div></details>`}
       </div></div>`;
   }
   inServer() {
@@ -160,7 +160,7 @@ export class Hub {
       case 'url': { const u = val('hb-url'); if (u) { G.save.data.settings.server = u; G.save.dirty(); this.start('join', { mode: 'server', url: u }); } break; }
       case 'live': N.setPublic(v === '1'); G.save.data.settings.hostPublic = v === '1'; G.save.dirty(); this.online(); break;
       case 'copy': {
-        const text = v === 'code' ? N.code : `${location.origin}${location.pathname}?join=${N.code}`;
+        const text = v === 'code' ? N.code : G.cg.link(N.code);
         const say = (ok) => { G.ui.toast(ok ? (v === 'code' ? 'Code copied' : 'Link copied') : text); if (ok) { b.classList.add('ok'); setTimeout(() => b.classList.remove('ok'), 1200); } };
         if (navigator.clipboard) navigator.clipboard.writeText(text).then(() => say(true), () => say(false)); else say(false);
         break;

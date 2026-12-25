@@ -36,7 +36,7 @@ export class Touch {
     this.gas = this.brake = false; this.run = false; this.mode = ''; this.key = '';
     const on = () => { if (!G.isTouch) { G.isTouch = true; document.body.classList.add('touch'); this.fit(); } };
     addEventListener('touchstart', on, { passive: true, capture: true });
-    if ('ontouchstart' in window && navigator.maxTouchPoints > 0) on();
+    if (G.cg.device ? G.cg.device !== 'desktop' : 'ontouchstart' in window && navigator.maxTouchPoints > 0) on();
     this.fit(); addEventListener('resize', () => this.fit());
     this.bindZone(); this.bindButtons(); this.bindQuick();
   }

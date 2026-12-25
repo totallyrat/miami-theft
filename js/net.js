@@ -246,7 +246,7 @@ export class Net {
       case 'emote': if (G.social) G.social.onNet(m); break;
       case 'blift': if (G.bases) G.bases.onNet(m); break;
       case 'dj':
-        if (!G.homes) break;
+        if (!G.homes || G.cg.on) break; // (no YouTube on CrazyGames)
         if (m.vid) { G.homes.playerDJ = false; G.homes.setDJ(m.vid, false); if (G.player.interior === G.homes.club) G.ui.toast(`🎧 ${m.by} is on the decks in UNDR`); }
         else { G.homes.dj = null; G.homes.stopDJ(false); }
         break;
@@ -267,7 +267,7 @@ export class Net {
         const r = this.remotes.get(m.from);
         if (m.veh) { const v = G.player.vehicle; if (v) v.damage(m.dmg * 4, r && r.char); }
         else G.player.hurt(m.dmg, r ? r.char : null);
-        if (G.player.char.health <= 0 && r) this.send({ t: 'chat', to: 'all', text: `💀 ${G.save.data.name} was wasted by ${r.name}` });
+        if (G.player.char.health <= 0 && r) this.send({ t: 'chat', to: 'all', text: `${r.name} knocked out ${G.save.data.name}` });
         break;
       }
       case 'chat': {
@@ -367,6 +367,7 @@ export class Net {
   gangDecline(gid) { this.send({ t: 'gang', op: 'decline', gang: gid }); if (this.invites[this.myId]) this.invites[this.myId] = this.invites[this.myId].filter((x) => x !== gid); }
   gangLeave() { this.send({ t: 'gang', op: 'leave' }); }
   chat(thread, text, link) {
+    if (G.cg.noChat && !link) return;
     const to = thread === 'all' ? 'all' : thread === 'gang' ? 'gang' : thread;
     this.send({ t: 'chat', to, text, link });
   }

@@ -37,7 +37,6 @@ export class Player {
     this.camMode = 0;
     this.interior = null;     // garage interior etc.
     this.activity = null;     // { type, t, dur, onDone, progress, label } workouts, sleeping, dancing, drinks
-    this.buzz = 0;            // drinks at the bar make the camera sway
   }
   // fitness from the gyms: stamina adds health + sprint speed, strength adds punch damage
   fit() { return G.save.data.fitness || { str: 0, sta: 0 }; }
@@ -675,7 +674,7 @@ export class Player {
     if (G.cutscene && G.cutscene.enabled) G.cutscene.wasted();
     this.endTrick();
     bus.emit('playerWasted', !!this.revive); // true: a team life was spent, the job carries on
-    G.ui.bigText('WASTED', '#ff3b3b');
+    G.ui.bigText('KNOCKED OUT', '#ff3b3b');
     bus.emit('sound', 'wasted');
   }
   busted() {
@@ -787,12 +786,6 @@ export class Player {
     if (foc && !v && this.lookIdle > 0.8 && foc.x !== undefined) { // scenes: drift towards whoever is talking
       const mx = (foc.x + c.x) / 2, mz = (foc.z + c.z) / 2;
       this.camYaw += angDiff(Math.atan2(mx - c.x, mz - c.z) + 0.5, this.camYaw) * Math.min(1, dt * 1.2);
-    }
-    if (this.buzz > 0) { // tipsy
-      this.buzz = Math.max(0, this.buzz - dt * 0.9);
-      const b = Math.min(1, this.buzz / 60), T = G.t || 0;
-      tx += Math.sin(T * 0.83) * 0.35 * b; ty += Math.sin(T * 1.31) * 0.12 * b; tz += Math.cos(T * 0.71) * 0.35 * b;
-      this.camYaw += Math.sin(T * 0.6) * 0.004 * b;
     }
     this.camDist = smooth(this.camDist, dist, 8, dt);
     const cp = Math.cos(this.camPitch), sp = Math.sin(this.camPitch);

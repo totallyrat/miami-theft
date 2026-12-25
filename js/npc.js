@@ -288,6 +288,12 @@ export class NPCs {
     if (i >= 0) this.chars.splice(i, 1);
     c.removed = true;
   }
+  // nobody's gone for good: people off the street come round after a few seconds and get out of there
+  wake(c) {
+    c.dead = false; c.health = 60; c.deadT = 0; c.pose.state = 'stand'; c.pose.fall = 0; c.pose.slump = 0; c.isPed = true; c.wakes = false;
+    if (!c.brain || !c.brain.scare) c.brain = new PedBrain(c, G.map.nearestRoad(c.x, c.z).edge, true, 0);
+    if (c.brain.scare) c.brain.scare(G.player.x, G.player.z, 12);
+  }
   charsNear(x, z, r) { return this.hash.query(x, z, r, this.out); }
 
   panicAround(x, z, r, shooter) {
@@ -320,7 +326,7 @@ export class NPCs {
         else { if (v.driver === c) { v.driver = null; v.ctrl.throttle = 0; v.ctrl.handbrake = true; } c.vehicle = null; c.hidden = false; c.pose.state = 'dead'; }
       }
       bus.emit('npcKilled', c, from);
-      if (!c.isCop && !c.noCash && chance(0.8)) G.places && G.places.dropCash(c.x, c.z, Math.floor(rand(5, 60)));
+      if (!c.isCop && !c.noCash && !c.isPed && !c.vehicle && !c.wakes && chance(0.8)) G.places && G.places.dropCash(c.x, c.z, Math.floor(rand(5, 60)));
     }
   }
 
@@ -434,7 +440,7 @@ export class NPCs {
         if (v.driver === c || v.corpse === c) v.placeDriver(c);
         else if (c.seatIdx !== undefined) placePassenger(c, v, c.seatIdx); // NPC passengers (security van guards)
       }
-      else if (c.dead) { c.deadT += dt; c.physics(dt, 0, 0, 3); }
+      else if (c.dead) { c.deadT += dt; c.physics(dt, 0, 0, 3); if (c.deadT > 8 && (c.isPed || c.wakes) && !c.isCop) this.wake(c); }
       c.animate(dt);
     }
     // spatial hash for chars (used by traffic + vehicle hits)

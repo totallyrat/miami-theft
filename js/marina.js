@@ -19,7 +19,7 @@ import { fillPics } from './goods.js';
 // what Solana Yachts has on the books
 export const YACHTS = [
   { type: 'speedboat', price: 145000, len: '32 ft', cabins: 'Open', blurb: 'Two big outboards and nowhere to hide. The fastest thing in the bay.' },
-  { type: 'bahia', price: 420000, len: '48 ft', cabins: '1 cabin', blurb: 'An Italian day boat: teak all round, a sunbed over the engines, a wet bar. Slips under every bridge but the Venetian.' },
+  { type: 'bahia', price: 420000, len: '48 ft', cabins: '1 cabin', blurb: 'An Italian day boat: teak all round, a sunbed over the engines, a galley. Slips under every bridge but the Venetian.' },
   { type: 'azucena', price: 1650000, len: '72 ft', cabins: '3 cabins', blurb: 'A flybridge you can dance on, a saloon you can walk into, a swim step for getting in and out of the water.' },
   { type: 'leviathan', price: 5900000, len: '115 ft', cabins: '5 cabins', blurb: 'Three decks and a wheelhouse. Bring everybody. She needs deep water, a long pier and a good reason.' },
 ];
@@ -28,7 +28,7 @@ const LINES = {
   bait: ['Snapper are in close this week.', 'Fresh shrimp, tied my own rigs.', 'Fish off the end. Everybody fishes the wrong side.'], ice: ['Try the guava. Trust me.', 'Two scoops is the minimum.', 'It melts fast out here, eat!'],
   surf: ['No waves in the bay, but you\'ll look great.', 'Those shades were made for you.', 'Everything\'s half salt anyway.'], dive: ['Wrecks are calling.', 'Breathe slow, stay long.', 'I check every tank myself.'],
   taco: ['Al pastor, just off the spit!', 'Hot or very hot?', 'Lime on everything.'], juice: ['Mango, passion fruit, a little ginger.', 'Pressed a minute ago.', 'Drink your breakfast!'],
-  bar: ['What are we drinking?', 'Sunset\'s on the house. Drinks aren\'t.', 'Happy hour is every hour.'], broker: ['Step aboard any of ours, shoes optional.', 'She handles like a dream.', 'Financing? We take cash.'],
+  bar: ['Mango or coconut?', 'Sunset\'s on the house. Smoothies aren\'t.', 'Happy hour is every hour.'], broker: ['Step aboard any of ours, shoes optional.', 'She handles like a dream.', 'Financing? We take cash.'],
 };
 const PROMPT = { bait: ['🎣 Hook & Sinker: rods and fishing spots'], ice: ['🍦 Frostbite Gelato', 'ice'], surf: ['🏄 Low Tide Surf: clothes and hats'], dive: ['🤿 Bay Dive Station: gear and wreck tips'], taco: ['🌮 Tacos El Muelle', 'taco'], juice: ['🥭 Jugos Tropicales', 'juice'], bar: ['🍹 The Salty Flamingo'], broker: ['⚓ Solana Yachts: talk to Inés'] };
 

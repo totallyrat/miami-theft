@@ -1,6 +1,7 @@
 // Save game (localStorage) + money/inventory/garage helpers.
 import { G, bus, fmtMoney } from './game.js';
 import { VEH } from './vehicles.js';
+import { cg } from './cg.js';
 import { FLOORS, SPOTS } from './garage.js';
 import { OFFICE_TIERS } from './map.js';
 
@@ -58,7 +59,7 @@ export class Save {
   constructor() {
     this.data = defaults();
     try {
-      const raw = localStorage.getItem(KEY);
+      const raw = cg.getItem(KEY);
       if (raw) {
         const d = JSON.parse(raw);
         const def = defaults();
@@ -86,11 +87,11 @@ export class Save {
         this.data.pos = { x: Math.round(c.x), z: Math.round(c.z), yaw: c.yaw };
       }
       if (G.R) this.data.hour = G.R.hour;
-      localStorage.setItem(KEY, JSON.stringify(this.data));
+      cg.setItem(KEY, JSON.stringify(this.data));
       this._dirty = false;
     } catch (e) { /* storage full / private mode: just keep playing */ }
   }
-  reset() { try { localStorage.removeItem(KEY); } catch (e) { } this.data = defaults(); }
+  reset() { try { cg.removeItem(KEY); } catch (e) { } this.data = defaults(); }
 
   addMoney(n, quiet) {
     this.data.money = Math.max(0, Math.floor(this.data.money + n));

@@ -16,6 +16,7 @@ Then open http://localhost:8090 (`python3 serve.py 8080` for another port). It's
 ## Publish it
 
 - **itch.io:** zip the project (you can leave out `Models/` and `tools/`), upload it as an HTML game and tick "This file will be played in the browser". `index.html` must be at the root of the zip.
+- **CrazyGames:** run `python3 tools/crazygames.py`. It packs `dist/miami-theft-crazygames.zip` with their SDK switched on (cloud save, mute and chat switches, usernames, invites and rooms, when you're playing and when you're in a menu), without the YouTube DJ or the own-server address, and checks it against their size, file and path rules. If `vendor/three.module.min.js` and `vendor/fonts/` exist, the zip needs nothing from other sites. When you submit it, switch on **Progress Save**.
 - **GitHub Pages:** push the folder to a repo and enable Pages for the branch. That's it.
 
 ## Multiplayer (up to 10 players, everyone gets their own garage)
@@ -72,6 +73,14 @@ device? **Ultra (Extra)** adds on top: sharper and wider sun shadows (4K shadow 
 
 ## What's in it
 
+**The Race update:**
+- **Races have their own look.** Fill the bar in the start circle and the camera shoots up to the sky. In a hosted race that's the lobby: the route, who's in, the countdown, *Start Race* and *Cancel Race* if it's yours, and *Leave* for everybody. Then it swings back down over the track with its name, goes round the cars on the grid, and drops in behind you for the last two lamps.
+- **Speed you can see:** the camera falls back and white lines rush past the faster you go. Big arrow walls, gates and arrows on the road show every corner before you're in it. Off the track, in the water or missing a wheel, you're back on it 3 seconds later.
+- **Racers that race:** they pick a lane, go round each other and leave you room. Leave a race from the pause menu.
+- **Notifications:** messages and apps come from the phone; everything else is a small dusk-coloured box beside the map. FaceTime calls ring once, not every time you start the game.
+- **Toolbar:** the same pictures as in the shops. Double-tap *Hands free* online for the **interactions**: high five, dap up and more (the other player has to say yes), invite to your gang, or send QuickBuck.
+- **For everyone aged 12 and up:** people you hit see stars and get up again, nobody drops cash for it, and bars pour juice and soda.
+
 **The Old Miami update:**
 - **The Keys, rebuilt:** natural shorelines, beaches and canals instead of straight edges. Key Largo's motels and dive shops, Islamorada, Marathon, the old bridge and beach at Bahia Honda, Big Pine with its little deer, and Key West with Duval Street, the lighthouse and the fort. People, birds and animals everywhere.
 - **Fuera Streets, rebuilt:** a real neighbourhood of houses, flats, corner stores and yards, with alleys, power lines, murals, ball courts and the freight line. El Patio, Tacos El Santo and Hop City Customs are new too.
@@ -83,7 +92,7 @@ device? **Ultra (Extra)** adds on top: sharper and wider sun shadows (4K shadow 
 **The MIA update:**
 - **The MIA Infiltration ($5,000,000 each, solo or an online crew of up to 4):** Pixel's own job, planned in a new room under every airfield hangar: a giant curved screen with the whole plan, a model of MIA with a hologram of what's underneath, and Pixel. You fly in as a cargo flight, land, park on stand C4 and walk in through staff door 7. Three floors, three keycards, five cages with a million dollars in each.
   - **Disguises:** wear what the people around you wear. A ramp agent's vest is good for the cargo hall and the baggage hall, a guard's uniform for everything up to the steel door. Running, crouching or holding a gun looks wrong in any uniform, and supervisors know every face.
-  - **Stealth takedowns:** crouch behind somebody and grab them, then choose within **3 seconds**: knock out or kill (too slow is a kill). Somebody who is asleep leaves you a clean uniform; whoever is dead gets a call on the radio, and Pixel can fake only three answers. Carry them to a bin before they're found.
+  - **Stealth takedowns:** crouch behind somebody and grab them, then choose within **3 seconds**: put to sleep or knock down (too slow is a knock-down). Somebody who is asleep leaves you a clean uniform; whoever is knocked down gets a call on the radio, and Pixel can fake only three answers. Carry them to a bin before they're found.
   - **Or loud:** cameras, blinking lasers and guards with eyes can all set off the alarm. Then the lasers go off, security keeps coming and it's a gunfight, with real police waiting outside.
   - 2 second chances solo, 3 team lives in a crew, and 20 minutes before the next run.
 - **Miami International, rebuilt from scratch:** a new terminal you can walk through on two floors (check-in, security, gates, lounges, a food hall, shops, live boards), bigger grounds with three runways and a cargo area, new-look hangars, and flights that really land, park, board and take off. You'll see them in the sky over the city.
@@ -224,7 +233,7 @@ device? **Ultra (Extra)** adds on top: sharper and wider sun shadows (4K shadow 
 - **Tony's backroom:** a door by the Lucky Wheel at the back of the Flamingo Casino floor (pink ⌂ on the map once you've done chapter 1). Tony's desk and swivel chair, a screen with his slides, a money counter, a couch to rest on (full health), and Tony himself between chapters. Story missions are briefed and paid out there, and if you get wasted on one of Tony's jobs, his guys carry you back here.
 - **Apartments:** 9 buildings, from a $28k Calle Ocho studio to $900k penthouses. Buy at the lobby concierge desk, ride the elevator up and walk around: real floors at real height with windows onto the city, a kitchen, living room, bed (sleep until 08:00 and heal), fridge, stereo, and a **wardrobe** to change your character. The five high-end towers stand out (coloured facades, light fins, gold canopies, glass balconies), have rooftop bars (some with pools you can swim in), a resident gym, and a **private 10-car garage**, marked with a purple **P** on the map, that only opens for owners. **Zamazama Estates** lists everything for sale, and you can buy right there.
 - **Gyms:** 5, all in the high-end towers (Elevator → Gym). Buy a membership at the lobby desk ($2,500). Treadmills and squats train stamina (more max health, faster sprint), bench press, curls and the heavy bag train strength (harder punches).
-- **UNDR:** from the casino lobby, take the elevator down to UNDR: LED wall, lasers, a dance floor that pulses to the beat, VIP booths, a bar (drinks heal you, a few make you tipsy, champagne makes it rain) and a **DJ booth**: paste a YouTube link and it plays in the club (for everyone in the club online too). You can dance.
+- **UNDR:** from the casino lobby, take the elevator down to UNDR: LED wall, lasers, a dance floor that pulses to the beat, VIP booths, a bar (soft drinks that heal you, and the golden one makes it rain) and a **DJ booth**: paste a YouTube link and it plays in the club (for everyone in the club online too). You can dance.
 - **Banks** got a proper banking hall: marble floors, columns, chandeliers, brass-barred teller windows, velvet rope queues, banker desks, and a vault lined with safe-deposit boxes, gold on pallets and cash carts. Shops are stocked on every quality setting.
 - **Map:** Miami International Airport, Fuera Streets, Downtown, Brickell, Wynwood, Little Havana, Allapattah docks, Midtown, Coconut Grove, Biscayne Bay with 3 causeways, Star Island, the Venetian Islands, the Port of Miami, Miami Beach with Ocean Drive and the beach. Day/night cycle with neon at night.
 - **Phone:** every app has its own look. **Phone** (in the dock; Maps moved to the home screen): **Contacts**, saved between sessions (unlike Messages), and a person is added the first time they call or text you or you meet them; old saves get everyone you already know. Tap the green button to FaceTime them ("Calling…", then they pick up, or they don't); tap a name for their card (Message, FaceTime, your recent calls with them). **Recents** logs outgoing, incoming, missed and unanswered calls. Jobs, Messages (contacts text you instructions with location links that auto-route), Gangs, **Zamazama** (white store, Pharmacy / AmmoStation / Hammer Depot, drone delivery in 10 s with a live order tracker), **Zamazama Car** (your garage cars, $100, lands in 5 s; plus your helicopters under Aircraft), **Ryder** (like a taxi app: pick where you're going, see the fare (it goes by distance, $12 + about $45 a km), and a driver pulls up at the nearest street; get in the back and you're charged as you get in), **ExpressAir** (in the Zamazama store: **$50,000 once, forever**; every item lands in **3 s** and every car in **5 s**, from any garage, however far), Maps, **QuickBuck**, **Dark Estates**, Online, Settings.
@@ -372,6 +381,9 @@ js/story.js                   the storyline engine (Tony, San Fuerarara, The Big
 js/tonystory.js               Tony's chapters, his backroom, the ambush, Lenny, Reyes, the grand opening, the chase and the reveal
 js/jewelers.js                jewelry stores: glass cases, the alarm, the back door + alarm panel
 js/storebuy.js                buying over the counter in stores
+js/cg.js                      CrazyGames SDK (only in the packed build): save, mute, chat, name, rooms
+js/raceshow.js, js/racetrack.js  the race camera, sky lobby, HUD and speed effects / arrows, gates and respawn
+js/notes.js, js/social.js     notifications / interactions with other players
 js/net.js, js/roomcore.js     multiplayer client + shared room logic
 js/relay.js                   tiny MQTT-over-WebSocket client (the browser multiplayer relay)
 server/server.js              optional dedicated server (Node, no dependencies)

@@ -92,6 +92,7 @@ import { Weather } from './weather.js';
 import { Blobs } from './blob.js';
 import { Glow } from './glow.js';
 import { askLook, restartInto, takeResume } from './gfx.js';
+import { cg } from './cg.js';
 
 const $ = (id) => document.getElementById(id);
 // yield so the loading bar can paint; falls back to a timer if the tab is in the background
@@ -99,13 +100,14 @@ const nextFrame = () => new Promise((r) => { let done = false; const go = () => 
 function setLoad(p, txt) { $('loadbar').style.width = Math.round(p * 100) + '%'; if (txt) $('loadtxt').textContent = txt; }
 
 async function boot() {
-  G.save = new Save();
+  G.cg = cg; await cg.init();              // (only does something in the CrazyGames build)
+  G.save = new Save(); if (cg.name && !G.save.data.named) G.save.data.name = cg.name;
   const s = G.save.data.settings;
   G.autoQ = autoQuality();
   const resume = G.resume = takeResume();
   if (resume) $('loadtxt').textContent = `Switching to ${resume.name}...`;
   // a new player picks the look before anything is built, so there is nothing to restart
-  if (!G.save.data.named && s.quality === 'auto') {
+  if (!cg.on && !G.save.data.named && s.quality === 'auto') {
     let gl2 = false; try { gl2 = !!document.createElement('canvas').getContext('webgl2'); } catch (e) { /* none */ }
     s.quality = await askLook(gl2); G.save.dirty();
   }
@@ -262,7 +264,8 @@ async function boot() {
   requestAnimationFrame(loop);
   // join links: ?join=CODE
   const qp = new URLSearchParams(location.search);
-  if (qp.get('join')) setTimeout(() => G.netStart({ mode: 'join', code: qp.get('join').toUpperCase() }), 800);
+  cg.ready();
+  if (qp.get('join') && !cg.S) setTimeout(() => G.netStart({ mode: 'join', code: qp.get('join').toUpperCase() }), 800);
 }
 
 function wireEvents() {
@@ -335,7 +338,7 @@ G.netStart = async (opts) => {
       say('Creating a game...');
       const code = await G.net.host({ pub: opts.pub });
       startGame();
-      const url = location.origin + location.pathname + '?join=' + code;
+      const url = cg.link(code);
       G.phone.ensureThread('all', 'Everyone (server)', '🌐', '#1e6bff');
       G.phone.message('all', `Your server is up. Code: ${code}. Friends join with it from the map menu's Online tab, or with this link: ${url}`, null, 'Server');
       if (!G.minimap.isOpen) G.ui.bigText('Server started', '#ff3f9e', 'Code: ' + code);
@@ -422,6 +425,7 @@ function frame(now) {
   if (input.pressed.use) G.places.interact();
   const paused = G.ui.dialogOpen && !G.net.connected || (G.minimap.isOpen && !G.net.connected);
   if (!paused) G.frame++;
+  cg.update(dt, paused);
   // assemble the list of everyone (used by bullets, aim assist...)
   const all = G._allChars;
   all.length = 0;

@@ -12,7 +12,7 @@ import { SU, X0, Z0, seaMat, waterDome, godRays, buildSite, lootGeo, fishGeo, rn
 
 const PI = Math.PI;
 // [name, weight, model, big: lid model]
-const STEEL = [["Ship's bell", 1.4, 'bell'], ['Brass porthole', 0.8, 'port'], ['Compass binnacle', 1.0, 'compass'], ['Crate of whiskey', 0.6, 'crate'], ['Pocket watch', 0.5, 'watch'], ['Silver dollars', 0.5, 'silver']];
+const STEEL = [["Ship's bell", 1.4, 'bell'], ['Brass porthole', 0.8, 'port'], ['Compass binnacle', 1.0, 'compass'], ['Crate of spices', 0.6, 'crate'], ['Pocket watch', 0.5, 'watch'], ['Silver dollars', 0.5, 'silver']];
 const WOOD = [['Gold doubloons', 1.0, 'coins'], ['Silver bars', 1.2, 'sbar'], ['Gold bars', 2.4, 'bar'], ['Emeralds', 1.6, 'gem'], ['Astrolabe', 2.0, 'astro'], ['Gold chain', 1.1, 'chain'], ['Pieces of eight', 0.6, 'silver']];
 const _v = new THREE.Vector3(), _w = new THREE.Vector3(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _m = new THREE.Matrix4(), _m2 = new THREE.Matrix4(), _one = new THREE.Vector3(1, 1, 1);
 

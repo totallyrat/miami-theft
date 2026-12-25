@@ -1245,7 +1245,7 @@ export class Hollow {
       const m2 = [(j.x + pc.x) / 2, (j.z + pc.z) / 2], fh = [Math.sin(h.yaw), Math.cos(h.yaw)];
       cut(CS, m2[0] + fh[0] * 3.6, 1.62, m2[1] + fh[1] * 3.6, m2[0], 1.45, m2[1]);
       j.pose.activity = 'celebrate';
-      yield* talk(CS, J, 'Ha! You see that? Nobody died. That, my friend, is a successful flight!');
+      yield* talk(CS, J, 'Ha! You see that? Nobody got hurt. That, my friend, is a successful flight!');
       j.pose.activity = 'point';
       cut(CS, pc.x - fh[0] * 0.3 + (pc.x - j.x) * 0.55, 1.7, pc.z - fh[1] * 0.3 + (pc.z - j.z) * 0.55, j.x, 1.55, j.z);
       yield* talk(CS, J, "Hangar, workshop, enough fuel for a month. The bunks are on the bottom floor. Come on, the best part is upstairs. Well, downstairs. It's all downstairs!");

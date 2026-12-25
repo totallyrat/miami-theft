@@ -23,7 +23,7 @@ export function jobInfo(kind, H) {
 const HOW = {
   casino: [['stealth', 'mask', 'Stealthy', 'Staff uniforms and a QuickBuck van. Through three security checks: walk, keep your gun away, stand on the pads.'], ['loud', 'rifle', 'Loud', 'Rifles and shotguns. In through the front door and shoot your way down. Expect the whole Miami PD.']],
   gov: [['stealth', 'mask', 'Stealthy', 'Suits and fake IDs for the lobby. After that: vents, a locked fire door, lasers, and staying out of sight.'], ['loud', 'rifle', 'Loud', 'In the front door with everything you have. Three floors of guards, SWAT when the clock runs out.']],
-  island: [['stealth', 'mask', 'Stealthy', 'Guards with vision cones and two searchlight towers. Take them down from behind, leave no bodies in the open.'], ['loud', 'rifle', 'Loud', 'Fight up from the beach, burn through the vault door with a thermal charge, hold the corridor.']],
+  island: [['stealth', 'mask', 'Stealthy', 'Guards with vision cones and two searchlight towers. Take them down from behind, leave nobody lying in the open.'], ['loud', 'rifle', 'Loud', 'Fight up from the beach, burn through the vault door with a thermal charge, hold the corridor.']],
 };
 
 export function openHeistBoard(H, w, kinds, { LINEUPS, OFFICE_JOBS, JOBS }) {

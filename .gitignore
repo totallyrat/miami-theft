@@ -5,3 +5,5 @@ Models/
 .DS_Store
 node_modules/
 *.blend1
+# packed uploads (tools/crazygames.py)
+dist/

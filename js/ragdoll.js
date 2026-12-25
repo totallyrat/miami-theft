@@ -65,7 +65,23 @@ function limbBasis(p, c, ref, out) {
 
 // ---------------------------------------------------------------- the manager
 export class Ragdolls {
-  constructor() { this.list = []; this.acc = 0; }
+  constructor() { this.list = []; this.acc = 0; this.stars = null; }
+  // little stars going round the head of anybody who's out cold
+  drawStars() {
+    let S = this.stars;
+    if (!S) {
+      const p = [], ix = []; for (let i = 0; i < 10; i++) { const a = i / 10 * 6.2832, r = i % 2 ? 0.032 : 0.075; p.push(Math.sin(a) * r, Math.cos(a) * r, 0); } p.push(0, 0, 0.022, 0, 0, -0.022);
+      for (let i = 0; i < 10; i++) { const j = (i + 1) % 10; ix.push(10, j, i, 11, i, j); }
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setIndex(ix);
+      S = this.stars = new THREE.InstancedMesh(g, new THREE.MeshBasicMaterial({ color: 0xffe14a }), 48); S.frustumCulled = false; G.R.scene.add(S);
+    }
+    let n = 0; const cam = G.camera.position, t = G.t;
+    for (const c of this.list) {
+      if (!c.dead || !c.rag || c.hidden || c.deadT > 14 || n > 44) continue; const p = c.rag.p, x = p[HEAD * 3], y = p[HEAD * 3 + 1], z = p[HEAD * 3 + 2]; if ((x - cam.x) ** 2 + (z - cam.z) ** 2 > 3000) continue;
+      for (let i = 0; i < 4; i++) { const a = t * 3.4 + i * 1.5708; _m.makeRotationY(-a * 1.7); _m.setPosition(x + Math.cos(a) * 0.27, y + 0.32 + Math.sin(t * 5 + i * 1.9) * 0.03, z + Math.sin(a) * 0.27); S.setMatrixAt(n++, _m); }
+    }
+    S.count = n; S.visible = n > 0; if (n) S.instanceMatrix.needsUpdate = true;
+  }
 
   // imp = [x, y, z] extra velocity, where = 'upper' (shots, punches, blasts) | 'lower' (cars)
   start(c, imp = [0, 0, 0], where = 'upper') {
@@ -117,7 +133,7 @@ export class Ragdolls {
   }
 
   update(dt) {
-    if (!this.list.length) return;
+    if (!this.list.length) { if (this.stars) this.stars.visible = false; return; }
     this.acc = Math.min(this.acc + dt, STEP * 3);
     let steps = 0;
     while (this.acc >= STEP) { this.acc -= STEP; steps++; }
@@ -134,6 +150,7 @@ export class Ragdolls {
       c.x = r.p[PEL * 3]; c.z = r.p[PEL * 3 + 2]; c.y = Math.max(r.p[PEL * 3 + 1] - 0.25, groundAt(c, c.x, c.z));
       c.vx = c.vz = 0;
     }
+    this.drawStars();
   }
 
   step(c, r) {

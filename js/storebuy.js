@@ -15,23 +15,17 @@ const drink = (id, icon, name, price, hp, line) => ({ id, icon, name, desc: `Dri
   P.activity = { type: 'drink', t: 0, dur: 1.6, onDone: () => { pc.health = Math.min(P.maxHealth(), pc.health + hp); G.ui.toast(line); bus.emit('sound', 'heal'); } };
 } });
 const firstAid = { id: 'fak', icon: '🩹', name: 'First aid kit', desc: 'Heals 65 HP', price: 150, give: (inv) => { inv.medkits++; } };
-const lotto = { id: 'lotto', icon: '🎟️', name: 'Scratch-off ticket', desc: 'Win up to $25,000', price: 20, now: true, use: () => {
-  const r = Math.random();
-  const win = r < 0.0002 ? 25000 : r < 0.0042 ? 1000 : r < 0.0242 ? 200 : r < 0.1442 ? 40 : 0; // the house always wins (~$18 back per $20)
-  if (win) { G.save.addMoney(win); G.ui.moneyPop(win); bus.emit('sound', 'cash'); G.ui.toast(win >= 1000 ? `🎉 JACKPOT! The ticket pays ${fmtMoney(win)}!` : `🎟️ Winner! ${fmtMoney(win)}`); }
-  else G.ui.toast(pick(['🎟️ Nothing. Try again?', '🎟️ So close. (Not really.)', '🎟️ Better luck next time']));
-} };
 const ammoStore = () => [
   ...['pistol', 'smg', 'shotgun', 'rifle', 'rpg'].map((w) => ({ id: w, icon: WEAPONS[w].icon, name: WEAPONS[w].name, desc: `Comes with ${WEAPONS[w].ammo} rounds`, price: Math.round(WEAPONS[w].price * 0.9), weapon: w })),
   ...['pistol', 'smg', 'shotgun', 'rifle', 'rpg'].map((w) => ({ id: w + '_ammo', icon: '📦', name: WEAPONS[w].name + ' ammo', desc: `+${WEAPONS[w].ammo} rounds`, price: Math.round(WEAPONS[w].ammoPrice * 0.9), ammo: w })),
   off(z('pharmacy', 'armor')),
 ];
-const mart = () => [snack('sand', '🥪', 'Cuban sandwich', 25), snack('pack', '🍫', 'Snack pack', 65, 3), drink('energy', '🥤', 'Energy drink', 12, 12, '⚡ Wide awake. +12 HP'), firstAid, lotto];
+const mart = () => [snack('sand', '🥪', 'Cuban sandwich', 25), snack('pack', '🍫', 'Snack pack', 65, 3), drink('energy', '🥤', 'Energy drink', 12, 12, '⚡ Wide awake. +12 HP'), firstAid];
 export const STORE_MENU = {
   ammo: ammoStore,
   pharm: () => [off(z('pharmacy', 'medkit')), off(z('pharmacy', 'medkit3')), off(z('pharmacy', 'armor')), snack('bar', '🍫', 'Protein bar', 20), drink('vit', '🧃', 'Vitamin water', 10, 10, '💧 Hydrated. +10 HP')],
   sunny: mart, bodega: mart, gas: mart,
-  liquor: () => [drink('rum', '🥃', 'Shot of rum', 30, 15, '🥃 Smooth. +15 HP'), drink('beer', '🍺', 'Cold beer', 12, 8, '🍺 Refreshing. +8 HP'), snack('chips', '🥨', 'Bag of chips', 15), lotto],
+  liquor: () => [drink('cubalibre', '🥤', 'Cola with lime', 12, 10, '🥤 Cold and fizzy. +10 HP'), drink('mojito', '🍹', 'Mint lemonade', 14, 12, '🍹 Refreshing. +12 HP'), snack('chips', '🥨', 'Bag of chips', 15)],
   donut: () => [snack('donut', '🍩', 'Glazed donut', 8), snack('box', '📦', 'Box of six', 42, 6), drink('coffee', '☕', 'Coffee', 6, 6, '☕ Hot. +6 HP')],
   pizza: () => [snack('slice', '🍕', 'Pizza slice', 6), snack('pie', '🍕', 'Whole pie', 40, 8), drink('soda', '🥤', 'Soda', 5, 5, '🥤 Fizzy. +5 HP')],
   ice: () => [snack('scoop', '🍨', 'Two scoops', 9), snack('cone', '🍦', 'Guava cone', 11), snack('tub', '🍨', 'Family tub', 38, 5), drink('shake', '🥤', 'Coconut shake', 12, 14, '🥤 Cold and sweet. +14 HP')],
@@ -45,8 +39,8 @@ export function canBuy(sub) { return !!STORE_MENU[sub] || sub === 'tees' || sub 
 // each kind of shop has the colours of its own sign, and something to say
 const SIGN = {
   ammo: [['#3a0d0d', '#b8261c'], 'Guns and rounds over the counter. No questions, no paperwork.'], pharm: [['#0b4f4a', '#14a08f'], 'Patch yourself up. Open all night.'],
-  sunny: [['#8a3a06', '#f08a1c'], 'Everything you need, five minutes ago.'], bodega: [['#5c1238', '#d63a6a'], 'Abierto. Always.'], gas: [['#12324e', '#2f86c4'], 'Snacks, kits and scratch-offs.'],
-  liquor: [['#2b1a4a', '#7a4bc4'], 'You drink it here or you drink it outside.'], donut: [['#a83266', '#f5859f'], 'Fresh at five, gone by ten.'], pizza: [['#7a1512', '#d8482a'], 'By the slice or by the pie.'],
+  sunny: [['#8a3a06', '#f08a1c'], 'Everything you need, five minutes ago.'], bodega: [['#5c1238', '#d63a6a'], 'Abierto. Always.'], gas: [['#12324e', '#2f86c4'], 'Snacks, kits and a full tank.'],
+  liquor: [['#2b1a4a', '#7a4bc4'], 'Forty kinds of fizzy. You drink it here or you drink it outside.'], donut: [['#a83266', '#f5859f'], 'Fresh at five, gone by ten.'], pizza: [['#7a1512', '#d8482a'], 'By the slice or by the pie.'],
   ice: [['#1f6f86', '#58c2cc'], 'Made here every morning.'], taco: [['#7d2a08', '#e88a22'], 'Straight off the plancha.'], juice: [['#2f5e12', '#86b82c'], 'Pressed while you wait.'], cafe2: [['#3a1f12', '#99602f'], 'Cuban coffee and something sweet.'],
 };
 const PIC = { sand: 'sandwich', box: 'dbox', medkit: 'medkit', fak: 'fak', cone: 'cone' };

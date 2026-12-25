@@ -15,7 +15,7 @@ input, select { font: inherit; -webkit-user-select: text; user-select: text; }
 .sw { display: inline-block; width: 12px; height: 12px; border-radius: 50%; border: 1px solid rgba(255, 255, 255, 0.5); flex: none; }
 .vi-pi { --c: #fcc419; display: inline-flex; align-items: center; border: 2px solid var(--c); border-radius: 8px; font-weight: 900; font-size: 15px; padding: 0 8px 0 0; overflow: hidden; }
 .vi-pi i { background: var(--c); color: #111; font-style: normal; padding: 2px 8px; margin-right: 6px; }
-.rbadge { display: inline-block; font-size: 10px; font-weight: 900; background: #ff4d4d; color: #fff; border-radius: 0; padding: 2px 6px; margin: 2px 0 4px; }
+.rbadge { display: inline-block; font-size: 11px; font-weight: 900; background: #ff4d4d; color: #fff; border-radius: 0; padding: 2px 6px; margin: 2px 0 4px; }
 .dealer { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px; margin-top: 10px; }
 .vcard { background: rgba(255, 255, 255, 0.06); border-radius: 0; padding: 10px; display: flex; flex-direction: column; gap: 6px; font-size: 12px; }
 .vhead { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; } .vhead b { font-size: 14px; } .cls { opacity: 0.6; font-size: 11px; }
@@ -72,7 +72,7 @@ body.cutscene #hud > *:not(#notes):not(#bigtext):not(#tags), body.cutscene #touc
 .tu-name { font-weight: 800; font-size: 13px; margin-bottom: 6px; }
 .tu-lvs { display: flex; gap: 6px; flex-wrap: wrap; }
 .tu-lv { flex: 1; min-width: 92px; border: 1px solid rgba(255, 255, 255, 0.15); background: rgba(255, 255, 255, 0.06); color: inherit; border-radius: 0; padding: 6px; text-align: left; cursor: pointer; }
-.tu-lv b { display: block; font-size: 12px; } .tu-lv small { font-size: 10px; opacity: 0.75; } .tu-lv em { color: #51cf66; font-style: normal; font-weight: 800; }
+.tu-lv b { display: block; font-size: 12px; } .tu-lv small { font-size: 11px; opacity: 0.75; } .tu-lv em { color: #51cf66; font-style: normal; font-weight: 800; }
 .tu-lv.on { border-color: #ff9f1a; background: rgba(255, 159, 26, 0.15); }
 
 #speedo .gear { font-style: normal; font-weight: 900; margin-left: 6px; color: #ffd23f; }
@@ -80,7 +80,7 @@ body.cutscene #hud > *:not(#notes):not(#bigtext):not(#tags), body.cutscene #touc
 #speedo .rpm i { display: block; height: 100%; background: #3dff8b; }
 
 
-#speedo .pl { display: block; font-size: 10px; opacity: 0.85; white-space: nowrap; }
+#speedo .pl { display: block; font-size: 11px; opacity: 0.85; white-space: nowrap; }
 #speedo .stall { display: block; color: #ff3b3b; font-weight: 900; font-size: 12px; animation: blink 0.5s steps(2) infinite; }
 .warntag { position: absolute; left: 0; top: 0; color: #ff2b2b; font-weight: 900; font-size: 18px; letter-spacing: 0.06em; text-shadow: 0 0 6px #000, 0 2px 0 #000; animation: blink 0.5s steps(2) infinite; white-space: nowrap; will-change: transform; }
 #warnbig { position: absolute; top: 34%; left: 50%; transform: translateX(-50%); color: #ff2b2b; font-size: 44px; font-weight: 900; text-shadow: 0 0 12px #000, 0 3px 0 #000; animation: blink 0.45s steps(2) infinite; display: none; pointer-events: none; text-align: center; }
@@ -105,7 +105,7 @@ body.cutscene #hud > *:not(#notes):not(#bigtext):not(#tags), body.cutscene #touc
 #heisthud .hh-v.hot, #isleHud .hh-v.hot, #vanHud .hh-v.hot, #bunkerHud .hh-v.hot, #eotrHud .hh-v.hot, #estHud .hh-v.hot { color: #ff4d4d; animation: blink 0.5s steps(2) infinite; }
 #heisthud .hh-b, #isleHud .hh-b, #vanHud .hh-b, #bunkerHud .hh-b, #eotrHud .hh-b, #estHud .hh-b , #heisthud .hh-m, #isleHud .hh-m, #vanHud .hh-m, #bunkerHud .hh-m, #eotrHud .hh-m, #estHud .hh-m { margin-top: 4px; opacity: 0.9; }
 #heisthud .hh-l, #isleHud .hh-l, #vanHud .hh-l, #bunkerHud .hh-l, #eotrHud .hh-l, #estHud .hh-l { margin-top: 4px; font-size: 12px; letter-spacing: 1px; }
-#heisthud .hh-l small, #isleHud .hh-l small, #vanHud .hh-l small, #bunkerHud .hh-l small, #eotrHud .hh-l small, #estHud .hh-l small { letter-spacing: 0; opacity: 0.7; font-size: 10px; text-transform: uppercase; }
+#heisthud .hh-l small, #isleHud .hh-l small, #vanHud .hh-l small, #bunkerHud .hh-l small, #eotrHud .hh-l small, #estHud .hh-l small { letter-spacing: 0; opacity: 0.7; font-size: 11px; text-transform: uppercase; }
 #heisthud .hh-s, #isleHud .hh-s, #vanHud .hh-s, #bunkerHud .hh-s, #eotrHud .hh-s, #estHud .hh-s , #heisthud .hh-c, #isleHud .hh-c, #vanHud .hh-c, #bunkerHud .hh-c, #eotrHud .hh-c, #estHud .hh-c { display: flex; align-items: center; gap: 6px; margin-top: 6px; flex-wrap: wrap; }
 #heisthud .hh-s i, #isleHud .hh-s i, #vanHud .hh-s i, #bunkerHud .hh-s i, #eotrHud .hh-s i, #estHud .hh-s i , #heisthud .hh-c i, #isleHud .hh-c i, #vanHud .hh-c i, #bunkerHud .hh-c i, #eotrHud .hh-c i, #estHud .hh-c i { flex: 1; min-width: 80px; height: 6px; background: rgba(255, 255, 255, 0.15); border-radius: 0; overflow: hidden; display: block; }
 #heisthud .hh-s i b, #isleHud .hh-s i b, #vanHud .hh-s i b, #bunkerHud .hh-s i b, #eotrHud .hh-s i b, #estHud .hh-s i b { display: block; height: 100%; background: #ffd23f; }
@@ -140,7 +140,7 @@ body.inlobby #hud, body.inlobby #phone, body.inlobby #touch { visibility: hidden
 
 /* ---------------------------------------------------------------- base lift: whose base (riding along with a friend) */
 #liftpick { position: fixed; right: calc(14px + var(--sar, 0px)); top: 50%; transform: translateY(-50%); z-index: 9; background: var(--panel); border: 1px solid var(--line); border-left: 3px solid #ff8a00; padding: 10px 12px; min-width: 180px; backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); }
-#liftpick small { display: block; font-size: 10px; letter-spacing: 0.14em; opacity: 0.6; }
+#liftpick small { display: block; font-size: 11px; letter-spacing: 0.14em; opacity: 0.6; }
 #liftpick b { display: block; font-size: 15px; margin: 2px 0 8px; }
 #liftpick div { display: flex; gap: 6px; }
 #liftpick button { flex: 1; padding: 9px 10px; background: rgba(255, 255, 255, 0.06); border: 1px solid var(--line); color: #fff; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; border-radius: 0; }

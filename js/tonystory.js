@@ -440,7 +440,7 @@ export class TonyStory {
       if (which === 'br2') {
         const c = self.stage(CS);
         self.show('idle'); self.camWide(CS); CS.glide(BR.ox - 3.2, 2.1, BR.oz + 2.4, BR.ox + 0.2, 1.1, BR.oz - 2.4, 0.4);
-        yield* self.talk(CS, c.tony, 'Tony', 'Kid! Come in, come in. Close the door, the slot machines get jealous.');
+        yield* self.talk(CS, c.tony, 'Tony', 'Kid! Come in, come in. Close the door, the flamingos get jealous.');
         const [vx, vz] = br(-3.6, -0.2), [sx, sz] = br(DOOR_IN[0], DOOR_IN[1] - 0.4);
         c.val = CS.spawnChar('cit13', sx, sz, Math.PI, VAL); c.val.y = 0;
         CS.cut(BR.ox - 1.2, 1.6, BR.oz + 1.6, sx, 1.45, sz);
@@ -560,7 +560,7 @@ export class TonyStory {
     this.camWide(CS);
     yield* this.talk(CS, c.tony, 'Tony', "You're alive. I'm alive. Pedro is... not. To us.");
     this.camYou(CS);
-    yield* this.talk(CS, null, you(), "Before he died, Reyes said Salazar's family is closer than you think.");
+    yield* this.talk(CS, null, you(), "Before they took him away, Reyes said Salazar's family is closer than you think.");
     this.camTony(CS); c.tony.pose.activity = 'sittalk';
     yield* this.talk(CS, c.tony, 'Tony', "Ha! Salazar's family is in Havana. A mother and a sister who hate him. Who cares.");
     // Valentina looks away
@@ -592,7 +592,7 @@ export class TonyStory {
     yield tween(CS, Math.PI, 0, 2.2, (y) => { this.chair.rotation.y = y; c.tony.yaw = y; const [tx, tz] = br(CHAIR[0] + Math.sin(y) * 0.06, CHAIR[1] + Math.cos(y) * 0.06); c.tony.x = tx; c.tony.z = tz; });
     this.dark(false);
     yield 0.6;
-    yield* this.talk(CS, c.tony, 'Tony', 'Surprised? Me too. The first time I died, I was surprised too.');
+    yield* this.talk(CS, c.tony, 'Tony', 'Surprised? Me too. The first time I disappeared, I was surprised too.');
     this.camYou(CS);
     yield* this.talk(CS, null, you(), 'I SAW the limo blow up!');
     this.camTony(CS);
@@ -606,7 +606,7 @@ export class TonyStory {
     yield* this.talk(CS, c.tony, 'Tony', 'Twelve million in that truck. Seven hundred grand of it is yours.');
     pay();
     this.show('towah'); this.camTony(CS);
-    yield* this.talk(CS, c.tony, 'Tony', "A dead man can go anywhere, kid. Salazar thinks I'm gone. Let him think.");
+    yield* this.talk(CS, c.tony, 'Tony', "A man who's gone can go anywhere, kid. Salazar thinks I'm gone. Let him think.");
     yield* this.talk(CS, c.tony, 'Tony', 'Tony Towah. Top floor. Come see me when you are ready. We end this.');
     pc.pose.activity = null;
   }
@@ -903,7 +903,7 @@ export class TonyStory {
       val.yaw = Math.atan2(pc.x - val.x, pc.z - val.z); val.pose.activity = 'talk';
       CS.say('Valentina', 'My brother sends his regards.'); yield 2.6;
       CS.cut(pc.x + rx * 0.6, 0.9, pc.z + rz * 0.6, val.x, 1.65, val.z);
-      CS.say('Valentina', 'Tell the city the Flamingo is dead.'); yield 2.8;
+      CS.say('Valentina', 'Tell the city the Flamingo is finished.'); yield 2.8;
       CS.say(you(), '...Your BROTHER?'); yield 1.8;
       // the white SUV
       const sp = CS.approachPath(val.x, val.z, 45);

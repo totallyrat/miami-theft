@@ -99,7 +99,7 @@ export class Offices {
   // ------------------------------------------------------------ leasing (lobby desk + the Estates app)
   openLeasing(H0) {
     const cur = this.mine();
-    openShop({ id: 'offices', name: 'Office leasing', line: 'Reception, the planning screen, a lounge and bar, and Marisol, who sends a helicopter or a car.', sign: ['#14233a', '#3a78a8'], sel: H0 ? H0.id : null, foot: 'Upstairs is the same in all three: the tower decides the view, the location and the garage. One office at a time. Moving trades your old one in at half price.',
+    openShop({ id: 'offices', name: 'Office leasing', line: 'Reception, the planning screen, a lounge and coffee bar, and Marisol, who sends a helicopter or a car.', sign: ['#14233a', '#3a78a8'], sel: H0 ? H0.id : null, foot: 'Upstairs is the same in all three: the tower decides the view, the location and the garage. One office at a time. Moving trades your old one in at half price.',
       items: () => this.list.map((H) => { const T = this.tier(H), own = cur === H, trade = cur && !own ? Math.round(cur.price * 0.5) : 0; return { id: H.id, name: H.name, price: H.price - trade, was: trade ? H.price : 0, sure: true, own: own ? 'Your office' : null, pic: `tower:100:${Math.round(H.h)}`, tag: T.stars, desc: `${escapeHtml(T.where)}${trade ? ` ${escapeHtml(cur.name)} goes back for ${fmtMoney(trade)}.` : ''}`, specs: [['Where', G.map.districtAt(H.cx, H.cz)], ['Height', `${Math.round(H.h)} m`, H.h / 260], ['Garage', T.garage], ['Roof', 'Helipad']] }; }),
       buy: (it) => (this.buy(it.id) ? 'close' : null) });
   }

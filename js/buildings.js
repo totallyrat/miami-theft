@@ -36,10 +36,10 @@ export const GYM_PRICE = 2500;
 const DRINKS = [
   { id: 'water', name: 'Sparkling water', icon: '💧', price: 3, hp: 5 },
   { id: 'cafe', name: 'Cafecito', icon: '☕', price: 4, hp: 8 },
-  { id: 'mojito', name: 'Mojito', icon: '🍹', price: 16, hp: 12, buzz: 18 },
-  { id: 'cubalibre', name: 'Cuba Libre', icon: '🥃', price: 18, hp: 10, buzz: 22 },
-  { id: 'shot', name: 'Tequila shot', icon: '🥂', price: 12, hp: 4, buzz: 30 },
-  { id: 'champagne', name: 'Bottle of champagne', icon: '🍾', price: 450, hp: 30, buzz: 40, rain: true },
+  { id: 'mojito', name: 'Mint lemonade', icon: '🍹', price: 16, hp: 12 },
+  { id: 'cubalibre', name: 'Cola with lime', icon: '🥤', price: 18, hp: 10 },
+  { id: 'shot', name: 'Two ginger shots', icon: '🫚', price: 12, hp: 14 },
+  { id: 'champagne', name: 'Golden guava fizz', icon: '✨', price: 450, hp: 30, rain: true },
 ];
 
 // ---------------------------------------------------------------- frame helpers
@@ -220,7 +220,7 @@ export class Homes {
 
   // ------------------------------------------------------------ buying
   openRealty(H) {
-    const perks = [H.garage && 'a private garage for 10 cars', H.gym && 'a gym', H.roof && `a rooftop ${H.roof === 'pool' ? 'pool and bar' : 'bar'}`].filter(Boolean), floors = Math.max(4, Math.round(H.h / 3.5));
+    const perks = [H.garage && 'a private garage for 10 cars', H.gym && 'a gym', H.roof && `a rooftop ${H.roof === 'pool' ? 'pool' : 'terrace'}`].filter(Boolean), floors = Math.max(4, Math.round(H.h / 3.5));
     openShop({ id: 'home:' + H.id, name: H.name, line: `${escapeHtml(G.map.districtAt(H.cx, H.cz) || 'Miami')}${perks.length ? `. The building has ${perks.length > 1 ? perks.slice(0, -1).join(', ') + ' and ' + perks[perks.length - 1] : perks[0]}` : ''}.`, sign: ['#2a2440', '#b0813a'], foot: 'You can sleep, change and keep a wardrobe in any home you own. Take the elevator up from the lobby.',
       items: () => H.units.map((u) => { const sz = UNIT_SIZE[u.size] || [Math.min(28, H.W - 1.2), Math.min(22, H.D - 1.2)], own = this.owned(u.id), n = u.floor === 'top' ? floors : this.floorNumber(H, u); return { id: u.id, name: u.name, price: u.price, own: own ? 'Yours' : null, sure: true, pic: `tower:${Math.round(clamp(n / floors, 0.08, 1) * 100)}:${u.size}`, tag: SIZE_NAME[u.size], desc: u.size === 'XL' ? 'The whole top of the building, with views all the way round.' : u.floor === 'top' ? 'Top floor. Nobody above you.' : `Up on floor ${n}.`, specs: [['Living space', `${Math.round(sz[0] * sz[1])} m²`, sz[0] * sz[1] / 620], ['Floor', u.floor === 'top' ? 'Top' : `${n}`, n / floors], ['Layout', SIZE_NAME[u.size]]] }; })
         .concat(H.gym ? [{ id: 'gym', name: 'Gym membership', price: GYM_PRICE, own: this.member(H) ? 'Member' : null, pic: 'gym', desc: 'Treadmills, weights and bags. Training raises your strength and stamina. You don\'t have to live here.' }] : []),
@@ -265,7 +265,7 @@ export class Homes {
     if (from !== 'lobby') opts.push({ k: 'lobby', label: '🛎️ Lobby', ok: true });
     for (const u of H.units) opts.push({ k: 'unit', u, label: `🏠 ${u.name}`, sub: this.owned(u.id) ? 'your home' : 'residents only', ok: this.owned(u.id) });
     if (H.gym) opts.push({ k: 'gym', label: '💪 Gym', sub: this.member(H) ? 'member' : 'buy a membership at the desk', ok: this.member(H) });
-    if (H.roof) opts.push({ k: 'roof', label: H.roof === 'pool' ? '🌴 Rooftop pool & bar' : '🍸 Rooftop bar', ok: true });
+    if (H.roof) opts.push({ k: 'roof', label: H.roof === 'pool' ? '🌴 Rooftop pool' : '🌇 Rooftop terrace', ok: true });
     if (H.garage && from !== 'garage') opts.push({ k: 'garage', label: '🅿️ Garage', sub: this.ownsIn(H) ? 'private parking' : 'owners only', ok: this.ownsIn(H) });
     // the in-world cabin (elevator.js): pick on the panel, ride, step out
     for (const o of opts) o.down = o.k === 'lobby' || o.k === 'garage';
@@ -377,12 +377,11 @@ export class Homes {
   }
 
   openBar() {
-    openShop({ id: 'bar', name: 'The bar', line: 'What are you having?', sign: ['#2b1036', '#c0397a'],
-      items: () => DRINKS.map((k) => ({ id: k.id, name: k.name, price: k.price, pic: { cafe: 'cafecito' }[k.id] || k.id, desc: k.rain ? 'Shake it, pop it, make it rain.' : k.buzz ? 'Goes to your head a little.' : 'Nice and easy.', specs: [['Health', `+${k.hp}`, k.hp / 30], k.buzz && ['Kick', '', k.buzz / 40]], cta: k.rain ? 'Pop it' : `Order for ${fmtMoney(k.price)}` })),
+    openShop({ id: 'bar', name: 'The juice bar', line: 'What are you having?', sign: ['#2b1036', '#c0397a'],
+      items: () => DRINKS.map((k) => ({ id: k.id, name: k.name, price: k.price, pic: { cafe: 'cafecito' }[k.id] || k.id, desc: k.rain ? 'Shake it, pop it, make it rain.' : 'Nice and easy.', specs: [['Health', `+${k.hp}`, k.hp / 30], k.buzz && ['Kick', '', k.buzz / 40]], cta: k.rain ? 'Pop it' : `Order for ${fmtMoney(k.price)}` })),
       buy: (it) => {
         const dk = DRINKS.find((x) => x.id === it.id); if (!G.save.spend(dk.price)) { G.ui.toast("You can't afford that"); return; }
         const P = G.player, pc = P.char; pc.health = Math.min(P.maxHealth(), pc.health + dk.hp);
-        if (dk.buzz) P.buzz = Math.min(90, (P.buzz || 0) + dk.buzz);
         if (dk.rain) for (let i = 0; i < 6; i++) setTimeout(() => G.weapons.cash(pc.x, pc.y + 2, pc.z), i * 180);
         P.activity = { type: 'drink', t: 0, dur: 1.6 }; G.ui.toast(`${dk.icon} ${dk.name}`); return 'close';
       } });
@@ -430,7 +429,7 @@ export class Homes {
     const cl = this.club, pc = G.player.char;
     animateClub(cl, dt, !!this.dj);
     if (dist(cl.spawn[0], cl.spawn[1], pc.x, pc.z) < 2.6) G.places.setPrompt('Elevator ↑ Casino lobby', () => this.leaveClub());
-    if (dist(cl.booth[0], cl.booth[1], pc.x, pc.z) < 3) G.places.setPrompt('DJ booth — play a YouTube track', () => this.openDJ());
+    if (dist(cl.booth[0], cl.booth[1], pc.x, pc.z) < 3) G.cg.on ? G.places.setPrompt('DJ booth: next track', () => { G.audio.nextTrack(); G.ui.toast('🎧 New track'); }) : G.places.setPrompt('DJ booth: play a YouTube track', () => this.openDJ());
     if (dist(cl.bar[0], cl.bar[1], pc.x, pc.z) < 3) G.places.setPrompt('Order a drink', () => this.openBar());
     const f = cl.floor;
     if (pc.x > f.x0 && pc.x < f.x1 && pc.z > f.z0 && pc.z < f.z1 && !G.player.activity) G.places.setPrompt('Dance', () => { G.player.activity = { type: 'dance', t: 0, dur: 1e9, style: (Math.random() * 4) | 0 }; });

@@ -103,7 +103,7 @@ export class Heists {
     // team lives: the crew shares TEAM_LIVES. Dying with one left puts you back on your feet next to the van; dying
     // with none left calls the job off for everybody
     G.player.reviveHooks.push(() => this.reviveHook());
-    bus.on('playerWasted', (revived) => { const J = this.job; if (J && !revived) this.fail(J.outOfLives ? 'The crew is out of lives' : 'You got wasted', false, !!J.outOfLives); });
+    bus.on('playerWasted', (revived) => { const J = this.job; if (J && !revived) this.fail(J.outOfLives ? 'The crew is out of lives' : 'You got knocked out', false, !!J.outOfLives); });
     bus.on('playerBusted', () => this.job && this.fail('You got busted'));
     bus.on('robbed', (s) => this.onRobbed(s));
     bus.on('gunshot', (c, x, z, w) => { const J = this.job; if (J && w !== 'fist' && c === G.player.char && this.level && !J.loud && !J.exposed && this.level !== 'P1') this.expose('Shots fired'); });
@@ -532,7 +532,7 @@ export class Heists {
     if (J.lives <= 0) { J.outOfLives = true; return null; }
     J.lives--;
     this.net({ ev: 'life', lives: J.lives });
-    G.ui.toast(`💀 ${J.lives ? `${J.lives} team ${J.lives === 1 ? 'life' : 'lives'} left` : 'That was the last team life'}`, 3500);
+    G.ui.toast(`🩹 ${J.lives ? `${J.lives} team ${J.lives === 1 ? 'life' : 'lives'} left` : 'That was the last team life'}`, 3500);
     return { go: () => this.reviveAtVan() };
   }
   // back on your feet outside the van: wherever it's parked (the delivery bay under the casino included), or by the
@@ -1178,7 +1178,7 @@ export class Heists {
       case 'robbed': if (J.kind === 'spree' && J.stage === 'rob' && J.stores[J.storeI] === m.id) this.advanceSpree(null, false); break;
       case 'done': G.ui.toast(`💰 ${J.mates.get(from) || 'A crew member'} made it back with ${fmtMoney(m.take || 0)}`); break;
       case 'fail': if (from === J.leader || m.team) this.fail(m.why || 'The leader called it off'); break;
-      case 'life': if (typeof m.lives === 'number' && m.lives < J.lives) { J.lives = Math.max(0, m.lives | 0); G.ui.toast(`💀 ${J.mates.get(from) || 'A crew member'} went down · ${J.lives} team ${J.lives === 1 ? 'life' : 'lives'} left`, 3500); } break;
+      case 'life': if (typeof m.lives === 'number' && m.lives < J.lives) { J.lives = Math.max(0, m.lives | 0); G.ui.toast(`🩹 ${J.mates.get(from) || 'A crew member'} went down · ${J.lives} team ${J.lives === 1 ? 'life' : 'lives'} left`, 3500); } break;
       case 'vanpos': if (J.member && typeof m.x === 'number') J.vanPos = { x: m.x, z: m.z, yaw: m.yaw || 0, lvl: typeof m.lvl === 'string' ? m.lvl : null, gone: !!m.gone }; break;
       case 'gdown': if (typeof m.id === 'string') { J.downIds.add(m.id); const g = J.guards.find((x) => x.id === m.id); if (g) this.guardDown(g); } break;
     }
