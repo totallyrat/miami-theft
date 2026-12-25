@@ -505,6 +505,7 @@ export class Phone {
       case 'egym': { const h = G.map.homes.find((x) => x.id === b.dataset.h); if (!h || !this.estateConfirm('g:' + h.id)) break; G.homes.buyGym(h); this.render(); break; }
       case 'dtab': this.dtab = v; this.econfirm = null; this.render(); break;
       case 'qbto': this.qbTo = v; this.render(); break;
+      case 'adcash': G.cg.bonus(); break;
       case 'qbsend': { const inp = this.screen.querySelector('#qbamt'); if (inp && G.qb && G.qb.send(this.qbTo, (inp.value || '').replace(/[^0-9]/g, ''))) { this.qbTo = null; } this.render(); break; }
       case 'eupg': {
         const bid = b.dataset.b, B = (G.map.bases || []).find((x) => x.id === bid), u = G.bases && G.bases.UPGRADES.find((x) => x.id === v), d = G.save.data;

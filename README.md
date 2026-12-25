@@ -16,7 +16,7 @@ Then open http://localhost:8090 (`python3 serve.py 8080` for another port). It's
 ## Publish it
 
 - **itch.io:** zip the project (you can leave out `Models/` and `tools/`), upload it as an HTML game and tick "This file will be played in the browser". `index.html` must be at the root of the zip.
-- **CrazyGames:** run `python3 tools/crazygames.py`. It packs `dist/miami-theft-crazygames.zip` with their SDK switched on (cloud save, mute and chat switches, usernames, invites and rooms, when you're playing and when you're in a menu), without the YouTube DJ or the own-server address, and checks it against their size, file and path rules. If `vendor/three.module.min.js` and `vendor/fonts/` exist, the zip needs nothing from other sites. When you submit it, switch on **Progress Save**.
+- **CrazyGames:** run `python3 tools/crazygames.py`. It packs two zips into `dist/` with their SDK switched on (cloud save, mute and chat switches, usernames, invites and rooms, when you're playing and when you're in a menu), without the YouTube DJ or the own-server address, and checks them against their size, file and path rules. Upload `miami-theft-basic-launch.zip` first: ads are switched off there. When CrazyGames picks the game for Full Launch, upload `miami-theft-full-launch.zip`: a video at a natural break (back from the hospital or the police station, a race's results closed) and two you can choose (double a race prize, a bonus in QuickBuck). three.js and the fonts come from `vendor/`. When you submit it, switch on **Progress Save**.
 - **GitHub Pages:** push the folder to a repo and enable Pages for the branch. That's it.
 
 ## Multiplayer (up to 10 players, everyone gets their own garage)

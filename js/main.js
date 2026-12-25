@@ -101,7 +101,7 @@ function setLoad(p, txt) { $('loadbar').style.width = Math.round(p * 100) + '%';
 
 async function boot() {
   G.cg = cg; await cg.init();              // (only does something in the CrazyGames build)
-  G.save = new Save(); if (cg.name && !G.save.data.named) G.save.data.name = cg.name;
+  G.save = new Save(); if (cg.name) G.save.data.name = cg.name;
   const s = G.save.data.settings;
   G.autoQ = autoQuality();
   const resume = G.resume = takeResume();
@@ -318,7 +318,8 @@ function startGame() {
   }
   if (rs && rs.join) setTimeout(() => G.netStart({ mode: 'join', code: rs.join }), 1500);
   // first time: the phone pops up and asks who you are
-  if (!d.named) setTimeout(() => { G.phone.app = 'welcome'; G.phone.toggle(true); }, 700);
+  if (!d.named && cg.on) setTimeout(G.finishWelcome, 900); // (CrazyGames: straight into the game, with the name you have there)
+  else if (!d.named) setTimeout(() => { G.phone.app = 'welcome'; G.phone.toggle(true); }, 700);
   else if (d.tut !== undefined) G.tutorial.begin(d.tut); // left in the middle of it last time
 }
 
@@ -411,7 +412,7 @@ function frame(now) {
   const R = G.R;
   if (!G.started) return;
   const input = G.input;
-  input.update(dt); G.raceShow.filter(input);
+  input.update(dt); G.raceShow.filter(input); cg.filter(input);
   // global hotkeys
   if (input.pressed.menu) {
     if (G.ui.dialogOpen) G.ui.closeDialog();
@@ -423,7 +424,7 @@ function frame(now) {
   if (input.pressed.phone && !G.ui.dialogOpen && !G.player.limited) G.phone.toggle();
   if (input.pressed.map && !G.ui.dialogOpen) G.minimap.toggleFull();
   if (input.pressed.use) G.places.interact();
-  const paused = G.ui.dialogOpen && !G.net.connected || (G.minimap.isOpen && !G.net.connected);
+  const paused = cg.hold || G.ui.dialogOpen && !G.net.connected || (G.minimap.isOpen && !G.net.connected);
   if (!paused) G.frame++;
   cg.update(dt, paused);
   // assemble the list of everyone (used by bullets, aim assist...)

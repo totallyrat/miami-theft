@@ -717,6 +717,7 @@ export class Player {
       this.leaveInteriors();
       this.spawnAt(best.doorX + Math.sin(best.yaw) * 3, best.doorZ + Math.cos(best.yaw) * 3, best.yaw);
       bus.emit('playerRespawn', busted);
+      G.cg.midgame();
     }
   }
   // where you are on the map, even from inside one of the far-off "interior dimensions" (heist floors, garages, bases)

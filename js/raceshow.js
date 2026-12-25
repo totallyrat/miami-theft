@@ -2,7 +2,8 @@
 // down with the name of the track, the close-ups of the grid, the countdown, the bounce at GO, the racing HUD, the white
 // speed lines, and the arrows on the road. Street races, bike races and plane races all use it (races.js, airrace.js).
 import * as THREE from './three.js';
-import { G, bus, clamp, angDiff, escapeHtml } from './game.js';
+import { G, bus, clamp, angDiff, escapeHtml, fmtMoney } from './game.js';
+import { VIDEO } from './cg.js';
 import { piClass } from './tuning.js';
 
 const E = escapeHtml, $ = (h) => { const t = document.createElement('template'); t.innerHTML = h.trim(); return t.content.firstElementChild; };
@@ -102,7 +103,7 @@ export class RaceShow {
   bounce(v) { this.kickV += v; } // back, then in again
   // leave before it starts: down to where you were standing
   drop() { this.lobby(null); this.titleEl.classList.remove('on'); this.plateEl.classList.remove('on'); this.lightsEl.className = 'rs-lights'; if (this.phase) { this.set('drop'); bus.emit('sound', 'whoosh'); } document.body.classList.remove('rshow', 'racing'); }
-  over() { this.racing = false; this.phase = null; document.body.classList.remove('rshow', 'racing', 'rback', 'rfin'); this.hud.classList.remove('on'); this.resEl.classList.remove('on'); this.titleEl.classList.remove('on'); this.plateEl.classList.remove('on'); this.road.visible = false; for (const g of this.gates) g.group.visible = false; this._h = {}; this.auto = false; if (this.slow) { this.slow = 0; G.timeScale = 1; } }
+  over() { if (this.offer || this.next) G.uiOpen = !!(G.phone && G.phone.open) || !!(G.minimap && G.minimap.isOpen); this.offer = this.next = false; this.racing = false; this.phase = null; document.body.classList.remove('rshow', 'racing', 'rback', 'rfin'); this.hud.classList.remove('on'); this.resEl.classList.remove('on'); this.titleEl.classList.remove('on'); this.plateEl.classList.remove('on'); this.road.visible = false; for (const g of this.gates) g.group.visible = false; this._h = {}; this.auto = false; if (this.slow) { this.slow = 0; G.timeScale = 1; } }
 
   // while the camera is away you can't do anything with your car, your phone or your guns
   filter(I) {
@@ -308,6 +309,13 @@ export class RaceShow {
     if (!o.dnf && !(G.net && G.net.connected)) this.slow = performance.now() + 1100; // (online the others are still racing)
     this.resEl.innerHTML = `<div class="${o.dnf ? 'dnf' : o.win ? 'win' : ''}"><h1>${E(o.title)}</h1><p>${E(o.sub)}</p><ol>${o.rows.map((r) => `<li class="${r.me ? 'me' : ''}"><i>${r.pos}</i><b>${E(r.name)}</b><small>${E(r.time)}</small></li>`).join('')}</ol>${o.foot ? `<footer>${E(o.foot)}</footer>` : ''}</div>${o.win ? `<div class="conf">${Array.from({ length: 46 }, (_, i) => `<s style="left:${(i * 37) % 100}%;--d:${((i * 53) % 90) / 60}s;--r:${(i * 71) % 360}deg;--c:${['#ffe81a', '#ff3f9e', '#29f0ff', '#fff', '#7d42ff'][i % 5]}"></s>`).join('')}</div>` : ''}`;
     setTimeout(() => this.resEl.classList.add('on'), o.dnf ? 100 : 500);
+    // CrazyGames' Full Launch build: double the prize for a video, or carry on
+    this.next = false; this.offer = o.prize > 0 && G.cg.canOffer() && G.cg.since() > 5; if (!this.offer) return;
+    this.resEl.firstChild.insertAdjacentHTML('beforeend', `<nav><button data-v="1">${VIDEO} Double it</button><button data-v="0">Continue</button></nav>`); G.uiOpen = true; G.input.unlock();
+    this.resEl.querySelector('nav').addEventListener('click', async (e) => {
+      const b = e.target.closest('button'); if (!b || G.cg.busy || this.next) return; bus.emit('sound', 'ui');
+      if (b.dataset.v === '1' && await G.cg.reward(o.prize, 'Race prize doubled')) { const f = this.resEl.querySelector('footer'), n = this.resEl.querySelector('nav'); if (f) f.textContent = '+' + fmtMoney(o.prize * 2); if (n) n.remove(); this.offer = false; setTimeout(() => { this.next = true; }, 1800); } else this.next = true;
+    });
   }
 }
 

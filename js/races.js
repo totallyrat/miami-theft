@@ -391,7 +391,7 @@ export class Races {
       // racing friends: tell the others where you are, twice a second
       if (R.hosted && this.race === R && !R.player.done && (R.progT = (R.progT || 0) - dt) <= 0) { R.progT = 0.5; G.groups.raceSend(R, { op: 'rprog', s: Math.round(R.player.s) }); }
     }
-    if (this.state === 'done') { R.doneT += dt; if (R.doneT > 7.5) return this.cleanup(); }
+    if (this.state === 'done') { R.doneT += dt; if (this.show.next || R.doneT > (this.show.offer ? 15 : 7.5)) { this.cleanup(); G.cg.midgame(); return; } }
     this.updateMarkers();
     this.updateHud(dt);
   }
@@ -641,7 +641,7 @@ export class Races {
     const v0 = G.player.char.vehicle; if (R.player.v) { R.player.v.racing = false; if (!R.player.v.destroyed) R.player.v.mend(R.player.v.maxHealth * 0.5); }
     this.show.finish({
       dnf: how === 'dnf', win: how !== 'dnf' && pos === 1 && st.length > 1, auto: how !== 'dnf' && v0 && v0 === R.player.v, title: how === 'dnf' ? 'Did not finish' : pos === 1 ? 'You win!' : `${pos}${['st', 'nd', 'rd'][pos - 1] || 'th'} place`,
-      sub: how === 'dnf' ? R.def.name : `${R.def.name} · ${fmtTime(time)}${rec && old ? ' · your best yet' : ''}`, rows: st.slice(0, 8).map((a, i) => ({ pos: i + 1, name: a.isPlayer ? 'You' : a.name, time: tOf(a), me: a.isPlayer })), foot: prize ? '+' + fmtMoney(prize) : '',
+      sub: how === 'dnf' ? R.def.name : `${R.def.name} · ${fmtTime(time)}${rec && old ? ' · your best yet' : ''}`, rows: st.slice(0, 8).map((a, i) => ({ pos: i + 1, name: a.isPlayer ? 'You' : a.name, time: tOf(a), me: a.isPlayer })), foot: prize ? '+' + fmtMoney(prize) : '', prize,
     });
     bus.emit('sound', how === 'dnf' ? 'failed' : pos === 1 ? 'passed' : 'racego');
     if (prize) { G.save.addMoney(prize); bus.emit('sound', 'cash'); }

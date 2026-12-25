@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Packs the game for CrazyGames:  python3 tools/crazygames.py
-Writes dist/crazygames/ (what gets uploaded) and dist/miami-theft-crazygames.zip, then checks it against their rules.
+Writes two zips into dist/ and checks them against their rules:
+  miami-theft-basic-launch.zip   no ads (Basic Launch switches ads off, and turns down games with ad buttons that do nothing)
+  miami-theft-full-launch.zip    the same game with video ads through their SDK (js/cg.js)
 three.js and the two fonts are taken from vendor/ when they are there, so the package needs nothing from other sites:
   vendor/three.module.min.js        three.js r160
   vendor/fonts/fonts.css + *.woff2  Oswald and Barlow Condensed
@@ -8,13 +10,10 @@ Without them the package still works, but loads those from their public addresse
 import os, re, shutil, sys, zipfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-OUT = os.path.join(ROOT, 'dist', 'crazygames')
-ZIP = os.path.join(ROOT, 'dist', 'miami-theft-crazygames.zip')
 VEND = os.path.join(ROOT, 'vendor')
 SDK = 'https://sdk.crazygames.com/crazygames-sdk-v3.js'
 SKIP = {'.DS_Store', 'icon-512.png', 'icon-180.png'}
 MB = 1024 * 1024
-warn = []
 
 
 def read(p):
@@ -33,13 +32,16 @@ def once(s, a, b, what):
     return s.replace(a, b, 1)
 
 
-def main():
+def pack(name, ads):
+    OUT = os.path.join(ROOT, 'dist', name)
+    ZIP = os.path.join(ROOT, 'dist', f'miami-theft-{name}.zip')
+    warn = []
     if os.path.isdir(OUT):
         shutil.rmtree(OUT)
     for d in ('js', 'css', 'assets'):
         shutil.copytree(os.path.join(ROOT, d), os.path.join(OUT, d), ignore=lambda _, names: [n for n in names if n in SKIP])
     html = read(os.path.join(ROOT, 'index.html'))
-    html = once(html, '<meta charset="utf-8">', f'<meta charset="utf-8">\n<script>window.CG_BUILD = 1;</script>\n<script src="{SDK}"></script>', 'the charset line')
+    html = once(html, '<meta charset="utf-8">', f'<meta charset="utf-8">\n<script>window.CG_BUILD = 1;{" window.CG_ADS = 1;" if ads else ""}</script>\n<script src="{SDK}"></script>', 'the charset line')
     html = re.sub(r'<link rel="(manifest|apple-touch-icon)"[^>]*>\n?', '', html)
     fonts = os.path.join(VEND, 'fonts', 'fonts.css')
     if os.path.exists(fonts):
@@ -70,18 +72,19 @@ def main():
         for m in re.finditer(r'''(?:src|href)=["'](/[^/"'][^"']*)|url\(["']?(/[^/)"']+)''', s):
             bad.append(f'{rel}: absolute path {m.group(1) or m.group(2)}')
         for m in re.finditer(r'https?://([a-z0-9.-]+)', s):
-            if m.group(1) not in ('www.w3.org', 'sdk.crazygames.com', 'www.youtube.com', 'youtube.com', 'example.com'):  # (YouTube: switched off in this build)
+            if m.group(1) not in ('www.w3.org', 'sdk.crazygames.com', 'www.youtube.com', 'youtube.com', 'example.com', 'openfontlicense.org'):  # (YouTube: switched off in this build)
                 warn.append(f'{rel} mentions {m.group(1)}')
     os.makedirs(os.path.dirname(ZIP), exist_ok=True)
     with zipfile.ZipFile(ZIP, 'w', zipfile.ZIP_DEFLATED, compresslevel=9) as z:
         for f in sorted(files):
             z.write(f, os.path.relpath(f, OUT))
-    print(f'{len(files)} files, {size / MB:.1f} MB ({os.path.getsize(ZIP) / MB:.1f} MB zipped)')
+    print(f'{os.path.relpath(ZIP, ROOT)}: {len(files)} files, {size / MB:.1f} MB ({os.path.getsize(ZIP) / MB:.1f} MB zipped)')
     for w in sorted(set(warn)): print('note:', w)
     for b in bad: print('PROBLEM:', b)
-    print('dist/crazygames/ and dist/miami-theft-crazygames.zip are ready' if not bad else 'fix the problems above first')
-    return 1 if bad else 0
+    return len(bad)
 
 
 if __name__ == '__main__':
-    sys.exit(main())
+    n = pack('basic-launch', False) + pack('full-launch', True)
+    print('ready to upload' if not n else 'fix the problems above first')
+    sys.exit(1 if n else 0)

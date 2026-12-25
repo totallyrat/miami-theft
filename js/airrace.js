@@ -365,7 +365,7 @@ export class AirRaces {
       }
     }
     if (this.state === 'racing') this.updatePlayer(dt);
-    if (this.state === 'done') { R.doneT += dt; if (R.doneT > 8) this.cleanup(); }
+    if (this.state === 'done') { R.doneT += dt; if (this.show.next || R.doneT > (this.show.offer ? 15 : 8)) { this.cleanup(); G.cg.midgame(); } }
     if (this.race) { this.updateRings(); this.updateHud(); }
   }
   updatePlayer(dt) {
@@ -451,7 +451,7 @@ export class AirRaces {
     if (R.rid) this.send({ ev: 'res', rid: R.rid, time: how === 'finished' ? R.player.time : null });
     const old = (G.save.data.airRecords || {})[R.def.id], ok = how === 'finished', tOf = (a) => { const r = R.results.find((x) => x.who === a); return r ? fmtTime(r.time) : a.crashed || (a.isPlayer && !ok) ? 'Out' : 'Flying'; };
     this.show.finish({ dnf: !ok, win: ok && pos === 1 && st.length > 1, title: how === 'crash' ? 'Crashed' : !ok ? 'Did not finish' : pos === 1 ? 'You win!' : `${pos}${['st', 'nd', 'rd'][pos - 1] || 'th'} place`, sub: ok ? `${R.def.name} · ${fmtTime(R.player.time)}${old && R.player.time < old ? ' · your best yet' : ''}` : R.def.name,
-      rows: st.slice(0, 8).map((q, i) => ({ pos: i + 1, name: q.isPlayer ? 'You' : q.name, time: tOf(q), me: q.isPlayer })), foot: prize ? '+' + fmtMoney(prize) : '' });
+      rows: st.slice(0, 8).map((q, i) => ({ pos: i + 1, name: q.isPlayer ? 'You' : q.name, time: tOf(q), me: q.isPlayer })), foot: prize ? '+' + fmtMoney(prize) : '', prize });
     bus.emit('sound', !ok ? 'failed' : pos === 1 ? 'passed' : 'racego');
     const d = G.save.data;
     if (prize) { G.save.addMoney(prize); bus.emit('sound', 'cash'); }

@@ -73,7 +73,7 @@ export class Voice {
   }
   get on() {
     const s = G.save && G.save.data && G.save.data.settings;
-    return this.ok && !(G.cg && G.cg.mute) && (!s || (s.voices !== false && s.volume > 0));
+    return this.ok && !(G.cg && G.cg.quiet) && (!s || (s.voices !== false && s.volume > 0));
   }
   // a display name ("Captain Reyes (radio)", "Tony", the player's own name) -> a profile key
   key(name) {

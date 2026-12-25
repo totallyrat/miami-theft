@@ -60,7 +60,7 @@ export class Audio {
     this.radio = new Radio(ctx, this.musicGain, this.noise);
   }
 
-  level() { return G.cg && G.cg.mute ? 0 : G.save ? G.save.data.settings.volume : 0.7; } // (0 while CrazyGames has us muted)
+  level() { return G.cg && G.cg.quiet ? 0 : G.save ? G.save.data.settings.volume : 0.7; } // (0 while CrazyGames has us muted)
   nextTrack() { const r = this.radio; if (!r) return; const q = NEXT[r.set = ((r.set || 0) + 1) % NEXT.length]; r.prog = q[0]; r.lead = q[1]; }
   setVolume() {
     if (!this.ctx) return;
