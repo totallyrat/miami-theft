@@ -41,6 +41,7 @@ function defaults() {
     gangStory: 0,                      // San Fuerarara chapter
     rebaStory: 0,                      // Reba McReba chapter
     milStory: 0,
+    zcart: [], zbuys: {},              // Zamazama: the cart [{ id, q }], and what you've bought there { id: { n, t } }
     expressAir: false,                 // Zamazama ExpressAir ($50k, forever): items in 3 s, cars in 5 s
     miaT: 0, miaRuns: 0, miaMet: 0,    // the MIA Infiltration: last run (ms, 20-min cooldown), runs done, met Pixel in the planning room
     bunkerT: 0, bunkerRaids: 0,        // the Billionaire Bunker Raid: last run (ms, 20-min cooldown), runs done (moray: { heli } = the moon bay helicopter)

@@ -13,10 +13,10 @@ import { PI, face } from './phoneui.js';
 import { SCREENS, RKIND, GANG_COLORS, hhmm } from './phoneapps.js';
 
 // the small title in the top bar (it fades in once the page's big title has scrolled away)
-const TITLES = { concierge: 'Concierge', phone: 'Phone', pcard: '', missions: 'Jobs', messages: 'Messages', gangs: 'Gangs', zama: 'Zamazama', zcar: 'Your cars', track: 'Orders', ryder: 'Ryder', stats: 'QuickBuck', dark: 'Dark Estates', settings: 'Settings', homes: 'Estates', vinfo: 'Vehicle Info', race: 'Race', racep: 'Plane Races', raceg: 'Race group', newgroup: 'New group', ginfo: 'Group info', weather: '' };
+const TITLES = { concierge: 'Concierge', phone: 'Phone', pcard: '', missions: 'Jobs', messages: 'Messages', gangs: 'Gangs', zama: 'Zamazama', zcar: 'Your cars', track: 'Orders', cart: 'Cart', ryder: 'Ryder', stats: 'QuickBuck', dark: 'Dark Estates', settings: 'Settings', homes: 'Estates', vinfo: 'Vehicle Info', race: 'Race', racep: 'Plane Races', raceg: 'Race group', newgroup: 'New group', ginfo: 'Group info', weather: '' };
 const ALWAYS = new Set(['concierge', 'stats', 'ryder', 'zama', 'vinfo', 'newgroup']); // pages without a big title of their own
 // where the back arrow goes
-const BACK = { pcard: 'phone', thread: 'messages', newgroup: 'messages', ginfo: 'thread', racek: 'race', raceg: 'race', racep: 'race', track: 'zama' };
+const BACK = { pcard: 'phone', thread: 'messages', newgroup: 'messages', ginfo: 'thread', racek: 'race', raceg: 'race', racep: 'race', track: 'zama', cart: 'zama' };
 // the home-screen app a page belongs to (where it zooms out of / back into)
 const rootApp = (a) => { for (let i = 0; i < 6 && BACK[a]; i++) a = BACK[a]; return a; };
 const REDUCED = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -319,7 +319,7 @@ export class Phone {
     this.tick -= dt;
     if (this.tick <= 0) {
       this.tick = this.app === 'track' ? 0.25 : 1;
-      const live = this.app === 'zama' || this.app === 'zcar' ? G.drones.orders.length > 0 : ['home', 'mp', 'track', 'vinfo', 'race', 'racek', 'raceg', 'racep', 'ginfo', 'newgroup', 'weather', 'ryder', 'gangs'].includes(this.app);
+      const live = this.app === 'zama' || this.app === 'zcar' || this.app === 'cart' ? G.drones.orders.length > 0 : ['home', 'mp', 'track', 'vinfo', 'race', 'racek', 'raceg', 'racep', 'ginfo', 'newgroup', 'weather', 'ryder', 'gangs'].includes(this.app);
       if (live) this.renderLive();
     }
     if (this.app === 'facetime' && G.facetime) G.facetime.updateUI();
@@ -557,6 +557,10 @@ export class Phone {
       }
       case 'zexpress': if (!this.zxArm) { this.zxArm = true; this.render(); setTimeout(() => { if (this.zxArm) { this.zxArm = false; if (this.app === 'zama') this.render(); } }, 3500); } else { this.zxArm = false; G.drones.buyExpress(); this.render(); } break;
       case 'buy': { const s = ZSHOPS.find((x) => x.id === b.dataset.s); const it = s.items.find((x) => x.id === v); const o = G.drones.order(s, it); if (o) { this.trackOrder = o; this.go('track'); } break; }
+      case 'zadd': if (G.drones.cartAdd(v)) this.zBump = 1; this.render(); break;
+      case 'zqty': if (G.drones.cartAdd(v, +b.dataset.n)) this.zBump = 1; this.render(); break;
+      case 'zempty': G.drones.cartClear(); this.render(); break;
+      case 'zcheckout': { const o = G.drones.checkout(); if (o) { this.trackOrder = o; this.go('track'); } else this.render(); break; }
       case 'deliver': { const rec = G.save.data.garage.find((r) => r.id === +v); const o = rec && G.drones.orderCar(rec); if (o) { this.trackOrder = o; this.go('track'); } break; }
       case 'zheli': {
         if (v === 'moray') { const l = G.moray.callHeli(); if (l && l[0]) G.ui.toast('⚓ Ruiz: "' + l[0] + '"', 4200); }

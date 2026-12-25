@@ -3,7 +3,7 @@
 import { G, fmtMoney, escapeHtml, dist, clamp } from './game.js';
 import { CONTACTS } from './missions.js';
 import { hasPic } from './goods.js';
-import { ZSHOPS, itemOwned, hasExpress, carEta, EXPRESS_PRICE, EXPRESS_ITEM, EXPRESS_CAR } from './drones.js';
+import { ZSHOPS, itemOwned, hasExpress, carEta, contents, zSingle, EXPRESS_PRICE, EXPRESS_ITEM, EXPRESS_CAR } from './drones.js';
 import { VEH } from './vehicles.js';
 import { gfxHtml } from './gfx.js';
 import { AIRPORT, AIRFIELDS, PORT } from './map.js';
@@ -16,6 +16,7 @@ import { WX } from './weather.js';
 import { ICON } from './icons.js';
 import { APPS, DOCK, ICONS, PI, btn, route, sec, big, tile, chip, none, li, sq, tabbar, face, ride, property, sky } from './phoneui.js';
 
+const MINUS = '<svg class="pi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14"/></svg>';
 export const GANG_COLORS = ['#ff2fa0', '#29f0ff', '#3dff8b', '#ffe14d', '#ff7b3a', '#b05cff', '#ff3b3b', '#ffffff'];
 export const RKIND = { car: { name: 'Miami Race', icon: '🏁', ic: 'flag', thread: 'race' }, bike: { name: 'Miami Bike Race', icon: '🏍️', ic: 'bike', thread: 'bikerace' } };
 const SIZE_NAME = { S: 'Studio', M: '1 bed', L: '2 bed', XL: 'Penthouse' };
@@ -221,12 +222,22 @@ export const SCREENS = {
   },
 
   // ============================================================ Zamazama: the shop, your cars, tracking
-  zTabs(on) { this.nav = tabbar([['zama', 'Shop', 'bag', 'app'], ['zcar', 'Your cars', 'car', 'app'], ['track', 'Orders', 'box', 'track']], on, 'app'); },
-  zItem(s, it) {
-    const inv = G.save.data.inv, owned = (it.weapon && inv.weapons[it.weapon]) || itemOwned(it), need = it.ammo && !inv.weapons[it.ammo];
+  zTabs(on) {
+    const { n, total } = G.drones.cartSum(), bump = this.zBump ? ' bump' : ''; this.zBump = 0;
+    this.nav = tabbar([['zama', 'Shop', 'box', 'app'], ['cart', `Cart${n ? `<i class="zc${bump}">${n}</i>` : ''}`, 'bag', 'app'], ['track', 'Orders', 'drone', 'track'], ['zcar', 'Your cars', 'car', 'app']], on, 'app');
+    // what's in it, always in reach: open the cart from the shop, order from the cart
+    if (n && on === 'zama') this.nav = `<button class="zbar${bump}" data-a="app" data-v="cart">${PI.bag}<b>${n1(n, 'item')} in your cart</b><span>${fmtMoney(total)}</span>${PI.go}</button>` + this.nav;
+    if (n && on === 'cart') { const less = total - G.save.data.money; this.nav = `<button class="zbar buy" data-a="zcheckout" ${less > 0 ? 'disabled' : ''}><b>${less > 0 ? `You need ${fmtMoney(less)} more` : `Order ${n1(n, 'item')}`}</b><span>${fmtMoney(total)}</span></button>` + this.nav; }
+  },
+  zPic(it) {
     const art = it.weapon ? ICON[it.weapon] : it.ammo ? PI.box : it.id === 'drill' ? ICON.drill : it.id.startsWith('medkit') ? ICON.medkit : it.id === 'armor' ? ICON.armor : it.id === 'snack' ? ICON.snack : PI.box;
     const key = it.weapon ? 'gun:' + it.weapon : it.id === 'drill' ? 'gun:drill' : it.id === 'snack' ? 'sandwich' : it.id;
-    return `<div class="zit"><span class="zpic" style="--c:${s.color}">${hasPic(key) ? `<img data-pic="${key}" alt="">` : art}</span><b>${E(it.name)}</b><small>${E(it.desc)}</small><div><em>${fmtMoney(it.price)}</em>${owned ? got('Owned') : btn(need ? 'Need gun' : 'Buy', 'buy', it.id, 'sm', `data-s="${s.id}" ${need ? 'disabled' : ''}`)}</div></div>`;
+    return hasPic(key) ? `<img data-pic="${key}" alt="">` : art;
+  },
+  zItem(s, it, why = '') {
+    const D = G.drones, inv = G.save.data.inv, owned = (it.weapon && inv.weapons[it.weapon]) || itemOwned(it), air = zSingle(it) && D.coming(it), need = !owned && !!D.why(it), q = owned || air ? 0 : D.inCart(it.id), can = !owned && !air && !D.why(it, (k) => D.inCart(k) > 0);
+    const add = can ? `<button class="zadd${q ? ' on' : ''}" data-a="zadd" data-v="${it.id}" aria-label="${q && zSingle(it) ? `Take the ${E(it.name)} out of the cart` : `Put ${q ? 'one more' : 'a'} ${E(it.name)} in the cart`}">${q ? (zSingle(it) ? PI.check : `<b>${q}</b>`) : PI.plus}</button>` : '';
+    return `<div class="zit"><span class="zpic" style="--c:${s.color}">${this.zPic(it)}</span>${add}<b>${E(it.name)}</b><small${why ? ' class="why"' : ''}>${E(why || it.desc)}</small><div><em>${fmtMoney(it.price)}</em>${owned ? got('Owned') : air ? got('Coming') : btn(need ? 'Need gun' : 'Buy', 'buy', it.id, 'sm', `data-s="${s.id}" ${need ? 'disabled' : ''}`)}</div></div>`;
   },
   r_zama() {
     const intro = this.zIntro, ex = hasExpress(), s = ZSHOPS.find((x) => x.id === this.zshop), n = G.drones.orders.length;
@@ -235,9 +246,20 @@ export const SCREENS = {
     const cats = `<div class="cats">${[{ id: '', name: 'For you', icon: PI.star }, ...ZSHOPS.map((x) => ({ id: x.id, name: x.name.replace('MediQuick ', ''), icon: IC[x.id] }))].map((x) => `<button class="${(this.zshop || '') === x.id ? 'on' : ''}" data-a="zshop" data-v="${x.id}">${x.icon}${E(x.name)}</button>`).join('')}</div>`;
     let h = `<div class="zhead${intro ? ' intro' : ''}"><div class="zl">zamazama<span class="zdot">.</span></div><small>${PI.pin}Drone to ${E(here())} in ${ex ? EXPRESS_ITEM : 10} s</small></div>${n ? `<button class="ztrack" data-a="track">${PI.drone}<b>${n1(n, 'order')} on the way</b><span>Track</span></button>` : ''}${cats}`;
     if (s) return h + `<div class="zgrid">${s.items.map((it) => this.zItem(s, it)).join('')}</div>`;
-    const pick = [['pharmacy', 'medkit'], ['pharmacy', 'armor'], ['ammo', G.save.data.inv.weapons.pistol ? 'pistol_ammo' : 'pistol'], ['hammer', 'drill']].map(([a, b]) => { const S = ZSHOPS.find((x) => x.id === a), it = S && S.items.find((x) => x.id === b); return it ? this.zItem(S, it) : ''; }).join('');
-    h += `<div class="zgrid">${pick}</div>`;
+    // what you buy the most, then what you could use (drones.js)
+    const F = G.drones.forYou(), grid = (L) => `<div class="zgrid">${L.map((x) => this.zItem(x.S, x.it, x.why)).join('')}</div>`;
+    if (F.top.length) h += sec('Your most bought') + grid(F.top);
+    if (F.more.length) h += sec(F.top.length ? 'You might need' : 'Popular in Miami') + grid(F.more);
     return h + (ex ? `<div class="cd zx own"><h2>${PI.bolt}ExpressAir</h2><p>You're a member for life. Items in ${EXPRESS_ITEM} s, cars in ${EXPRESS_CAR} s.</p></div>` : `<div class="cd zx"><h2>${PI.bolt}ExpressAir</h2><p>Items in ${EXPRESS_ITEM} seconds, cars in ${EXPRESS_CAR} seconds, from any garage. Pay once, keep it forever.</p>${btn(this.zxArm ? 'Tap again to buy' : fmtMoney(EXPRESS_PRICE), 'zexpress', null, this.zxArm ? 'arm' : '')}</div>`);
+  },
+  // everything you picked, in one delivery
+  r_cart() {
+    this.zTabs('cart');
+    const C = G.drones.cart(), { n, total } = G.drones.cartSum(), ex = hasExpress();
+    if (!C.length) return big('Cart') + none('bag', 'Your cart is empty', 'Tap + on anything in the shop and one drone brings it all.') + btn('Go to the shop', 'app', 'zama', 'wide q');
+    const row = ({ S, it, q }) => `<div class="zln"><span class="zpic" style="--c:${S.color}">${this.zPic(it)}</span><span class="tx"><b>${E(it.name)}</b><small>${fmtMoney(it.price * q)}${q > 1 ? ` · ${fmtMoney(it.price)} each` : ''}</small></span><span class="zq"><button data-a="zqty" data-v="${it.id}" data-n="-1" aria-label="${q > 1 ? 'One less' : 'Remove'}: ${E(it.name)}">${q > 1 ? MINUS : PI.trash}</button>${zSingle(it) ? '' : `<b>${q}</b><button data-a="zqty" data-v="${it.id}" data-n="1" aria-label="One more: ${E(it.name)}">${PI.plus}</button>`}</span></div>`;
+    const kv = (k, v) => `<div class="kv"><span>${k}</span><b>${v}</b></div>`;
+    return `${big('Cart', btn('Empty', 'zempty', null, 'sm q'))}${C.map(row).join('')}<div class="ls kvs zsum">${kv(n1(n, 'item'), fmtMoney(total))}${kv(`One drone, ${ex ? EXPRESS_ITEM : 10} seconds`, 'Free')}${kv('You have', fmtMoney(G.save.data.money))}</div>`;
   },
   r_track() {
     this.zTabs('track');
@@ -245,7 +267,7 @@ export const SCREENS = {
     if (!o) return big('Orders') + none('box', 'Nothing on the way', 'Order something, or have one of your cars flown in.');
     const left = Math.max(0, o.eta - o.t), k = clamp(o.t / o.eta, 0, 1), stage = k >= 1 ? 3 : k > 0.75 ? 2 : k > 0.1 ? 1 : 0;
     const steps = ['Order placed', o.car ? 'Lifted out of your garage' : 'Drone in the air', 'Almost there', 'Delivered'];
-    return `${big('Orders')}<div class="cd trk"><small class="kick">${o.car ? 'Heavy-lift drone' : 'Drone delivery'}${o.express ? ' · ExpressAir' : ''}</small><h2>${E(o.label)}</h2>
+    return `${big('Orders')}<div class="cd trk"><small class="kick">${o.car ? 'Heavy-lift drone' : 'Drone delivery'}${o.express ? ' · ExpressAir' : ''}</small><h2>${E(o.label)}</h2>${o.items && o.items.length > 1 ? `<p class="zin">${E(contents(o.items))}</p>` : ''}
       <div class="ring" style="--k:${(k * 100).toFixed(1)}"><span>${k >= 1 ? PI.check : `<b>${Math.ceil(left)}</b><small>seconds</small>`}</span></div>
       <div class="path"><span>${o.car ? PI.key : PI.bag}</span><i><u style="width:${k * 100}%"></u><em style="left:${k * 100}%">${PI.drone}</em></i><span>${PI.pin}</span></div>
       <ol class="steps">${steps.map((t, i) => `<li class="${i <= stage ? 'on' : ''}">${t}</li>`).join('')}</ol></div>
