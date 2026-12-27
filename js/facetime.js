@@ -1,5 +1,9 @@
 // FaceTime: mission givers call you. Their 3D face is drawn straight onto the game canvas,
 // inside the phone's (transparent) screen, with a jaw that moves while the subtitles type out.
+import { LiveCall } from './livecall.js';
+import { FriendCalls } from './friendcall.js';
+import { ACTORS } from './cutscene.js';
+import { QUBEBE } from './heistlead.js';
 import * as THREE from './three.js';
 import { G, bus, clamp, rand, escapeHtml, smooth } from './game.js';
 import { GeoBuilder, F, MODELS } from './models.js';
@@ -17,7 +21,7 @@ const LOOKS = {
 };
 
 // contacts with a real (textured) character model: their FaceTime shows the actual person
-const REAL = { marisol: 'cit02', tony: 'tony', rosa: 'cit09', mike: 'cit03', neon: 'cit10', reyes: 'cop', zz: 'cit12', santo: 'boss', chato: 'homie2', reba: 'reba', pixel: 'cit03', wheels: 'cit10', knuckles: 'crew', colonel: 'cit04', voss: 'cit01', jeffery: 'cit06', whright: 'cit07', qubebe: 'cit05', ruiz: 'cit06', tores: 'cit08' };
+const REAL = { marisol: 'cit02', tony: 'tony', rosa: 'cit09', mike: 'cit03', neon: 'cit10', reyes: 'cop', zz: 'cit12', santo: 'boss', chato: 'homie2', reba: 'reba', pixel: 'cit03', wheels: 'cit10', knuckles: 'crew', colonel: 'cit04', voss: 'cit01', jeffery: 'cit06', whright: 'cit07', qubebe: 'cit11', ruiz: 'cit06', tores: 'cit08' };
 const BG = { marisol: 'office', tony: 'mansion', rosa: 'garage', mike: 'bikes', neon: 'club', reyes: 'office', zz: 'warehouse', santo: 'street', chato: 'street', reba: 'docks', pixel: 'docks', wheels: 'docks', knuckles: 'docks', colonel: 'office', voss: 'office', jeffery: 'office', qubebe: 'warehouse', whright: 'office', ruiz: 'docks', tores: 'office' };
 
 function texMat(model) {
@@ -176,7 +180,7 @@ export class FaceTime {
     this.cam = new THREE.PerspectiveCamera(32, 0.55, 0.05, 10);
     this.cam.position.set(0, 0.0, 1.25);
     this.cam.lookAt(0, -0.1, 0);
-    this.rigs = {};
+    this.rigs = {}; this.live = null; this.friends = new FriendCalls();
     this.active = null;
     this.queue = [];
     G.R.overlay = (r) => this.draw(r);
@@ -205,7 +209,9 @@ export class FaceTime {
     // never ring over a cutscene: wait for it to end (give up waiting after ~40 s)
     if (G.cutscene && G.cutscene.active && (this._held = (this._held || 0) + 1) < 50) { setTimeout(() => this.call(contactId, lines, onEnd, choices, Object.assign({}, opts, { out })), 800); return; }
     this._held = 0;
-    const c = { id: contactId, lines, idx: 0, chars: 0, t: 0, phase: 'ringing', ringT: 0, onEnd, mouth: 0, blink: 2, look: 0, choices: choices || null, out, noAnswer: !!(opts && opts.noAnswer) };
+    const c = { id: contactId, lines, idx: 0, chars: 0, t: 0, phase: 'ringing', ringT: 0, onEnd, mouth: 0, blink: 2, look: 0, choices: choices || null, out, noAnswer: !!(opts && opts.noAnswer), acts: opts && opts.acts, big: opts && opts.big };
+    // the important ones show the whole person, in a place of their own (livecall.js)
+    c.live = !c.noAnswer && !!(REAL[c.id] && MODELS[REAL[c.id]]) && (c.big !== undefined ? !!c.big : !out && lines.length >= 3);
     if (this.active) { if (out) { G.ui.toast("You're already on a call"); return; } this.queue.push(c); return; }
     this.start(c);
   }
@@ -230,26 +236,34 @@ export class FaceTime {
   }
   start(c) {
     this.active = c;
-    this.rig(c.id);
-    for (const k in this.rigs) this.rigs[k].group.visible = false;
-    this.scene.add(this.rigs[c.id].group);
-    this.rigs[c.id].group.visible = true;
+    if (!c.live) {
+      this.rig(c.id);
+      for (const k in this.rigs) this.rigs[k].group.visible = false;
+      this.scene.add(this.rigs[c.id].group);
+      this.rigs[c.id].group.visible = true;
+    }
     G.phone.app = 'facetime';
     if (!G.phone.open) G.phone.toggle(true); else G.phone.render();
     bus.emit('sound', 'ring');
-    G.phone.know(c.id); // talking to someone = they're in your contacts now
+    if (CONTACTS[c.id]) G.phone.know(c.id); // talking to someone = they're in your contacts now
   }
 
-  accept() { const c = this.active; if (!c) return; c.phase = 'talking'; c.t = 0; c.chars = 0; G.phone.render(); }
+  accept() { const c = this.active; if (!c) return; if (c.peer) { this.friends.send('ok'); this.friends.connect(); return; } c.phase = 'talking'; c.t = 0; c.chars = 0; if (c.live) this.goLive(c); G.phone.render(); }
+  goLive(c) {
+    if (!this.live) this.live = new LiveCall();
+    if (c.peer) { const r = this.friends.peer(c.peer); if (r) this.live.open({ peer: r.char }); }
+    else this.live.open({ model: REAL[c.id], look: c.id === 'qubebe' ? QUBEBE.look() : ACTORS[c.id], bg: BG[c.id] });
+  }
   decline() {
     const c = this.active;
     if (!c) return;
+    if (c.peer) { this.friends.send(c.out || c.phase === 'talking' ? 'end' : 'no'); this.finish(false); return; }
     if (c.out) { this.finish(false); return; }
     // they text you instead
     G.phone.message(c.id, c.lines.join(' '), null);
     this.finish(false);
   }
-  hangup() { if (this.active) this.finish(true); }
+  hangup() { if (this.active) { if (this.active.peer) this.friends.send('end'); this.finish(true); } }
   choose(i) {
     const c = this.active, ch = c && c.choices && c.choices[i];
     if (!ch || c.phase !== 'talking') return;
@@ -274,11 +288,12 @@ export class FaceTime {
   html() {
     const c = this.active;
     if (!c) return '';
-    const C = CONTACTS[c.id], B = (cls, a, ic, l) => `<div><button class="${cls}" data-a="${a}" aria-label="${l}">${PI[ic]}</button><small>${l}</small></div>`;
-    if (c.phase === 'ringing') return `<div class="ftring${c.out ? ' out' : ''}" style="--c:${C.color}">${face(c.id, 'xl')}<h1>${escapeHtml(C.name)}</h1><p>${c.out ? 'Calling…' : 'Video call'}</p>
+    const C = CONTACTS[c.id] || c, B = (cls, a, ic, l) => `<div><button class="${cls}" data-a="${a}" aria-label="${l}">${PI[ic]}</button><small>${l}</small></div>`;
+    if (c.phase === 'ringing') return `<div class="ftring${c.out ? ' out' : ''}" style="--c:${C.color}">${face(c.peer ? { name: c.name, color: c.color } : c.id, 'xl')}<h1>${escapeHtml(C.name)}</h1><p>${c.out ? 'Calling…' : 'Video call'}</p>
       <div class="ftbtns">${c.out ? B('no', 'ftend', 'call', 'End') : B('no', 'ftdecline', 'call', 'Decline') + B('ok', 'ftaccept', 'video', 'Accept')}</div></div>`;
+    if (c.peer) return `<div class="ftlive fr"><div class="fttop"><b>${escapeHtml(c.name)}</b><small class="ftclock">0:00</small></div><i class="ftme"></i>${this.friends.html(c)}<button class="ftend" data-a="ftend" aria-label="End call">${PI.call}</button></div>`;
     const ch = c.choices && c.idx >= c.lines.length ? `<div class="ftch">${c.choices.map((o, i) => `<button data-a="ftchoice" data-v="${i}">${escapeHtml(o.label.replace(/^[^\p{L}\p{N}"']+/u, ''))}</button>`).join('')}</div>` : '';
-    return `<div class="ftlive${ch ? ' choosing' : ''}"><div class="fttop"><b>${escapeHtml(C.name)}</b><small class="ftclock">0:00</small></div><div class="ftsub" data-a="ftnext"></div>${ch}<button class="ftend" data-a="ftend" aria-label="End call">${PI.call}</button></div>`;
+    return `<div class="ftlive${ch ? ' choosing' : ''}"><div class="fttop"><b>${escapeHtml(C.name)}</b><small class="ftclock">0:00</small></div>${c.live ? '<i class="ftme"></i>' : ''}<div class="ftsub" data-a="ftnext"></div>${ch}<button class="ftend" data-a="ftend" aria-label="End call">${PI.call}</button></div>`;
   }
 
   // a contact's photo: their real character, shot once in front of their own backdrop. Returns the picture, or null while
@@ -329,6 +344,7 @@ export class FaceTime {
   update(dt) {
     const c = this.active;
     if (!c) { if (this.shoot && this.shoot.length && G.phone.open) this.shootNext(); return; }
+    if (c.peer) { this.friends.update(dt, c); return; }
     if (c.phase === 'ringing') {
       c.ringT += dt;
       if (Math.floor(c.ringT * 1.2) !== Math.floor((c.ringT - dt) * 1.2)) bus.emit('sound', 'ring');
@@ -358,7 +374,7 @@ export class FaceTime {
   skipLine() { const c = this.active; if (c && c.phase === 'talking') { const l = c.lines[c.idx] || ''; if (c.chars < l.length) c.chars = l.length; else { c.idx++; c.chars = 0; } } }
 
   animate(dt) {
-    const c = this.active, R = this.rigs[c.id];
+    const c = this.active, R = this.rigs[c.id]; if (c.live) { this.live.step(dt, c); return; }
     c.blink -= dt;
     const bl = c.blink < 0.12 ? 1 : 0;
     if (c.blink < 0) c.blink = rand(2, 5);
@@ -376,12 +392,26 @@ export class FaceTime {
     this.cam.lookAt(0, -0.1, 0);
   }
 
+  // the picture is a square-cornered patch of the canvas, the phone's glass is round: the four corners get a depth in front
+  // of everything, so nothing is drawn there and the world stays where it was
+  corners(r, scr, H) {
+    const q = clamp(44 * scr.width / 318, 8, 90), k = scr.width + 'x' + scr.height;
+    if (!this.mask) { this.mask = { s: new THREE.Scene(), c: new THREE.OrthographicCamera(0, 1, 1, 0, 0, 2), m: null, k: '' }; }
+    const M = this.mask;
+    if (M.k !== k) {
+      M.k = k; if (M.m) { M.s.remove(M.m); M.m.geometry.dispose(); } const P = [], w = scr.width, h = scr.height, N = 8;
+      for (const [cx, cy, sx, sy] of [[0, 0, 1, 1], [w, 0, -1, 1], [0, h, 1, -1], [w, h, -1, -1]]) for (let i = 0; i < N; i++) { const a = i / N * Math.PI / 2, e = (i + 1) / N * Math.PI / 2, X = (t) => [cx + sx * (q - Math.cos(t) * q), cy + sy * (q - Math.sin(t) * q)]; P.push(cx, cy, 0, ...X(a), 0, ...X(e), 0); }
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); M.m = new THREE.Mesh(g, M.mat || (M.mat = new THREE.MeshBasicMaterial({ colorWrite: false, side: THREE.DoubleSide, depthFunc: THREE.AlwaysDepth }))); M.m.frustumCulled = false; M.s.add(M.m);
+      M.c.right = w; M.c.top = h; M.c.near = 0; M.c.far = 2; M.c.updateProjectionMatrix();
+    }
+    r.setViewport(scr.left, H - scr.bottom, scr.width, scr.height); r.setScissor(scr.left, H - scr.bottom, scr.width, scr.height); r.clear(false, true, false); r.render(M.s, M.c);
+  }
   draw(r) {
     const c = this.active;
     if (!c || c.phase !== 'talking' || !G.phone.open || G.phone.app !== 'facetime') return;
     const scr = G.phone.screen.getBoundingClientRect();
     if (scr.width < 10) return;
-    const H = innerHeight;
+    const H = innerHeight; if (c.live) { if (this.live) this.live.draw(r, scr, H, () => this.corners(r, scr, H)); return; }
     this.cam.aspect = scr.width / scr.height; this.cam.updateProjectionMatrix();
     const ac = r.autoClear;
     r.autoClear = false;
@@ -390,7 +420,7 @@ export class FaceTime {
     r.setViewport(scr.left, H - scr.bottom, scr.width, scr.height);
     r.setScissor(scr.left, H - scr.bottom, scr.width, scr.height);
     r.setClearColor(0x000000, 1);
-    r.clear(true, true, false);
+    this.corners(r, scr, H);
     r.render(this.scene, this.cam);
     r.setScissorTest(false);
     r.setViewport(0, 0, innerWidth, innerHeight);

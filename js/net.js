@@ -186,6 +186,7 @@ export class Net {
       case 'air': if (G.airRaces) G.airRaces.onNet(m); break;
       case 'qbpay': if (G.qb) G.qb.onNet(m); break;
       case 'emote': if (G.social) G.social.onNet(m); break;
+      case 'call': if (G.facetime) G.facetime.friends.onNet(m); break;
       case 'blift': if (G.bases) G.bases.onNet(m); break;
       case 'dj':
         this.djVid = m.vid || null; if (!G.homes || G.cg.on) break; // (no YouTube on CrazyGames)

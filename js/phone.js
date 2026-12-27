@@ -481,6 +481,8 @@ export class Phone {
       case 'callback': G.facetime && G.facetime.callFrom(v, true); break;
       case 'ptab': this.ptab = v; this.render(); break;
       case 'pcard': this.pcard = v; this.go('pcard'); break;
+      case 'fcall': G.facetime.friends.call(v); break;
+      case 'fact': G.facetime.friends.act(v); break;
       case 'pcall': if (G.facetime) G.facetime.callFrom(v, true); break;
       case 'pmsg': this.ret = 'pcard'; this.ensureThread(v, CONTACTS[v].name, CONTACTS[v].avatar, CONTACTS[v].color); this.go('thread', v); break;
       case 'dm': { const p = G.net.remoteList().find((x) => x.id === v); if (p) { this.ensureThread('p:' + v, p.name, '👤', p.gangColor || '#555'); this.go('thread', 'p:' + v); } break; }

@@ -421,6 +421,7 @@ export class Renderer {
       MAT.makeLite = makeLite;
       MAT.makeCharMat = makeCharMat;
     }
+    MAT.basicChar = makeCharMat;
     MAT.basicLite = makeLite; // cheap unlit-ish material (phone FaceTime scene etc.)
     this.buildSky();
     MAT.water = this.ultra ? ultraWaterMaterial(this.skyMat) : makeWater();

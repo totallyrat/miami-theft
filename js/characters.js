@@ -53,11 +53,11 @@ export function weaponGeo(id) {
 }
 const _wm = new THREE.Matrix4(), _wr = new THREE.Matrix4().makeRotationX(Math.PI / 2), _wt = new THREE.Matrix4(), _wPhone = new THREE.Matrix4().makeRotationX(Math.PI * 0.35);
 class WeaponRenderer {
-  constructor(scene) { this.scene = scene; this.meshes = {}; }
+  constructor(scene, mat) { this.mat = mat; this.scene = scene; this.meshes = {}; }
   mesh(id) {
     let m = this.meshes[id];
     if (!m) {
-      m = new THREE.InstancedMesh(weaponGeo(id), MAT.inst, 24);
+      m = new THREE.InstancedMesh(weaponGeo(id), this.mat || MAT.inst, 24);
       m.frustumCulled = false; m.count = 0;
       m.castShadow = !!(G.R && G.R.ultra);
       m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -79,11 +79,11 @@ class WeaponRenderer {
 // headwear: one instanced mesh per hat, sat on the head of whatever model is wearing it (hats.js)
 const _hm = new THREE.Matrix4(), _hs = new THREE.Matrix4();
 class HatRenderer {
-  constructor(scene) { this.scene = scene; this.meshes = {}; }
+  constructor(scene, mat) { this.mat = mat; this.scene = scene; this.meshes = {}; }
   begin() { for (const k in this.meshes) this.meshes[k].count = 0; }
   push(id, b) {
     let m = this.meshes[id];
-    if (!m) { if (!hatOf(id)) return; m = this.meshes[id] = new THREE.InstancedMesh(hatGeo(id), MAT.inst, 32); m.frustumCulled = false; m.count = 0; m.castShadow = !!(G.R && G.R.ultra); m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); this.scene.add(m); }
+    if (!m) { if (!hatOf(id)) return; m = this.meshes[id] = new THREE.InstancedMesh(hatGeo(id), this.mat || MAT.inst, 32); m.frustumCulled = false; m.count = 0; m.castShadow = !!(G.R && G.R.ultra); m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); this.scene.add(m); }
     if (m.count >= 32) return;
     const h = b.head; _hs.makeScale(h.r, h.r, h.r * 1.08).setPosition(h.x, h.y, h.z);
     m.setMatrixAt(m.count++, _hm.multiplyMatrices(b.world[0], _hs));
@@ -93,11 +93,11 @@ class HatRenderer {
 
 // uniforms over their own clothes: c.wear = 'ramp' | 'sec' | 'secp' (hats.js), one instanced shell per model and body part
 class WearRenderer {
-  constructor(scene) { this.scene = scene; this.sets = {}; }
+  constructor(scene, mat) { this.mat = mat; this.scene = scene; this.sets = {}; }
   begin() { for (const k in this.sets) for (const s of this.sets[k]) s.m.count = 0; }
   push(id, model, b) {
     const k = id + ':' + model; let S = this.sets[k];
-    if (!S) S = this.sets[k] = wearGeo(id, b.model.parts, b.head.y).map(([i, g]) => { const m = new THREE.InstancedMesh(g, MAT.inst, 20); m.frustumCulled = false; m.count = 0; m.castShadow = !!(G.R && G.R.ultra); m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); this.scene.add(m); return { i, m }; });
+    if (!S) S = this.sets[k] = wearGeo(id, b.model.parts, b.head.y).map(([i, g]) => { const m = new THREE.InstancedMesh(g, this.mat || MAT.inst, 20); m.frustumCulled = false; m.count = 0; m.castShadow = !!(G.R && G.R.ultra); m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); this.scene.add(m); return { i, m }; });
     for (const s of S) if (s.m.count < 20) s.m.setMatrixAt(s.m.count++, b.world[s.i]);
   }
   end() { for (const k in this.sets) for (const { m } of this.sets[k]) { m.visible = m.count > 0; if (m.count) m.instanceMatrix.needsUpdate = true; } }
@@ -107,7 +107,7 @@ class WearRenderer {
 // draw call per garment and look; the colours come with each wearer
 const FIT_CAP = 12;
 class GarmentRenderer {
-  constructor(scene) { this.scene = scene; this.sets = {}; }
+  constructor(scene, plain) { this.plain = plain; this.scene = scene; this.sets = {}; }
   begin() { for (const k in this.sets) if (this.sets[k]) this.sets[k].n = 0; }
   set(id, b) {
     const k = id + ':' + b.name; if (this.sets[k] !== undefined) return this.sets[k];
@@ -118,7 +118,7 @@ class GarmentRenderer {
     for (let i = 0; i < c.n; i++) for (let j = 0; j < 3; j++) p2[i * 3 + j] = c.pos[i * 3 + j] + pv[c.part[i]][j] - pv[J.part2[i]][j];
     at('aPart2', J.part2, 1); at('aW', J.w, 1); at('aPos2', p2, 3); at('aUv', new Uint16Array(c.n * 2), 2, true);
     const S = { n: 0, inst: ia('aInst', 1), paint: ia('aPaint', 3), paint2: ia('aPaint2', 3), skin: ia('aSkin', 3), geo: g };
-    const mat = MAT.makeCharMat(b.tex, b.W, b.cap); mat.side = THREE.DoubleSide; mat.shadowSide = THREE.BackSide;
+    const mat = (this.plain ? MAT.basicChar : MAT.makeCharMat)(b.tex, b.W, b.cap); mat.side = THREE.DoubleSide; mat.shadowSide = THREE.BackSide;
     const m = S.m = new THREE.Mesh(g, mat); m.frustumCulled = false; g.instanceCount = 0; if (mat.userData.depth) { m.customDepthMaterial = mat.userData.depth; m.castShadow = m.receiveShadow = true; }
     this.scene.add(m); return (this.sets[k] = S);
   }
@@ -133,10 +133,10 @@ class GarmentRenderer {
 const WHITE3 = [1, 1, 1];
 
 class Batch {
-  constructor(name, scene) {
+  constructor(name, scene, plain) {
     const model = MODELS[name];
     this.model = model; this.name = name;
-    this.cap = CAP[name] || 24;
+    this.cap = plain ? 2 : CAP[name] || 24;
     const parts = model.parts;
     // merge all parts into one geometry with a part index per vertex
     let n = 0;
@@ -183,13 +183,13 @@ class Batch {
     this.tex.magFilter = this.tex.minFilter = THREE.NearestFilter;
     this.tex.generateMipmaps = false;
     this.tex.needsUpdate = true;
-    const mat = MAT.makeCharMat(this.tex, this.W, this.cap); mat.side = THREE.DoubleSide; mat.shadowSide = THREE.BackSide; // the inside of the shirt shows where a raised arm leaves the body
+    const mat = (plain ? MAT.basicChar : MAT.makeCharMat)(this.tex, this.W, this.cap); mat.side = THREE.DoubleSide; mat.shadowSide = THREE.BackSide; // the inside of the shirt shows where a raised arm leaves the body
     this.mesh = new THREE.Mesh(geo, mat);
     this.mesh.frustumCulled = false;
     // the colour texture streams in after boot (Low keeps the baked vertex colours: less memory, same speed)
     const q = G.R && G.R.q;
     if (uvs && model.tex && q && q.name !== 'Low' && this.mesh.material.userData.setMap) {
-      const hd = model.hd && (q.ultra ? !q.perf : q.name === 'High');
+      const hd = !plain && model.hd && (q.ultra ? !q.perf : q.name === 'High');
       const mat = this.mesh.material;
       new THREE.TextureLoader().load(`assets/people/${model.tex}${hd ? '_hd' : ''}.jpg`, (t) => {
         t.anisotropy = 4; t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
@@ -284,17 +284,19 @@ export function jointBlend(model, pos, part, n, ref) {
 }
 
 export class CharRenderer {
-  constructor(scene) { this.scene = scene; this.batches = {}; this.frustum = new THREE.Frustum(); this.pm = new THREE.Matrix4(); }
-  batch(name) { return this.batches[name] || (this.batches[name] = new Batch(name, this.scene)); }
+  // plain: for a little scene of its own (livecall.js), with the simple materials whatever the quality
+  constructor(scene, plain) { this.plain = !!plain; this.scene = scene; this.batches = {}; this.frustum = new THREE.Frustum(); this.pm = new THREE.Matrix4(); }
+  batch(name) { return this.batches[name] || (this.batches[name] = new Batch(name, this.scene, this.plain)); }
   begin(camera) {
     for (const k in this.batches) this.batches[k].count = 0;
-    if (!this.weapons) this.weapons = new WeaponRenderer(this.scene);
+    const pm = this.plain ? this.pmat || (this.pmat = MAT.basicLite()) : null;
+    if (!this.weapons) this.weapons = new WeaponRenderer(this.scene, pm);
     this.weapons.begin();
-    if (!this.hats) this.hats = new HatRenderer(this.scene);
+    if (!this.hats) this.hats = new HatRenderer(this.scene, pm);
     this.hats.begin();
-    if (!this.wears) this.wears = new WearRenderer(this.scene);
+    if (!this.wears) this.wears = new WearRenderer(this.scene, pm);
     this.wears.begin();
-    if (!this.fits) this.fits = new GarmentRenderer(this.scene);
+    if (!this.fits) this.fits = new GarmentRenderer(this.scene, this.plain);
     this.fits.begin();
     this.pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     this.frustum.setFromProjectionMatrix(this.pm);

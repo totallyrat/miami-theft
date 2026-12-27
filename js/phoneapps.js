@@ -84,9 +84,10 @@ export const SCREENS = {
       const LB = { out: 'Outgoing', noanswer: 'No answer', in: 'Incoming', missed: 'Missed' };
       return big('Recents') + (calls.length ? `<div class="ls">${calls.map((c) => li({ lead: face(c.id), t: CONTACTS[c.id].name, s: `${LB[c.dir] || 'Call'} · ${ago(c.t)}`, a: 'pcard', v: c.id, cls: c.dir === 'missed' || c.dir === 'noanswer' ? 'miss' : '', end: callB(c.id) })).join('')}</div>` : none('call', 'No calls yet', 'Calls you make and get show up here.'));
     }
-    if (!ids.length) return big('Contacts') + none('person', 'No contacts yet', 'People land here when they call you, text you, or you meet them.');
+    const here = G.net.connected ? G.net.remoteList() : [], on = here.length ? sec('On your server') + `<div class="ls">${here.map((p) => li({ lead: face({ name: p.name, color: p.gangColor || '#b13a8e' }), t: p.name, s: p.gang || 'FaceTime them', end: `<button class="rnd" data-a="fcall" data-v="${E(p.id)}" aria-label="FaceTime ${E(p.name)}">${PI.video}</button>` })).join('')}</div>` : '';
+    if (!ids.length) return big('Contacts') + (on || none('person', 'No contacts yet', 'People land here when they call you, text you, or you meet them.'));
     const key = (id) => CONTACTS[id].name.replace(/^\W+/, ''), sorted = ids.slice().sort((a, b) => key(a).localeCompare(key(b)));
-    let h = big('Contacts'), letter = '';
+    let h = big('Contacts') + on, letter = '';
     for (const id of sorted) {
       const C = CONTACTS[id], l = key(id)[0].toUpperCase();
       if (l !== letter) { h += `${letter ? '</div>' : ''}${sec(l)}<div class="ls">`; letter = l; }

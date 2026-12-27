@@ -44,12 +44,32 @@ export function bodyOf(name) {
   const far = (a, b) => (a && b ? Math.hypot(a.c[0] - b.c[0], a.c[1] - b.c[1], a.c[2] - b.c[2]) : 999), arm = parts[2], leg = parts[6];
   const hand = mean(arm, arm.lo, arm.lo + arm.len * 0.3), mid = mean(arm, arm.piv[1] - arm.len * 0.5, arm.piv[1] - arm.len * 0.2), shin = mean(leg, leg.piv[1] - leg.len * 0.6, leg.piv[1] - leg.len * 0.2), hair = mean(parts[0], top - 0.05, top);
   // the neck: how wide it is just above the shoulders
-  const yN = S + (S - H) * 0.13, P0 = parts[0], hc = hair && hair.c, isSkin = (p, i) => p.C[i * 4 + 3] === F.SKIN || !!(hand && !hand.paint && p.C[i * 4 + 3] !== F.PAINT && Math.hypot(p.C[i * 4] - hand.c[0], p.C[i * 4 + 1] - hand.c[1], p.C[i * 4 + 2] - hand.c[2]) < 62), isHair = (p, i) => !!hc && (LONG.has(name) || p.X[i * 3 + 1] > yN + 0.08) && Math.hypot(p.C[i * 4] - hc[0], p.C[i * 4 + 1] - hc[1], p.C[i * 4 + 2] - hc[2]) < HIDE_HAIR;
-  let nx = 0, z0 = 9, z1 = -9, k = 0, clothTop = -9; for (let i = 0; i < P0.n; i++) { const x = P0.X[i * 3] - cx, y = P0.X[i * 3 + 1], z = P0.X[i * 3 + 2]; if (y < yN - 0.02 || y > yN + 0.085 || Math.abs(x) > 0.1) continue; if (isSkin(P0, i)) { if (y > yN + 0.055 || Math.abs(x) > 0.08) continue; nx = Math.max(nx, Math.abs(x)); if (Math.abs(x) < 0.045) { z0 = Math.min(z0, z); z1 = Math.max(z1, z); } k++; } else if (!isHair(P0, i)) clothTop = Math.max(clothTop, y); }
+  const y13 = S + (S - H) * 0.13, chin = chinOf(parts[0], cx, y13), yN = Math.min(y13, chin - 0.055), P0 = parts[0], hc = hair && hair.c, isSkin = (p, i) => p.C[i * 4 + 3] === F.SKIN || !!(hand && !hand.paint && p.C[i * 4 + 3] !== F.PAINT && Math.hypot(p.C[i * 4] - hand.c[0], p.C[i * 4 + 1] - hand.c[1], p.C[i * 4 + 2] - hand.c[2]) < 62), isHair = (p, i) => !!hc && (LONG.has(name) || p.X[i * 3 + 1] > yN + 0.08) && Math.hypot(p.C[i * 4] - hc[0], p.C[i * 4 + 1] - hc[1], p.C[i * 4 + 2] - hc[2]) < HIDE_HAIR;
+  const low = yN < y13 - 0.004; // (a short neck: measured on the outline between the shoulders and the chin)
+  let nx = 0, z0 = 9, z1 = -9, k = 0, clothTop = -9; for (let i = 0; i < P0.n; i++) { const x = P0.X[i * 3] - cx, y = P0.X[i * 3 + 1], z = P0.X[i * 3 + 2]; if (y < yN - 0.02 || y > Math.min(yN + 0.085, chin - 0.012) || Math.abs(x) > 0.1) continue; if (isSkin(P0, i)) { if (y > yN + 0.055 || Math.abs(x) > 0.08) continue; nx = Math.max(nx, Math.abs(x)); if (Math.abs(x) < 0.045) { z0 = Math.min(z0, z); z1 = Math.max(z1, z); } k++; } else if (!isHair(P0, i)) clothTop = Math.max(clothTop, y); }
+  if (low) { let f = 9; for (let y = yN - 0.012; y < chin - 0.012; y += 0.008) f = Math.min(f, outline(P0, cx, y)[0]); if (f < 1) { const r = clamp((z1 - z0) / 2, 0.055, 0.066); z1 = f; z0 = f - r * 2; } if (nx < 0.03) nx = 0.058; }
   if (nx < 0.03 || z1 - z0 < 0.05) { nx = 0.056; z0 = -0.07; z1 = 0.045; }
-  const zc = clamp((z0 + z1) / 2, -0.06, 0.05), neck = { y: yN, z: zc, rx: clamp(nx, 0.05, 0.07), rz: clamp((z1 - z0) / 2, 0.05, 0.072), cloth: clothTop > yN - 0.01 ? clothTop : 0 };
+  const zc = clamp((z0 + z1) / 2, -0.07, 0.06), neck = { y: yN, dv: (yN - y13) / (S - H), chin, z: zc, rx: clamp(nx, 0.05, 0.07), rz: clamp((z1 - z0) / 2, 0.05, 0.072), cloth: clothTop > yN - 0.01 ? clothTop : 0 };
   const B = { name, parts, S, H, W, cx, top, neck, tex: !!m.tex, skin: hand && !hand.paint ? hand.c.map((v) => v / 255) : null, bareArms: !!(mid && (mid.paint || far(mid, hand) < 46)), bareLegs: !!(shin && (shin.paint || far(shin, hand) < 46)), hair: hair && hair.c, long: LONG.has(name), skirt: parts[0].lo < H - 0.16 };
   smooth(B, isSkin, isHair); return (bodies[name] = B);
+}
+
+// how far forward (and back) somebody reaches on the middle line at a height, and from that where their chin starts: the
+// biggest step forward above the narrowest bit of the throat
+function outline(p, cx, y) {
+  const X = p.X; let m = -9, b = 9;
+  for (let t = 0; t + 2 < p.n; t += 3) {
+    const a = t * 3, c = a + 3, d = a + 6, y1 = X[a + 1] - y, y2 = X[c + 1] - y, y3 = X[d + 1] - y; if ((y1 > 0 && y2 > 0 && y3 > 0) || (y1 < 0 && y2 < 0 && y3 < 0)) continue;
+    const x1 = X[a] - cx, x2 = X[c] - cx, x3 = X[d] - cx, D = (y2 - y3) * (x1 - x3) + (x3 - x2) * (y1 - y3); if (Math.abs(D) < 1e-12) continue;
+    const u = ((y3 - y2) * x3 - (x3 - x2) * y3) / D, v = ((y1 - y3) * x3 - (x1 - x3) * y3) / D, w = 1 - u - v; if (u < 0 || v < 0 || w < 0) continue;
+    const z = u * X[a + 2] + v * X[c + 2] + w * X[d + 2]; m = Math.max(m, z); b = Math.min(b, z);
+  }
+  return [m, b];
+}
+function chinOf(p, cx, y0) {
+  const f = []; for (let i = -6; i <= 14; i++) f.push(outline(p, cx, y0 + i * 0.01)[0]);
+  let lo = 0; for (let i = 1; i <= 14; i++) if (f[i] > -5 && f[i] < f[lo]) lo = i; let best = 0.018, at = -1; for (let i = lo + 1; i < f.length; i++) if (f[i] - f[i - 1] > best) { best = f[i] - f[i - 1]; at = i; }
+  return at < 0 ? y0 + 0.11 : y0 + (at - 6) * 0.01 - 0.006;
 }
 
 // A smooth shape for the cloth: people are modelled with a belt, a collar and rolled-up sleeves on. The chest becomes a
@@ -82,7 +102,7 @@ function smooth(B, isSkin, isHair) {
       const x = p.O[q * 3], y = p.O[q * 3 + 1], z = p.O[q * 3 + 2]; let t = 0, P = null;
       if (!i) {
         const v = (y - H) / L; t = ss(-0.1, 0.03, v) * (1 - ss(0.8, 0.97, v)); if (t > 0 && v < 0.3) for (const S2 of p.seam) if (S2.k === 'hip') { let d = 1; for (let e = 0; e < S2.P.length; e += 3) d = Math.min(d, (x - S2.P[e]) ** 2 + (y - S2.P[e + 1]) ** 2 + (z - S2.P[e + 2]) ** 2); t *= ss(0, 0.08, Math.sqrt(d)); } if (t > 0) P = B.point(Math.atan2(x - cx, z - zc), y);
-        const nk = v > 1.02 && Math.abs(x - cx) < 0.12, hr = v > 0.6 && B.long && isHair(p, q); if (!hr && (y < B.neck.y - 0.012 || nk && y < Math.max(B.neck.y + 0.05, B.neck.cloth + 0.006) && !isSkin(p, q) && !isHair(p, q))) { p.T[q * 4] = v < 0.12 ? TUCK.hips : TUCK.chest; p.T[q * 4 + 1] = cx - p.piv[0]; p.T[q * 4 + 2] = (nk ? B.neck.z : zc) - p.piv[2]; p.T[q * 4 + 3] = nk && y >= B.neck.y - 0.012 ? -10 - (B.neck.y - 0.05 - p.piv[1]) : v < -0.06 ? -10 - (H + 0.02 - p.piv[1]) : mix(0.6, 0.66, ss(0.85, 1.02, v)); }
+        const lowN = B.neck.dv < -0.007, nk = v > 1.02 + B.neck.dv && Math.abs(x - cx) < (lowN ? 0.19 : 0.12), hr = v > 0.6 && B.long && isHair(p, q); if (!hr && (y < B.neck.y - 0.012 || nk && y < (lowN && p.X[q * 3 + 2] < B.neck.z + 0.02 ? B.neck.y + 0.075 : Math.max(B.neck.y + 0.05, B.neck.cloth + 0.006)) && !isSkin(p, q) && !isHair(p, q))) { p.T[q * 4] = v < 0.12 ? TUCK.hips : TUCK.chest; p.T[q * 4 + 1] = cx - p.piv[0]; p.T[q * 4 + 2] = (nk ? B.neck.z : zc) - p.piv[2]; p.T[q * 4 + 3] = nk && y >= B.neck.y - 0.012 ? -10 - (B.neck.y - 0.05 - p.piv[1]) : v < -0.06 ? -10 - (H + 0.02 - p.piv[1]) : mix(0.6, 0.66, ss(0.85, 1.02, v)); }
       } else {
         const [ax, az, r] = tube[i](y), dx = x - ax, dz = z - az, l = Math.hypot(dx, dz) || 1; t = 1; for (const S2 of hip) { let d = 1; for (let e = 0; e < S2.P.length; e += 3) d = Math.min(d, (x - S2.P[e]) ** 2 + (y - S2.P[e + 1]) ** 2 + (z - S2.P[e + 2]) ** 2); t = Math.min(t, ss(0, 0.17, Math.sqrt(d))); } if (i > 5 && !(i % 2)) t *= ss(foot - 0.035, foot + 0.035, y); if (i < 5 && !(i % 2)) t *= ss(low - 0.03, low, y);
         P = [ax + dx / l * r, y, az + dz / l * r, dx / l, 0, dz / l];
@@ -209,7 +229,7 @@ const buttons = (v0, v1b, n, c, u = 0) => Array.from({ length: n }, (_, i) => di
 const LINE = 0.0035 * u1, dk = (s = 0.72) => ['a', s];
 
 // ---------------------------------------------------------------- the pattern book
-const neck = (d) => (q) => d - q[7] - q[8] * 0.9;                  // the neckline: lower at the front
+const neck = (d, k = 0.9) => (q) => d - q[7] - q[8] * k;                  // the neckline: lower at the front
 const hem = (v) => (q) => q[7] - v;
 const loose = (g, h = 0.6) => (q) => g * (1 + h * clamp(0.9 - q[7], 0, 1));
 // sleeves: to = how far down the upper arm (0..1) or, above 1, the forearm; then skin to the wrist
@@ -230,7 +250,7 @@ const torso = (K, o) => {
   const chest = P[P.length - 1], Y = [chest.map((q) => q.slice(0, 3))], y1 = B.H + top * L, sx = B.W * 0.98 + 0.012; // the yoke: straight up to the shoulder, then in along the slope of it
   for (const [t, u] of [[0.35, 0], [0.7, 0.04], [0.95, 0.14], [1, 0.3], [1, 0.5], [1, 0.72], [1, 0.9], [1, 1]]) Y.push(chest.map((q, i) => { const a = i / n * Math.PI * 2, s = Math.sin(a), c = Math.cos(a), ex = mix(q[0] - B.cx, Math.sign(s) * Math.max(Math.abs(q[0] - B.cx), sx * Math.pow(Math.abs(s), 0.6)), Math.min(1, t * 1.2)), ez = (q[2] - B.zc) * (1 - 0.12 * t), nx = s * (k.rx + 0.012), nz = c * (k.rz + 0.012), f = u * u * (3 - 2 * u) * 0.4 + u * 0.6; return [B.cx + mix(ex, nx, f), mix(y1, B.S + 0.018, t) + (k.y + 0.012 - B.S - 0.018) * Math.pow(u, 1.15) * (1 - 0.16 * Math.max(0, c) * Math.sin(u * Math.PI)), mix(B.zc + ez, k.z + nz, f)]; }));
   for (let j = 1; j < Y.length; j++) P.push(Y[j].map((q, i) => { const a = Y[j][(i + 1) % n], b = Y[j][(i + n - 1) % n], c = Y[Math.min(j + 1, Y.length - 1)][i], d = Y[j - 1][i], e = [a[0] - b[0], a[1] - b[1], a[2] - b[2]], f = [c[0] - d[0], c[1] - d[1], c[2] - d[2]], m = [e[1] * f[2] - e[2] * f[1], e[2] * f[0] - e[0] * f[2], e[0] * f[1] - e[1] * f[0]], l = Math.hypot(...m) || 1, w = m[1] < 0 && Math.abs(m[1]) > Math.abs(m[0]) + Math.abs(m[2]) ? -1 : (m[0] * (q[0] - B.cx) + m[2] * (q[2] - B.zc) + m[1] * 0.05) < 0 ? -1 : 1; return [q[0], q[1], q[2], m[0] / l * w, m[1] / l * w, m[2] / l * w, 0]; }));
-  K.piece(0, Object.assign({}, o, { keep: [neck(o.neck || 1.13)], grow: g, src: weave(P, legBy(B)) }));
+  K.piece(0, Object.assign({}, o, { keep: [neck((o.neck || 1.13) + (k.dv < -0.007 ? k.dv + 0.03 : k.dv), k.dv < -0.007 ? 0.4 : 0.9)], grow: g, src: weave(P, legBy(B)) }));
   // the base of the neck, and the rest of it for somebody who had a collar on
   const ring = (y, e, f = 0) => { const o2 = []; for (let i = 0; i <= 18; i++) { const a = i / 18 * Math.PI * 2; o2.push([B.cx + Math.sin(a) * (k.rx + e), y - f * Math.max(0, Math.cos(a)), k.z + Math.cos(a) * (k.rz + e)]); } return o2; };
   K.sheet(0, [ring(k.y - 0.1, 0.034), ring(k.y - 0.045, 0.02), ring(k.y - 0.012, 0.005), ...(k.cloth ? [ring(Math.min(k.cloth, k.y + 0.04) + 0.012, 0.001, 0.012), ring(Math.max(k.cloth, k.y + 0.04) + 0.012, -0.002, 0.05)] : [ring(k.y + 0.004, 0.001)])], 's', false);

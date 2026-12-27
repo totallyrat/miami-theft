@@ -8,7 +8,7 @@ export class Qubebe {
   constructor() { this.calm = 0; this.after = null; }
   get s() { const d = G.save.data; return d.qubebe || (d.qubebe = {}); }
   wh(id) { return G.heists.whs.find((w) => w.id === id); }
-  quiet() { const P = G.player; return P && P.state === 'alive' && !P.cinematic && !G.cutscene.active && !G.facetime.active && !G.missions.active && !G.heists.job && !G.heists.lobby.open && !G.tutorial.on && !G.police.stars && !G.ui.dialogOpen && !G.minimap.isOpen && !G.guides.active && !(G.races && G.races.active) && !(G.airRaces && G.airRaces.active) && !(P.char.vehicle && P.char.vehicle.def.air); }
+  quiet() { const P = G.player; return P && P.state === 'alive' && !P.cinematic && !G.cutscene.active && !G.facetime.active && !G.missions.active && !G.heists.job && !G.heists.lobby.open && !G.tutorial.on && !G.police.stars && !G.ui.dialogOpen && !G.minimap.isOpen && !G.guides.on && !(G.races && G.races.active) && !(G.airRaces && G.airRaces.active) && !(P.char.vehicle && P.char.vehicle.def.air); }
   update(dt) {
     this.tick = (this.tick || 0) + dt; if (this.tick < 0.5) return; const e = this.tick; this.tick = 0;
     if (!this.after && this.s.called) return;

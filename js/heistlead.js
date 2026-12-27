@@ -7,7 +7,7 @@ import { GeoBuilder, F } from './models.js';
 import { MAT } from './render.js';
 import { fitsOf } from './garments.js';
 
-export const QUBEBE = { model: 'cit05', look: () => ({ fits: fitsOf({ top: 'suit:7', bottom: 'slacks:7', shoes: 'loafers:4' }), hat: 'panama' }) };
+export const QUBEBE = { model: 'cit11', look: () => ({ hat: 'panama' }) };
 export const LEADS = {
   gov: {
     id: 'reba', name: 'Reba', model: 'reba',

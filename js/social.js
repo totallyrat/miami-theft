@@ -107,7 +107,8 @@ export class Social {
     return [
       ...EMOTE_IDS.map((k) => ({ k, name: EMOTES[k].name, art: ART[k], off: !near })),
       { k: 'wave', name: 'Wave', art: ART.wave, off: !!G.player.char.vehicle, gap: true }, { k: 'dance', name: 'Dance', art: PI.music, off: !!G.player.char.vehicle },
-      { k: 'gang', name: gang && taken && gang.id === t.gangId ? 'In your gang' : 'Gang invite', art: ico('people'), off: !t || !!taken, gap: true }, { k: 'cash', name: 'QuickBuck', art: ico('cash'), off: !t },
+      { k: 'call', name: 'FaceTime', art: PI.video, off: !t, gap: true },
+      { k: 'gang', name: gang && taken && gang.id === t.gangId ? 'In your gang' : 'Gang invite', art: ico('people'), off: !t || !!taken }, { k: 'cash', name: 'QuickBuck', art: ico('cash'), off: !t },
       chat && { k: 'msg', name: 'Message', art: ico('chat'), off: !t }, { k: 'mute', name: t && this.muted(t.id) ? 'Unmute' : 'Mute', art: ART.mute, off: !t },
     ].filter(Boolean);
   }
@@ -136,6 +137,7 @@ export class Social {
     this.close();
     if (k === 'wave') return void (G.player.activity = { type: 'wave', t: 0, dur: 2.2, label: 'Waving' });
     if (k === 'dance') return void (G.player.activity = { type: 'dance', t: 0, dur: 12, style: Math.floor(Math.random() * 4), label: 'Dancing' });
+    if (k === 'call') { G.facetime.friends.call(t.id); return; }
     if (k === 'gang') { P.gfocus = t.id; P.openAt('gangs', '.gf'); }
     else if (k === 'cash') { P.qbTo = t.id; P.openAt('stats', '#qbamt'); }
     else if (k === 'msg') { P.ensureThread('p:' + t.id, t.name, '👤', t.gangColor || '#555'); P.thread = 'p:' + t.id; P.openAt('thread'); }
