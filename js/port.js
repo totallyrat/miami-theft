@@ -440,6 +440,6 @@ export class Port {
       self.anim = false;
       CS.say('The Moray', 'Diesel-electric, 44 metres, crew of four. She doesn\'t go anywhere you don\'t send her.');
       yield 3.2;
-    }, () => { this.anim = false; this.subY = 0; this.sub.position.y = 0; CS.say(null); });
+    }, () => { G.guides.show('port'); this.anim = false; this.subY = 0; this.sub.position.y = 0; CS.say(null); });
   }
 }

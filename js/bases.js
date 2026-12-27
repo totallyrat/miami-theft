@@ -588,6 +588,8 @@ export class Bases {
     const m = I.bays[8], q = I.bays[9]; put('male', { x: (m.x + q.x) / 2, z: (m.z + q.z) / 2, yaw: m.yaw + Math.PI }, [0.9, 0.5, 0.15], [0.2, 0.24, 0.34], 'trucker', 'wrench');
     this.hello = 0;
   }
+  // the room at a spot, with its light, for a camera that goes round without you (guides.js)
+  roomAt(B, x, z) { const I = B.inside; I.mood = MOODS[I.where(x, z)]; I.area = null; for (const k of ['hangar', 'rooms']) { I.parts[k].visible = true; for (const e of ['sign', 'glass']) if (I.parts[k][e]) I.parts[k][e].visible = true; } return I; }
   live(dt) {
     const I = this.at.inside, pc = G.player.char, v = pc.vehicle, w = I.where(pc.x, pc.z), H = w === 'hangar';
     if (w !== I.area) { I.area = w; I.mood = MOODS[w]; }

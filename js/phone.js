@@ -527,7 +527,7 @@ export class Phone {
         d.bases.push(v); G.save.dirty(); bus.emit('basesChanged');
         bus.emit('sound', 'cash');
         G.ui.toast(`⛁ ${B.name} is yours. Drive onto the round lift`);
-        G.minimap.setRoute(B.x, B.z, B.name, true);
+        G.minimap.setRoute(B.x, B.z, B.name, true); G.guides.show('base', v);
         this.render();
         break;
       }
@@ -539,7 +539,7 @@ export class Phone {
         d.warehouses.push(v); G.save.dirty();
         bus.emit('sound', 'cash');
         G.ui.toast(`📦 ${w.name} is yours. Plan heists at the board inside`);
-        G.minimap.setRoute(w.walkDoor[0], w.walkDoor[1], w.name, true);
+        G.minimap.setRoute(w.walkDoor[0], w.walkDoor[1], w.name, true); G.guides.show('warehouse', v);
         this.render();
         break;
       }
@@ -551,7 +551,7 @@ export class Phone {
         if (!G.save.spend(h.price)) { G.ui.toast(`You need ${fmtMoney(h.price)}`); this.render(); break; }
         d.hangars.push(v); G.save.dirty();
         G.ui.bigText('HANGAR BOUGHT', '#7fd4ff', h.name);
-        bus.emit('sound', 'cash'); bus.emit('hangarBought', v);
+        bus.emit('sound', 'cash'); bus.emit('hangarBought', v); G.guides.show('hangar', v);
         this.render();
         break;
       }

@@ -41,7 +41,7 @@ body.cutscene #letterbox i { height: 11vh; }
 #cutsub b { color: #ffd23f; }
 #cutskip { display: none; position: fixed; right: calc(16px + var(--sar)); bottom: calc(3vh + var(--sab)); z-index: 17; border: 1px solid rgba(255, 255, 255, 0.4); background: rgba(0, 0, 0, 0.4); color: #fff; padding: 8px 16px; border-radius: 0; font-weight: 700; }
 body.cutscene #cutskip { display: block; }
-body.cutscene #hud > *:not(#notes):not(#bigtext):not(#tags), body.cutscene #touch { display: none !important; }
+body.cutscene #hud > *:not(#notes):not(#bigtext):not(#tags):not(#guide):not(#minimap-wrap), body.cutscene:not(.guide) #hud > #minimap-wrap, body.cutscene #touch { display: none !important; }
 
 /* ---------------------------------------------------------------- UNDR: the DJ booth's YouTube player */
 #ytbox { position: fixed; left: calc(12px + var(--sal)); bottom: calc(170px + var(--sab)); z-index: 30; width: 210px; border-radius: 0; overflow: hidden; background: #0b0614; border: 1px solid rgba(41, 240, 255, 0.5); box-shadow: 0 0 24px rgba(255, 47, 160, 0.35); display: none; }

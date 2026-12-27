@@ -96,6 +96,7 @@ import { Blobs } from './blob.js';
 import { Glow } from './glow.js';
 import { askLook, restartInto, takeResume } from './gfx.js';
 import { cg } from './cg.js';
+import { Guides } from './guides.js';
 
 const $ = (id) => document.getElementById(id);
 // yield so the loading bar can paint; falls back to a timer if the tab is in the background
@@ -219,6 +220,7 @@ async function boot() {
   G.ryder = new Ryder();                 // the Ryder app: a car to wherever you're going
   G.sea = new Sea(R.scene);              // the Keys: Reel Deal (fishing), Doubloon Dive (wrecks)
   G.wildLife = new WildLife(R.scene);     // the Everglades and South Dade: people, cows, gators, flamingos, sawgrass
+  G.guides = new Guides();                 // a flight round everything you buy
   G.dolls = new Mannequins();              // the mannequins in the clothing stores
   G.keysLife = new KeysLife(R.scene);     // the Keys: people, the lighthouse, deer and roosters
   G.marina = new Marina(R.scene);         // the piers: shops, moored boats, Solana Yachts, boat calling
@@ -395,6 +397,7 @@ function buildIndoors() {
 }
 function indoorZone() {
   const P = G.player, pc = P.char;
+  if (G.guides.zoneOn) return G.guides.zone;                           // the camera is touring something you bought
   if (G.bases && G.bases.drone) return null;                           // flying a drone over the city
   if (P.interior) return P.interior;                                   // garages, UNDR
   const at = G.homes && G.homes.at;
@@ -488,7 +491,7 @@ function frame(now) {
     G.p2.update(dt);
     G.endRoad.update(dt);
     G.story.update(dt);
-    G.cutscene.update(dt);
+    G.guides.update(dt); G.cutscene.update(dt);
     G.scenes.update(dt);
     G.weapons.update(dt);
     G.net.update(dt);

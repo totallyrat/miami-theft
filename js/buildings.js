@@ -230,18 +230,20 @@ export class Homes {
     if (!G.save.spend(u.price)) { G.ui.toast(`You need ${fmtMoney(u.price)}`); return false; }
     d.homes.owned.push(u.id); G.save.dirty();
     G.ui.bigText('NEW HOME', '#ffd27a', `${u.name}, ${H.name}`);
-    G.ui.toast(`🔑 Take the elevator up to ${u.name}. ${H.garage ? 'Your private garage (P) is now open too.' : ''}`);
-    bus.emit('sound', 'cash');
+    G.ui.toast(`🔑 Take the elevator up to ${u.name}`);
+    bus.emit('sound', 'cash'); G.guides.show('home', u.id);
     return true;
   }
   buyGym(H) {
     const d = G.save.data;
     if (!H.gym || this.member(H)) return false;
     if (!G.save.spend(GYM_PRICE)) { G.ui.toast(`You need ${fmtMoney(GYM_PRICE)}`); return false; }
-    d.homes.gyms.push(H.id); G.save.dirty(); G.ui.toast(`💪 Welcome to the ${H.name} gym. Elevator → Gym.`); bus.emit('sound', 'cash');
+    d.homes.gyms.push(H.id); G.save.dirty(); G.ui.toast(`💪 Welcome to the ${H.name} gym. Elevator → Gym.`); bus.emit('sound', 'cash'); G.guides.show('gym', H.id);
     return true;
   }
 
+  makeUnit(H, u) { return buildApartment(H, u, this.unitY(H, u)); }
+  makeGym(H) { return buildGym(H, this.gymY()); }
   floorNumber(H, u) { return Math.round((this.unitY(H, u) - 0.15 - LOBBY_H) / FLOOR_H) + 2; }
   // floor height of a unit: always above the lobby (+ the gym floor on towers that have one), always under the roof
   unitY(H, u) {

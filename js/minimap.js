@@ -368,8 +368,8 @@ export class Minimap {
   }
   draw() {
     const ctx = this.ctx, w = this.cv.width, h = this.cv.height, dpr = this.dpr;
-    const P = G.player, c = P.char;
-    if (P.interior || (G.homes && G.homes.at)) {
+    const P = G.player, tour = G.guides && G.guides.at, c = tour ? { x: tour[0], z: tour[1], yaw: 0, vehicle: null } : P.char;
+    if (!tour && (P.interior || (G.homes && G.homes.at))) {
       const label = P.interior ? (P.interior.name || '🅿️ Garage') : '🏙️ ' + G.homes.at.H.name;
       ctx.fillStyle = P.interior && G.homes && P.interior === G.homes.club ? '#12091f' : '#20242b'; ctx.fillRect(0, 0, w, h); ctx.fillStyle = '#fff'; ctx.font = `${13 * dpr}px sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(label, w / 2, h / 2); return;
     }

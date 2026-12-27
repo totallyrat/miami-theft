@@ -127,7 +127,7 @@ export class Offices {
     G.save.dirty(); bus.emit('garageChanged');
     if (G.qb) G.qb.log(cost, 'Zamazama Estates', `Office · ${H.name}`, 'out');
     G.ui.bigText('NEW OFFICE', '#ffd27a', H.name);
-    bus.emit('sound', 'cash');
+    bus.emit('sound', 'cash'); G.guides.show('office', H.id);
     setTimeout(() => G.phone.message('marisol', cur
       ? `We moved! ${H.name}, top floor. The plants made it, the fish made it. See you upstairs.`
       : `Welcome to ${this.company()}! I'm Marisol, I run the front desk. Your office is the top floor of ${H.name}. Need a helicopter or a car? Text me, call me, or come say hi.`, { x: H.doorX, z: H.doorZ, label: H.name }), 1500);

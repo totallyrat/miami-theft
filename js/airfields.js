@@ -246,7 +246,7 @@ export class Airfields {
   buy(id) {
     const A = AIRFIELDS.find((q) => q.id === id); if (!A || this.owned(id)) return false;
     if (!G.save.spend(A.price)) { G.ui.toast(`The ${A.short} hangar costs ${fmtMoney(A.price)}`); return false; }
-    if (G.qb) G.qb.log(A.price, 'Zamazama Estates', `Hangar · ${A.name}`, 'out'); this.give(id); bus.emit('sound', 'cash'); G.ui.bigText('HANGAR BOUGHT', '#7be0ff', A.name);
+    if (G.qb) G.qb.log(A.price, 'Zamazama Estates', `Hangar · ${A.name}`, 'out'); this.give(id); bus.emit('sound', 'cash'); G.ui.bigText('HANGAR BOUGHT', '#7be0ff', A.name); G.guides.show('airfield', id);
     const first = this.ids().length === 1; setTimeout(() => { if (G.phone) G.phone.message('pixel', first ? `you bought the hangar at ${A.short.toLowerCase()}?? perfect. there's a lift at the back. i may have already moved in under it. come down, i want to show you something with a vault in it` : `${A.short.toLowerCase()} too? collecting them all. the lift there goes down to my room as well`); }, 6000); return true;
   }
   // a friend who owns the place (or anyone standing in it) keeps the doors open for the others
