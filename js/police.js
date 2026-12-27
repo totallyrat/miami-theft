@@ -432,7 +432,7 @@ export class Police {
   // the precinct you're in (indoors: the one you came in from)
   here() { const c = G.player.char; if (c.x < 4500) this._here = precinctAt(c.x, c.z); return this._here || 'central'; }
   zoneName(z = this.zone) { return z && PRECINCTS[z] ? PRECINCTS[z].name : ''; }
-  appearance() { const c = G.player.char; return [c.model, c.hat || '', (c.paint || []).map((v) => v.toFixed(2)), (c.paint2 || []).map((v) => v.toFixed(2))].join('|'); }
+  appearance() { const c = G.player.char; return [c.model, c.hat || '', (c.paint || []).map((v) => v.toFixed(2)), (c.paint2 || []).map((v) => v.toFixed(2)), (c.fits || []).map((f) => f.key)].join('|'); }
   get searching() { return this.stars > 0 && G.t - this.lastSeen > 2.5; }
   gunOut() { const P = G.player; return P.isGun() && (!P.char.vehicle || P.aiming) && !P.char.pose.activity; }
   carKnown(v = G.player.vehicle, z = this.zone) { return !!(v && v.known && v.known.zone === z && v.known.t > G.t); }

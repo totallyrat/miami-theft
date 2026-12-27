@@ -111,7 +111,7 @@ export class Cutscenes {
   }
   spawnChar(model, x, z, yaw, look) {
     const c = new Character(model, x, z, yaw);
-    if (look) { c.paint = look.paint; c.paint2 = look.paint2; c.skin = look.skin; }
+    if (look) { c.paint = look.paint; c.paint2 = look.paint2; c.skin = look.skin; if (look.fits) c.fits = look.fits; if (look.hat) c.hat = look.hat; }
     c.keep = true; c.noCash = true; c.invulnerable = true; c.mission = true;
     c.y = Math.max(0, G.map.groundY(x, z));
     G.npc.add(c);

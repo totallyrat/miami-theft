@@ -1,4 +1,5 @@
 // The player: on-foot controller, driving, camera, weapons, tricks, death.
+import { dress } from './garments.js';
 import { deckOf } from './decks.js';
 import * as THREE from './three.js';
 import { G, clamp, lerp, smooth, angWrap, angDiff, bus, fmtMoney, rand } from './game.js';
@@ -43,9 +44,7 @@ export class Player {
   maxHealth() { return 150 + Math.floor(this.fit().sta / 2); } // 150 base: tougher than the old 100
 
   applyLook(look) {
-    const c = this.char;
-    c.setModel(look.model || 'male');
-    c.paint = look.shirt || [1, 0.3, 0.55]; c.paint2 = look.pants || [0.2, 0.3, 0.55]; c.skin = look.skin || [0.93, 0.74, 0.58]; c.hat = look.hat || null;
+    dress(this.char, look);
   }
 
   get vehicle() { return this.char.vehicle; }

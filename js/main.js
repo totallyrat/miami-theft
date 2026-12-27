@@ -85,6 +85,7 @@ import { Estates } from './estateraid.js';
 import { Moves } from './moves.js';
 import { Decks } from './decks.js';
 import { KeysLife } from './keyslife.js';
+import { Mannequins } from './clothes.js';
 import { WildLife } from './backcountry.js';
 import { Marina } from './marina.js';
 import './yachts.js';
@@ -218,6 +219,7 @@ async function boot() {
   G.ryder = new Ryder();                 // the Ryder app: a car to wherever you're going
   G.sea = new Sea(R.scene);              // the Keys: Reel Deal (fishing), Doubloon Dive (wrecks)
   G.wildLife = new WildLife(R.scene);     // the Everglades and South Dade: people, cows, gators, flamingos, sawgrass
+  G.dolls = new Mannequins();              // the mannequins in the clothing stores
   G.keysLife = new KeysLife(R.scene);     // the Keys: people, the lighthouse, deer and roosters
   G.marina = new Marina(R.scene);         // the piers: shops, moored boats, Solana Yachts, boat calling
   G.moves = new Moves();                  // vaulting, climbing, the parachute
@@ -468,7 +470,7 @@ function frame(now) {
     G.aitakedown.update(dt);
     G.port.update(dt);
     G.marina.update(dt);
-    G.keysLife.update(dt); G.wildLife.update(dt);
+    G.keysLife.update(dt); G.wildLife.update(dt); G.dolls.update(dt);
     G.sea.update(dt);
     G.estates.update(dt);
     G.loot.update(dt);
@@ -516,6 +518,7 @@ function frame(now) {
   settle(all); // passengers sit where their car is now, not where it was when they were placed
   cr.begin(G.camera);
   for (const c of all) cr.push(c);
+  for (const c of G.dolls.chars) cr.push(c);
   cr.end();
   G.vehicles.render(G.camera, dt);
   if (G.blobs) G.blobs.update(all);

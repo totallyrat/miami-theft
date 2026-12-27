@@ -3,6 +3,7 @@
 //    The server lives on when the host goes: session.js has who's in it, who's next, and the public list.
 //  * Dedicated server: `node server/server.js` (tiny, zero dependencies), friends connect via ws://host:8080
 // World NPCs/traffic/cops are local to each player; players, their vehicles, shots, chat and gangs are shared.
+import { dress } from './garments.js';
 import * as THREE from './three.js';
 import { G, bus, clamp, lerp, angLerp, escapeHtml, dist } from './game.js';
 import { PROTOCOL } from './roomcore.js';
@@ -178,7 +179,7 @@ export class Net {
       case 'leave': this.gone(m.id); bus.emit('netChanged'); break;
       case 'whoami': case 'grp': if (G.groups) G.groups.onNet(m); break;
       case 'st': this.onState(m); break;
-      case 'look': { const r = this.remotes.get(m.id); if (r && m.look) { const L = r.look = m.look; r.char.setModel(L.model || 'male'); r.char.paint = L.shirt; r.char.paint2 = L.pants; r.char.skin = L.skin; r.char.hat = L.hat || null; } break; }
+      case 'look': { const r = this.remotes.get(m.id); if (r && m.look) { r.look = m.look; dress(r.char, m.look); } break; }
       case 'name': { const r = this.remotes.get(m.id); if (r) { r.name = m.name; this.refreshGangColors(); } break; }
       case 'est': if (G.estates) G.estates.onNet(m); break;
       case 'heist': if (G.heists) G.heists.onNet(m); break;
@@ -251,7 +252,7 @@ export class Net {
     if (p.id === this.myId || this.remotes.has(p.id)) return;
     const look = p.look || {};
     const c = new Character(look.model || 'male', 0, -9999, 0);
-    c.paint = look.shirt; c.paint2 = look.pants; c.skin = look.skin; c.hat = look.hat || null;
+    dress(c, look);
     c.remote = true; c.remoteId = p.id; c.hidden = true;
     const tag = document.createElement('div');
     tag.className = 'nametag';

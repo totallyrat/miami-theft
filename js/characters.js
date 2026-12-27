@@ -8,6 +8,7 @@ import { hatGeo, hatOf, wearGeo, WEAR } from './hats.js';
 import { G, clamp, lerp, angWrap, smooth, bus } from './game.js';
 import { MODELS, GeoBuilder, F } from './models.js';
 import { MAT } from './render.js';
+import { cutOf, bodyOf, tuckOf, tuckFor } from './garments.js';
 
 // ---------------------------------------------------------------- who exists
 // Real textured people (assets/people.bin + assets/people/*.jpg, built from Models/NPCs by tools/convert_models.py)
@@ -102,10 +103,39 @@ class WearRenderer {
   end() { for (const k in this.sets) for (const { m } of this.sets[k]) { m.visible = m.count > 0; if (m.count) m.instanceMatrix.needsUpdate = true; } }
 }
 
+// bought clothes (garments.js): cut to the body, and drawn with the same bones as the body, so they bend with it. One
+// draw call per garment and look; the colours come with each wearer
+const FIT_CAP = 12;
+class GarmentRenderer {
+  constructor(scene) { this.scene = scene; this.sets = {}; }
+  begin() { for (const k in this.sets) if (this.sets[k]) this.sets[k].n = 0; }
+  set(id, b) {
+    const k = id + ':' + b.name; if (this.sets[k] !== undefined) return this.sets[k];
+    const c = cutOf(id, b.name); if (!c) return (this.sets[k] = null);
+    const g = new THREE.InstancedBufferGeometry(), at = (n, a, s, norm) => { const q = new THREE.BufferAttribute(a, s, !!norm); g.setAttribute(n, q); return q; }, ia = (n, s) => { const q = new THREE.InstancedBufferAttribute(new Float32Array(FIT_CAP * s), s); q.setUsage(THREE.DynamicDrawUsage); g.setAttribute(n, q); return q; };
+    at('position', c.pos, 3); at('normal', c.nor, 3, true); at('col', c.col, 4, true); at('aPart', c.part, 1);
+    const J = jointBlend(b.model, c.base, c.part, c.n, b.model.parts), pv = b.model.parts.map((p) => p.pivot), p2 = new Float32Array(c.n * 3); for (let i = 0; i < c.n; i++) if (c.w[i] >= 0) { J.w[i] = c.w[i]; J.part2[i] = c.w[i] ? c.p2[i] : c.part[i]; } // (woven parts bring their own joints)
+    for (let i = 0; i < c.n; i++) for (let j = 0; j < 3; j++) p2[i * 3 + j] = c.pos[i * 3 + j] + pv[c.part[i]][j] - pv[J.part2[i]][j];
+    at('aPart2', J.part2, 1); at('aW', J.w, 1); at('aPos2', p2, 3); at('aUv', new Uint16Array(c.n * 2), 2, true);
+    const S = { n: 0, inst: ia('aInst', 1), paint: ia('aPaint', 3), paint2: ia('aPaint2', 3), skin: ia('aSkin', 3), geo: g };
+    const mat = MAT.makeCharMat(b.tex, b.W, b.cap); mat.side = THREE.DoubleSide; mat.shadowSide = THREE.BackSide;
+    const m = S.m = new THREE.Mesh(g, mat); m.frustumCulled = false; g.instanceCount = 0; if (mat.userData.depth) { m.customDepthMaterial = mat.userData.depth; m.castShadow = m.receiveShadow = true; }
+    this.scene.add(m); return (this.sets[k] = S);
+  }
+  push(fits, b, row, skin) {
+    for (const f of fits) {
+      const S = this.set(f.id, b); if (!S || S.n >= FIT_CAP) continue; const i = S.n++; if (b.skinTone === undefined) { const B = bodyOf(b.name); b.skinTone = (B && B.skin) || null; } const sk = b.skinTone || skin || WHITE3;
+      S.inst.array[i] = row; for (let k = 0; k < 3; k++) { S.paint.array[i * 3 + k] = f.a[k]; S.paint2.array[i * 3 + k] = f.b[k]; S.skin.array[i * 3 + k] = Math.abs(sk[k]); }
+    }
+  }
+  end() { for (const k in this.sets) { const S = this.sets[k]; if (!S) continue; S.m.visible = S.n > 0; S.geo.instanceCount = S.n; if (S.n) S.inst.needsUpdate = S.paint.needsUpdate = S.paint2.needsUpdate = S.skin.needsUpdate = true; } }
+}
+const WHITE3 = [1, 1, 1];
+
 class Batch {
   constructor(name, scene) {
     const model = MODELS[name];
-    this.model = model;
+    this.model = model; this.name = name;
     this.cap = CAP[name] || 24;
     const parts = model.parts;
     // merge all parts into one geometry with a part index per vertex
@@ -145,6 +175,7 @@ class Batch {
     this.skin = new THREE.InstancedBufferAttribute(new Float32Array(this.cap * 3).fill(1), 3);
     this.paint.setUsage(THREE.DynamicDrawUsage); this.paint2.setUsage(THREE.DynamicDrawUsage); this.skin.setUsage(THREE.DynamicDrawUsage);
     geo.setAttribute('aPaint', this.paint); geo.setAttribute('aPaint2', this.paint2); geo.setAttribute('aSkin', this.skin);
+    const tk = tuckOf(name); if (tk) { const T = new Float32Array(n * 4); let o = 0; for (const t of tk) { T.set(t, o); o += t.length; } geo.setAttribute('aTuck', new THREE.BufferAttribute(T, 4)); } this.hide = new THREE.InstancedBufferAttribute(new Float32Array(this.cap), 1); this.hide.setUsage(THREE.DynamicDrawUsage); geo.setAttribute('aHide', this.hide);
     geo.instanceCount = 0;
     this.W = parts.length * 3;
     this.data = new Float32Array(this.W * this.cap * 4);
@@ -200,7 +231,8 @@ class Batch {
 // half and half right on the seam, fading back to its own part within a few centimetres. Only the skin AT the
 // seam blends, so nothing else gets dragged along (a raised arm used to pull the whole side of the chest with it).
 // Joints with no seam (the shoulders: arms are separate pieces that tuck into the torso) stay rigid.
-export function jointBlend(model, pos, part, n) {
+// ref: cloth has no seams of its own, so it uses those of the body it was cut from
+export function jointBlend(model, pos, part, n, ref) {
   const part2 = new Uint8Array(n), w = new Float32Array(n), pos2 = new Float32Array(n * 3);
   part2.set(part); pos2.set(pos);
   const ps = model.parts;
@@ -210,12 +242,9 @@ export function jointBlend(model, pos, part, n) {
   const J = [[1, 2, 0.07], [3, 4, 0.07], [5, 6, 0.08], [7, 8, 0.08], [0, 5, 0.12], [0, 7, 0.12], [0, 1, 0.06], [0, 3, 0.06]];
   const ss = (a, b, x) => { const k = Math.min(1, Math.max(0, (x - a) / (b - a))); return k * k * (3 - 2 * k); };
   const X = new Float32Array(n * 3);
-  const at = new Map();
-  for (let i = 0; i < n; i++) {
-    const p = piv[part[i]], x = X[i * 3] = pos[i * 3] + p[0], y = X[i * 3 + 1] = pos[i * 3 + 1] + p[1], z = X[i * 3 + 2] = pos[i * 3 + 2] + p[2];
-    const k = Math.round(x * 500) + ',' + Math.round(y * 500) + ',' + Math.round(z * 500);
-    let e = at.get(k); if (!e) at.set(k, e = { parts: new Set(), x, y, z }); e.parts.add(part[i]);
-  }
+  const at = new Map(), mark = (x, y, z, q) => { const k = Math.round(x * 500) + ',' + Math.round(y * 500) + ',' + Math.round(z * 500); let e = at.get(k); if (!e) at.set(k, e = { parts: new Set(), x, y, z }); e.parts.add(q); };
+  for (let i = 0; i < n; i++) { const p = piv[part[i]], x = X[i * 3] = pos[i * 3] + p[0], y = X[i * 3 + 1] = pos[i * 3 + 1] + p[1], z = X[i * 3 + 2] = pos[i * 3 + 2] + p[2]; if (!ref) mark(x, y, z, part[i]); }
+  if (ref) ref.forEach((q, j) => { const P = q.geo.attributes.position.array, p = q.pivot; for (let i = 0; i < P.length; i += 3) mark(P[i] + p[0], P[i + 1] + p[1], P[i + 2] + p[2], j); });
   const seams = J.map(([a, b]) => { const out = []; for (const e of at.values()) if (e.parts.has(a) && e.parts.has(b)) out.push(e.x, e.y, e.z); return out; });
   const hipY = (piv[5][1] + piv[7][1]) / 2, cx = (piv[5][0] + piv[7][0]) / 2, skirts = [];
   J.forEach(([a, b], j) => {
@@ -265,6 +294,8 @@ export class CharRenderer {
     this.hats.begin();
     if (!this.wears) this.wears = new WearRenderer(this.scene);
     this.wears.begin();
+    if (!this.fits) this.fits = new GarmentRenderer(this.scene);
+    this.fits.begin();
     this.pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     this.frustum.setFromProjectionMatrix(this.pm);
     this.cam = camera.position;
@@ -288,6 +319,8 @@ export class CharRenderer {
     const own = c.isPlayer && G.player.firstPerson, wear = c.wear && WEAR[c.wear], hat = wear ? wear.hat : c.hat;
     if (hat && !own) this.hats.push(hat, b);
     if (wear && !own) this.wears.push(c.wear, c.model, b);
+    const dressed = c.fits && !own && !(wear && wear.arms); b.hide.array[i] = dressed ? tuckFor(c.fits, b.name) : 0;
+    if (dressed) this.fits.push(c.fits, b, i, c.skin); // (a whole uniform goes on instead of them)
     const p = c.paint, p2 = c.paint2, sk = c.skin;
     if (p) { b.paint.array[i * 3] = p[0]; b.paint.array[i * 3 + 1] = p[1]; b.paint.array[i * 3 + 2] = p[2]; }
     if (p2) { b.paint2.array[i * 3] = p2[0]; b.paint2.array[i * 3 + 1] = p2[1]; b.paint2.array[i * 3 + 2] = p2[2]; }
@@ -297,13 +330,14 @@ export class CharRenderer {
     if (this.weapons) this.weapons.end();
     if (this.hats) this.hats.end();
     if (this.wears) this.wears.end();
+    if (this.fits) this.fits.end();
     for (const k in this.batches) {
       const b = this.batches[k];
       b.geo.instanceCount = b.count;
       b.mesh.visible = b.count > 0;
       if (b.count) {
         b.tex.needsUpdate = true;
-        b.paint.needsUpdate = true; b.paint2.needsUpdate = true; b.skin.needsUpdate = true;
+        b.paint.needsUpdate = true; b.paint2.needsUpdate = true; b.skin.needsUpdate = b.hide.needsUpdate = true;
       }
     }
   }
@@ -647,6 +681,16 @@ function activityPose(P, set, yaw = 0) {
       break;
     }
     case 'carry': set(1, -0.9, 0, 0.25); set(2, -0.9, 0, 0); set(3, -0.9, 0, -0.25); set(4, -0.9, 0, 0); set(0, -0.05, 0, 0); break;
+    case 'dressup': { // a shirt or a jacket goes on: up over the head, then pulled down straight
+      const k = clamp(t / 1.15, 0, 1), up = s(clamp(k / 0.62, 0, 1) * Math.PI), dn = clamp((k - 0.5) / 0.3, 0, 1) * (1 - clamp((k - 0.86) / 0.14, 0, 1)); set(0, 0.12 * up - 0.04 * dn, 0, 0); set(1, -2.75 * up - 0.45 * dn, 0.2 * up, 0.35 * up + 0.12); set(3, -2.75 * up - 0.45 * dn, -0.2 * up, -0.35 * up - 0.12); set(2, -1.5 * up - 0.75 * dn, 0, 0); set(4, -1.5 * up - 0.75 * dn, 0, 0);
+      break;
+    }
+    case 'dressdown': { // trousers: down, one leg, the other, up
+      const k = clamp(t / 1.15, 0, 1), q = s(k * Math.PI), L = clamp(1 - Math.abs(k - 0.3) / 0.22, 0, 1), R = clamp(1 - Math.abs(k - 0.62) / 0.22, 0, 1); set(0, 0.85 * q, 0, 0); set(1, -1.0 * q, 0, 0.1); set(3, -1.0 * q, 0, -0.1); set(2, -0.35 - 0.4 * (1 - q), 0, 0); set(4, -0.35 - 0.4 * (1 - q), 0, 0); set(5, -0.25 * q - 1.1 * L, 0, 0.06); set(6, 0.4 * q + 1.3 * L, 0, 0); set(7, -0.25 * q - 1.1 * R, 0, -0.06); set(8, 0.4 * q + 1.3 * R, 0, 0); P.rootY = -0.05 * q;
+      break;
+    }
+    case 'admire': { const q = s(clamp(t / 0.9, 0, 1) * Math.PI); set(0, 0.03, 0.5 * s(t * 3.2) * q, 0); set(1, 0.12, 0, 0.42 * q + 0.08); set(2, -0.4 - 0.9 * q, 0, 0); set(3, 0.12, 0, -0.42 * q - 0.08); set(4, -0.4 - 0.9 * q, 0, 0); break; }
+    case 'pose': { const q = (P.style || 0) % 3; if (q === 0) { set(1, 0.12, 0, 0.42); set(2, -1.3, 0, 0); set(3, 0.05, 0, -0.12); set(4, -0.12, 0, 0); set(5, -0.12, 0, 0.06); set(7, 0.1, 0, -0.08); } else if (q === 1) { set(1, 0.1, 0, 0.16); set(2, -0.2, 0, 0); set(3, -0.1, 0, -0.16); set(4, -0.35, 0, 0); set(7, 0.12, 0, -0.1); set(0, 0, 0.12, 0); } else { set(1, 0.12, 0, 0.42); set(2, -1.35, 0, 0); set(3, 0.12, 0, -0.42); set(4, -1.35, 0, 0); set(5, 0, 0, 0.1); set(7, 0, 0, -0.1); } break; } // a mannequin
     case 'think': set(3, -1.0, 0, -0.3); set(4, -2.2, 0, 0); set(1, -0.5, 0.5, 0.25); set(2, -1.6, 0, 0); set(0, 0.06, s(t * 0.7) * 0.15, 0); break;
     case 'guard': set(1, -0.2, 0.4, 0.15); set(2, -1.3, 0, 0); set(3, -0.2, -0.4, -0.15); set(4, -1.3, 0, 0); set(5, 0, 0, 0.15); set(7, 0, 0, -0.15); break;
     case 'bench': {

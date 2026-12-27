@@ -390,7 +390,14 @@ const POI_SIZE = {
 export const STORE_KINDS = {
   donut: 'Donut Daze', cell: 'CellFix', bodega: 'Bodega La Esquina', cigar: 'Calle Ocho Records', pawn: 'Pawn Kings', tees: 'Beach Bum Tees',
   surf: 'Wave Riders Surf', vape: 'Cloud 9 Comics', pizza: 'Slice Slice Baby', cafe2: 'Cafecito Express', sunny: 'Sunny Mart', liquor: 'Soda Barn', pharm: 'MediQuick Pharmacy', ammo: 'AmmoStation',
+  suits: 'Moreno & Sons', denim: 'Bluebird Denim', sport: 'Full Court', boutique: 'Casa Coral', thrift: 'Second Wind',
 };
+// the clothing stores (clothes.js). The newer ones are placed after everything else, so nothing older moves for them
+export const CLOTHES_SUBS = ['tees', 'surf', 'suits', 'denim', 'sport', 'boutique', 'thrift'];
+const CLOTHES_STORES = [
+  ['suits', -100, 330], ['suits', -150, -200], ['denim', -420, -560], ['denim', -720, 300], ['sport', -520, -200], ['sport', -950, 200], ['sport', 840, -200],
+  ['boutique', 860, 480], ['boutique', -60, 620], ['thrift', -480, -820], ['thrift', -1100, 350], ['tees', -200, 640],
+];
 const MORE_STORES = [
   ['donut', -560, -420], ['cell', -250, -380], ['bodega', -620, 420], ['cigar', -880, 330], ['pawn', -1060, -240], ['tees', 880, -350],
   ['surf', 900, 600], ['vape', -330, -820], ['pizza', -980, 420], ['cafe2', -420, 180], ['sunny', -1150, 100], ['sunny', -80, 680],
@@ -596,6 +603,7 @@ export function buildMap() {
   QB_BANKS.forEach(([x, z], i) => placePoi({ id: 'qb' + i, type: 'bank', name: 'QuickBuck', small: true, ic: 'Q', x, z, soft: true, avoid: true }));
   placePoi({ id: 'govtower', type: 'govtower', name: 'Government Tower', ic: '🏛', x: -210, z: 55, soft: true, avoid: true });
   JEWELERS.forEach(([name, x, z], i) => placePoi({ id: 'jw' + i, type: 'shop', sub: 'jewel', name, x, z, soft: true, avoid: true }));
+  CLOTHES_STORES.forEach(([sub, x, z], i) => placePoi({ id: 'cs' + i, type: 'shop', sub, name: STORE_KINDS[sub], x, z, soft: true, avoid: true }));
   // the alley behind every jeweler (and a walkway down its right side) stays clear so the back door is reachable
   for (const p of pois) if (p.sub === 'jewel') {
     const box = (lx0, lz0, lx1, lz1) => { const [ax, az] = poiToWorld(p, lx0, lz0), [bx, bz] = poiToWorld(p, lx1, lz1); return { soft: true, x0: Math.min(ax, bx), x1: Math.max(ax, bx), z0: Math.min(az, bz), z1: Math.max(az, bz) }; };

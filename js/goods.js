@@ -1,5 +1,6 @@
 // What the shops sell, as things you can look at: small models built when a shop first shows them, photographed once by
 // the game's own renderer and kept as pictures (shopui.js, the Zamazama app).
+import { garmentStill, personStill } from './garments.js';
 import * as THREE from './three.js';
 import { G } from './game.js';
 import { GeoBuilder, F } from './models.js';
@@ -146,10 +147,12 @@ function draw(key) {
   else if (k === 'hat') { parts = geoParts(hatGeo(a)); yaw = -0.55; pitch = 0.2; }
   else if (k === 'veh') { const V = VEH[a]; parts = []; for (const [g, m] of vehicleAll(a)) { if (!g || !g.attributes.position || !g.attributes.position.count) continue; for (const q of geoParts(g, +c, true)) { q.applyMatrix4(m); parts.push(q); } } w = 520; h = 300; yaw = V.kind === 'bike' ? -1.15 : V.kind === 'boat' ? -1.2 : V.kind === 'plane' ? -0.75 : V.kind === 'heli' ? -1.0 : -0.85; pitch = V.kind === 'plane' || V.kind === 'heli' ? 0.26 : 0.17; fill = 1.12; }
   else if (k === 'shirt' || k === 'pants') { const b = new GeoBuilder(); cloth(k, +a)(b); parts = geoParts(b.build()); yaw = -0.3; pitch = 0.12; }
+  else if (k === 'wear' || k === 'fit') { const g = garmentStill(`${a}:${c}`, G.save.data.look, k === 'fit'); if (!g) return ''; parts = geoParts(g); g.dispose(); yaw = 0.42; pitch = 0.06; if (k === 'fit') { w = 460; h = 460; fill = 0.96; } }
+  else if (k === 'who') { const g = personStill(a, G.save.data.look); if (!g) return ''; parts = geoParts(g); g.dispose(); yaw = 0.42; pitch = 0.05; h = 420; fill = 0.96; }
   else { const q = G3[k]; if (!q || !q[0]) return ''; const b = new GeoBuilder(); q[0](b, isNaN(+a) ? a : +a, c); parts = geoParts(b.build()); yaw = q[1]; pitch = q[2]; fill = q[3] || fill; }
   return shoot(parts, w, h, yaw, pitch, fill);
 }
-export function hasPic(key) { const k = key.split(':')[0]; return ['gun', 'hat', 'veh', 'shirt', 'pants'].includes(k) || !!(G3[k] && G3[k][0]); }
+export function hasPic(key) { const k = key.split(':')[0]; return ['gun', 'hat', 'veh', 'shirt', 'pants', 'wear', 'fit', 'who'].includes(k) || !!(G3[k] && G3[k][0]); }
 // the picture now if it's been taken, else '' and cb(url) a moment later (one or two a frame, so opening a shop never stalls)
 export function pic(key, cb) {
   if (done.has(key)) return done.get(key);

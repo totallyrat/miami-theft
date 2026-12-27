@@ -1,6 +1,7 @@
 // The places you can walk into (shops, banks, the casino) and the special buildings (police, hospital, garages, the club...),
 // dressed so they belong to the street they're on: real shop windows, stone and brick, floors above in the neighbours' style.
 // Everything is drawn in the building's own frame: x along the front, +z out to the street, y up.
+import { clothesRoom, RACKS } from './clothesroom.js';
 import * as THREE from './three.js';
 import { F } from './models.js';
 import { poiToWorld } from './map.js';
@@ -15,7 +16,7 @@ const fq = (b, xa, ya, xb, yb, z, col, flag = 255) => b.quad([xa, ya, z], [xb, y
 const up = (b, x0, z0, x1, z1, y, col, flag = 255) => b.quad([x0, y, z1], [x1, y, z1], [x1, y, z0], [x0, y, z0], col, flag);
 const down = (b, x0, z0, x1, z1, y, col, flag = 255) => b.quad([x0, y, z0], [x1, y, z0], [x1, y, z1], [x0, y, z1], col, flag);
 export const colL = (city, p, x0, z0, x1, z1, y1, y0, kind = 'wall') => { const [ax, az] = poiToWorld(p, x0, z0), [bx, bz] = poiToWorld(p, x1, z1); return city.collider(Math.min(ax, bx), Math.min(az, bz), Math.max(ax, bx), Math.max(az, bz), y1, kind, y0); };
-const h01 = (s) => { let h = 2166136261; for (const c of String(s)) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return ((h >>> 0) % 9973) / 9973; };
+export const h01 = (s) => { let h = 2166136261; for (const c of String(s)) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return ((h >>> 0) % 9973) / 9973; };
 
 // what the street around looks like: the nearest ordinary building decides wall colour, windows and height
 function neighbour(city, p) {
@@ -73,8 +74,8 @@ export function glassFront(city, p, W, D, H, o) {
       [a, c] = X(dw, dw + 0.4); b.boxMM(a, Y0, f - 0.4, c, yG, f + 0.04, wall, wf);                                  // door pier
       [a, c] = X(dw + 0.4, W / 2 - 0.7);
       b.boxMM(a, Y0, f - 0.35, c, 0.7, f - 0.02, o.base || shade(wall, 0.55), o.baseFlag || F.STONE);              // stall riser
-      if (gl) fq(gl, a, 0.7, c, yG, f - 0.16, 0xbfe6ff); else fq(b, a, 0.7, c, yG, f - 0.14, 0x2c3e4e, F.GLASS);
-      if (!gl) b.quad([c, 0.7, f - 0.2], [a, 0.7, f - 0.2], [a, yG, f - 0.2], [c, yG, f - 0.2], 0x9fb8c8, F.GLASS); // seen from inside
+      if (gl) fq(gl, a, 0.7, c, yG, f - 0.16, 0xbfe6ff); else if (!o.open) fq(b, a, 0.7, c, yG, f - 0.14, 0x2c3e4e, F.GLASS); // (o.open: you see the window display instead of a reflection)
+      if (!gl && !o.open) b.quad([c, 0.7, f - 0.2], [a, 0.7, f - 0.2], [a, yG, f - 0.2], [c, yG, f - 0.2], 0x9fb8c8, F.GLASS); // seen from inside
       const n = Math.max(1, Math.round((c - a) / 1.7));
       for (let i = 0; i <= n; i++) { const x = a + (c - a) * i / n; d.boxMM(x - 0.035, 0.7, f - 0.22, x + 0.035, yG, f - 0.08, frameC, F.METAL); }
       d.boxMM(a, 2.75, f - 0.21, c, 2.82, f - 0.09, frameC, F.METAL); d.boxMM(a, 0.7, f - 0.22, c, 0.78, f - 0.04, frameC, F.METAL); d.boxMM(a, yG - 0.08, f - 0.22, c, yG, f - 0.08, frameC, F.METAL);
@@ -99,12 +100,12 @@ function awning(d, x0, x1, y, z, deep, drop, col, stripes = true) {
 }
 
 // lettering per kind of shop: 0 condensed, 1 heavy, 2 serif, 3 round
-const SFONT = { jewel: 2, cigar: 2, donut: 3, pharm: 3, cafe2: 2, ammo: 1, cell: 3, vape: 1, gas: 1 };
+const SFONT = { jewel: 2, cigar: 2, donut: 3, pharm: 3, cafe2: 2, ammo: 1, cell: 3, vape: 1, gas: 1, suits: 2, boutique: 2, denim: 1, sport: 1, thrift: 3 };
 // ---------------------------------------------------------------- corner shops
 export function dressShop(city, p, W, D, H, SUB, o = {}) {
   const N = neighbour(city, p), r = h01(p.id), bright = (SUB.sign >> 16 & 255) + (SUB.sign >> 8 & 255) + (SUB.sign & 255);
   const wall = N.win === 4 ? N.col : shade(N.col, 1.0), f = D / 2, b = city.B(p.cx, p.cz), d = city.D(p.cx, p.cz);
-  glassFront(city, p, W, D, H, { doorW: 3, wall, wallFlag: N.win === 4 ? F.BRICK : F.STUCCO, base: shade(SUB.sign, 0.6), frame: r > 0.5 ? 0x1e2126 : 0xe6e2da });
+  glassFront(city, p, W, D, H, { doorW: 3, open: !!RACKS[p.sub], wall, wallFlag: N.win === 4 ? F.BRICK : F.STUCCO, base: shade(SUB.sign, 0.6), frame: r > 0.5 ? 0x1e2126 : 0xe6e2da });
   local(b, p, () => { // the walls you see from outside, over the plain room shell
     b.boxMM(-W / 2 - 0.05, Y0, -f - 0.05, -W / 2 + 0.02, H + 0.5, f, wall, N.win === 4 ? F.BRICK : F.STUCCO); b.boxMM(W / 2 - 0.02, Y0, -f - 0.05, W / 2 + 0.05, H + 0.5, f, wall, N.win === 4 ? F.BRICK : F.STUCCO);
     b.boxMM(-W / 2 + 0.7, 3.5, f, W / 2 - 0.7, 4.75, f + 0.14, shade(SUB.sign, 0.28), 255);                          // fascia
@@ -496,8 +497,9 @@ const GOODS = {
 // counter, shelves, a middle island and a cooler along the back wall. The solid parts are the same in every shop
 // (robbing them depends on it); what they look like and what is on them comes from the kind of shop
 export function shopRoom(city, p, W, D, H, SUB) {
+  if (RACKS[p.sub]) { clothesRoom(city, p, W, D, H, SUB); return; }
   const b = city.B(p.cx, p.cz), d = city.D(p.cx, p.cz), sub = p.sub, r = h01(p.id), k = -D / 2, f = D / 2, low = city.q.peds < 12;
-  const food = ['donut', 'pizza', 'cafe2'].includes(sub), clothes = sub === 'tees' || sub === 'surf', dark = ['vape', 'pawn', 'cigar', 'liquor', 'ammo'].includes(sub);
+  const food = ['donut', 'pizza', 'cafe2'].includes(sub), dark = ['vape', 'pawn', 'cigar', 'liquor', 'ammo'].includes(sub);
   const wood = dark ? 0x4a2f20 : [0xb08256, 0xc79a6a, 0x8a5a33][Math.floor(r * 3)], goods = GOODS[sub] || GOODS.sunny, acc = SUB.sign;
   let n = Math.floor(r * 90); const rnd = () => { n = (n * 1103515245 + 12345) & 0x7fffffff; return (n >> 8 & 1023) / 1023; };
   colL(city, p, -6, -2.7, 0.5, -1.9, 1.2, 0.15); for (const s of [-1, 1]) colL(city, p, s > 0 ? 6.7 : -7.5, -1.2, s > 0 ? 7.5 : -6.7, f - 1.5, 2.05, 0.15);
@@ -525,10 +527,6 @@ export function shopRoom(city, p, W, D, H, SUB) {
         let [a, c] = X(bx, fx + s * 0.05); d.boxMM(a, Y0, z0, c, 0.6, z1, shade(acc, 0.7), F.CLOTH); [a, c] = X(bx, bx - s * 0.18); d.boxMM(a, 0.6, z0, c, 1.25, z1, shade(acc, 0.85), F.CLOTH);
         for (let z = z0 + 0.8; z < z1; z += 1.8) { const x = fx - s * 0.45; d.cyl(x, Y0, z, 0.04, 0.72, 6, 0x222222, F.METAL); d.cyl(x, 0.87, z, 0.36, 0.05, 14, wood, F.WOOD); d.cyl(x - s * 0.7, Y0, z, 0.03, 0.42, 5, 0x222222, F.METAL); d.cyl(x - s * 0.7, 0.57, z, 0.2, 0.06, 10, acc, F.CLOTH); }
         for (let i = 0; i < 3; i++) { const z = z0 + 1 + i * 1.7; [a, c] = X(bx, bx - s * 0.05); d.boxMM(a, 1.8, z - 0.5, c, 2.9, z + 0.5, 0x1c1a1a, F.WOOD); [a, c] = X(bx - s * 0.05, bx - s * 0.06); d.boxMM(a, 1.88, z - 0.42, c, 2.82, z + 0.42, [acc, 0xffd8a0, 0x9ad6d0][i], 255); }
-      } else if (clothes) { // hanging rails under a shelf of folded shirts
-        let [a, c] = X(bx, fx); d.boxMM(a, 1.95, z0, c, 2.03, z1, wood, F.WOOD); d.boxMM((bx + fx) / 2 - 0.02, 1.7, z0 + 0.1, (bx + fx) / 2 + 0.02, 1.74, z1 - 0.1, 0xb8bcc2, F.METAL); d.boxMM(a, Y0, z0, c, 0.4, z1, wood, F.WOOD);
-        const pal = [0x2ec4b6, 0xff6b35, 0xffffff, 0xe63946, 0xffd23f, 0x1c1c22, 0xff8fc0]; for (let z = z0 + 0.25, i = 0; z < z1 - 0.2; z += low ? 0.3 : 0.14, i++) { const col = pal[Math.floor(i / 4 + r * 5) % 7], m = (bx + fx) / 2; d.taper(m, 0.85, z, 0.42, 0.05, 0.75, 0.5, 0.05, col, F.CLOTH); d.taper(m, 1.6, z, 0.5, 0.05, 0.1, 0.12, 0.03, col, F.CLOTH); }
-        for (let z = z0 + 0.4; z < z1; z += 0.6) for (let q = 0; q < 3; q++) d.boxMM(Math.min(bx, fx) + 0.12, 2.03 + q * 0.07, z - 0.2, Math.max(bx, fx) - 0.12, 2.09 + q * 0.07, z + 0.2, pal[Math.floor(rnd() * 7)], F.CLOTH);
       } else { // stocked shelving
         let [a, c] = X(bx, bx - s * 0.06); d.boxMM(a, Y0, z0, c, 2.25, z1, dark ? 0x2a2420 : 0xe2e0da); [a, c] = X(bx, fx);
         for (let q = 0; q < 4; q++) { const y = 0.3 + q * 0.5; d.boxMM(a, y, z0, c, y + 0.04, z1, dark ? wood : 0xf4f4f2, dark ? F.WOOD : 255); const [e, g] = X(fx, fx - s * 0.02); d.boxMM(e, y - 0.02, z0, g, y + 0.06, z1, q === 3 ? acc : 0xd8d8d4); if (q < 4) for (let z = z0 + 0.16; z < z1 - 0.1; z += low ? 0.55 : 0.21) { item(fx + s * 0.16, y + 0.04, z, 'z'); if (!low && q > 0 && city.extra) item(fx + s * 0.42, y + 0.04, z + 0.05, 'z'); } }
@@ -557,7 +555,6 @@ export function shopRoom(city, p, W, D, H, SUB) {
     } else {
       for (let q = 0; q < 4; q++) { d.boxMM(-6, 1.0 + q * 0.55, k + 0.44, 1.6, 1.04 + q * 0.55, k + 0.78, wood, F.WOOD); if (sub !== 'ammo') for (let x = -5.8; x < 1.5; x += low ? 0.6 : 0.24) item(x, 1.04 + q * 0.55, k + 0.62, 'x'); }
       if (sub === 'ammo') for (let i = 0; i < 5; i++) for (let q = 0; q < 2; q++) { const x = -5.6 + i * 1.4, y = 1.75 + q * 0.6; d.boxMM(x, y, k + 0.8, x + 0.9, y + 0.06, k + 0.85, 0x22242a, F.METAL); d.boxMM(x + 0.75, y - 0.1, k + 0.8, x + 1.15, y + 0.04, k + 0.86, 0x5a3a22, F.WOOD); d.boxMM(x + 0.45, y - 0.18, k + 0.8, x + 0.53, y, k + 0.84, 0x22242a, F.METAL); }
-      if (sub === 'surf') for (let i = 0; i < 4; i++) { const x = -5.4 + i * 1.7; d.sphere(x, 2.6, k + 0.86, 0.26, 1.35, 0.05, 10, 8, [0x2ec4b6, 0xffd23f, 0xff6b35, 0xffffff][i]); d.boxMM(x - 0.015, 1.4, k + 0.9, x + 0.015, 3.8, k + 0.92, 0x1c1c22); }
       if (sub === 'pharm') { d.boxMM(-3.3, 3.3, k + 0.46, -2.7, 4.3, k + 0.55, 0x14b86a, F.EMIT); d.boxMM(-3.5, 3.5, k + 0.46, -2.5, 4.1, k + 0.55, 0x14b86a, F.EMIT); }
     }
     d.boxMM(0.62, 1.2, -2.6, 1.4, 1.24, -2.0, wood, F.WOOD); d.boxMM(-1.4, 0.18, f - 1.7, 1.4, 0.2, f - 0.5, 0x2a2a2e, F.CARPET);

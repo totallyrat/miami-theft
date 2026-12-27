@@ -3,7 +3,7 @@
 import { isleOutline } from './bay.js';
 import { precinctMask } from './precincts.js';
 import { G, clamp, dist, bus, escapeHtml } from './game.js';
-import { WORLD, AIRPORT } from './map.js';
+import { WORLD, AIRPORT, CLOTHES_SUBS } from './map.js';
 import { railPath, stationName } from './metro.js';
 import { Hub } from './hub.js';
 import { ico } from './icons.js';
@@ -27,7 +27,7 @@ const CAT = Object.fromEntries(CATS.map((c) => [c.id, c]));
 const SUBS = {
   sunny: ['stores', 'Sunny Mart', '🏪'], bodega: ['stores', 'Bodegas', '🥫'], liquor: ['stores', 'Soda shops', '🥤'], gas: ['stores', 'Gas-N-Go', '⛽'],
   pharm: ['stores', 'Pharmacies', '💊'], ammo: ['stores', 'AmmoStation', '🔫', '#b5541c'], cell: ['stores', 'CellFix', '📱'], pawn: ['stores', 'Pawn Kings', '💍'],
-  tees: ['stores', 'Beach Bum Tees', '👕'], surf: ['stores', 'Surf shops', '🏄'], vape: ['stores', 'Comic shops', '📚'], cigar: ['stores', 'Record shops', '🎵'],
+  clothing: ['stores', 'Clothing', '👕', '#d6457e'], vape: ['stores', 'Comic shops', '📚'], cigar: ['stores', 'Record shops', '🎵'],
   cafes: ['food', 'Cafés', '☕'], donut: ['food', 'Donut Daze', '🍩'], pizza: ['food', 'Pizza', '🍕'], taco: ['food', 'Tacos El Santo', '🌮'],
   patio: ['food', 'El Patio', '🌶'], club: ['food', 'Club Neon', '🎧', '#9b2fff'], hotel: ['food', 'Hotel Flamingo', '🏨'], casino: ['food', 'Flamingo Casino', '🦩', '#ff2fa0'],
   banks: ['money', 'Banks', '🏦'], reserve: ['money', 'Federal Reserve', '🏛', '#8a7322'], qb: ['money', 'QuickBuck', 'Q', '#10b65a'], jewel: ['money', 'Jewelers', '💎', '#1f9e9e'],
@@ -166,7 +166,7 @@ export class Minimap {
     };
     for (const p of m.pois) {
       let sub = p.type;
-      if (p.type === 'shop') sub = p.sub === 'cafe2' ? 'cafes' : p.sub;
+      if (p.type === 'shop') sub = p.sub === 'cafe2' ? 'cafes' : CLOTHES_SUBS.includes(p.sub) ? 'clothing' : p.sub;
       else if (p.type === 'landmark') sub = p.sub === 'cafe' ? 'cafes' : p.sub;
       else if (p.type === 'bank') sub = p.giant ? 'reserve' : p.small ? 'qb' : 'banks';
       if (!SUBS[sub]) sub = 'other';

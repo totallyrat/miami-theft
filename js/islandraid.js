@@ -697,7 +697,7 @@ export class IslandRaid {
   }
   disguise(on) {
     const r = this.run, look = G.save.data.look;
-    const dl = Object.assign({}, look, OVERALLS);
+    const dl = Object.assign({}, look, OVERALLS, { hat: null, top: 'tee:12', bottom: 'cargo:0', shoes: 'boots:0' });
     G.player.applyLook(on ? dl : look);
     if (G.net && G.net.connected) G.net.send({ t: 'look', look: on ? dl : look });
     if (r) r.disguised = on && !r.alarm;

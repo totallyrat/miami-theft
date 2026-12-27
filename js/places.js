@@ -11,9 +11,9 @@ import { Jewelers } from './jewelers.js';
 import { canBuy, openStore } from './storebuy.js';
 
 const SHOP_LOOT = { sunny: [300, 700], liquor: [400, 900], gas: [350, 800], pharm: [500, 1100], ammo: [700, 1400], jewel: [2500, 5000],
-  donut: [250, 600], cell: [600, 1300], bodega: [300, 700], cigar: [500, 1000], pawn: [1200, 2600], tees: [300, 650], surf: [400, 900], vape: [350, 800], pizza: [250, 550], cafe2: [200, 500] };
+  donut: [250, 600], cell: [600, 1300], bodega: [300, 700], cigar: [500, 1000], pawn: [1200, 2600], tees: [300, 650], surf: [400, 900], vape: [350, 800], pizza: [250, 550], cafe2: [200, 500], suits: [900, 1900], denim: [400, 900], sport: [500, 1100], boutique: [700, 1500], thrift: [200, 450] };
 const SHOP_SHIRT = { sunny: [1, 0.75, 0.1], liquor: [0.7, 0.15, 0.2], gas: [0.1, 0.65, 0.3], pharm: [0.95, 0.95, 0.95], ammo: [0.35, 0.4, 0.25], jewel: [0.1, 0.1, 0.12], bank: [0.2, 0.3, 0.6],
-  donut: [1, 0.55, 0.75], cell: [0.15, 0.4, 1], bodega: [0.85, 0.15, 0.15], cigar: [0.4, 0.25, 0.15], pawn: [0.12, 0.12, 0.12], tees: [0.2, 0.8, 0.8], surf: [0, 0.65, 0.65], vape: [0.5, 0.3, 0.9], pizza: [0.85, 0.2, 0.2], cafe2: [0.45, 0.3, 0.2], qbank: [0.06, 0.7, 0.35] };
+  donut: [1, 0.55, 0.75], cell: [0.15, 0.4, 1], bodega: [0.85, 0.15, 0.15], cigar: [0.4, 0.25, 0.15], pawn: [0.12, 0.12, 0.12], tees: [0.2, 0.8, 0.8], surf: [0, 0.65, 0.65], vape: [0.5, 0.3, 0.9], pizza: [0.85, 0.2, 0.2], cafe2: [0.45, 0.3, 0.2], qbank: [0.06, 0.7, 0.35], suits: [0.12, 0.12, 0.16], denim: [0.25, 0.36, 0.55], sport: [1, 0.25, 0.5], boutique: [0.95, 0.63, 0.48], thrift: [0.45, 0.5, 0.25] };
 const COOLDOWN = 240;
 
 const frame = (p) => ({ cx: p.shopCx !== undefined ? p.shopCx : p.cx, cz: p.shopCz !== undefined ? p.shopCz : p.cz, yaw: p.yaw });

@@ -587,7 +587,7 @@ export class Equalix {
   jumpScene(car) {
     const r = this.run, jet = r.jet, P = G.player, pc = P.char, self = this;
     r.stage = 'jump';
-    const look = { paint: pc.paint, paint2: pc.paint2, skin: pc.skin };
+    const look = { paint: pc.paint, paint2: pc.paint2, skin: pc.skin, fits: pc.fits, hat: pc.hat };
     G.cutscene.play('eqxjump', function* () {
       const sp = Math.max(30, r.speed), f = () => [Math.sin(jet.yaw), Math.cos(jet.yaw)], l = () => [Math.cos(jet.yaw), -Math.sin(jet.yaw)];
       car.static = true; car.speed = sp;

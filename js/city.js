@@ -656,8 +656,10 @@ export class City {
       pawn: { wall: 0x2b2b2b, sign: 0xffd700, floor: 0x4a4a4a }, tees: { wall: 0x7fdbda, sign: 0xff6b35, floor: 0xf2e8cf },
       surf: { wall: 0xf2e8cf, sign: 0x00a6a6, floor: 0xd9c7a3 }, vape: { wall: 0x1c1626, sign: 0xb05cff, floor: 0x2a2236 },
       pizza: { wall: 0xfff1e0, sign: 0x2a9d48, floor: 0xd9c0a3 }, cafe2: { wall: 0x8a5a3a, sign: 0xf2e8cf, floor: 0x6b4a33 },
+      suits: { wall: 0x23262f, sign: 0xb8965a, floor: 0x4a3526 }, denim: { wall: 0x3a4d70, sign: 0xf0e6d2, floor: 0x9a7b5a }, sport: { wall: 0xf4f2ee, sign: 0xff3f7e, floor: 0xc79a62 },
+      boutique: { wall: 0xf6e3d6, sign: 0xe8785a, floor: 0xe9dfd2 }, thrift: { wall: 0xc9c08a, sign: 0x3f6b3a, floor: 0x8a6a45 },
     }[p.sub];
-    if (p.sub === 'cafe2' || p.sub === 'surf') p.signText = 0x2a1a10;
+    if (['cafe2', 'surf', 'denim'].includes(p.sub)) p.signText = 0x2a1a10;
     const W = 16, D = 12, H = 5;
     if (p.sub === 'gas') {
       // forecourt with pumps in front, the shop sits at the back of the reserved lot
@@ -674,7 +676,7 @@ export class City {
       p.cx = save.cx; p.cz = save.cz;
       return;
     }
-    const wood = ['liquor', 'cigar', 'surf', 'cafe2', 'tees', 'bodega'].includes(p.sub);
+    const wood = ['liquor', 'cigar', 'surf', 'cafe2', 'tees', 'bodega', 'suits', 'denim', 'sport', 'thrift'].includes(p.sub);
     this.room(p, W, D, H, SUB.wall, 3, SUB.floor, { glass: true, back: p.sub === 'jewel' ? JEWEL.back : null, floor: wood ? F.WOOD : F.STONE });
     if (p.sub === 'jewel') this.jewelInterior(p, W, D, H, SUB); else shopRoom(this, p, W, D, H, SUB);
     dressShop(this, p, W, D, H, SUB);

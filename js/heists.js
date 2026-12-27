@@ -9,6 +9,7 @@
 //  * Store Spree: hit four stores in a row with your crew, then get back to the warehouse.
 // Crews: solo (quickest to set up), a bot crew (several line-ups; you pick everyone up first) or your
 // online friends (everyone in the session can join, nobody gets a fixed role).
+import { fitsOf } from './garments.js';
 import * as THREE from './three.js';
 import { G, bus, dist, clamp, rand, pick, angDiff, fmtMoney, escapeHtml, noKeys } from './game.js';
 import { Character } from './characters.js';
@@ -316,7 +317,7 @@ export class Heists {
   }
   disguise(on) {
     const P = G.player, look = G.save.data.look, gov = this.job && this.job.kind === 'gov';
-    const dl = Object.assign({}, look, { shirt: gov ? SUIT_SHIRT : STAFF_SHIRT, pants: gov ? SUIT_PANTS : STAFF_PANTS });
+    const dl = Object.assign({}, look, { shirt: gov ? SUIT_SHIRT : STAFF_SHIRT, pants: gov ? SUIT_PANTS : STAFF_PANTS, hat: null, top: gov ? 'suit:1' : 'shirt:5', bottom: gov ? 'slacks:1' : 'slacks:2', shoes: 'loafers:0' });
     P.applyLook(on ? dl : look);
     if (G.net && G.net.connected) G.net.send({ t: 'look', look: on ? dl : look });
     if (this.job) this.job.disguised = on;
@@ -364,7 +365,7 @@ export class Heists {
       if (v && dist(v.x, v.z, c.x, c.z) < 11 && Math.abs(v.speed) < 3) {
         b.picked = true;
         G.crew.add('h_' + b.m.id, b.m.model, { char: c, gun: b.m.gun });
-        if (J.disguised) { c.paint = J.kind === 'gov' ? SUIT_SHIRT : STAFF_SHIRT; c.paint2 = J.kind === 'gov' ? SUIT_PANTS : STAFF_PANTS; }
+        if (J.disguised) { c.fits = fitsOf(J.kind === 'gov' ? { top: 'suit:1', bottom: 'slacks:1' } : { top: 'shirt:5', bottom: 'slacks:2' }); c.paint = J.kind === 'gov' ? SUIT_SHIRT : STAFF_SHIRT; c.paint2 = J.kind === 'gov' ? SUIT_PANTS : STAFF_PANTS; }
         c.pose.activity = null;
         G.ui.toast(`🧑‍🤝‍🧑 ${b.m.name} is in`);
         bus.emit('sound', 'door', c.x, c.z);

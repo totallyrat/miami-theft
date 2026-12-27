@@ -14,19 +14,22 @@ export function openShop(o) {
   const S = { tab: o.tab || (o.tabs && o.tabs[0][0]) || '', sel: o.sel || null, col: {}, sure: null, top: 0 };
   // opening the same shop again (after buying) keeps your place
   if (last && last.id === o.id && performance.now() - last.t < 600) { S.tab = o.tab || last.S.tab; S.sel = o.sel || last.S.sel; S.top = last.S.top; Object.assign(S.col, last.S.col); }
-  const picOf = (it) => (it.pic ? it.pic.replace('$', String(colOf(it))) : ''), colOf = (it) => (S.col[it.id] !== undefined ? S.col[it.id] : it.col !== undefined ? it.col : it.cols ? it.cols[0] : 0);
+  const picOf = (it) => (it.pic ? it.pic.replace('$', String(it.picCol ? it.picCol(colOf(it)) : colOf(it))) : ''), colOf = (it) => (S.col[it.id] !== undefined ? S.col[it.id] : it.col !== undefined ? it.col : it.cols ? it.cols[0] : 0);
+  // an item that is different in every colour (yours in black, not in red) says so in by(colour)
+  const res = (it) => (it && it.by ? Object.assign({}, it, it.by(colOf(it))) : it), hexOf = (it, c) => { const q = it.swatch ? it.swatch(c) : [c]; return q.length > 1 ? `linear-gradient(135deg, ${hex(q[0])} 62%, ${hex(q[1])} 62%)` : hex(q[0]); };
+  const big = (it) => (it.bigPic && hasPic(it.bigPic) ? `<img data-pic="${E(it.bigPic)}" alt="">` : img(it));
   const img = (it) => (it.pic && hasPic(it.pic) ? `<img data-pic="${E(picOf(it))}" alt="">` : it.art || '');
   const list = () => o.items(S.tab).filter(Boolean);
   let L = list();
   const cur = () => L.find((i) => i.id === S.sel) || L.find((i) => !i.own && !i.lock) || L[0];
   const priceTag = (it) => (it.own ? `<em class="own">${E(it.own === true ? 'Yours' : it.own)}</em>` : it.price === undefined ? '' : it.price === 0 ? '<em>Free</em>' : `<em${it.lock || G.save.data.money < it.price ? ' class="no"' : ''}>${fmtMoney(it.price)}</em>`);
-  const tile = (it, on) => `${it.head ? `<h4>${E(it.head)}</h4>` : ''}<button class="sh-it${on ? ' on' : ''}${it.own ? ' got' : ''}${it.lock ? ' lock' : ''}" data-i="${E(it.id)}" aria-pressed="${on}"><span class="sh-pic">${img(it)}${it.tag ? `<i>${E(it.tag)}</i>` : ''}</span><b>${E(it.name)}</b>${priceTag(it)}</button>`;
+  const tile = (it0, on, it = res(it0)) => `${it.head ? `<h4>${E(it.head)}</h4>` : ''}<button class="sh-it${on ? ' on' : ''}${it.own ? ' got' : ''}${it.lock ? ' lock' : ''}" data-i="${E(it.id)}" aria-pressed="${on}"><span class="sh-pic">${img(it)}${it.tag ? `<i>${E(it.tag)}</i>` : ''}</span><b>${E(it.name)}</b>${priceTag(it)}</button>`;
   const side = (it) => {
     if (!it) return `<div class="sh-none">${o.none || 'Nothing here right now.'}</div>`;
     const m = G.save.data.money, short = it.price !== undefined && !it.own && m < it.price, sure = S.sure === it.id, spec = (it.specs || []).filter(Boolean);
     const cta = it.lock ? it.lock : it.own && !it.cta ? (it.own === true ? 'Yours' : it.own) : short ? `${fmtMoney(it.price - m)} short` : sure ? 'Tap again to buy' : it.cta || (it.price ? `Buy for ${fmtMoney(it.price)}` : 'Take it');
-    return `<div class="sh-big">${img(it)}</div><div class="sh-tx"><h3>${E(it.name)}</h3>${it.desc ? `<p>${it.desc}</p>` : ''}
-      ${it.cols ? `<div class="sh-cols" role="group" aria-label="Colour">${it.cols.map((c) => `<button data-c="${c}" class="${c === colOf(it) ? 'on' : ''}" style="background:${hex(c)}" aria-label="Colour ${hex(c)}"></button>`).join('')}</div>` : ''}
+    return `<div class="sh-big${it.bigPic ? ' tall' : ''}">${big(it)}</div><div class="sh-tx"><h3>${E(it.name)}</h3>${it.desc ? `<p>${it.desc}</p>` : ''}
+      ${it.cols ? `<div class="sh-cols" role="group" aria-label="Colour">${it.cols.map((c) => `<button data-c="${c}" class="${c === colOf(it) ? 'on' : ''}" style="background:${hexOf(it, c)}" aria-label="Colour ${hexOf(it, c)}"></button>`).join('')}</div>` : ''}
       ${spec.length ? `<dl>${spec.map(([k, v, f]) => `<div><dt>${E(k)}</dt><dd>${E(String(v))}</dd>${f === undefined ? '' : `<i style="--v:${(clamp(f, 0.03, 1) * 100).toFixed(1)}%"></i>`}</div>`).join('')}</dl>` : ''}</div>
       <div class="sh-pay">${it.price !== undefined && !it.own ? `<div class="sh-sum"><span>${it.was ? `<s>${fmtMoney(it.was)}</s>` : ''}<b>${it.price ? fmtMoney(it.price) : 'Free'}</b></span><small>${it.lock ? '' : short ? `You have ${fmtMoney(m)}` : `Leaves you ${fmtMoney(m - it.price)}`}</small></div>` : ''}
       <button class="primary" data-buy="buy"${it.lock || short || (it.own && !it.cta) ? ' disabled' : ''}>${E(cta)}</button>${(it.more || []).filter(Boolean).map(([k, t, off]) => `<button class="sh-more" data-buy="${E(k)}"${off ? ' disabled' : ''}>${E(t)}</button>`).join('')}</div>`;
@@ -43,14 +46,14 @@ export function openShop(o) {
         if (nav) nav.innerHTML = o.tabs.map(([id, n, c]) => `<button data-t="${id}" class="${id === S.tab ? 'on' : ''}">${E(n)}${c ? `<i>${c}</i>` : ''}</button>`).join('');
         grid.classList.toggle('few', L.length < 5); grid.classList.toggle('mid', L.length > 4 && L.length < 7); grid.innerHTML = L.map((x) => tile(x, x === it)).join(''); grid.scrollTop = S.top;
       } else grid.querySelectorAll('.sh-it').forEach((b) => { const on = b.dataset.i === S.sel; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); if (on && it.cols) { const im = b.querySelector('img'); if (im) im.dataset.pic = picOf(it); } });
-      aside.innerHTML = side(it); fillPics(root);
+      aside.innerHTML = side(res(it)); fillPics(root);
     };
     grid.addEventListener('scroll', () => { S.top = grid.scrollTop; }, { passive: true });
     q('.sh').addEventListener('click', (e) => {
-      const b = e.target.closest('button'); if (!b || b.disabled) return; const it = cur();
+      const b = e.target.closest('button'); if (!b || b.disabled) return; const it = res(cur());
       if (b.dataset.t) { if (b.dataset.t === S.tab) return; S.tab = b.dataset.t; S.sel = null; S.sure = null; S.top = 0; L = list(); bus.emit('sound', 'ui'); draw(true); }
       else if (b.dataset.i) { S.sel = b.dataset.i; S.sure = null; bus.emit('sound', 'ui'); draw(); }
-      else if (b.dataset.c) { S.col[it.id] = +b.dataset.c; draw(); }
+      else if (b.dataset.c) { S.col[it.id] = +b.dataset.c; draw(!!it.by); }
       else if (b.dataset.buy && it) {
         const k = b.dataset.buy; if (k === 'buy' && it.sure && !it.own && S.sure !== it.id) { S.sure = it.id; draw(); return; }
         S.sure = null; const before = G.save.data.money, r = o.buy(it, { act: k, col: colOf(it) }); last = { id: o.id, t: performance.now(), S };

@@ -1,6 +1,7 @@
 // The heist lobby for online crews. You see the room the job gets planned in (planroom.js): the plan on the wall, a model
 // of the target on the table, and everybody who has joined, standing, leaning and sitting around it. People walk in
 // through the door as they join. The panel has the job, the crew and the invites; the host starts the heist from here.
+import { dress } from './garments.js';
 import * as THREE from './three.js';
 import { G, bus, rand, fmtMoney, escapeHtml } from './game.js';
 import { Character } from './characters.js';
@@ -66,7 +67,7 @@ export class HeistLobby {
       if (!p) {
         const L = m.look || {}, there = first && (i === 0 || i < want.length - 1);
         const c = new Character(L.model || 'male', OX + (there ? S[0] : DOOR[0]), OZ + (there ? S[1] : DOOR[1] + rand(-0.2, 0.2)), there ? S[2] : -Math.PI / 2);
-        c.paint = L.shirt || [0.9, 0.9, 0.9]; c.paint2 = L.pants || [0.2, 0.2, 0.25]; c.skin = L.skin || [0.93, 0.74, 0.58];
+        dress(c, L);
         Object.assign(c, { keep: true, noCash: true, invulnerable: true, lobby: true });
         const tag = document.createElement('span'); this.tags.appendChild(tag);
         p = { c, slot: i, waved: there ? 9 : 0, way: there ? [] : S[5].slice(), tag };

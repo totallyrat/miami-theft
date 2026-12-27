@@ -3,7 +3,7 @@
 import { G, bus, fmtMoney, pick, escapeHtml } from './game.js';
 import { WEAPONS } from './weapons.js';
 import { ZSHOPS } from './drones.js';
-import { openClothes } from './clothes.js';
+import { openClothes, isClothes } from './clothes.js';
 import { openShop } from './shopui.js';
 import { hasPic } from './goods.js';
 
@@ -34,7 +34,7 @@ export const STORE_MENU = {
   cafe2: () => [drink('cafecito', '☕', 'Cafecito', 3, 10, '☕ ¡Qué rico! +10 HP'), snack('pastel', '🥐', 'Pastelito', 5), snack('cubano', '🥪', 'Cubano', 25)],
 };
 
-export function canBuy(sub) { return !!STORE_MENU[sub] || sub === 'tees' || sub === 'surf'; }
+export function canBuy(sub) { return !!STORE_MENU[sub] || isClothes(sub); }
 
 // each kind of shop has the colours of its own sign, and something to say
 const SIGN = {
@@ -46,7 +46,7 @@ const SIGN = {
 const PIC = { sand: 'sandwich', box: 'dbox', medkit: 'medkit', fak: 'fak', cone: 'cone' };
 const GUN = { pistol: ['Easy to carry, quick to draw', 0.3, 0.45, 0.4], smg: ['Sprays. Best up close', 0.35, 0.95, 0.35], shotgun: ['Ends arguments at arm\'s length', 0.9, 0.2, 0.15], rifle: ['Accurate a long way out', 0.6, 0.75, 0.9], rpg: ['For when it has to be gone', 1, 0.06, 0.8] };
 export function openStore(s) {
-  if (s.sub === 'tees' || s.sub === 'surf') { openClothes(s); return; }
+  if (isClothes(s.sub)) { openClothes(s); return; }
   const items = STORE_MENU[s.sub](), inv = G.save.data.inv, [sign, line] = SIGN[s.sub] || [null, ''];
   const count = (it) => (it.id.startsWith('medkit') || it.id === 'fak' ? ['You carry', `${inv.medkits || 0}`] : it.id === 'armor' ? ['You carry', `${inv.armor || 0}`] : it.ammo && inv.weapons[it.ammo] ? ['You carry', `${inv.weapons[it.ammo].mag + inv.weapons[it.ammo].reserve} rounds`] : !it.now && it.give ? ['Snacks in your bag', `${inv.snacks || 0}`] : null);
   openShop({ id: 'store:' + (s.id || s.sub), name: s.name, line, sign, foot: 'You take it with you: no waiting for a drone, and 10% under Zamazama prices.', tabs: s.sub === 'ammo' ? [['guns', 'Guns'], ['ammo', 'Ammunition'], ['armor', 'Protection']] : null,

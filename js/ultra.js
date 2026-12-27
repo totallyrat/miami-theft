@@ -443,7 +443,7 @@ function patchStandard(mat, { windows = false, ground = false, char = false, key
 const CHAR_PARS = /* glsl */`
 attribute float aPart; attribute float aInst; attribute vec3 aPaint; attribute vec3 aPaint2; attribute vec3 aSkin;
 attribute vec2 aUv; varying vec2 vCUv;
-attribute float aPart2; attribute float aW; attribute vec3 aPos2;
+attribute float aPart2; attribute float aW; attribute vec3 aPos2; attribute vec4 aTuck; attribute float aHide;
 uniform sampler2D uBones; uniform vec2 uBoneSize;
 vec4 bfetch(float x, float y) { return texture2D(uBones, (vec2(x, y) + 0.5) / uBoneSize); }
 `;
@@ -453,7 +453,8 @@ const CHAR_COLOR = /* glsl */`
     float cf = floor(col.a * 8.0 + 0.5);
     if (cf < 0.5) vCol.rgb *= pow(aPaint, vec3(2.2));
     else if (cf < 2.5) { vCol.rgb *= pow(aPaint2, vec3(2.2)); vCol.a = 8.0; }
-    if (cf > 5.5 && cf < 6.5) { vCol.rgb *= pow(aSkin, vec3(2.2)); vCol.a = 8.0; }
+    if (cf > 5.5 && cf < 6.5) { vCol.rgb *= pow(abs(aSkin), vec3(2.2)); vCol.a = 8.0; }
+    if (aSkin.x < 0.0) { vCol.rgb = pow(-aSkin, vec3(2.2)); vCol.a = 8.0; }
     if (cf < 0.5) vCol.a = 8.0;
   }
 `;
@@ -466,7 +467,7 @@ const CHAR_BONE = /* glsl */`
   mat4 boneM2 = mat4(q0.x, q1.x, q2.x, 0.0, q0.y, q1.y, q2.y, 0.0, q0.z, q1.z, q2.z, 0.0, q0.w, q1.w, q2.w, 1.0);
 `;
 // skin stretched across joints (see jointBlend in characters.js)
-const CHAR_POS = 'vec3 transformed = mix((boneM * vec4(position, 1.0)).xyz, (boneM2 * vec4(aPos2, 1.0)).xyz, aW);';
+const CHAR_POS = 'vec3 tuck0 = vec3(0.0); if (aTuck.x > 0.5 && mod(floor(aHide / aTuck.x), 2.0) > 0.5) { if (aTuck.w < -5.0) tuck0 = vec3(aTuck.y, -aTuck.w - 10.0, aTuck.z) - position; else tuck0.xz = (aTuck.yz - position.xz) * (1.0 - aTuck.w); } vec3 transformed = mix((boneM * vec4(position + tuck0, 1.0)).xyz, (boneM2 * vec4(aPos2 + tuck0, 1.0)).xyz, aW);';
 
 // windows you look through: only the reflection is added, what's behind is tinted (more at a slant, more on dark glass)
 export function ultraGlass() {
