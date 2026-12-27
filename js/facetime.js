@@ -17,8 +17,8 @@ const LOOKS = {
 };
 
 // contacts with a real (textured) character model: their FaceTime shows the actual person
-const REAL = { marisol: 'cit02', tony: 'tony', rosa: 'cit09', mike: 'cit03', neon: 'cit10', reyes: 'cop', zz: 'cit12', santo: 'boss', chato: 'homie2', reba: 'reba', pixel: 'cit03', wheels: 'cit10', knuckles: 'crew', colonel: 'cit04', voss: 'cit01', jeffery: 'cit06', whright: 'cit07', ruiz: 'cit06', tores: 'cit08' };
-const BG = { marisol: 'office', tony: 'mansion', rosa: 'garage', mike: 'bikes', neon: 'club', reyes: 'office', zz: 'warehouse', santo: 'street', chato: 'street', reba: 'docks', pixel: 'docks', wheels: 'docks', knuckles: 'docks', colonel: 'office', voss: 'office', jeffery: 'office', whright: 'office', ruiz: 'docks', tores: 'office' };
+const REAL = { marisol: 'cit02', tony: 'tony', rosa: 'cit09', mike: 'cit03', neon: 'cit10', reyes: 'cop', zz: 'cit12', santo: 'boss', chato: 'homie2', reba: 'reba', pixel: 'cit03', wheels: 'cit10', knuckles: 'crew', colonel: 'cit04', voss: 'cit01', jeffery: 'cit06', whright: 'cit07', qubebe: 'cit05', ruiz: 'cit06', tores: 'cit08' };
+const BG = { marisol: 'office', tony: 'mansion', rosa: 'garage', mike: 'bikes', neon: 'club', reyes: 'office', zz: 'warehouse', santo: 'street', chato: 'street', reba: 'docks', pixel: 'docks', wheels: 'docks', knuckles: 'docks', colonel: 'office', voss: 'office', jeffery: 'office', qubebe: 'warehouse', whright: 'office', ruiz: 'docks', tores: 'office' };
 
 function texMat(model) {
   const m = new THREE.ShaderMaterial({
@@ -218,6 +218,7 @@ export class FaceTime {
   callFrom2(id, outgoing) {
     // calling a contact back: they tell you what they've got
     if (id === 'marisol' && G.offices) { G.offices.facetime(); return; }
+    if (id === 'qubebe' && G.qubebe) { this.call(id, G.qubebe.line(), null, null, { out: outgoing }); return; }
     if (id === 'ruiz' && G.moray && G.moray.owned()) { G.moray.facetime(); return; }
     if (id === 'lumen') { G.phone.message('lumen', 'LUMEN does not take calls. LUMEN makes them.', null); return; }
     const m = G.missions.contactMissions(id).find((x) => !x.done && !x.locked);

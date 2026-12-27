@@ -1,9 +1,10 @@
-// The heist board: pick a job, how you go in and who comes along. Opened from the planning wall in a warehouse, a base
-// or an office (heists.js: openBoard).
+// What every heist says about itself: the texts, the ways in, how it goes step by step, and what stops you from starting.
+// The big screens in the warehouses and the bases draw it (heistscreen.js); the office's planning screen opens it as a
+// window (openHeistBoard).
 import { G, escapeHtml as E } from './game.js';
 import { ico } from './icons.js';
 
-const LOOK = { // the colours each job wears on the board
+export const LOOK = { // the colours each job wears on the board
   casino: ['#b81e6e', '#4a1a6a'], spree: ['#1f8f6a', '#1c3f5a'], gov: ['#2a66b8', '#2a2470'], mil: ['#7a8a2e', '#2c4030'], ai: ['#c2432e', '#4a1c3c'], island: ['#0f8fa8', '#1c2f6e'], van: ['#c27a1e', '#4c2a3c'],
 };
 // what every job says about itself: name, a line for the list, the take, how hot it gets (1-5) and the details
@@ -20,26 +21,67 @@ export function jobInfo(kind, H) {
   }[kind]();
 }
 
-const HOW = {
-  casino: [['stealth', 'mask', 'Stealthy', 'Staff uniforms and a QuickBuck van. Through three security checks: walk, keep your gun away, stand on the pads.'], ['loud', 'rifle', 'Loud', 'Rifles and shotguns. In through the front door and shoot your way down. Expect the whole Miami PD.']],
+export const HOW = {
+  casino: [['stealth', 'mask', 'Stealthy', 'Staff uniforms and a QuickBuck van. Through three security checks: walk, keep your gun away, stand on the pads.'], ['loud', 'rifle', 'Loud', 'Rifles and shotguns. In through the front door and fight your way down. Expect the whole Miami PD.']],
   gov: [['stealth', 'mask', 'Stealthy', 'Suits and fake IDs for the lobby. After that: vents, a locked fire door, lasers, and staying out of sight.'], ['loud', 'rifle', 'Loud', 'In the front door with everything you have. Three floors of guards, SWAT when the clock runs out.']],
   island: [['stealth', 'mask', 'Stealthy', 'Guards with vision cones and two searchlight towers. Take them down from behind, leave nobody lying in the open.'], ['loud', 'rifle', 'Loud', 'Fight up from the beach, burn through the vault door with a thermal charge, hold the corridor.']],
 };
 
-export function openHeistBoard(H, w, kinds, { LINEUPS, OFFICE_JOBS, JOBS }) {
-  const st = H.plan || (H.plan = { kind: 'casino', approach: 'stealth', crew: 'solo', lineup: 'pros' }), port = !!G.save.data.port;
-  kinds = kinds.filter((k) => (k === 'mil' ? G.milops : k === 'ai' ? G.aitakedown : k === 'island' ? G.islandRaid : k === 'van' ? G.secVan : true));
+// how it goes, step by step: [icon, title, text]
+export function stepsOf(kind, loud) {
+  const S = {
+    casino: () => (loud ? [
+      ['rifle', 'Gear up', 'Rifle, shotgun and vests from the lockers in the warehouse.'], ['door', 'Front doors', 'Straight into the Flamingo, all the way to STAFF ONLY at the back.'],
+      ['use', 'Two floors down', 'B1, then B2. Every guard down there is armed.'], ['lock', 'The vault', 'Hold both consoles together. Two minutes until SWAT.'], ['car', 'Get away', 'Lose the cops, then back to the warehouse.']] : [
+      ['car', 'QuickBuck van', 'Get in outside. Drive it into the casino parking and down to P2.'], ['eye', 'Three ID checks', 'Stand on the yellow pad. Your staff ID is good for all three.'],
+      ['bolt', 'The lasers', 'In front of the vault. Wait until they go dark, then cross.'], ['lock', 'The vault', 'Hold both consoles together. You have two minutes inside.'], ['door', 'Shut the door', 'Close the vault, walk back to the van and drive home.']]),
+    gov: () => (loud ? [
+      ['rifle', 'Gear up', 'Rifle, shotgun and vests from the lockers in the planning room.'], ['car', 'Government Tower', 'The black SUV takes you there. In through the front doors.'],
+      ['use', 'Three floors', 'Lobby, security floor, vault. They fight on every one.'], ['lock', 'The vault', 'Hold both consoles together. Two and a half minutes until SWAT.'], ['door', 'Get away', 'Back up, out the front, lose the cops, home to the base.']] : [
+      ['car', 'The black SUV', 'It waits by the lift. Drive to Government Tower and walk in.'], ['eye', 'One ID check', 'Your ID opens the lobby check and no other door in the building.'],
+      ['use', 'Around the rest', 'The restroom vent or the fire door, then a vent or the lasers.'], ['lock', 'The vault', 'Hold both consoles together. You have two and a half minutes.'], ['door', 'Shut the door', 'Close the vault, go back the way you came, home to the base.']]),
+    spree: () => [['car', 'Any car', 'Take whatever is fast and has room for the money.'], ['cash', 'Four stores', 'Aim at the cashier, take the money, on to the next marker.'], ['clock', 'Eight minutes', 'Finish all four inside that and there is a bonus.'], ['home', 'Home', 'Lose the cops first, then back here.']],
+    mil: () => [['map', 'Follow the marker', 'Every chapter starts at the yellow marker on your map.'], ['eye', 'Read the goal', 'It stands at the top of your screen, one step at a time.'], ['home', 'Come back', 'The next chapter waits on this screen.']],
+    ai: () => [['chat', 'Pixel calls the shots', 'Listen to the calls. Every step comes from there.'], ['eye', 'LUMEN is watching', 'Cameras and drones count as eyes.'], ['bolt', 'Pull the plug', 'Get to the core and shut it down.']],
+    island: () => (loud ? [['map', 'Get to Cayo Negro', 'By sub, by supply boat or by helicopter.'], ['rifle', 'Up from the beach', 'Cover to cover. The towers have searchlights.'], ['lock', 'The vault door', 'Set the thermal charge and hold the corridor.'], ['cash', 'Fill the bags', 'Take the main target first.'], ['door', 'Off the island', 'Boat or helicopter, then home.']] : [['map', 'Get to Cayo Negro', 'By sub, by supply boat or by helicopter.'], ['eye', 'Stay out of sight', 'Mind the cones and the searchlights. Take guards from behind.'], ['lock', 'The vault', 'Find the code, open it quietly.'], ['cash', 'Fill the bags', 'Take the main target first.'], ['door', 'Off the island', 'The way you came, or any boat at the pier.']]),
+    van: () => [['map', 'Find the truck', 'It drives between two banks. The marker follows it.'], ['car', 'Stop it', 'Ram it, block it or shoot the tyres.'], ['cash', 'Open the back', 'Deal with the crew, blow the doors, take the bags.'], ['home', 'Get away', 'Lose the cops, then back to the office.']],
+  };
+  return S[kind] ? S[kind]() : [];
+}
+// what stops you from starting right now (or null)
+export const blocker = () => (G.police.stars > 0 ? 'Lose the cops first' : G.missions && G.missions.active ? 'Finish your job first' : (G.races && G.races.active) || (G.airRaces && G.airRaces.active) ? 'You are in a race' : null);
+export const planOf = (H) => H.plan || (H.plan = { kind: 'casino', approach: 'stealth', crew: 'solo', lineup: 'pros' });
+// put the plan right for the job it is for
+export function tidyPlan(H, kinds, OFFICE_JOBS) {
+  const st = planOf(H), port = !!G.save.data.port, net = G.net && G.net.connected;
   if (!kinds.includes(st.kind)) st.kind = kinds[0];
   if (!st.entry || (st.entry === 'sub' && !port)) st.entry = port ? 'sub' : 'boat';
-  const net = G.net && G.net.connected, others = net ? G.net.remoteList().length : 0;
-  const why = G.police.stars > 0 ? 'Lose the cops first' : G.missions && G.missions.active ? 'Finish your job first' : (G.races && G.races.active) || (G.airRaces && G.airRaces.active) ? 'You are in a race' : null;
+  if (st.crew === 'bots' && (st.kind === 'mil' || OFFICE_JOBS.includes(st.kind))) st.crew = 'solo';
+  if (st.crew === 'online' && !net) st.crew = 'solo';
+  return st;
+}
+// what the job gets told when it starts
+export function finalPlan(st) {
+  const plan = Object.assign({}, st), k = plan.kind, port = !!G.save.data.port;
+  if (k === 'mil' && G.milops) plan.ch = G.milops.chapter;
+  if (k === 'ai') plan.crew = 'solo';
+  if (k === 'island') { plan.port = port; if (plan.entry === 'sub' && !port) plan.entry = 'boat'; }
+  if (k === 'van' && G.secVan) { plan.route = G.secVan.pickRoute(); plan.take = G.secVan.rollTake(); }
+  return plan;
+}
+
+export function openHeistBoard(H, w, kinds, { LINEUPS, OFFICE_JOBS, JOBS }) {
+  const port = !!G.save.data.port;
+  kinds = kinds.filter((k) => (k === 'mil' ? G.milops : k === 'ai' ? G.aitakedown : k === 'island' ? G.islandRaid : k === 'van' ? G.secVan : true));
+  const st = tidyPlan(H, kinds, OFFICE_JOBS);
+  const net = G.net && G.net.connected, others = net ? G.net.remoteList().length : 0, why = blocker();
   const card = (key, val, icon, label, sub, dis) => `<button class="pb-c${st[key] === val ? ' on' : ''}" data-k="${key}" data-v="${val}"${dis ? ' disabled' : ''}>${ico(icon)}<span><b>${label}</b><small>${sub}</small></span><i>${ico('check')}</i></button>`;
   const sect = (t, cards) => `<section><h3>${t}</h3><div class="pb-g">${cards.join('')}</div></section>`;
   const ofc = () => OFFICE_JOBS.includes(st.kind);
   const draw = () => {
     const k = st.kind, J = jobInfo(k, H), c = LOOK[k];
-    if (ofc() && st.crew === 'bots') st.crew = 'solo'; if (k === 'mil' && st.crew === 'bots') st.crew = 'solo'; if (!net && st.crew === 'online') st.crew = 'solo';
-    const parts = [];
+    tidyPlan(H, kinds, OFFICE_JOBS);
+    const parts = [sect('How it goes', stepsOf(k, st.approach === 'loud').map(([ic, n, t], i) => `<div class="pb-c pb-step">${ico(ic)}<span><b>${i + 1}. ${n}</b><small>${t}</small></span></div>`))];
     if (HOW[k]) parts.push(sect('How do you go in?', HOW[k].map((h) => card('approach', ...h))));
     if (k === 'island') parts.push(sect('Your way there', [
       card('entry', 'sub', 'map', 'The Moray', port ? 'Your submarine drops you in the sea grotto and waits there.' : 'Buy Cutler Point Port to use the submarine.', !port),
@@ -60,12 +102,7 @@ export function openHeistBoard(H, w, kinds, { LINEUPS, OFFICE_JOBS, JOBS }) {
   };
   const start = () => {
     G.ui.closeDialog();
-    const plan = Object.assign({}, st), k = plan.kind;
-    if ((k === 'mil' || OFFICE_JOBS.includes(k)) && plan.crew === 'bots') plan.crew = 'solo';
-    if (k === 'mil' && G.milops) plan.ch = G.milops.chapter;
-    if (k === 'ai') plan.crew = 'solo';
-    if (k === 'island') { plan.port = port; if (plan.entry === 'sub' && !port) plan.entry = 'boat'; }
-    if (k === 'van' && G.secVan) { plan.route = G.secVan.pickRoute(); plan.take = G.secVan.rollTake(); }
+    const plan = finalPlan(st);
     if (plan.crew === 'online') H.hostLobby(w, plan); else H.start(w, plan);
   };
   void JOBS;

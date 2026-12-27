@@ -243,6 +243,7 @@ function buildB2(lv) {
     for (const [r, c] of [[4.4, 0x3a2f38], [4.2, MAR], [3.6, GOLD], [3.45, PLUM], [1.6, GOLD], [1.5, MAR]]) K.disc(b, 0, 0.034 + (4.4 - r) * 0.0018, 6, r, c, r === 3.6 || r === 1.6 ? F.METAL : F.STONE, 48); for (let k = 0; k < 16; k++) { b.push(new THREE.Matrix4().makeTranslation(0, 0.042, 6).multiply(new THREE.Matrix4().makeRotationY(k / 16 * PI * 2))); b.tri([0, 0, 3.3], [0.28, 0, 1.7], [-0.28, 0, 1.7], GOLD, F.METAL); b.pop(); }
     for (const s of [-1, 1]) for (const z of [-3.6, 4.2, 15.6]) K.column(b, s * 18.6, z, H, 0.46, MAR); K.coffers(b, -19.8, -5.6, 19.8, 17.8, H, 6, 4, 0x4a3a44, 0xffc890);
     for (const s of [-1, 1]) { K.onWall(b, s * 19.8, 6, -s * PI / 2, () => { K.wainscot(b, 23.4, 1.3, 0x6a3a44, GOLD); for (const x of [-6, 6]) { b.boxMM(x - 2.4, 1.6, 0, x + 2.4, 4.6, 0.06, GOLD, F.METAL); b.boxMM(x - 2.3, 1.7, 0.06, x + 2.3, 4.5, 0.08, PLUM, F.CLOTH); K.flamingo(b, x, 2.2, 0.1, 1.7); } }); K.onWall(b, s * 11.3, -5.6, 0, () => { b.boxMM(-8.5, 0, 0, 8.5, 4.9, 0.05, 0x3a2f38, F.STONE); for (let k = 0; k < 9; k++) b.boxMM(-8.4 + k * 2.1, 0, 0.05, -8.32 + k * 2.1, 4.9, 0.08, GOLD, F.METAL); }); }
+    for (const s of [-1, 1]) for (const z of [16.2, 17.2]) { FN.rbox(b, s * 7.85 - 0.12, 0, z - 0.12, s * 7.85 + 0.12, 2.2, z + 0.12, 0.03, 0x24202a, F.METAL); for (const y of [0.35, 0.85, 1.35, 1.85]) b.boxMM(s * 7.72 - 0.03, y - 0.03, z - 0.05, s * 7.72 + 0.03, y + 0.06, z + 0.05, 0xff5a5a, F.EMIT); } K.hazard(b, -7.7, 15.9, 7.7, 16.05, 0.05); K.hazard(b, -7.7, 17.55, 7.7, 17.7, 0.05);
     K.rope(b, [[-5.2, 9.4], [-5.2, 6.6], [-5.2, 3.8]]); K.rope(b, [[5.2, 9.4], [5.2, 6.6], [5.2, 3.8]]);
     // the mouth of the vault: a steel collar of bolts, a halo of light, the name above
     b.push(new THREE.Matrix4().makeTranslation(0, 2.45, -5.6)); for (let k = 0; k < 48; k++) { const a0 = k / 48 * PI * 2, a1 = (k + 1) / 48 * PI * 2, p = (a, r, z) => [Math.cos(a) * r, Math.sin(a) * r, z]; b.quad(p(a0, 3.0, 0.12), p(a0, 3.35, 0.12), p(a1, 3.35, 0.12), p(a1, 3.0, 0.12), GOLD, F.METAL); b.quad(p(a0, 2.6, 0.2), p(a0, 3.0, 0.2), p(a1, 3.0, 0.2), p(a1, 2.6, 0.2), 0x8a9098, F.METAL); b.quad(p(a0, 3.35, 0.06), p(a0, 3.42, 0.06), p(a1, 3.42, 0.06), p(a1, 3.35, 0.06), 0xffcf9a, F.EMIT); b.quad(p(a0, 3.35, 0.12), p(a0, 3.35, 0), p(a1, 3.35, 0), p(a1, 3.35, 0.12), GOLD, F.METAL); if (k % 3 === 0) { b.push(new THREE.Matrix4().makeRotationZ(a0)); b.cyl(2.82, 0, 0.2, 0.08, 0.07, 12, 0xc3c8ce, F.METAL, 'z'); b.pop(); } } b.pop();
@@ -272,6 +273,7 @@ function buildB2(lv) {
   P.antechamber = rect(L, -19.8, -5.6, 19.8, 17.8);
   P.loot = LOOT.map(([kind, x, z], i) => ({ i, kind, x: wx(L, x), z: wz(L, z), value: LOOT_VALUE[kind] }));
   P.swat = toW(L, 30, 23);
+  P.lasers = { zone: rect(L, -8, 15.9, 8, 17.7), on: 2.4, off: 2.6 };
   P.guards = [
     { post: P.check.post, check: 'C' },
     { path: [toW(L, -16, 13), toW(L, 16, 13)], slow: true },
@@ -298,6 +300,8 @@ export function buildBOH(scene) {
   boh.vaultDoor.position.set(vd.x, vd.y, vd.z); boh.vaultDoor.visible = false;
   scene.add(boh.vaultDoor);
   boh.vaultCol = G.city.collider(vd.x - 2.7, vd.z - 0.4, vd.x + 2.7, vd.z + 0.4, 5, 'vault', -1);
+  // the beams across the way into the antechamber, between two posts
+  { const z = boh.levels.B2.pts.lasers.zone, lb = new GeoBuilder(); for (const q of [z.z0 + 0.3, z.z1 - 0.5]) for (const y of [0.35, 0.85, 1.35, 1.85]) lb.boxMM(z.x0, y, q, z.x1, y + 0.03, q + 0.03, 0xff2020, F.EMIT, { bottom: true }); boh.lasers = new THREE.Mesh(lb.build(), MAT.lite); boh.lasers.visible = false; scene.add(boh.lasers); }
   const ab = new GeoBuilder();
   for (let i = 0; i < 10; i++) FN.rbox(ab, 0.1 + i, -0.09, -0.05, 1.1 + i, 0.09, 0.05, 0.02, i % 2 ? 0xffffff : 0xd62828); for (let i = 0; i < 5; i++) ab.boxMM(1 + i * 2, -0.02, 0.05, 1.12 + i * 2, 0.04, 0.07, 0xff3a3a, F.EMIT); FN.rbox(ab, -0.35, -1.0, -0.25, 0.25, 0.25, 0.25, 0.05, 0xf2b51d, F.METAL);
   const bar = boh.levels.P1.pts.barrier;
@@ -310,7 +314,7 @@ export function buildBOH(scene) {
 export function showLevel(boh, id) {
   for (const k in boh.levels) boh.levels[k].mesh.visible = k === id;
   boh.vaultDoor.visible = id === 'B2';
-  boh.barrier.visible = id === 'P1';
+  boh.barrier.visible = id === 'P1'; boh.lasers.visible = id === 'B2';
 }
 
 // shared with the Government Tower (govbh.js)

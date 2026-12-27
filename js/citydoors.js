@@ -35,5 +35,5 @@ export function addCityDoors() {
   }
   for (const p of G.map.pois) if (p.slide && p.type !== 'shop' && p.type !== 'bank') add(p, { w: p.slide.w, h: p.slide.h, kind: 'bronze', airy: 0.3 }); // the Reserve
   for (const H of G.map.homes) if (H.slide) add(H, { w: H.slide.w, h: H.slide.h, kind: H.tier === 'high' ? 'bronze' : 'glass', airy: 0.3, key: () => H.units.some((u) => G.homes.owned(u.id)) || !!(H.office && G.offices && G.offices.mine() === H) });
-  for (const p of G.map.pois) if (p.type === 'warehouse' && p.doorway) add(p, { lx: p.doorway.lx, w: p.doorway.w, h: p.doorway.h, kind: 'steel', airy: 0, key: () => (G.save.data.warehouses || []).includes(p.id) });
+  for (const p of G.map.pois) if (p.type === 'warehouse' && p.doorway) add(p, { lx: p.doorway.lx, w: p.doorway.w, h: p.doorway.h, kind: 'steel', airy: 0, key: () => G.heists.usable(p.id) });
 }

@@ -97,6 +97,8 @@ import { Glow } from './glow.js';
 import { askLook, restartInto, takeResume } from './gfx.js';
 import { cg } from './cg.js';
 import { Guides } from './guides.js';
+import { HeistScreen } from './heistscreen.js';
+import { Qubebe } from './qubebe.js';
 
 const $ = (id) => document.getElementById(id);
 // yield so the loading bar can paint; falls back to a timer if the tab is in the background
@@ -220,6 +222,7 @@ async function boot() {
   G.ryder = new Ryder();                 // the Ryder app: a car to wherever you're going
   G.sea = new Sea(R.scene);              // the Keys: Reel Deal (fishing), Doubloon Dive (wrecks)
   G.wildLife = new WildLife(R.scene);     // the Everglades and South Dade: people, cows, gators, flamingos, sawgrass
+  G.heistScreen = new HeistScreen(R.scene); G.qubebe = new Qubebe(); // the big plan screens; the friend with the warehouse
   G.guides = new Guides();                 // a flight round everything you buy
   G.dolls = new Mannequins();              // the mannequins in the clothing stores
   G.keysLife = new KeysLife(R.scene);     // the Keys: people, the lighthouse, deer and roosters
@@ -491,7 +494,7 @@ function frame(now) {
     G.p2.update(dt);
     G.endRoad.update(dt);
     G.story.update(dt);
-    G.guides.update(dt); G.cutscene.update(dt);
+    G.guides.update(dt); G.heistScreen.update(dt); G.qubebe.update(dt); G.cutscene.update(dt);
     G.scenes.update(dt);
     G.weapons.update(dt);
     G.net.update(dt);
@@ -506,6 +509,7 @@ function frame(now) {
   G.player.lateUpdate(paused ? 0 : dt, input);
   if (G.raceShow.on) G.raceShow.camera(paused ? 0 : dt);
   else if (G.sea.dive) G.sea.dive.camera();
+  else if (G.heistScreen.mode) G.heistScreen.camera(paused ? 0 : dt);
   else if (G.endRoad && G.endRoad.mode) G.endRoad.camera(dt);
   else if (G.heists && G.heists.lobby.open) G.heists.lobby.camera(dt);
   else if (G.bases) G.bases.camera(dt);

@@ -23,6 +23,7 @@ const PROFILES = {
   whright: ['m', ['en-GB'], 0.84, 0.94, ['arthur']],
   tores: ['m', ['en-GB', 'en-US'], 0.78, 0.94, ['daniel']],
   reba: ['f', ['en-AU', 'en-US'], 1.06, 1.06, ['karen']],
+  qubebe: ['m', ['en-IN', 'en-GB', 'en-US'], 1.0, 1.02, ['rishi', 'daniel']],
   colonel: ['m', ['en-US'], 0.78, 0.95, ['aaron']],
   pixel: ['m', ['en-IN', 'en-US'], 1.25, 1.15, ['rishi']],
   voss: ['m', ['en-GB'], 0.8, 0.95, ['arthur']],

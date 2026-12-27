@@ -198,8 +198,8 @@ export class Bases {
     if (dist(pc.x, pc.z, I.desk.x, I.desk.z + 2.6) < 1.9) { G.places.setPrompt('🛎️ Front desk', () => this.frontDesk(B)); return; }
     if (dist(pc.x, pc.z, I.board[0], I.board[1]) < 2.4) {
       const J = G.heists && G.heists.job, M = G.milops;
-      if (!mine) G.places.setPrompt(`🗂️ ${this.inst.name}'s planning board`, null);
-      else G.places.setPrompt(J ? '🗂️ Planning board: cancel the job' : `🗂️ Planning board: the Government Raid${M && M.available() ? ' · Military Ops' : ''}`, () => (J ? G.heists.confirmCancel() : G.heists.openBoard(B.site, M && M.available() ? ['gov', 'mil'] : ['gov'])));
+      if (!mine) G.places.setPrompt(`${this.inst.name} plans the heists here`, null);
+      else G.places.setPrompt(J ? 'Call the job off' : 'Plan Heist', () => (J ? G.heists.confirmCancel() : G.heists.openBoard(B.site, M && M.available() ? ['gov', 'mil'] : ['gov'])));
     }
     const J = G.heists && G.heists.job;
     if (J && J.stage === 'gear' && dist(pc.x, pc.z, I.locker[0], I.locker[1]) < 2.4) G.places.setPrompt('🔫 Grab the gear (rifle, shotgun, armor)', () => G.heists.grabGear());

@@ -22,6 +22,7 @@ export const CONTACTS = {
   tores: { name: 'Rian Tores', avatar: '🗼', color: '#ff3040', bio: 'Real estate, crypto, two islands, one personality. Has a bunker under his tower. Had a vault in it.' },
   whright: { name: 'Whilliam Whright', avatar: '✈️', color: '#1d3f8a', bio: 'Whright Holdings, Whright Aviation, Whright everything. Hates Jeffery Equalix. Now hates you too.', story: true },
   reba: { name: 'Reba McReba', avatar: '💎', color: '#29f0ff', bio: 'Nobody has ever caught her. Nobody has ever seen her twice.', story: true },
+  qubebe: { name: 'Qubebe', avatar: '📐', color: '#ffb066', bio: 'Architect. Drew the vault under the Flamingo Casino. They never paid the bill.', story: true },
   colonel: { name: 'Colonel Hayes', avatar: '🎖️', color: '#b8d06a', bio: 'Military Ops. Officially at a budget meeting in Virginia.', story: true },
   // The AI Takedown (aitakedown.js)
   pixel: { name: 'Pixel', avatar: '💻', color: '#7cff6b', bio: "Reba's hacker. Three monitors, no sleep, very small target.", story: true },

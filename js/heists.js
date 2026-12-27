@@ -20,10 +20,13 @@ import * as FN from './furniture.js';
 import { LEVELS, levelAt, buildBOH, showLevel } from './casinobh.js';
 import { HeistLobby } from './lobby.js';
 import { openHeistBoard } from './heistboard.js';
+import { IdChecks } from './idcheck.js';
+import { Beacon, leadOf, radio, spotOf } from './heistlead.js';
+import { ico } from './icons.js';
 import { GLEVELS, buildGovBH, showGovLevel } from './govbh.js';
 
 const TEAM_LIVES = 3;
-const BAG = 350000, BOT_BAG = 300000, VAULT_TIME = 120, GOV_BAG = 600000, GOV_BOT_BAG = 500000, GOV_VAULT_TIME = 150, CHECK_TIME = 2.5, LOOT_TIME = 2.6, SPREE_N = 4, SPREE_TIME = 480;
+const BAG = 350000, BOT_BAG = 300000, VAULT_TIME = 120, GOV_BAG = 600000, GOV_BOT_BAG = 500000, GOV_VAULT_TIME = 150, LOOT_TIME = 2.6, SPREE_N = 4, SPREE_TIME = 480;
 const STAFF_SHIRT = [0.95, 0.95, 0.97], STAFF_PANTS = [0.07, 0.07, 0.09], SUIT_SHIRT = [0.1, 0.12, 0.18], SUIT_PANTS = [0.08, 0.09, 0.13];
 
 export const LINEUPS = [
@@ -110,12 +113,18 @@ export class Heists {
     bus.on('gunshot', (c, x, z, w) => { const J = this.job; if (J && w !== 'fist' && c === G.player.char && this.level && !J.loud && !J.exposed && this.level !== 'P1') this.expose('Shots fired'); });
     this.v3 = new THREE.Vector3();
     this.lobby = new HeistLobby(this, scene);
+    this.ids = new IdChecks(this, scene); this.beacon = new Beacon(scene);
     this.invites = new Map();      // leaderId -> invite we received (shown in the Jobs app)
     this.invitedOut = new Set();   // who we invited to our lobby
     this.host = null; this.member = null;
   }
   get active() { return !!this.job; }
   owned() { return (G.save.data.warehouses || []).map((id) => this.whs.find((w) => w.id === id)).filter(Boolean); }
+  // a warehouse you can plan in: yours, or the one Qubebe lends you (no AI Takedown on that one)
+  loaned(id) { const q = G.save.data.qubebe; return !!(q && q.loan && q.loan === id && !(G.save.data.warehouses || []).includes(id)); }
+  usable(id) { return (G.save.data.warehouses || []).includes(id) || this.loaned(id); }
+  lineups() { return LINEUPS; }
+  boardKinds(w) { return !this.loaned(w.id) && G.aitakedown && G.aitakedown.available() ? ['casino', 'spree', 'ai'] : ['casino', 'spree']; }
   whById(id) { if (id === 'moray') return MORAY_HQ; if (id === 'tony') return TONY_HQ; if (id === 'miaplan') return MIA_HQ; return this.whs.find((w) => w.id === id) || (G.bases ? G.bases.sites().find((b) => b.id === id) : null) || (G.offices && G.offices.hqById ? G.offices.hqById(id) : null); }
   // the casino's levels and the tower's live in two builders; ids never clash
   lvl(id) { return GLEVELS[id] ? this.ensureGov().levels[id] : this.ensureBOH().levels[id]; }
@@ -130,9 +139,9 @@ export class Heists {
   vaultId(J = this.job) { return J && J.kind === 'gov' ? 'GV' : 'B2'; }
   site(J = this.job) { return J && J.kind === 'gov' ? this.ensureGov() : this.ensureBOH(); }
   bagCap(J = this.job) { return J && J.kind === 'gov' ? GOV_BAG : BAG; }
-  showAll(id) { if (this.boh) showLevel(this.boh, LEVELS[id] ? id : null); if (this.gbh) showGovLevel(this.gbh, GLEVELS[id] ? id : null); }
+  showAll(id) { if (this.boh) showLevel(this.boh, LEVELS[id] ? id : null); if (this.gbh) showGovLevel(this.gbh, GLEVELS[id] ? id : null); this.ids.show(id); }
   isHeist(J = this.job) { return !!J && (J.kind === 'casino' || J.kind === 'gov'); }
-  say(text, link, from) { G.phone.message('heist', text, link, from || 'Crew'); }
+  say(text, link, from) { const L = leadOf(this.job); if (L && (!from || from === L.name)) G.phone.message(L.id, text, link); else G.phone.message('heist', text, link, from || 'Crew'); }
 
   // ================================================================ prompts (called from places.update)
   prompt() {
@@ -141,8 +150,8 @@ export class Heists {
       for (const w of this.whs) {
         if (!w.board) continue;
         if (dist(pc.x, pc.z, w.board[0], w.board[1]) < 2.2) {
-          if ((G.save.data.warehouses || []).includes(w.id)) G.places.setPrompt(J ? '🗂️ Heist board: cancel the job' : '🗂️ Heist board: plan a job', () => (J ? this.confirmCancel() : this.openBoard(w, G.aitakedown && G.aitakedown.available() ? ['casino', 'spree', 'ai'] : undefined)));
-          else G.places.setPrompt(`🗂️ ${w.name} is for sale: Zamazama Estates → Warehouses (${fmtMoney(w.price)})`, null);
+          if (this.usable(w.id)) G.places.setPrompt(J ? 'Call the job off' : 'Plan Heist', () => (J ? this.confirmCancel() : this.openBoard(w, this.boardKinds(w))));
+          else G.places.setPrompt(`${w.name} is for sale: Zamazama Estates, Warehouses (${fmtMoney(w.price)})`, null);
         }
         if (J && J.stage === 'gear' && J.wh === w && dist(pc.x, pc.z, w.locker[0], w.locker[1]) < 2.2) G.places.setPrompt('🔫 Grab the gear (rifle, shotgun, armor)', () => this.grabGear());
       }
@@ -221,7 +230,8 @@ export class Heists {
   }
 
   // ================================================================ the planning board
-  openBoard(w, kinds = ['casino', 'spree']) { openHeistBoard(this, w, kinds, { LINEUPS, OFFICE_JOBS, JOBS }); }
+  // the warehouses and the bases have the big screen on the wall; the offices plan at their own
+  openBoard(w, kinds = ['casino', 'spree']) { if (!w.office && G.heistScreen && G.heistScreen.wallOf(w.id)) G.heistScreen.open(w, kinds); else openHeistBoard(this, w, kinds, { LINEUPS, OFFICE_JOBS, JOBS }); }
   confirmCancel() {
     G.ui.dialog(`<h2>🗂️ Call it off?</h2><p class="muted">Cancel ${escapeHtml(JOBS[this.job.kind])}? Nobody gets paid.</p><div class="row"><button class="primary" id="hcx">Cancel the job</button><button data-close>Keep going</button></div>`, (r) => {
       r.querySelector('#hcx').addEventListener('click', () => { G.ui.closeDialog(); this.fail('Job cancelled', true); });
@@ -330,6 +340,7 @@ export class Heists {
     this.portals();
     const J = this.job;
     if (this.level) this.animateBOH(dt);
+    this.ids.update(dt, this.level); this.beacon.update(dt, spotOf(this));
     if (!J) { this.hud.style.display = 'none'; return; }
     J.t += dt;
     const P = G.player, pc = P.char, v = pc.vehicle;
@@ -470,13 +481,15 @@ export class Heists {
       if (id === 'G1' && (J.stage === 'drive' || J.stage === 'assault')) {
         J.stage = 'inside';
         if (J.loud) { G.police.set(Math.max(G.police.stars, 3)); G.ui.bigText('HIT IT!', '#ff3b3b', 'Down to the vault, three floors'); bus.emit('sound', 'wanted'); this.net({ ev: 'assault' }); }
-        else this.say('Badges out at the first check. After that we have nothing: find another way round every check.');
+        else radio(this, 'G1');
       }
       if (!J.guardsUp) this.spawnGuards();
+      if (J.loud) radio(this, 'loud'); else if (J.vault === 'closed') radio(this, id);
       return;
     }
     if (!J || J.kind !== 'casino') return;
-    if (id === 'P2' && J.stage === 'drive') { J.stage = 'inside'; this.say(J.loud ? 'We\'re in the garage. Stairs are behind the security booth.' : 'Park in the delivery bay, then walk. Stand on the pad at every check. No running, no guns.'); }
+    if (id !== 'P1' && J.vault === 'closed') { if (J.loud) radio(this, 'loud'); else radio(this, id); }
+    if (id === 'P2' && J.stage === 'drive') J.stage = 'inside';
     if (id === 'B1' && J.stage === 'assault') J.stage = 'inside';
     if (!J.guardsUp && (id === 'P2' || id === 'B1')) this.spawnGuards();
   }
@@ -589,32 +602,15 @@ export class Heists {
     G.ui.bigText('EXPOSED!', '#ff3b3b', why + ' · the alarm is going off');
     bus.emit('sound', 'wanted');
     G.police.set(Math.max(G.police.stars, 3));
-    this.say('They made us! Guns out, grab what you can and get OUT.');
+    radio(this, 'caught');
     this.net({ ev: 'expose', why });
   }
   updateInside(dt) {
     const J = this.job, P = G.player, pc = P.char, lv = this.lvl(this.level), pts = lv.pts;
     if (this.level === 'P1') return;
-    // checkpoints (stealth only). "deep" ones need clearance your fake ID doesn't have: go round them
-    J.check = null;
-    J.lastSide = J.lastSide || {};
-    for (const ck of pts.checks || (pts.check ? [pts.check] : [])) {
-      if (J.loud) break;
-      const guard = J.guards.find((g) => g.spec.check === ck.id && !g.c.dead);
-      const g = ck.gate, pub = ck.side === 'x-' ? pc.x < g.x0 : ck.side === 'x+' ? pc.x > g.x1 : ck.side === 'z-' ? pc.z < g.z0 : pc.z > g.z1;
-      if (!inRect(g, pc.x, pc.z, 1.2)) J.lastSide[ck.id] = pub ? 'pub' : 'sec';
-      if (!J.checked[ck.id] && inRect(ck.pad, pc.x, pc.z) && !pc.vehicle) {
-        J.checkT = (J.checkT || 0) + dt;
-        J.check = { id: ck.id, p: J.checkT / CHECK_TIME, deep: !!ck.deep };
-        if ((!J.disguised || ck.deep) && guard) {
-          J.sus = Math.min(1, J.sus + dt * 0.8); J.susWhy = ck.deep ? 'No clearance for this check' : J.susWhy;
-          if (ck.deep && J.checkT > 0.6 && !J.saidDeep) { J.saidDeep = true; G.ui.speech(guard.c, pick(['That badge doesn\'t open this floor.', 'Level 3 only. Who sent you?', 'Hold on. Let me call this in.'])); }
-        } else if (J.checkT >= CHECK_TIME && !ck.deep) { J.checked[ck.id] = true; J.checkT = 0; G.ui.toast(`✔ Checkpoint ${ck.id} cleared`); bus.emit('sound', 'ui'); if (guard) G.ui.speech(guard.c, pick(['Have a good shift.', 'Go ahead.', 'You\'re new? Go on.'])); }
-      } else if (!J.check) { J.checkT = 0; J.saidDeep = false; }
-      if (!J.checked[ck.id] && inRect(g, pc.x, pc.z) && J.lastSide[ck.id] === 'pub') {
-        if (J.skipped !== ck.id) { J.skipped = ck.id; J.sus = Math.min(1, J.sus + (ck.deep ? 1 : 0.6)); J.susWhy = ck.deep ? 'Walked through a check with no clearance' : 'Skipped a security check'; if (guard) G.ui.speech(guard.c, 'Hey! You! Stop right there!'); bus.emit('sound', 'wanted'); }
-      } else if (J.skipped === ck.id && !inRect(g, pc.x, pc.z, 2)) J.skipped = null;
-    }
+    if (G.cutscene.active) return; // (a guard has your card in his hand)
+    if (J.kind === 'gov' && !J.loud) { const L = lv.L; if (this.level === 'G2' && pc.x > L.ox + 3) radio(this, 'G2b'); if (this.level === 'GV') { if (pc.z < L.oz + 15 && pc.x < L.ox + 23) radio(this, 'GVb'); else if (pc.z < L.oz + 19 && pc.x > L.ox + 34) radio(this, 'laser'); } }
+    if (this.level === 'B2' && !J.loud && J.checked.C && J.vault === 'closed' && pc.z < lv.L.oz + 15.8) radio(this, 'B2c');
     // the laser grid on the vault level: be out of it while it's on
     if (pts.lasers && !J.loud) {
       const L = pts.lasers, on = (J.t % (L.on + L.off)) < L.on;
@@ -637,6 +633,7 @@ export class Heists {
       }
       if (seen > 0) { J.sus = Math.min(1, J.sus + dt * (0.45 + seen * 0.6)); J.susWhy = guardOnly ? why.slice(1) : why; }
       else J.sus = Math.max(0, J.sus - dt * 0.12);
+      if (J.sus > 0.35) radio(this, 'eyes');
       if (J.sus >= 1) this.expose(J.susWhy || 'Somebody noticed');
     }
     // bots on B2: one takes the other console, the rest wait; after opening they loot
@@ -650,7 +647,7 @@ export class Heists {
     const ci = pts.consoles.findIndex((c) => dist(pc.x, pc.z, c[0], c[1]) < 1.4);
     if (ci >= 0) {
       if (J.vault === 'closed') {
-        if (J.kind === 'casino' && !J.loud && !J.checked.C && !J.member) { G.places.setPrompt('Get through the vault check first', null); return; }
+        
         const held = G.input.held.use;
         G.places.setPrompt(this.consoleText(ci, held), null);
         if (held) this.holdConsole(ci);
@@ -708,7 +705,7 @@ export class Heists {
     this.site().vaultCol.on = false;
     bus.emit('sound', 'vault');
     G.ui.bigText('VAULT OPEN', '#3dff8b', `${fmtT(J.vaultT)} before the alarm`);
-    this.say(J.loud ? 'Door\'s open! Two minutes before the cavalry. Bag everything!' : 'We\'re in. Two minutes, then the time lock trips the alarm. Bag it and get out.');
+    radio(this, 'open');
     this.ensureLootMeshes();
     if (J.crew === 'bots') for (const b of J.bots) if (b.picked) { b.task = null; b.navKey = null; G.crew.release('h_' + b.m.id); }
   }
@@ -718,7 +715,7 @@ export class Heists {
     J.vault = 'done';
     this.site().vaultCol.on = true;
     bus.emit('sound', 'vault');
-    if (!J.loud) { G.ui.bigText('DOOR CLOSED', '#3dff8b', 'No alarm. Walk out the way you came in'); this.say('Door\'s shut, nobody knows. Nice and easy back to the van.'); }
+    if (!J.loud) { G.ui.bigText('DOOR CLOSED', '#3dff8b', 'No alarm. Walk out the way you came in'); radio(this, 'out'); }
     else G.ui.toast('🚪 Vault door closed');
     if (byMe) this.net({ ev: 'close' });
     J.stage = 'escape';
@@ -935,6 +932,8 @@ export class Heists {
     }
     let cuts = 0;
     if (J.crew === 'bots' && J.lineupDef) { cuts = Math.round(total * J.lineupDef.cut * J.bots.length); lines.push(`${J.lineupDef.name}: ${J.bots.map((b) => b.m.name).join(', ')} take ${fmtMoney(cuts)}`); }
+    const keys = J.kind === 'casino' && !J.member && total > 0 && this.loaned(J.wh.id); // the first one out of the loaned warehouse: half is his, the place is yours
+    if (keys) { const q = Math.round((total - cuts) / 2); cuts += q; lines.push(`Qubebe keeps half: ${fmtMoney(q)}. The ${J.wh.name} is yours now`); }
     const mine = Math.max(0, total - cuts);
     if (mine > 0) { G.save.addMoney(mine); if (G.qb) G.qb.log(mine, 'Heist payout', JOBS[J.kind]); }
     d.stats.heists = (d.stats.heists || 0) + 1;
@@ -943,9 +942,10 @@ export class Heists {
     G.save.dirty();
     bus.emit('sound', 'passed');
     G.ui.bigText('HEIST COMPLETE', '#3dff8b', `Your cut: ${fmtMoney(mine)}`);
-    this.say(`${JOBS[J.kind]}: ${this.isHeist(J) ? `took ${fmtMoney(total)}` : `${J.storeI} stores`}. ${lines.join(' · ')}. Your cut: ${fmtMoney(mine)} 💰`);
+    this.say(`${JOBS[J.kind]}: ${this.isHeist(J) ? `took ${fmtMoney(total)}` : `${J.storeI} stores`}. ${lines.join(' · ')}. Your cut: ${fmtMoney(mine)}`);
     this.net({ ev: 'done', take: mine });
-    G.ui.dialog(`<h2>💰 Payday</h2><p><b>${escapeHtml(JOBS[J.kind])}</b>${this.isHeist(J) ? ` (${J.approach === 'loud' || J.exposed ? 'Loud' : 'Stealthy'})` : ''}</p>
+    if (keys && G.qubebe) G.qubebe.handOver(J.wh);
+    G.ui.dialog(`<h2>Payday</h2><p><b>${escapeHtml(JOBS[J.kind])}</b>${this.isHeist(J) ? ` (${J.approach === 'loud' || J.exposed ? 'Loud' : 'Stealthy'})` : ''}</p>
       ${this.isHeist(J) ? `<p>Your bag: <b>${fmtMoney(J.bag)}</b>${J.bots.length ? ` · crew bags: <b>${fmtMoney(J.bots.reduce((a, b) => a + b.bag, 0))}</b>` : ''}</p>` : ''}
       ${lines.map((l) => `<p class="muted">${escapeHtml(l)}</p>`).join('')}<h3>Your cut: ${fmtMoney(mine)}</h3>`, null);
     this.end();
@@ -1206,15 +1206,15 @@ export class Heists {
         if (vault === 'open') return { t: `Grab the loot, then get out! Bag ${fmtMoney(J.bag)} / ${fmtMoney(this.bagCap())}` };
         if (vault === 'done' || vault === 'late' || J.stage === 'escape') {
           if (!this.level) return { t: 'Get away' };
-          if (this.level === 'B2') return { t: 'Back up the stairs to B1' };
+          if (this.level === 'B2') return { t: 'Back up the stairs to B1' + (J.loud || J.exposed ? '' : ' (mind the lasers)') };
           if (this.level === 'B1') return { t: J.loud ? 'Out through the staff door (↑ casino floor) or up to the garage' : 'Back up to P2 and the van' };
           if (this.level === 'P2') return { t: J.loud ? 'Out up the ramp' : 'Get in the van and drive up the ramp' };
           return { t: 'Out to the street (exit ramp)' };
         }
         if (this.level === 'P1') return { t: 'Down the ramp to P2' };
-        if (this.level === 'P2') return { t: J.loud || J.checked.A ? 'Take the staff stairs down to B1 (behind the security booth)' : (G.player.char.vehicle ? 'Park in the yellow delivery bay and get out' : 'Get checked at the security booth: stand on the yellow pad') };
-        if (this.level === 'B1') return { t: J.loud || J.checked.B ? 'Find the stairs down to the vault (B2) at the end of the east hall' : 'Pass the ID check: stand on the yellow pad in the corridor' };
-        if (this.level === 'B2') return { t: J.loud || J.checked.C ? (J.crew === 'solo' ? 'Hold E at a console (left or right of the vault door), then the other within 6 s' : 'Press the two consoles either side of the vault door at the same time') : 'Last check: stand on the yellow pad by the vault access desk' };
+        if (this.level === 'P2') return { t: J.loud || J.checked.A ? 'Take the staff stairs down to B1 (behind the security booth)' : (G.player.char.vehicle ? 'Park in the yellow delivery bay and get out' : 'Walk onto the yellow pad: the guard checks your ID') };
+        if (this.level === 'B1') return { t: J.loud || J.checked.B ? 'Find the stairs down to the vault (B2) at the end of the east hall' : 'Second ID check: walk onto the yellow pad in the corridor' };
+        if (this.level === 'B2') return { t: J.loud || J.checked.C ? (!J.loud && G.player.char.z > LEVELS.B2.oz + 16 ? 'Lasers in front of the vault: wait until they go dark, then walk through' : J.crew === 'solo' ? 'Hold E at a console (left or right of the vault door), then the other within 6 s' : 'Press the two consoles either side of the vault door at the same time') : 'Last ID check: walk onto the yellow pad by the vault desk' };
         return { t: 'Get back down to the vault' };
       }
       case 'rob': {
@@ -1244,11 +1244,11 @@ export class Heists {
       return { t: L === 'GV' ? 'Back up the stairs to G2, the way you came' : L === 'G2' ? 'Back to the stairs down to the lobby (west side)' : 'Out the front doors' };
     }
     if (!L) return { t: 'Back into the Government Tower' };
-    if (L === 'G1') return { t: J.loud || J.checked.A ? 'Staff stairs in the far corner of the elevator hall, up to G2' : 'Badges out: stand on the yellow pad at the security check' };
-    if (L === 'G2') return { t: J.loud ? 'Through the check and down the vault stairs (east wall)' : 'No clearance for the red check: unscrew the restroom vent, or pick the fire-escape door and take the back corridor. Then the vault stairs on the east wall' };
+    if (L === 'G1') return { t: J.loud || J.checked.A ? 'Staff stairs in the far corner of the elevator hall, up to G2' : 'Walk onto the yellow pad: the guard checks your ID' };
+    if (L === 'G2') return { t: J.loud ? 'Through the check and down the vault stairs (east wall)' : (G.player.char.x > GLEVELS.G2.ox + 0.5 ? 'You are past the check. Take the vault stairs on the east wall' : 'Your ID does not open the red check. Go around it: unscrew the restroom vent, or pick the fire-escape door') };
     if (L === 'GV') {
       const inAnte = pts && pts.secure && G.player.char.z < GLEVELS.GV.oz + 16;
-      if (!J.loud && !inAnte) return { t: 'No clearance for the vault check: the vent at the stair landing, or the laser corridor (lasers blink: run through when they\'re off)' };
+      if (!J.loud && !inAnte) return { t: 'Your ID does not open the vault check. Take the vent by the stairs, or the laser corridor: walk through while the lasers are dark' };
       return { t: solo ? 'Hold E at a vault console, then the other within 6 s' : 'Hold the two consoles either side of the vault door at the same time' };
     }
     return { t: '' };
@@ -1264,14 +1264,15 @@ export class Heists {
     const J = this.job, o = J.obj || { t: '' };
     this.hud.style.display = 'block';
     const sus = !J.loud && this.isHeist(J) && this.level && this.level !== 'P1';
-    this.hud.innerHTML = `<div class="hh-t">🦹 ${escapeHtml(JOBS[J.kind])}${this.isHeist(J) ? ` · ${J.loud || J.exposed ? 'Loud' : 'Stealthy'}` : ''}${this.level ? ` · ${this.level}` : ''}</div>
+    const near = J.nearDeep && G.t - J.nearDeep < 0.4;
+    this.hud.innerHTML = `<div class="hh-t">${ico('mask')} ${escapeHtml(JOBS[J.kind])}${this.isHeist(J) ? ` · ${J.loud || J.exposed ? 'Loud' : 'Stealthy'}` : ''}${this.level ? ` · ${this.level}` : ''}</div>
       <div class="hh-o">${escapeHtml(noKeys(o.t))}</div>
       ${J.vault === 'open' ? `<div class="hh-v${J.vaultT < 30 ? ' hot' : ''}">VAULT ${fmtT(J.vaultT)}</div>` : ''}
-      ${this.isHeist(J) && (J.bag || J.vault === 'open') ? `<div class="hh-b">💰 ${fmtMoney(J.bag)}${J.bots.length ? ` · crew ${fmtMoney(J.bots.reduce((a, b) => a + b.bag, 0))}` : ''}</div>` : ''}
-      ${J.kind === 'spree' && J.stage === 'rob' ? `<div class="hh-b">⏱ ${fmtT(SPREE_TIME - (J.spreeT || 0))}</div>` : ''}
-      ${sus ? `<div class="hh-s"><span>👁</span><i><b style="width:${Math.round(J.sus * 100)}%"></b></i>${J.sus > 0.05 && J.susWhy ? `<small>${escapeHtml(J.susWhy)}</small>` : ''}</div>` : ''}
-      ${J.check ? (J.check.deep ? '<div class="hh-c bad">🚫 Your fake ID doesn\'t open this check</div>' : `<div class="hh-c">🪪 Showing your ID… <i><b style="width:${Math.round(J.check.p * 100)}%"></b></i></div>`) : ''}
-      <div class="hh-l">${'❤️'.repeat(Math.max(0, J.lives))}${'🖤'.repeat(Math.max(0, TEAM_LIVES - J.lives))} <small>team lives</small></div>
+      ${this.isHeist(J) && (J.bag || J.vault === 'open') ? `<div class="hh-b">${ico('cash')} ${fmtMoney(J.bag)} / ${fmtMoney(this.bagCap())}${J.bots.length ? ` · crew ${fmtMoney(J.bots.reduce((a, b) => a + b.bag, 0))}` : ''}</div>` : ''}
+      ${J.kind === 'spree' && J.stage === 'rob' ? `<div class="hh-b">${ico('clock')} ${fmtT(SPREE_TIME - (J.spreeT || 0))}</div>` : ''}
+      ${sus ? `<div class="hh-s"><span>${ico('eye')}</span><i><b style="width:${Math.round(J.sus * 100)}%"></b></i>${J.sus > 0.05 && J.susWhy ? `<small>${escapeHtml(J.susWhy)}</small>` : ''}</div>` : ''}
+      ${near ? `<div class="hh-c bad">${ico('x')} Your ID does not open this check. Go around it</div>` : ''}
+      <div class="hh-l">${Array.from({ length: TEAM_LIVES }, (_, i) => `<u${i < J.lives ? ' class="on"' : ''}></u>`).join('')} <small>team lives</small></div>
       ${J.mates.size ? `<div class="hh-m">Crew: ${[...J.mates.values()].map(escapeHtml).join(', ')}</div>` : ''}`;
   }
 
@@ -1297,6 +1298,7 @@ export class Heists {
       boh.vaultDoor.position.x += (tx - boh.vaultDoor.position.x) * Math.min(1, dt * 1.2);
       boh.vaultDoor.rotation.y += (ry - boh.vaultDoor.rotation.y) * Math.min(1, dt * 1.2);
       if (J && J.vault !== 'closed' && (!this.lootMeshes || this.lootFor !== 'B2')) this.ensureLootMeshes();
+      const L = boh.levels.B2.pts.lasers; boh.lasers.visible = !(J && J.loud) && ((J ? J.t : G.t) % (L.on + L.off)) < L.on;
     }
     if (this.level === 'P1') {
       const up = this.canGoDown();

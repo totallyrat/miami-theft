@@ -138,6 +138,7 @@ export class Hub {
     const poi = (id) => M.pois.find((p) => p.id === id);
     for (const h of M.homes) for (const u of h.units) if (d.homes.owned.includes(u.id)) out.push({ ic: 'home', name: `${h.name}, ${u.name}`, sub: `Apartment in ${M.districtAt(h.x, h.z)}`, ...at(h) });
     if (d.office) { const id = d.office.id || d.office, h = M.homes.find((q) => q.id === id); if (h) out.push({ ic: 'book', name: h.name, sub: 'Your office', ...at(h) }); }
+    if (d.qubebe && d.qubebe.loan) { const p = poi(d.qubebe.loan); if (p) out.push({ ic: 'mask', name: p.name, sub: 'On loan from Qubebe', ...at(p) }); }
     for (const id of d.warehouses || []) { const p = poi(id); out.push({ ic: 'mask', name: p ? p.name : 'Warehouse', sub: 'Heist headquarters', ...(p ? at(p) : {}) }); }
     for (const id of d.bases || []) { const b = (M.bases || []).find((q) => q.id === id), p = b && G.bases ? G.bases.byId(id) : null; out.push({ ic: 'lock', name: (b && b.name) || 'Underground base', sub: `Underground base, ${pl((d.baseUps[id] || []).length, 'upgrade')}`, ...(p && Number.isFinite(p.x) ? { x: p.x, z: p.z } : {}) }); }
     for (const id of d.hangars || []) { const p = poi(id); out.push({ ic: 'flag', name: p ? p.name : 'Hangar', sub: 'Hangar at the airport', ...(p ? at(p) : {}) }); }
