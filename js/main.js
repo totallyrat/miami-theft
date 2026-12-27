@@ -292,7 +292,7 @@ function wireEvents() {
       drv.knock(v.vx * 0.6, v.vz * 0.6, 2);
     }
   });
-  bus.on('crash', (v, impact) => { if (v === G.player.vehicle && impact > 7) { bus.emit('sound', 'crash', v.x, v.z); G.weapons.shake = Math.max(G.weapons.shake, Math.min(0.5, impact / 40)); } });
+  bus.on('crash', (v, impact) => { if (v === G.player.vehicle && impact > 7) { G.weapons.shake = Math.max(G.weapons.shake, Math.min(0.5, impact / 40)); } });
   bus.on('splash', (v) => bus.emit('sound', 'splash', v.x, v.z));
   bus.on('sunk', (v) => { if (v === G.player.vehicle) { G.player.exitVehicle(false); G.ui.toast('🌊 Your ride sank. Swim!'); } if (v.ownedRec) { v.ownedRec.out = false; G.save.dirty(); bus.emit('garageChanged'); } });
   bus.on('vehicleDestroyed', (v) => {
@@ -437,6 +437,7 @@ function frame(now) {
   if (input.pressed.map && !G.ui.dialogOpen) G.minimap.toggleFull();
   if (input.pressed.use) G.places.interact();
   const paused = cg.hold || G.ui.dialogOpen && !G.net.connected || (G.minimap.isOpen && !G.net.connected);
+  G.paused = paused;
   if (!paused) G.frame++;
   cg.update(dt, paused);
   // assemble the list of everyone (used by bullets, aim assist...)
@@ -535,7 +536,7 @@ function frame(now) {
   G.ui.update(dt);
   G.phone.update(dt);
   G.facetime.update(dt);
-  G.audio.update(dt);
+  G.audio.update(dt); G.pad.update(dt, paused);
   G.glow.flush();
   R.adapt(frameMs); // dynamic resolution runs on every preset (before drawing: changing the size clears the canvas)
   if (!G.minimap.covers) R.render(dt); // (the open map hides the world, so there's no need to draw it)

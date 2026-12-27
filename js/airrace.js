@@ -6,7 +6,7 @@
 // against the AI, or online host one for your friends (everyone with a hangar gets the invite; whoever joins lines up on
 // the grid with you, no AI, and everyone's rings, finishes and crashes are shared).
 import * as THREE from './three.js';
-import { G, bus, clamp, dist, angDiff, rand, pick, fmtMoney, escapeHtml } from './game.js';
+import { G, bus, clamp, dist, angDiff, rand, pick, fmtMoney, escapeHtml, how } from './game.js';
 import { GeoBuilder } from './models.js';
 import { Character, randomPedLook } from './characters.js';
 import { AIRPORT as A } from './map.js';
@@ -269,7 +269,7 @@ export class AirRaces {
     }).join('');
     G.ui.dialog(`<h2>✈️ Plane Races</h2><p class="muted">You and 4 pilots line up on runway 09/27 in identical Corkscrew 300 stunt planes. Take off and fly through every ring in order: the next one glows yellow, the finish is green. Hit something with a wing and it's gone.</p>
       ${why ? `<p class="ar-why">⚠ ${escapeHtml(why)}</p>` : ''}<div class="ar-list">${rows}</div>
-      <p class="muted">${G.isTouch ? 'Hold the gas to take off. Stick left and right to turn, down to climb, up to sink' : 'Hold W to take off · A/D turn · Shift climb · Space sink · S slow down'}</p>`, (root) => {
+      <p class="muted">${how('Hold the gas to take off. Stick left and right to turn, down to climb, up to sink', 'Hold W to take off · A/D turn · Shift climb · Space sink · S slow down', 'Hold {R2} to take off. Left stick to turn, back to climb, forward to sink. {L2} slows down')}</p>`, (root) => {
       root.querySelectorAll('.ar-go').forEach((b) => b.addEventListener('click', () => { G.ui.closeDialog ? G.ui.closeDialog() : null; this.start(COURSES.find((c) => c.id === b.dataset.c)); }));
     }, true);
   }
@@ -329,7 +329,7 @@ export class AirRaces {
     for (const p of R.pilots) add(slots.findIndex((q) => dist(q[0], RW.z + q[1], p.v.x, p.v.z) < 1), { name: p.name, v: p.v });
     cars.sort((a, b) => a.pos - b.pos); R.total = INTRO + T.hold;
     this.show.begin({ air: true, cars, yaw, x: x0, z: RW.z, depth: 30, col: THEME.air, name: def.name, sub: ['Plane race', `${course.rings.length} rings`, `${(course.len / 1000).toFixed(1)} km`] });
-    G.ui.toast(G.isTouch ? '✈️ Hold the gas on GO: it lifts off by itself' : '✈️ Hold W on GO: it lifts off by itself. Shift climbs, Space sinks', 15000);
+    G.ui.toast(how('✈️ Hold the gas on GO: it lifts off by itself', '✈️ Hold W on GO: it lifts off by itself. Shift climbs, Space sinks', '✈️ Hold {R2} on GO: it lifts off by itself. Pull the left stick back to climb'), 15000);
   }
 
   // ring crossing: the segment p0→p1 goes through the ring's plane within r of its centre

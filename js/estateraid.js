@@ -4,7 +4,7 @@
 // and nobody's after you (loot.js). A house that was hit restocks after a while.
 // Online: whoever wakes a house up runs its guards, everybody near sees the same ones, and a thing taken is gone for all.
 import * as THREE from './three.js';
-import { G, bus, rand, pick, dist, clamp, angDiff, fmtMoney, escapeHtml } from './game.js';
+import { G, bus, rand, pick, dist, clamp, angDiff, fmtMoney, escapeHtml, how } from './game.js';
 import { GeoBuilder, F } from './models.js';
 import { MAT } from './render.js';
 import { Character } from './characters.js';
@@ -320,7 +320,7 @@ export class Estates {
   }
 
   // ---------------------------------------------------------------- the safe: stop the dial on each number
-  startCrack(r, S) { const P = G.player, c = P.char; c.yaw = Math.atan2(S.x - c.x, S.z - c.z); const act = { type: 'grab', t: 0, dur: 1e9 }; P.activity = act; this.crack = { r, S, act, need: r.E.tier + 2, got: 0, ang: 0, sp: 2.1, to: rand(1.5, 4.5), flash: 0, bad: 0 }; this.dial.style.display = 'block'; if (!this.told) { this.told = true; G.ui.toast(G.isTouch ? 'Tap when the needle is on the light' : 'E when the needle is on the light', 3600); } }
+  startCrack(r, S) { const P = G.player, c = P.char; c.yaw = Math.atan2(S.x - c.x, S.z - c.z); const act = { type: 'grab', t: 0, dur: 1e9 }; P.activity = act; this.crack = { r, S, act, need: r.E.tier + 2, got: 0, ang: 0, sp: 2.1, to: rand(1.5, 4.5), flash: 0, bad: 0 }; this.dial.style.display = 'block'; if (!this.told) { this.told = true; G.ui.toast(how('Tap when the needle is on the light', 'E when the needle is on the light', '{s} when the needle is on the light'), 3600); } }
   stopCrack() { if (!this.crack) return; const k = this.crack; this.crack = null; this.dial.style.display = 'none'; if (G.player.activity === k.act) G.player.endActivity(false); }
   press() {
     const k = this.crack; if (!k) return; const d = Math.abs(angDiff(k.ang, k.to));

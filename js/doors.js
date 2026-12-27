@@ -98,7 +98,7 @@ export class Doors {
       if (!vis) continue;
       if ((d.t = (d.t || 0) - dt) <= 0) {
         d.t = 0.12; const w = this.wants(d);
-        if (w && !d.open) bus.emit('sound', d.kind === 'gate' || d.kind === 'blast' ? 'elevator' : 'door', d.x, d.z);
+        if (w && !d.open) bus.emit('sound', d.kind === 'gate' || d.kind === 'blast' ? 'gatemotor' : 'door', d.x, d.z);
         if (w && !d.open && d.swing && d.k < 0.02) d.way = near2(d, px, pz) ? ((px - d.x) * d.fx + (pz - d.z) * d.fz > 0 ? -1 : 1) : 1;
         d.open = w;
       }

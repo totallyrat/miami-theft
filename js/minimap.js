@@ -2,7 +2,7 @@
 // the left (every place has a category and a type), place cards with Go, and turn-by-turn directions.
 import { isleOutline } from './bay.js';
 import { precinctMask } from './precincts.js';
-import { G, clamp, dist, bus, escapeHtml, angWrap, angDiff } from './game.js';
+import { G, clamp, dist, bus, escapeHtml, angWrap, angDiff, how } from './game.js';
 import { WORLD, AIRPORT, CLOTHES_SUBS } from './map.js';
 import { railPath, stationName } from './metro.js';
 import { Hub } from './hub.js';
@@ -785,7 +785,7 @@ const pinchState = () => { const [a, b] = [...pts.values()]; return { d: Math.hy
     }
     this.k3to = on && this.m3 ? 1 : 0; this.hint();
   }
-  hint() { this.foot.hint.textContent = this.k3to ? (G.isTouch ? 'Two fingers turn and tilt the map' : 'Drag with the right mouse button to turn and tilt') : ''; }
+  hint() { this.foot.hint.textContent = this.k3to || G.pad.on ? (how('Two fingers turn and tilt the map', 'Drag with the right mouse button to turn and tilt', 'The right stick moves the map, {L2} and {R2} zoom')) : ''; }
   // the filter panel: categories you can switch off, types inside them to show only those (plus nearest-first lists)
   renderList() {
     if (!this.isOpen) return; this.renderQuick();

@@ -73,6 +73,7 @@ export class Social {
       el.addEventListener('click', (e) => { const b = e.target.closest('[data-s]'); if (b) this.tap(b.dataset.s); });
       el.addEventListener('touchstart', stop, { passive: true });
     }
+    bus.on('padChanged', () => { if (this.ask) this.drawAsk(); });
     bus.on('netChanged', () => { if (!this.online) { this.close(); this.ask = this.sent = null; this.drawAsk(); } });
   }
   get online() { return !!(G.net && G.net.connected); }
@@ -185,7 +186,7 @@ export class Social {
   }
   drawAsk() {
     const a = this.ask; this.askEl.classList.toggle('on', !!a); if (!a) return;
-    this.askEl.innerHTML = `<span>${ART[a.k]}</span><p><b>${E(a.name)}</b> ${EMOTES[a.k].ask}</p><button data-s="yes"><kbd>Y</kbd>Sure</button><button class="q" data-s="no"><kbd>N</kbd>No thanks</button><i style="animation-duration:${ASK_T}s"></i>`;
+    this.askEl.innerHTML = `<span>${ART[a.k]}</span><p><b>${E(a.name)}</b> ${EMOTES[a.k].ask}</p><button data-s="yes"><kbd>${G.pad.on ? G.pad.chip('up') : 'Y'}</kbd>Sure</button><button class="q" data-s="no"><kbd>${G.pad.on ? G.pad.chip('down') : 'N'}</kbd>No thanks</button><i style="animation-duration:${ASK_T}s"></i>`;
   }
 
   // ------------------------------------------------------------ every frame

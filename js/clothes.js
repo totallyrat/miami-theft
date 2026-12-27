@@ -1,7 +1,7 @@
 // Clothing: seven kinds of store with their own racks (garments.js cuts what's on them), a fitting that shows it going
 // on, the wardrobe at home, and headwear you can put on and take off anywhere. A new outfit is a new description, as far
 // as the police are concerned.
-import { G, bus, fmtMoney, dist2, clamp } from './game.js';
+import { G, bus, fmtMoney, dist2, clamp, how } from './game.js';
 import { HATS, hatOf } from './hats.js';
 import { GARMENTS, SLOTS, worn, fitsOf } from './garments.js';
 import { RACKS } from './clothesroom.js';
@@ -88,7 +88,7 @@ function openCloset() {
   const tint = (key, list, what) => list.map((c, i) => { const on = same(d.look[key], c); return { id: `${key}:${i}`, name: `${colName(c)} ${what}`, desc: 'What you wear when you wear nothing from a store.', price: on ? undefined : 0, pic: `${what === 'shirt' ? 'shirt' : 'pants'}:${num(c)}`, own: on ? 'Your colour' : null, cta: on ? null : 'Change to this' }; });
   openShop({ id: 'wardrobe', name: 'Wardrobe', line: 'Everything you own, and who you feel like today.', sign: ['#2b2036', '#5a4470'],
     tabs: [['top', 'Tops'], ['bottom', 'Trousers and shorts'], ['shoes', 'Shoes'], ['hats', 'Headwear']].concat(plain ? [['base', 'Basics']] : [], [['who', 'Who you are']]), none: 'Nothing here yet. Clothing stores are all over the city, look for the shirt on the map.',
-    foot: `Put your hat on or take it off with ${G.isTouch ? 'the cap button at the top right' : 'B'} or the toolbar. If the cops can't see you change, they'll be looking for somebody else.`,
+    foot: `Put your hat on or take it off with ${how('the cap button at the top right', 'B', '{down}')} or the toolbar. If the cops can't see you change, they'll be looking for somebody else.`,
     items: (tab) => (tab === 'hats' ? HATS.filter((h) => owned().includes(h.id)).map(hatItem) : tab === 'base' ? tint('shirt', SHIRTS, 'shirt').concat(tint('pants', PANTS, 'trousers'))
       : tab === 'who' ? LOOKS.map((l) => ({ id: 'm:' + l.model, name: l.name, desc: 'Changes the whole of you: face, build and voice stay with the look. Your clothes come along.', own: d.look.model === l.model ? 'This is you' : null, lock: l.rep && (d.gangStory || 0) < l.rep ? 'Locked for now' : null, price: d.look.model === l.model ? undefined : 0, cta: d.look.model === l.model ? null : 'Be them', pic: 'who:' + l.model }))
         : hang(tab).map((w) => { const on = d.look[tab] === w.key; return { id: 'w:' + w.key, name: w.g.name, desc: w.g.d, pic: `wear:${w.key}`, bigPic: fitPic(w.key), own: on ? 'Wearing it' : 'Yours', cta: on ? 'Take it off' : 'Put it on' }; })),

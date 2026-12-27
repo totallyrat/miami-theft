@@ -3,7 +3,7 @@
 // aprons with airliners at the gates, a control tower and five hangars you can buy on Zamazama Estates.
 // Getting onto the airfield without a hangar is trespassing; hangar owners get the gates opened for them.
 import * as THREE from './three.js';
-import { G, bus, smooth } from './game.js';
+import { G, bus, smooth, how } from './game.js';
 import { F, GeoBuilder } from './models.js';
 import { AIRPORT, WHANGAR } from './map.js';
 import { MAT } from './render.js';
@@ -265,7 +265,7 @@ export class Airport {
     this.hangarPlanes = {};
     bus.on('hangarBought', (id) => { this.spawnHangarPlane(id); G.ui.toast('🛩️ ' + (A.hangars.find((h) => h.id === id) || {}).name + ' is yours — the airfield gates open for you'); });
     bus.on('enterVehicle', (v) => {
-      if (v && v.kind === 'plane') G.ui.toast(G.isTouch ? 'Hold the gas and it takes off by itself. Stick left and right to turn, down to climb, up to sink. Brake to slow down and land' : '✈️ Hold W: it takes off by itself · A/D turn · Shift climb · Space sink · S slower, then land', 7000);
+      if (v && v.kind === 'plane') G.ui.toast(how('Hold the gas and it takes off by itself. Stick left and right to turn, down to climb, up to sink. Brake to slow down and land', '✈️ Hold W: it takes off by itself · A/D turn · Shift climb · Space sink · S slower, then land', '✈️ Hold {R2}: it takes off by itself. Pull the left stick back to climb, push it to sink. {L2} slows down, then land'), 7000);
     });
     for (const id of this.owned()) this.spawnHangarPlane(id);
   }

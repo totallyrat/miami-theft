@@ -3,7 +3,7 @@
 // goes up, C goes down, sprint kicks (and eats air). Small finds are picked up, chests and safes pried open, mounds in
 // the sand dug out. Barracuda and sharks can be jabbed away. Friends who go in on the same wreck are down there too.
 import * as THREE from './three.js';
-import { G, bus, clamp, angDiff, smooth, rand, lerp, fmtMoney, escapeHtml, noKeys } from './game.js';
+import { G, bus, clamp, angDiff, smooth, rand, lerp, fmtMoney, escapeHtml, noKeys, how } from './game.js';
 import { GeoBuilder, F, vehicleGeo, MODELS } from './models.js';
 import { U } from './render.js';
 import { rbox } from './furniture.js';
@@ -78,7 +78,7 @@ class Beast {
     if (hunter && !D.ending && D.t > 6) { // curious, then keen: noise, blood and shiny things draw them in
       const see = this.kind === 'shark' ? 24 : 11; if (dd < see) this.want += dt * (this.kind === 'shark' ? 0.045 + (D.bleed > 0 ? 0.2 : 0) + (D.fast ? 0.05 : 0) + (D.busy ? 0.05 : 0) : D.got ? 0.055 : 0.025); else this.want = Math.max(0, this.want - dt * 0.1);
       if (this.want > 0.45) { const a = Math.atan2(this.p.z - z, this.p.x - x) + this.dir * 0.5; tx = x + Math.cos(a) * 7; ty = y + 1; tz = z + Math.sin(a) * 7; sp = this.sp * 1.6; }
-      if (this.want > 1) { this.want = 0; this.mode = 'charge'; this.chT = 0; D.say(this.kind === 'shark' ? (G.isTouch ? 'Shark! Turn to it and jab' : 'Shark! Face it and jab (click)') : 'Barracuda! Jab it away', true); bus.emit('sound', 'wanted'); }
+      if (this.want > 1) { this.want = 0; this.mode = 'charge'; this.chT = 0; D.say(this.kind === 'shark' ? (how('Shark! Turn to it and jab', 'Shark! Face it and jab (click)', 'Shark! Face it and jab with {R2}')) : 'Barracuda! Jab it away', true); bus.emit('sound', 'wanted'); }
     } else if (!hunter && dd < 4.5) { tx = this.p.x - dx * 3; ty = this.p.y - dy; tz = this.p.z - dz * 3; sp *= 2.4; }
     this.go(tx, ty, tz, sp, dt);
   }
@@ -113,7 +113,7 @@ export class Dive {
     // in the water just under the boat, looking down at the wreck
     const a = from.yaw; c.x = X0 + this.hull[0] + Math.sin(a) * 4; c.z = Z0 + this.hull[1] + Math.cos(a) * 4; c.y = -1.8; c.yaw = a; c.deck = null; c.vehicle = null; c.vx = c.vz = c.vy = 0; c.swimming = true; c.floorRef = null; c.pose.activity = null; c.pose.diveP = -1.1; c.pose.kick = 0; P.camYaw = Math.atan2(X0 - c.x, Z0 - c.z); P.camPitch = 0.55; this.p = c.pose; this.dp = -1.1;
     for (let i = 0; i < 60; i++) this.bubble(c.x + rand(-0.8, 0.8), c.y + rand(-0.4, 1.4), c.z + rand(-0.8, 0.8), rand(0.03, 0.12)); this.hud(true); bus.emit('sound', 'bubbles');
-    this.say(G.isTouch ? 'Swim where you look. Up is on the right' : 'WASD to swim where you look · Space up · C down · Shift to kick');
+    this.say(how('Swim where you look. Up is on the right', 'WASD to swim where you look · Space up · C down · Shift to kick', 'Swim where you look. {x} goes up, {o} down, press {L3} to kick'));
   }
   loot() {
     const S = this.site, R = rnd(S.seed + 77), kinds = S.kind === 'steel' ? STEEL : WOOD, pool = this.w.value * this.left0 * rand(0.88, 1.12); let w = 0, k0 = Math.floor(R() * kinds.length);

@@ -177,7 +177,7 @@ export class Vehicle {
       const k = Math.min(1, dt * (on ? 8 : 4));
       const tY = c.wheelie ? Math.abs(Math.sin(this.hopT * 7)) * 0.55 : 0, tP = c.wheelie ? -Math.abs(Math.sin(this.hopT * 7)) * 0.16 : 0, tR = c.stoppie ? Math.sin(this.hopT * 6) * 0.13 : 0;
       this.hopY = (this.hopY || 0) + (tY - (this.hopY || 0)) * k; this.hopP = (this.hopP || 0) + (tP - (this.hopP || 0)) * k; this.hopR = (this.hopR || 0) + (tR - (this.hopR || 0)) * k;
-      if (on && Math.random() < dt * 3) bus.emit('sound', 'door', this.x, this.z);
+      if (on && Math.random() < dt * 3) bus.emit('sound', 'thud', this.x, this.z);
     }
     const fx = Math.sin(this.yaw), fz = Math.cos(this.yaw);
     const rx = -Math.cos(this.yaw), rz = Math.sin(this.yaw); // driver's right
@@ -614,7 +614,7 @@ export class Vehicle {
     if (this.grounded && this.gearDown) { G.ui && G.ui.toast("Can't raise the landing gear on the ground"); return; }
     if (this.gearOk === false) { G.ui && G.ui.toast('The landing gear is wrecked'); return; }
     this.gearDown = !this.gearDown; this.gearMan = true;
-    bus.emit('sound', 'door', this.x, this.z);
+    bus.emit('sound', 'cardoor', this.x, this.z);
     if (this.driver && this.driver.isPlayer) G.ui.toast(this.gearDown ? '🛬 Gear down' : '🛫 Gear up');
   }
 
@@ -774,7 +774,7 @@ export class Vehicle {
         this.grounded = true;
         if (this.broken || imp > 12) { this.explode(); return; }
         if (imp > 6.5) { this.damage((imp - 6.5) * (imp - 6.5) * 40 + 80, null); this.jolt(Math.min(1, imp / 12), 0, -1, 0); bus.emit('crash', this, imp, null); }
-        else bus.emit('sound', 'door', this.x, this.z);
+        else bus.emit('sound', 'cardoor', this.x, this.z);
         if (f2 < -0.1) bus.emit('splash', this);
       }
     } else if (h > 0.25 || this.vy > 0.5) this.grounded = false;
@@ -1346,7 +1346,7 @@ export class Vehicles {
     if (!D) { if (!open) return; this.doorT.set(v, (D = [null, null, null, null])); }
     if (!D[i]) { if (!open) return; D[i] = { open: 0, target: 1, delay: 0 }; }
     D[i].target = open ? 1 : 0; D[i].delay = delay;
-    if (open) bus.emit('sound', 'door', v.x, v.z);
+    if (open) bus.emit('sound', 'cardoor', v.x, v.z);
   }
   doorsOf(v) { return this.doorT.get(v) || null; }
   doorOpen(v, seat = -1) { const D = this.doorT.get(v), s = D && D[seatInfo(v, seat).door]; return s ? s.open : 0; }
@@ -1359,7 +1359,7 @@ export class Vehicles {
         if (st.delay > 0) { st.delay -= dt; continue; }
         const was = st.open;
         st.open = st.target ? Math.min(1, st.open + dt * 3) : Math.max(0, st.open - dt * 3.8);
-        if (!st.target && was > 0 && st.open === 0) { D[i] = null; bus.emit('sound', 'door', v.x, v.z); }
+        if (!st.target && was > 0 && st.open === 0) { D[i] = null; bus.emit('sound', 'cardoor', v.x, v.z); }
       }
       if (!any) this.doorT.delete(v);
     }

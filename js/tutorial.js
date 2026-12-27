@@ -5,35 +5,37 @@ import { G, bus, dist, fmtMoney } from './game.js';
 import { makeMarker } from './marker.js';
 import { VEH } from './vehicles.js';
 
-const key = (...k) => `<span class="keys">${k.map((x) => `<kbd>${x}</kbd>`).join('')}</span>`;
+const touch = () => G.isTouch && !G.pad.on;
+const PADKEY = { W: 'ls', A: 'ls', S: 'ls', D: 'ls', 'Hold right click': 'L2' }; // (what isn't in here pad.js knows)
+const key = (...k) => (G.pad.on ? `<span class="keys">${[...new Set(k.map((x) => (/^\d$/.test(x) ? 'R1' : PADKEY[x] || x)))].map((x) => `<kbd>${G.pad.key(x)}</kbd>`).join('')}</span>` : `<span class="keys">${k.map((x) => `<kbd>${x}</kbd>`).join('')}</span>`);
 const SHOP = 'sunny', HOME = 'mango';
 
-const PHONE = () => (G.isTouch ? '.qbar [data-q=phone]' : '#phone');
+const PHONE = () => (touch() ? '.qbar [data-q=phone]' : '#phone');
 export class Tutorial {
   constructor(scene) {
     this.i = -1; this.t = 0; this.hints = [];
     this.mark = makeMarker(scene);
     bus.on('robbed', (s) => { if (this.on && this.id === 'rob' && !s.bank) this.robbed = true; });
     this.steps = [
-      { id: 'move', text: () => (G.isTouch ? 'Walk around: your left thumb moves, your right thumb looks' : 'Walk around. Click the game once to look with your mouse'), foot: () => (G.isTouch ? '' : key('W', 'A', 'S', 'D')),
+      { id: 'move', text: () => (touch() ? 'Walk around: your left thumb moves, your right thumb looks' : G.pad.on ? 'Walk around with the left stick, look with the right one' : 'Walk around. Click the game once to look with your mouse'), foot: () => (touch() ? '' : key('W', 'A', 'S', 'D')),
         start: () => { const c = G.player.char; this.from = [c.x, c.z]; }, done: () => { const c = G.player.char; return dist(c.x, c.z, this.from[0], this.from[1]) > 7; } },
-      { id: 'phone', text: () => (G.isTouch ? 'Tap the phone button at the top right' : 'Take out your phone'), foot: () => (G.isTouch ? '' : key('Tab')), hint: () => [PHONE()],
+      { id: 'phone', text: () => (touch() ? 'Tap the phone button at the top right' : 'Take out your phone'), foot: () => (touch() ? '' : key('Tab')), hint: () => [PHONE()],
         done: () => G.phone.open || this.carOut() },
       { id: 'order', text: () => (!G.phone.open ? 'Open your phone again and get your car delivered' : G.phone.app === 'zcar' ? `Pick the ${this.carName()}. A drone brings it for $100` : 'Open ZZ Car: it brings your cars to you'),
         hint: () => (!G.phone.open ? [PHONE()] : G.phone.app === 'zcar' ? [`#phone [data-a=deliver][data-v="${this.car().id}"]`] : ['#phone [data-a=app][data-v=zcar]']),
         start: () => { if (G.save.data.money < 100) G.save.addMoney(100 - G.save.data.money); }, done: () => this.carOut() || this.driving() },
-      { id: 'car', text: () => { const v = this.carV(); return !v || v.carried ? `Your ${this.carName()} is on its way. Look up` : `Get in your ${this.carName()}`; }, foot: () => { const v = this.carV(); return v && !v.carried && !G.isTouch ? key('F') : ''; }, hint: () => ['.tbtn[data-act=enter]'],
+      { id: 'car', text: () => { const v = this.carV(); return !v || v.carried ? `Your ${this.carName()} is on its way. Look up` : `Get in your ${this.carName()}`; }, foot: () => { const v = this.carV(); return v && !v.carried && !touch() ? key('F') : ''; }, hint: () => ['.tbtn[data-act=enter]'],
         at: () => { const v = this.carV(); return v && !v.carried ? { x: v.x, z: v.z, r: 2.6 } : null; }, start: () => { if (G.phone.open) G.phone.toggle(false); }, done: () => this.driving(), back: () => (!this.carOut() && !this.driving() ? 'order' : null) },
-      { id: 'drive', text: () => (this.driving() ? `Drive to ${this.shop().name}. Follow the purple line` : 'Get back in a car'), foot: () => (G.isTouch || !this.driving() ? '' : key('W', 'S') + key('Space')),
+      { id: 'drive', text: () => (this.driving() ? `Drive to ${this.shop().name}. Follow the purple line` : 'Get back in a car'), foot: () => (touch() || !this.driving() ? '' : (G.pad.on ? key('R2', 'L2', 'x') : key('W', 'S') + key('Space'))),
         at: () => this.door(this.shop().poi, 5), route: true, done: () => this.near(this.shop().poi, 17) },
       { id: 'rob', text: () => this.robText(), foot: () => this.robFoot(), hint: () => this.robHint(), at: () => (this.inShop() ? null : this.door(this.shop().poi, 1.6)),
         start: () => { this.robbed = false; const w = G.save.data.inv.weapons; if (!w.pistol) { w.pistol = { mag: 12, reserve: 36 }; G.ui.buildInv(); } else if (!w.pistol.mag && !w.pistol.reserve) w.pistol.reserve = 24; }, done: () => this.robbed },
       { id: 'lose', text: () => (this.t > 60 ? 'Nearly there. Stay out of their sight' : 'The police are coming. Get in a car, drive off and stay out of sight until the stars are gone'), hint: () => ['#stars'],
         done: () => { if (this.t > 90 && G.police.stars > 0) { G.police.clear(); G.ui.toast('They gave up looking for you'); } return G.police.stars === 0 && this.t > 2; } },
       { id: 'home', text: () => `Time to get a place of your own. Go to ${this.home().name}`, at: () => ({ x: this.home().doorX, z: this.home().doorZ, r: 3 }), route: true, done: () => dist(G.player.char.x, G.player.char.z, this.home().doorX, this.home().doorZ) < 18 || this.owns() },
-      { id: 'buy', text: () => { const u = this.home().units[0]; return `Walk in and buy ${u.name} at the desk for ${fmtMoney(u.price)}`; }, foot: () => (G.isTouch ? '' : key('E')), at: () => (G.homes.at ? null : { x: this.home().doorX, z: this.home().doorZ, r: 1.6 }), hint: () => ['.tbtn[data-act=use]', `[data-buy="${this.home().units[0].id}"]`],
+      { id: 'buy', text: () => { const u = this.home().units[0]; return `Walk in and buy ${u.name} at the desk for ${fmtMoney(u.price)}`; }, foot: () => (touch() ? '' : key('E')), at: () => (G.homes.at ? null : { x: this.home().doorX, z: this.home().doorZ, r: 1.6 }), hint: () => ['.tbtn[data-act=use]', `[data-buy="${this.home().units[0].id}"]`],
         start: () => { const u = this.home().units[0], gap = u.price - G.save.data.money; if (gap > 0 && !this.owns()) { G.save.addMoney(gap); G.ui.moneyPop(gap); G.ui.toast('Zamazama Estates puts in the rest for your first home'); } }, done: () => this.owns() },
-      { id: 'up', text: () => `Take the elevator up to ${this.home().units[0].name}`, foot: () => (G.isTouch ? '' : key('E')), hint: () => ['.tbtn[data-act=use]'], done: () => !!(G.homes.at && G.homes.at.H === this.home() && G.homes.at.dest && G.homes.at.dest.k !== 'lobby') },
+      { id: 'up', text: () => `Take the elevator up to ${this.home().units[0].name}`, foot: () => (touch() ? '' : key('E')), hint: () => ['.tbtn[data-act=use]'], done: () => !!(G.homes.at && G.homes.at.H === this.home() && G.homes.at.dest && G.homes.at.dest.k !== 'lobby') },
     ];
   }
   get on() { return this.i >= 0; }
@@ -63,8 +65,8 @@ export class Tutorial {
     if (s.robbing) return P.aiming ? 'Keep aiming at the cashier until the bar is full' : 'Aim again, or the cashier stops';
     return 'Aim at the cashier';
   }
-  robFoot() { const P = G.player; if (G.isTouch) return ''; if (P.char.vehicle) return key('F'); if (!this.inShop()) return ''; if (!P.isGun()) return key(String(Math.max(1, G.ui.slots.findIndex((s) => s.id === 'pistol') + 1))); return key('Hold right click'); }
-  robHint() { const P = G.player; if (P.char.vehicle) return ['.tbtn[data-act=enter]']; if (!this.inShop()) return []; return P.isGun() ? (P.aiming ? [] : ['.tbtn[data-act=aim]']) : [`#invbar${G.isTouch && !G.ui.el.inv.classList.contains('open') ? ' .sel' : ` .slot[data-i="${G.ui.slots.findIndex((s) => s.id === 'pistol')}"]`}`]; }
+  robFoot() { const P = G.player; if (touch()) return ''; if (P.char.vehicle) return key('F'); if (!this.inShop()) return ''; if (!P.isGun()) return key(String(Math.max(1, G.ui.slots.findIndex((s) => s.id === 'pistol') + 1))); return key('Hold right click'); }
+  robHint() { const P = G.player; if (P.char.vehicle) return ['.tbtn[data-act=enter]']; if (!this.inShop()) return []; return P.isGun() ? (P.aiming ? [] : ['.tbtn[data-act=aim]']) : [`#invbar${touch() && !G.ui.el.inv.classList.contains('open') ? ' .sel' : ` .slot[data-i="${G.ui.slots.findIndex((s) => s.id === 'pistol')}"]`}`]; }
 
   // ---- running it
   begin(i) {

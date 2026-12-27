@@ -22,14 +22,14 @@ export class Takedown {
   // a mission's guard: sets the prompt and says true if there's something to do. done('ko' | 'kill') once it's over
   offer(c, done, brain) {
     const p = G.player, pc = p.char; if (this.s) return true; if (pc.vehicle || p.activity || p.state !== 'alive' || !this.behind(c)) return false;
-    if (!pc.sneaking) { G.places.setPrompt(G.isTouch ? 'Crouch to take them down' : 'Crouch (C) to take them down', () => { pc.sneaking = true; }); return true; }
+    if (!pc.sneaking) { G.places.setPrompt(G.isTouch && !G.pad.on ? 'Crouch to take them down' : 'Crouch (C) to take them down', () => { pc.sneaking = true; }); return true; }
     G.places.setPrompt('Take them down (E)', () => this.start(c, done, brain)); return true;
   }
   start(c, done, brain) {
     if (this.s || c.dead) return; const pc = G.player.char; this.s = { c, done, brain, t: 0, mode: null, e: 0, yaw: c.yaw, x: c.x, z: c.z, px: pc.x, pz: pc.z, back: 0, room: 0.5 }; c.choked = true; if (brain) brain.update = () => {};
     { const fx = Math.sin(c.yaw), fz = Math.cos(c.yaw); if (!los(pc.x, pc.y + 1, pc.z, pc.x - fx * 1.0, pc.y + 1, pc.z - fz * 1.0)) this.s.room = 0; }
     pc.sneaking = false; pc.vx = pc.vz = 0; G.player.aiming = false; pc.weapon = null; bus.emit('sound', 'grab', c.x, c.z); 
-    this.el.style.display = 'flex'; this.el.classList.toggle('touch', !!G.isTouch); this.el.classList.remove('picked'); if (!G.save.data.choked) { G.save.data.choked = 1; G.save.dirty(); G.ui.toast('You have three seconds to choose. Do nothing and you knock them down', 3600); }
+    this.el.style.display = 'flex'; this.el.classList.toggle('touch', !!G.isTouch && !G.pad.on); this.el.querySelectorAll('kbd').forEach((k, i) => { k.innerHTML = G.pad.on ? G.pad.chip(i ? 't' : 's') : i ? 'F' : 'E'; }); this.el.classList.remove('picked'); if (!G.save.data.choked) { G.save.data.choked = 1; G.save.dirty(); G.ui.toast('You have three seconds to choose. Do nothing and you knock them down', 3600); }
   }
   choose(m) { const s = this.s; if (!s || s.mode || s.t < 0.25) return; s.mode = m; this.el.classList.add('picked'); this.el.dataset.m = m; if (m === 'kill') setTimeout(() => bus.emit('sound', 'punch', s.c.x, s.c.z), 180); }
   // let go: you died, or the person did

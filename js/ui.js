@@ -113,6 +113,7 @@ export class UI {
   // a box next to the map, or with an app's id a notification from the phone (notes.js). What a tap on the phone itself
   // has to say comes up on the phone
   toast(text, ms, app) {
+    if (G.pad.on) text = G.pad.words(text);
     const P = G.phone, tap = P && P.open && P._tapping && P.app !== 'facetime';
     if (P && (app || tap)) this.notes.push({ app: app || P.rootApp(), text, ms: typeof ms === 'number' ? ms : 0 });
     else this.notes.note(text, typeof ms === 'number' ? ms : 0, typeof ms === 'string' ? ms : '');
@@ -263,9 +264,10 @@ export class UI {
         <h3>Graphics</h3>${gfxHtml()}
         <label><span>Frame rate limit</span><span class="seg" data-seg="fpsCap">${[30, 60].map((v) => `<button data-v="${v}" class="${s.fpsCap === v ? 'on' : ''}">${v}</button>`).join('')}</span></label>
         ${tog('showFps', 'Show frame rate')}
-        <h3>Sound</h3>${rng('volume', 'Effects', 0, 1, 0.05)}${rng('music', 'Radio', 0, 1, 0.05)}${tog('voices', 'Voices', 'Dialogue is read aloud')}
+        <h3>Sound</h3>${rng('volume', 'Effects', 0, 1, 0.05)}${rng('music', 'Music', 0, 1, 0.05)}${tog('score', 'Dynamic music', 'A score that follows what you do. Off: only the radio')}${tog('voices', 'Voices', 'Dialogue is read aloud')}
         <h3>Online</h3>${tog('takeover', 'Take over as host', 'When the host leaves, the server can go on with you as the new host')}
         <h3>Controls</h3>${rng('sens', 'Look speed', 0.3, 2.5, 0.1)}${tog('invertY', 'Invert up and down')}${tog('aimAssist', 'Aim assist', 'Always on with touch')}${tog('flightAssist', 'Flight assist', 'Planes take off, turn and land the easy way. Off: the real thing, stalls and all')}${G.isTouch ? rng('tsize', 'Button size', 0.8, 1.35, 0.05) + tog('pedals', 'Gas and brake pedals', 'Off: the stick does the driving') : ''}
+        ${G.pad.settings()}
       </div></section>
       <section data-p="controls" class="${tab === 'controls' ? 'on' : ''}">${this.helpHtml()}</section></div></div>`;
     this.dialog(html, (root) => {
@@ -292,7 +294,7 @@ export class UI {
 
   openHelp() { this.openPause('controls'); }
   helpHtml() {
-    return `<div class="help"><div><h3>Keyboard and mouse</h3>
+    const pad = G.pad.help(); return `${G.pad.on ? pad : ''}<div class="help"><div><h3>Keyboard and mouse</h3>
       <p><b>WASD</b> move or drive, <b>mouse</b> look (click to lock), <b>Shift</b> sprint<br>
       <b>Left click</b> shoot, <b>right click</b> aim, <b>R</b> reload, <b>1 to 9</b> toolbar, <b>Q</b>, <b>X</b> or <b>wheel</b> switch weapon<br>
       <b>F</b> get in or out, <b>E</b> use (hold to drill), <b>Space</b> jump or handbrake<br>
@@ -304,8 +306,7 @@ export class UI {
       <h3>Parachute</h3><p>Always on your back. Climb over the rail of a roof, or press <b>F</b> in a plane or helicopter, then <b>Space</b> opens it. <b>A</b> and <b>D</b> steer, <b>W</b> dives, <b>S</b> brakes before you land, <b>F</b> lets go</p>
       <h3>Boats and diving</h3><p><b>F</b> aboard, at the wheel and up again. Face the water on deck to fish or dive, and jump the rail to get off. Under water: <b>WASD</b> where you look, <b>Space</b> up, <b>C</b> down, <b>Shift</b> kick</p></div>
       <div><h3>Touch</h3><p>Your left thumb moves, your right thumb looks. Tap <b>Run</b> (») once to keep running until you stop. Buttons for doors, cars and weapons show up when they are useful. Jump at a rail or fence to get over it. In the air the big button opens your parachute, and the stick steers it. In a car the stick steers and the pedals are on the right; in a plane, pull the stick down to climb. The round buttons at the top are your phone, headwear, camera and menu. Tap the toolbar to switch weapons and the small map for the big one. Button size and pedals are in Settings.</p>
-      <h3>Gamepad</h3><p>Sticks move and look, <b>RT</b> fire or gas, <b>LT</b> aim, <b>A</b> jump, <b>Y</b> get in, <b>X</b> use, <b>LB</b> and <b>RB</b> weapons (lean on bikes), <b>Start</b> phone, <b>Back</b> map</p>
-      <h3>Making money</h3><p>Aim at a cashier to rob a store. The mansions on the bay islands have safes, art and jewels: sneak in, or don't. Banks have vaults: buy a drill on Zamazama. Wheelies and stoppies pay by the second. Jobs are on your phone, and races start at the flag pins on the map.</p></div></div>`;
+      <h3>Making money</h3><p>Aim at a cashier to rob a store. The mansions on the bay islands have safes, art and jewels: sneak in, or don't. Banks have vaults: buy a drill on Zamazama. Wheelies and stoppies pay by the second. Jobs are on your phone, and races start at the flag pins on the map.</p></div></div>${G.pad.on ? '' : `<h3 class="ph-t">Controller</h3>${pad}`}`;
   }
 
   // ------------------------------------------------------------ per frame
@@ -384,10 +385,11 @@ export class UI {
     const mt = G.moves.tip();
     if (mt) { ptxt = mt.text; key = mt.key; } else if (G.places.prompt) { ptxt = noKeys(G.places.prompt.text); }
     else if (!c.vehicle && P.nearVehicle && P.state === 'alive') { const v = P.nearVehicle; ptxt = (v.driver ? 'Steal ' : 'Enter ') + v.def.name; key = 'F'; }
-    if (ptxt !== this._ptxt || key !== this._pkey) {
-      this._ptxt = ptxt; this._pkey = key;
+    const how = key + (G.pad.on ? G.pad.kind : '');
+    if (ptxt !== this._ptxt || how !== this._pkey) {
+      this._ptxt = ptxt; this._pkey = how;
       this.el.prompt.style.display = ptxt ? 'flex' : 'none';
-      if (ptxt) this.el.prompt.innerHTML = `<span class="key">${G.isTouch ? ico(key === 'Space' ? 'jump' : key === 'F' ? 'car' : 'use') : key}</span><span class="txt">${escapeHtml(ptxt)}</span>`;
+      if (ptxt) this.el.prompt.innerHTML = `<span class="key">${G.pad.on ? G.pad.key(key) : G.isTouch ? ico(key === 'Space' ? 'jump' : key === 'F' ? 'car' : 'use') : key}</span><span class="txt">${escapeHtml(ptxt)}</span>`;
     }
     // robbery / drill progress
     if (this._robT > 0) {

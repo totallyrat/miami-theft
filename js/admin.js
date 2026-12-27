@@ -7,8 +7,9 @@ import { AIRPORT, AIRFIELDS } from './map.js';
 import { UPGRADES } from './bases.js';
 import { CHAPTERS } from './milops.js';
 import { eotrSave } from './tonytower.js';
+import { SCORES } from './scores.js';
 
-const TABS = [['god', '🛡️ God mode'], ['story', '📖 Stories'], ['estates', '🏙️ Estates'], ['cars', '🚗 Vehicles'], ['money', '💰 Money']];
+const TABS = [['god', '🛡️ God mode'], ['story', '📖 Stories'], ['estates', '🏙️ Estates'], ['cars', '🚗 Vehicles'], ['money', '💰 Money'], ['music', '🎵 Music']];
 const GARAGE_KINDS = new Set(['car', 'bike', 'tank']);
 const KIND_NAME = { car: 'Cars', bike: 'Bikes', tank: 'Tanks', heli: 'Helicopters', plane: 'Planes' };
 
@@ -54,6 +55,14 @@ export class Admin {
   }
 
   // ---------------------------------------------------------------- tabs
+  // every score with its versions: tap through them and hear how one slides into the next
+  t_music() {
+    const D = G.audio.director, on = D && D.demo; if (!D) return '<div class="adm-card"><div><b>No sound yet</b><small>Tap once more, the browser has to let it in first.</small></div></div>';
+    const N = { heat: ['Trouble', { shock: 'What did you do', guilt: 'Guilt', watch: 'They were called', chase1: 'Police, 1-2 stars', chase2: 'Police, 3-4 stars', chase3: 'Police, 5-6 stars', search: 'They lost you', lost: 'Got away' }], casino: ['Casino Heist'], gov: ['Government Raid'], mia: ['MIA Infiltration'], island: ['The Big One'], bunker: ["Voss's Bunker"], ai: ['The AI Takedown'], road: ['End of the Road'], race: ['Races', { grid: 'Grid', a: 'Start', b: 'Middle', last: 'Final lap', win: 'Podium', lose: 'Not today' }], job: ['Missions'], coast: ['City by day', { a: '1', b: '2', c: '3', b2: '4' }], neon: ['City by night', { a: '1', b: '2', c: '3', d: '4' }], keys: ['The Keys', { a: '1', b: '2', c: '3', b2: '4' }], glades: ['The Everglades', { a: '1', b: '2', c: '3' }], deepblue: ['Under water', { a: 'Calm', danger: 'Shark' }], sky: ['In the air', { a: 'Low', b: 'High', fall: 'Falling', open: 'Parachute' }] };
+    const V = { plan: 'Plan', drive: 'On the way', sea: 'By sea', fly: 'In the air', stealth: 'Quiet', sus: 'Suspicion', vault: 'The vault', loud: 'Loud', escape: 'Escape', plane: 'The plane', win: 'Done', fail: 'Failed', talk: 'LUMEN talks', sad: 'The visit', calm: 'Calm', tense: 'Tense', fight: 'Fight' };
+    return `<div class="adm-card"><div><b>${on ? 'Playing: ' + N[on[0]][0] : 'Hear the scores'}</b><small>Pick a version, then another one of the same score: it changes on the beat, without a break.</small></div>${on ? '<button class="adm-sw on" data-do="score" data-v="">Stop</button>' : ''}</div>`
+      + Object.keys(N).map((k) => `<div class="adm-card adm-score"><b>${N[k][0]}</b><span>${Object.keys(SCORES[k].vars).map((v) => `<button class="adm-b${on && on[0] === k && on[1] === v ? '' : ' ghost'}" data-do="score" data-v="${k}:${v}">${(N[k][1] && N[k][1][v]) || V[v] || v}</button>`).join('')}</span></div>`).join('');
+  }
   t_god() {
     const s = G.save.data.settings;
     return `<div class="adm-card"><div><b>God mode</b><small>You can't be hurt or knocked out. Explosions, bullets, falls and crashes do nothing to you.</small></div>
@@ -150,6 +159,7 @@ export class Admin {
       case 'passall': { const L = G.story.by[v]; let n = 0; while (L && !L.done && n < 20) { this.pass(v); n++; } break; }
       case 'estate': this.unlock(v); break;
       case 'milpass': this.milPass(); break;
+      case 'score': { const D = G.audio.director, [k, x] = v.split(':'); if (!D) break; if (!k) { D.demo = null; D.A.band.stop(1); D.last = ''; } else { D.demo = [k, x]; D.t = 0; } break; }
       case 'aireset': delete d.aiDone; delete d.missions.done.aitakedown; G.save.dirty(); if (G.billboards) G.billboards.paintAds(); G.ui.toast('🤖 The AI Takedown is back on your heist board'); break;
       case 'replaymenu': this.replayOpen = this.replayOpen === v ? null : v; break;
       case 'replay': { const [key, i] = String(v).split(':'); return this.replay(key, +i); }

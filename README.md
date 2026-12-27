@@ -35,29 +35,29 @@ Shared between players: positions, vehicles, wheelies, shooting/damage, chat, lo
 
 ## Controls
 
-| | Keyboard + mouse | Touch | Gamepad |
+| | Keyboard + mouse | Touch | Controller (PlayStation names) |
 |---|---|---|---|
-| Move / drive | WASD | left thumb stick; in a vehicle the stick steers and there are Gas and Brake pedals (Settings can switch them off) | left stick |
+| Move / drive | WASD | left thumb stick; in a vehicle the stick steers and there are Gas and Brake pedals (Settings can switch them off) | left stick; R2 gas, L2 brake |
 | Look | mouse (click to lock) | drag the right side | right stick |
-| Shoot / aim | left / right click | the big button and the crosshair (aim assist on); drag the big one to keep aiming while you shoot | RT / LT |
-| Drive-by (in a car / on a bike / riding along) | same as shooting | the same buttons appear next to the pedals | RT / LT |
-| Switch weapon (also mid-drive) · slot 1 = empty hands (no punching) | Q / X · mouse wheel · 1–9 | tap the bar at the bottom, then pick | LB / RB · D-pad ← → (on a bike: D-pad) |
-| Enter / exit vehicle | F | the car button / the door button | Y |
-| Use, interact, drill (hold) | E | the hand button or tap the prompt | X |
-| Jump / handbrake | Space | ⤒ / Ⓟ | A |
-| Run | Shift (hold) | tap » once, you keep running until you stop; or hold it | B |
-| Headwear on / off | B | the cap button at the top right | |
-| Camera | V | the camera button at the top right | |
-| Wheelie / stoppie (bikes) | Shift / Space | Wheelie / Stoppie | LB / RB |
+| Shoot / aim | left / right click | the big button and the crosshair (aim assist on); drag the big one to keep aiming while you shoot | R2 / L2 |
+| Drive-by (in a car / on a bike / riding along) | same as shooting | the same buttons appear next to the pedals | L1 aim, R1 shoot; or hold ○ (also on a bike) |
+| Switch weapon (also mid-drive) · slot 1 = empty hands (no punching) | Q / X · mouse wheel · 1–9 | tap the bar at the bottom, then pick | L1 / R1 · D-pad ← → |
+| Enter / exit vehicle | F | the car button / the door button | △ |
+| Use, interact, drill (hold) | E | the hand button or tap the prompt | □ (reloads when there's nothing to use) |
+| Jump / handbrake | Space | ⤒ / Ⓟ | ✕ |
+| Run | Shift (hold) | tap » once, you keep running until you stop; or hold it | L3 once, until you let go of the stick |
+| Headwear on / off | B | the cap button at the top right | D-pad ↓ (online: interactions) |
+| Camera | V | the camera button at the top right | R3 (in a car: D-pad ↓) |
+| Wheelie / stoppie (bikes) | Shift / Space | Wheelie / Stoppie | L1 / R1, or pull the stick back |
 | Join a race / Bike Race | stop inside the 🏁 / 🏍️ circle for 5 s | same | same |
-| Fly a plane | hold W to take off · A/D turn · Shift climb · Space sink / brake · S slow down and land · G landing gear (it looks after itself) | stick: pull it down to climb, push it up to dive, sideways to bank; Power and Less on the right, landing gear button | stick + LB / RB, L3 gear |
-| Sneak (on foot) · look back (in a car) | C | the crouch button | press the right stick |
-| Boats: climb aboard, take the wheel, get up again | F | the hand button; the door button at the wheel | Y |
-| Dive | WASD where you look · Space up · C down · Shift kick · hold E to pry loose | stick · Up / Down · » · Hold | stick · A up · press the right stick for down · B kick · X hold |
-| Fly a helicopter | W/S forward / back · A/D turn · Shift up · Space down | stick + Up / Down | stick + LB / RB |
-| Plane Races | walk up to the planning board in your hangar, E | the hand button | X |
-| Heists | the heist board in your Warehouse, E; hold E at checkpoints pads, vault consoles and loot | hold the Hold button | X (hold) |
-| Phone · map · pause | P or Tab · M · Esc | the phone and menu buttons at the top right · tap the minimap | Start · Back |
+| Fly a plane | hold W to take off · A/D turn · Shift climb · Space sink / brake · S slow down and land · G landing gear (it looks after itself) | stick: pull it down to climb, push it up to dive, sideways to bank; Power and Less on the right, landing gear button | R2 gas · left stick: pull back to climb, push to sink, sideways to turn · L2 slow down · L3 landing gear |
+| Sneak (on foot) · look back (in a car) | C | the crouch button | ○ · R3 |
+| Boats: climb aboard, take the wheel, get up again | F | the hand button; the door button at the wheel | △ |
+| Dive | WASD where you look · Space up · C down · Shift kick · hold E to pry loose | stick · Up / Down · » · Hold | left stick · ✕ up · ○ down · L3 kick · R2 jab · □ hold |
+| Fly a helicopter | W/S forward / back · A/D turn · Shift up · Space down | stick + Up / Down | left stick · R2 up · L2 down |
+| Plane Races | walk up to the planning board in your hangar, E | the hand button | □ |
+| Heists | the heist board in your Warehouse, E; hold E at checkpoints pads, vault consoles and loot | hold the Hold button | □ (hold) · in menus: left stick or D-pad, ✕ choose, ○ back |
+| Phone · map · pause | P or Tab · M · Esc | the phone and menu buttons at the top right · tap the minimap | D-pad ↑ · touchpad or Create · Options |
 
 ## First launch
 
@@ -75,6 +75,14 @@ device? **Ultra (Extra)** adds on top: sharper and wider sun shadows (4K shadow 
 4-level bloom, god rays from the sun, up to 3× resolution on high-DPI screens, longer draw distance and more traffic and people.
 
 ## What's in it
+
+**The Sound update:**
+- **All new sound:** every weapon has its own shot, echo (street, open field, indoors), reload and shells on the ground. Engines rev through their own sound, by type; tyres, doors, sirens, footsteps by surface, rain, wind, ocean, birds and crickets are new too. Everything is made in the browser while you play. No audio files.
+- **Music that follows you:** quiet pieces for the city by day and by night, the Keys and the Everglades. Hurt a civilian and deep tones tell you that was wrong; when the police arrive it turns into a chase, and grows with your stars. Lose them and it holds its breath.
+- **A score for every big heist:** Casino Heist, Government Raid, MIA Infiltration, The Big One, Voss's Bunker, The AI Takedown and End of the Road. Each has its own theme with versions for the plan, the way there, sneaking, suspicion, the vault, loud, the escape, and how it ends. Versions share one clock and key, so they change on the beat without a break.
+- *Admin Cheats → Music* plays every score and version. `js/scores.js` starts with how to change them or put your own in. *Settings → Dynamic music* switches the score off and keeps the radio.
+- **Controllers, all the way:** DualSense, DualShock, Xbox and others. Every menu, the phone, the map and the heist screens work with a cursor, there's a keyboard on the screen for names and codes, hints show your controller's own buttons, and it vibrates.
+- **DualSense extras** in Chrome or Edge on a computer (*Settings → Controller → Connect*, once): triggers that feel like the gun you hold or the pedals of the car, a light bar with police lights, your health or your gang's colour, wanted stars on the player lights, and the touchpad as a mouse in menus.
 
 **The Big Screen update:**
 - **Heists you can follow:** the Government Raid and the Casino Heist start at a big screen on the wall. Walk up, press *Plan Heist*, and the camera floats up to the whole screen: how you go in, who comes along, how it goes, and what gets you caught (running, a weapon out, the wrong checkpoint, lasers). Then Reba (the raid) or Qubebe (the casino) comes in and explains it, or the lobby opens if you play it online.
@@ -272,7 +280,7 @@ device? **Ultra (Extra)** adds on top: sharper and wider sun shadows (4K shadow 
 - **Treasure diving:** buy dive gear and wreck tips at **Doubloon Dive & Salvage** in Key West or the dive station on Flamingo Pier (a tip marks the wreck on your map). Take a boat out, stop over the wreck, get up from the wheel and dive off the deck. Your air is limited: pry loose coins, bars and cannons, but mind the barracudas. Surface before it runs out or you lose the bag. Wrecks refill over time.
 - **Concierge app (office owners):** replaces ringing the receptionist, though she still answers. Bring any car from your office garage round for free, call the car service or the office helicopter, have your boat brought to the nearest shore, and have any of your planes or helicopters (airport hangars, base, bunker) flown in to the nearest airfield.
 - **Phone:** a new look, with drawn app icons, a sunset wallpaper and a real status bar. When put away, its top peeks up from the bottom-left corner; tap it or press P.
-- Synthesised sound and a procedural synthwave car radio. No audio files at all.
+- Synthesised sound, a dynamic score and six songs on the radio. No audio files at all: `js/synth.js` makes the sounds, `js/score.js` plays `js/scores.js`, `js/director.js` decides what fits.
 
 ## Admin cheats
 
@@ -388,7 +396,11 @@ js/tuning.js                  Race Eligible cars, car + bike stats, performance 
 js/races.js                   street races + Bike Races: schedule, pins, routes, barricades, arrows, AI racers/riders, stats
 js/groups.js                  group chats + Race groups: saved per player, synced peer to peer, hosted races between friends
 js/autoshop.js                Auto Shop tuning menu (cars and bikes)
-js/player.js, js/input.js     player controller, camera, keyboard/touch/gamepad
+js/audio.js, js/bank.js        the sound engine; sounds made ahead of time in a worker (js/synthworker.js, js/synth.js)
+js/score.js, js/scores.js      the band that plays the scores; the scores themselves (change or replace them here)
+js/director.js                 which score, which version: what you do decides
+js/player.js, js/input.js     player controller, camera, keyboard/touch
+js/pad.js, js/dualsense.js    controllers: buttons, the menu cursor, vibration; triggers, light bar and touchpad (WebHID)
 js/npc.js, js/police.js       traffic, pedestrians, wanted system
 js/places.js                  shops, banks, vaults, garages, dealerships, spray shops
 js/drones.js, js/missions.js  Zamazama deliveries, missions

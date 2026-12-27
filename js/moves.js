@@ -3,7 +3,7 @@
 //  * Space at a rail, a wall or a fence takes you over. Hold Space while you run and you flow over whatever is in the way
 //  * high up and falling: Space opens the parachute. Stick or keys steer it, forward dives, back or Space brakes, F lets go
 import * as THREE from './three.js';
-import { G, bus, clamp, smooth, angDiff, dist } from './game.js';
+import { G, bus, clamp, smooth, angDiff, dist, how } from './game.js';
 import { GeoBuilder } from './models.js';
 
 const HOP = 1.45, REACH = 2.65, FENCE = 4.7;      // over it in one go · hands on top and up · only what's marked climb
@@ -152,7 +152,7 @@ export class Moves {
     const c = G.player.char, S = c.pose; this.sky = false; S.soft = 9; this.softT = 0; S.mA = S.mB = 0;
     this.open = { t: 0, sp: Math.hypot(c.vx, c.vz), yaw: Math.hypot(c.vx, c.vz) > 4 ? Math.atan2(c.vx, c.vz) : c.yaw, turn: 0, bounce: 0, to: 0 };
     G.player.aiming = S.aim = false; bus.emit('sound', 'chute'); G.weapons.shake = Math.max(G.weapons.shake, 0.18);
-    const d = G.save.data; if (!d.chuteTip) { d.chuteTip = 1; G.save.dirty(); G.ui.toast(G.isTouch ? '🪂 Steer with the stick. Forward dives, back brakes' : '🪂 A and D steer, W dives, S brakes before you land'); }
+    const d = G.save.data; if (!d.chuteTip) { d.chuteTip = 1; G.save.dirty(); G.ui.toast(how('🪂 Steer with the stick. Forward dives, back brakes', '🪂 A and D steer, W dives, S brakes before you land', '🪂 Steer with the left stick. Forward dives, back brakes before you land')); }
   }
   glide(dt, input) {
     const P = G.player, c = P.char, S = c.pose, O = this.open, mv = input.move; O.t += dt; const k = clamp((O.t - 0.15) / 0.75, 0, 1);
@@ -212,13 +212,13 @@ export class Moves {
     // off a tower's roof some other way (you flew off, you were thrown off): you're not up there any more
     const at = G.homes.at; if (at && at.dest.k === 'roof') { const f = at.fl.floorRef; if (v && !v.grounded && v.y > f.y + 3 || c.x < f.x0 - 1.6 || c.x > f.x1 + 1.6 || c.z < f.z0 - 1.6 || c.z > f.z1 + 1.6) { G.homes.leaveRoof(); } }
     // the first time you're up there: how to get down
-    const d = G.save.data; if (v && !d.jumpTip && this.flying(v) && v.y > 45 && !G.airRaces.active) { d.jumpTip = 1; G.save.dirty(); G.ui.toast(G.isTouch ? '🪂 You can jump out up here. There\'s a parachute on your back' : '🪂 F jumps out up here. There\'s a parachute on your back'); }
+    const d = G.save.data; if (v && !d.jumpTip && this.flying(v) && v.y > 45 && !G.airRaces.active) { d.jumpTip = 1; G.save.dirty(); G.ui.toast(how('🪂 You can jump out up here. There\'s a parachute on your back', '🪂 F jumps out up here. There\'s a parachute on your back', '🪂 {t} jumps out up here. There\'s a parachute on your back')); }
     const sp = this.sky ? Math.hypot(c.vx, c.vy, c.vz) / 52 : this.open ? 0.12 + this.open.sp / 45 : 0; this.wind = smooth(this.wind, sp, 4, dt); if (G.audio.wind) G.audio.wind(this.wind < 0.01 ? 0 : this.wind);
     for (let i = this.fallen.length - 1; i >= 0; i--) { const f = this.fallen[i]; f.t += dt; f.x += f.vx * dt; f.z += f.vz * dt; f.vx *= Math.exp(-dt * 1.4); f.vz *= Math.exp(-dt * 1.4); if (!f.low) f.y -= 3 * dt; if (f.t > (f.low ? 1.5 : 7)) this.fallen.splice(i, 1); }
   }
   // the hint at the bottom of the screen
   tip() {
-    if (this.open) return this.open.t < 5 && this.h > 9 && !G.isTouch ? { key: 'S', text: 'Brake before you land' } : null; // (touch: the buttons say it)
+    if (this.open) return this.open.t < 5 && this.h > 9 && (!G.isTouch || G.pad.on) ? { key: 'S', text: 'Brake before you land' } : null; // (touch: the buttons say it)
     return this.sky && this.h > 7 ? { key: 'Space', text: this.h < 70 && G.player.char.vy < -14 ? 'Open the parachute now!' : 'Open your parachute' } : null;
   }
   // online: what you're doing, so everybody sees it

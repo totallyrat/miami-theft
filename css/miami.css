@@ -465,9 +465,10 @@ input[type=range]::-moz-range-thumb { width: 14px; height: 24px; background: #ff
 .l-sky { position: fixed; left: 0; right: 0; bottom: 0; width: 100%; height: 44vh; }
 .l-logo { position: relative; width: min(470px, 72vw); aspect-ratio: 555 / 222; flex: none; }
 .l-foot { position: relative; display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.l-by { position: fixed; right: calc(22px + var(--sar)); bottom: calc(20px + var(--sab)); width: 118px; height: auto; pointer-events: none; }
 .lbar { width: min(340px, 70vw); height: 5px; background: rgba(255, 220, 245, 0.2); overflow: hidden; } .lbar i { display: block; height: 100%; width: 0; background: #fff; transition: width 0.3s; }
 #loadtxt { font-size: 17px; font-weight: 600; text-align: center; text-shadow: 0 1px 4px rgba(12, 6, 18, 0.7); }
-#loading.asking .l-foot { display: none; } #loading.asking .l-logo { width: min(250px, 44vw); }
+#loading.asking .l-foot { display: none; } @media (max-width: 560px), (max-height: 500px) { .l-by { width: 88px; right: calc(14px + var(--sar)); bottom: calc(14px + var(--sab)); } #loading.asking .l-by { display: none; } } #loading.asking .l-logo { width: min(250px, 44vw); }
 #firstlook:empty { display: none; }
 #firstlook { position: relative; width: min(760px, 100%); text-align: center; animation: dlgin 0.45s var(--ease); }
 #firstlook h1 { font-size: clamp(24px, 3.6vw, 34px); font-weight: 600; margin: 0 0 16px; } #firstlook p { margin: 14px 0 0; font-size: 16px; font-weight: 600; text-shadow: 0 1px 4px rgba(12, 6, 18, 0.8); }
@@ -688,3 +689,20 @@ svg.vid { width: 1.15em; height: 1.15em; vertical-align: -0.2em; margin-right: 4
 #heisthud .hh-t { display: flex; align-items: center; gap: 6px; } #heisthud .hh-t .ico, #heisthud .hh-b .ico { width: 17px; height: 17px; } #heisthud .hh-b { display: flex; align-items: center; gap: 6px; } #heisthud .hh-s .ico { width: 20px; height: 20px; color: var(--gold); } #heisthud .hh-c .ico { width: 18px; height: 18px; }
 #heisthud .hh-l { display: flex; align-items: center; gap: 4px; } #heisthud .hh-l u { width: 16px; height: 6px; background: rgba(255, 255, 255, 0.2); } #heisthud .hh-l u.on { background: var(--dusk); } #heisthud .hh-l small { margin-left: 4px; }
 #dialog .pb-c.pb-step { cursor: default; padding-right: 13px; }
+
+.adm-score { flex-direction: column; align-items: flex-start; gap: 8px; } .adm-score span { display: flex; flex-wrap: wrap; gap: 6px; }
+
+/* ---------------------------------------------------------------- controllers (pad.js): the cursor, button pictures, the keyboard */
+body.padon { cursor: none; } body.padon #touch { display: none; } body.padon .so-g kbd { display: none; }
+#padcur { position: fixed; left: 0; top: 0; z-index: 9500; width: 0; height: 0; pointer-events: none; display: none; } #padcur.on { display: block; }
+#padcur::before { content: ''; position: absolute; left: -13px; top: -13px; width: 26px; height: 26px; box-sizing: border-box; border: 3px solid #fff; border-radius: 50%; background: rgba(255, 60, 130, 0.28); box-shadow: 0 0 0 1.5px rgba(10, 4, 20, 0.7), 0 2px 10px rgba(0, 0, 0, 0.5); transition: transform 0.12s; }
+#padcur.at::before { transform: scale(0.62); background: #ff4d8f; } #padcur.hit::before { animation: padhit 0.2s; } @keyframes padhit { 40% { transform: scale(0.4); } }
+.pad-hot { outline: 2px solid #fff !important; outline-offset: 2px; }
+.gpb { display: inline-grid; place-items: center; min-width: 1.7em; height: 1.7em; padding: 0 0.3em; box-sizing: border-box; font: 600 0.92em var(--head); font-style: normal; line-height: 1; vertical-align: middle; } .gpb svg { width: 1.25em; height: 1.25em; display: block; }
+#prompt .key .gpb { padding: 0; min-width: 0; height: auto; font-size: 17px; } .keys kbd .gpb, kbd .gpb { padding: 0; min-width: 0; height: auto; font-size: inherit; }
+.padhelp { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 6px 26px; margin-bottom: 14px; } .padhelp section > div { display: flex; align-items: center; gap: 4px; padding: 5px 0; border-bottom: 1px solid rgba(255, 255, 255, 0.09); line-height: 1.25; } .padhelp section > div span { margin-left: 8px; }
+.padhelp .gpb { flex: none; height: 28px; min-width: 28px; font-size: 14px; background: #0f0818; color: #fff; } .padhelp .gpb svg { width: 19px; height: 19px; } .gpb.ps.gpb-x { color: #8fb4ff; } .gpb.ps.gpb-o { color: #ff8080; } .gpb.ps.gpb-s { color: #ff9ddb; } .gpb.ps.gpb-t { color: #6fe3b2; } #prompt .gpb, kbd .gpb, #osk .gpb { color: inherit !important; }
+.gp-now { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 6px 0 10px; } .gp-now p { margin: 0; } .gp-now small { display: block; opacity: 0.75; margin-top: 2px; line-height: 1.3; } .gp-now button { flex: none; border: 0; padding: 10px 16px; background: var(--dusk); color: #fff; font: 600 15px var(--head); cursor: pointer; }
+#osk { position: fixed; left: 50%; bottom: calc(18px + var(--sab, 0px)); transform: translateX(-50%); z-index: 9000; width: min(720px, calc(100vw - 20px)); padding: 12px; box-sizing: border-box; background: rgba(18, 8, 30, 0.97); box-shadow: 0 18px 60px rgba(0, 0, 0, 0.6); } #osk > div { display: flex; gap: 5px; margin-top: 5px; }
+#osk output { display: block; min-height: 26px; padding: 8px 12px; background: rgba(255, 255, 255, 0.09); color: #fff; font: 500 20px 'Barlow Condensed', sans-serif; white-space: pre-wrap; overflow-wrap: anywhere; } #osk output small { opacity: 0.5; }
+#osk button { flex: 1; min-width: 0; height: 46px; border: 0; background: rgba(255, 255, 255, 0.11); color: #fff; font: 600 18px var(--head); } #osk button.w { flex: 2; font-size: 15px; } #osk button.sp { flex: 4; font-size: 15px; } #osk button.on { background: rgba(255, 255, 255, 0.3); } #osk button.go { background: var(--dusk); } #osk .gpb { opacity: 0.8; min-width: 0; height: auto; padding: 0 0 0 5px; font-size: 13px; }

@@ -1,7 +1,9 @@
 // Shared game state + small helpers. Every system hangs itself on G so modules
 // can talk to each other without circular-import headaches.
 // on a touch screen there are no keys: "Hold E: pick the lock" becomes "Hold: pick the lock", "Ride with Lena (F)" loses its F
-export const noKeys = (t) => (G.isTouch ? String(t).replace(/\b([Hh])old E\b/g, '$1old').replace(/ ?\([EFGB]\)/g, '') : t);
+export const noKeys = (t) => (G.pad && G.pad.on ? G.pad.words(t) : G.isTouch ? String(t).replace(/\b([Hh])old E\b/g, '$1old').replace(/ ?\([EFGB]\)/g, '') : t);
+// the same hint for fingers, for a keyboard and for a controller ({x} is a button there, pad.js has the names)
+export const how = (touch, keys, pad) => (G.pad && G.pad.on ? G.pad.text(pad) : G.isTouch ? touch : keys);
 export const G = {
   t: 0,            // seconds since start
   dt: 0,
@@ -47,7 +49,7 @@ const handlers = {};
 export const bus = {
   on(evt, fn) { (handlers[evt] || (handlers[evt] = [])).push(fn); },
   off(evt, fn) { const h = handlers[evt]; if (h) { const i = h.indexOf(fn); if (i >= 0) h.splice(i, 1); } },
-  emit(evt, a, b, c) { const h = handlers[evt]; if (h) for (let i = 0; i < h.length; i++) h[i](a, b, c); },
+  emit(evt, a, b, c, d, e, f) { const h = handlers[evt]; if (h) for (let i = 0; i < h.length; i++) h[i](a, b, c, d, e, f); }, // (a hit says who, how hard, by whom, with what and which way: six)
 };
 
 export function fmtMoney(n) {

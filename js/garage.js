@@ -97,7 +97,7 @@ export class Garages {
       if (d.forceOpen > 0) d.forceOpen -= dt;
       const prev = d.open;
       d.open = clamp(d.open + (want ? 1 : -1) * dt * 0.9, 0, 1);
-      if ((prev === 0 && d.open > 0) || (prev === 1 && d.open < 1)) bus.emit('sound', 'door', d.g.doorX, d.g.doorZ);
+      if ((prev === 0 && d.open > 0) || (prev === 1 && d.open < 1)) bus.emit('sound', 'gatemotor', d.g.doorX, d.g.doorZ);
       d.mesh.scale.y = 1 - d.open * 0.92;
       d.mesh.position.y = 0.15 + d.open * 3.6 * 0.92;
       if (!access) {
@@ -334,7 +334,7 @@ export class Garages {
     const E = it.elev, pc = G.player.char, d = dist(it.ox, it.oz - it.D / 2 + 0.6, pc.x, pc.z), near = d < 4.6 && !pc.vehicle, was = E.door, txt = String(it.floor + 1);
     if (E.ind !== txt) { E.ind = txt; redraw(it.indTex, txt); }
     E.door = clamp(E.door + (near ? 1 : -1) * dt * 3.2, 0, 1);
-    if (!was && E.door) bus.emit('sound', 'door', it.ox, it.oz - it.D / 2);
+    if (!was && E.door) bus.emit('sound', 'gatemotor', it.ox, it.oz - it.D / 2);
     const k = E.door * E.door * (3 - 2 * E.door);
     it.doorL.position.x = it.ox - 0.75 - k * 1.45; it.doorR.position.x = it.ox + 0.75 + k * 1.45;
     it.doorCol.on = E.door < 0.7;

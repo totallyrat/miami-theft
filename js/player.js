@@ -131,10 +131,8 @@ export class Player {
     if (this.activity && !c.vehicle) { this.updateActivity(dt, input); return; }
     if (input.pressed.hat && !(G.heists && G.heists.job && G.heists.job.disguised)) toggleHat();
     if (input.pressed.camera) this.camMode = (this.camMode + 1) % 3;
-    // switching weapons works mid-drive too (cars and bikes); on a bike / plane / lowrider the gamepad bumpers lean
-    // instead, so there it's the D-pad, Q / X, the mouse wheel or the bar
-    const cv = c.vehicle, lean = cv && (cv.kind === 'bike' || cv.kind === 'plane' || cv.def.hop) && input.bumperWeapon;
-    const canCycle = !this.limited && !lean && (!cv || cv.kind === 'car' || cv.kind === 'bike');
+    // switching weapons works mid-drive too (cars and bikes): Q / X, the mouse wheel, the D-pad or the bar
+    const cv = c.vehicle, canCycle = !this.limited && (!cv || cv.kind === 'car' || cv.kind === 'bike');
     if (G.social.open) { if (input.pressed.nextWeapon) G.social.cycle(1); if (input.pressed.prevWeapon) G.social.cycle(-1); } // (who, in the interactions menu)
     else if (input.pressed.nextWeapon && canCycle) this.cycleWeapon(1);
     else if (input.pressed.prevWeapon && canCycle) this.cycleWeapon(-1);
@@ -246,7 +244,7 @@ export class Player {
     let tx = cam.position.x + _d.x * 80, ty = cam.position.y + _d.y * 80, tz = cam.position.z + _d.z * 80;
     // aim assist on touch / gamepad: snap to the closest target near the crosshair
     this.aimTarget = null;
-    if (this.aiming && (G.isTouch || G.save.data.settings.aimAssist)) {
+    if (this.aiming && (G.isTouch || G.pad.on || G.save.data.settings.aimAssist)) {
       let best = null, bestS = 0.2;
       const list = G.allChars(), myV = c.vehicle || (G.ride && G.ride.vehicle());
       for (const o of list) {
@@ -318,7 +316,7 @@ export class Player {
     const w = WEAPONS[this.equipped];
     const ws = this.inv().weapons[this.equipped];
     if (!w || w.melee || !ws || ws.reserve <= 0 || ws.mag >= w.mag || this.reloadT > 0) return;
-    this.reloadT = w.reload; bus.emit('sound', 'reload');
+    this.reloadT = w.reload; bus.emit('reload', w.id);
   }
   finishReload() {
     const w = WEAPONS[this.equipped];
@@ -643,7 +641,7 @@ export class Player {
     if (G.save.data.settings.god) return;
     this.char.damage(amount, from);
     this.regenT = 0;
-    G.ui.hurtFlash(amount);
+    G.ui.hurtFlash(amount); bus.emit('padHurt', amount);
   }
   wasted() {
     if (this.vehicle) this.exitVehicle(false);

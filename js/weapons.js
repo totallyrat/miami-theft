@@ -105,16 +105,16 @@ export class Weapons {
         const head = hit.glass ? ey > hit.char.y + (hit.char.model_hipY || 0.95) + 0.62 : ey > hit.char.y + 1.55 && !hit.char.vehicle;
         const dmg = w.dmg * (head ? 2.2 : 1) * (opts.dmgMul || 1);
         bus.emit('hitChar', hit.char, dmg, shooter, wid, ddx, ddz);
-        this.hitPuff(ex, ey, ez);
+        this.hitPuff(ex, ey, ez); if (!w.melee) bus.emit('impact', 'body', ex, ey, ez);
       } else if (hit.veh) {
         hit.veh.damage(w.dmg * 0.8 * (opts.dmgMul || 1), shooter);
         bus.emit('hitVehicle', hit.veh, shooter);
-        this.sparks(ex, ey, ez, 4);
+        this.sparks(ex, ey, ez, 4); if (p < 3) bus.emit('impact', 'metal', ex, ey, ez);
       } else if (hit.target) {
         hit.target.hit(w.dmg * (opts.dmgMul || 1), shooter, wid);
-        this.sparks(ex, ey, ez, 6);
+        this.sparks(ex, ey, ez, 6); bus.emit('impact', 'metal', ex, ey, ez);
       } else if (hit.t < w.range) {
-        this.sparks(ex, ey, ez, 3, [0.9, 0.85, 0.7]);
+        this.sparks(ex, ey, ez, 3, [0.9, 0.85, 0.7]); if (p < 2 && !w.melee) bus.emit('impact', 'stone', ex, ey, ez);
       }
       last = hit;
     }

@@ -111,7 +111,7 @@ export class IslandRaid {
     this.boatsHome();
     this.hud = document.createElement('div'); this.hud.id = 'isleHud'; this.hud.style.display = 'none';
     (document.getElementById('hud') || document.body).appendChild(this.hud);
-    bus.on('gunshot', (shooter) => this.onShot(shooter)); // (the bus passes three arguments: no weapon id)
+    bus.on('gunshot', (shooter) => this.onShot(shooter));
     bus.on('missionFailed', (def, why) => { const r = this.run; if (r && def === r.def) { if (r.outOfLives) this.send('fail', { why: 'The crew is out of lives', team: true }); else this.send(crewLead(r) === this.me() && !/wasted/i.test(why || '') ? 'fail' : 'out', { why }); this.end(false); } });
     // team lives: 3 for the crew. Go down on the island with one left and you're back where you came ashore
     G.player.reviveHooks.push(() => this.reviveHook());

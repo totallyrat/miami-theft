@@ -2,7 +2,7 @@
 // Reba's hideout on the docks, and the Gold Coast Federal Reserve. Geometry is merged into the city at load;
 // the Fuera class adds the runtime bits (murals, hangout crews, taco stand, lowrider shop).
 import * as THREE from './three.js';
-import { G, bus, dist, rand, pick, fmtMoney, escapeHtml, Rng } from './game.js';
+import { G, bus, dist, rand, pick, fmtMoney, escapeHtml, Rng, how } from './game.js';
 import { F } from './models.js';
 import { FUERA, HIDEOUT, poiToWorld } from './map.js';
 import { openShop } from './shopui.js';
@@ -206,7 +206,7 @@ export class Fuera {
   openHop() {
     const cols = [0x7a1fa2, 0x0f7a5a, 0xc0392b, 0x1f5fbf, 0xd4ac0d, 0xe0e0e8, 0x111111], price = this.friendly ? 22000 : 28000, V = VEH.lowrider;
     openShop({ id: 'hop', name: 'Hop City Customs', line: this.friendly ? 'Familia price. Don\'t tell anybody.' : 'Candy paint, chrome wires, hydraulics.', sign: ['#4a1366', '#e04a9a'], foot: 'Goes straight to your garage. The Zamazama Car app brings it to you.',
-      items: () => [{ id: 'lowrider', name: V.name, price, was: this.friendly ? 28000 : 0, pic: 'veh:lowrider:$', cols, desc: `Low, long and loud. Hold ${G.isTouch ? 'the wheelie button' : 'Shift'} to make it hop.`, specs: [['Top speed', `${Math.round(V.max * 3.6)} km/h`, V.max / 80], ['Acceleration', '', V.acc / 24], ['Turns heads', 'Always', 1]] }],
+      items: () => [{ id: 'lowrider', name: V.name, price, was: this.friendly ? 28000 : 0, pic: 'veh:lowrider:$', cols, desc: `Low, long and loud. Hold ${how('the wheelie button', 'Shift', '{L1}')} to make it hop.`, specs: [['Top speed', `${Math.round(V.max * 3.6)} km/h`, V.max / 80], ['Acceleration', '', V.acc / 24], ['Turns heads', 'Always', 1]] }],
       buy: (it, h) => {
         if (!G.save.freeSpot()) { G.ui.toast('Your garage is full'); return; }
         if (!G.save.spend(price)) { G.ui.toast(`You need ${fmtMoney(price)}`); return; }
