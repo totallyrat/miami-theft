@@ -78,6 +78,7 @@ export class Net {
   // the public list, while the Online tab is open
   browse() { if (!this.browsing) this.browsing = new Listing(() => bus.emit('serverList')); }
   stopBrowsing() { const B = this.browsing; this.browsing = null; if (B) B.close(); }
+  jobs() { return this.browsing ? this.browsing.jobs(this.code || this.limbo) : []; }
   servers() { return this.browsing ? this.browsing.list(this.code || this.limbo) : []; }
   // the host can take somebody off the server for good
   kick(id) { if (this.isHost && this.remotes.has(id)) this.S.kick(id); }
@@ -86,7 +87,15 @@ export class Net {
   // could the server move to this device? 0 no (switched off in Settings), 1 if need be (a phone or tablet, or a tab in the back), 2 yes
   can() { return G.save.data.settings.takeover === false ? 0 : document.hidden || G.isTouch ? 1 : 2; }
   hello() { const d = G.save.data; return { t: 'hello', name: d.name, look: d.look, ver: PROTOCOL, ultra: !!G.R.ultra, re: this.connected ? { g: this.garageIndex, gid: this.myGangId || null } : this.was || undefined }; }
-  advert() { return { h: G.save.data.name, n: 1 + this.remotes.size, u: G.R.ultra ? 1 : 0, j: [...this.remotes.values()].filter((r) => r.act && r.act.o).length + (G.coop && G.coop.now().o ? 1 : 0) }; }
+  advert() { const l = this.openJobs(); return { h: G.save.data.name, n: 1 + this.remotes.size, u: G.R.ultra ? 1 : 0, j: l.length, o: l.map((q) => [q.id, q.heist ? 1 : 0, q.title.slice(0, 26), q.c, q.m, [...q.who].slice(0, 12).join('')]) }; }
+  // heists and missions on this server with room for somebody: heists first, then the fullest
+  openJobs() {
+    const l = [], add = (id, a, who) => { if (a && a.o && a.c < a.m) l.push({ id, heist: a.k === 'lobby', title: a.n || '', c: a.c, m: a.m, who: who || '' }); };
+    if (G.coop) add(this.myId, G.coop.now(), G.save.data.name); for (const r of this.remotes.values()) add(r.id, r.act, r.name);
+    return l.sort((a, b) => b.heist - a.heist || b.c / b.m - a.c / a.m);
+  }
+  // something opened or closed: the public list hears it right away instead of with the next round
+  jobsChanged() { if (!this.isHost || !this.pub) return; const k = JSON.stringify(this.openJobs()); if (k === this._jobs) return; this._jobs = k; clearTimeout(this.jobT); this.jobT = setTimeout(() => { if (this.isHost && this.pub) this.S.advert(); }, 400); }
   // everything a new host needs to carry on: who's here (in the order they came), the gangs, the music
   seed(order) {
     const d = G.save.data, at = (id) => { const i = order.indexOf(id); return i < 0 ? 99 : i; };

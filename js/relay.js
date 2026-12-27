@@ -45,10 +45,23 @@ export class Relay {
       try { ws = new WebSocket(url, 'mqtt'); } catch (e) { rej(e); return; }
       ws.binaryType = 'arraybuffer';
       const r = new Relay(ws);
-      const to = setTimeout(() => { rej(new Error('relay timeout')); try { ws.close(); } catch (e) { } }, timeout);
+      const to = setTimeout(() => { rej(new Error('relay timeout')); try { r.raw(PK.disconnect()); ws.close(); } catch (e) { } }, timeout);
       r.onconnack = (ok) => { clearTimeout(to); if (ok) res(r); else { rej(new Error('relay refused')); ws.close(); } };
       ws.onopen = () => ws.send(PK.connect('mt' + Math.random().toString(36).slice(2, 12), 25, will));
       ws.onerror = () => { clearTimeout(to); rej(new Error('relay unreachable')); };
+    });
+  }
+  // A public relay sometimes leaves a connection hanging while the next one gets through at once. So: another try every
+  // 1.6 seconds, the first one to answer is it, and the rest hang up.
+  static reach(url, ms = 6000, will = null) {
+    return new Promise((res, rej) => {
+      const t0 = Date.now(); let done = false, busy = 0, last = null, timer = 0;
+      const end = () => { if (!done && !busy && Date.now() - t0 >= ms - 900) { done = true; clearInterval(timer); rej(last || new Error('relay timeout')); } };
+      const go = () => {
+        const left = ms - (Date.now() - t0); if (done || left < 900) { clearInterval(timer); end(); return; } busy++;
+        Relay.open(url, left, will).then((r) => { busy--; if (done) { r.close(); return; } done = true; clearInterval(timer); res(r); }, (e) => { busy--; last = e; end(); });
+      };
+      timer = setInterval(go, 1600); go();
     });
   }
   constructor(ws) {
@@ -59,7 +72,7 @@ export class Relay {
       b.set(this.buf, 0); b.set(d, this.buf.length);
       this.buf = parse(b, (type, flags, body) => {
         if (type === 2) { if (this.onconnack) this.onconnack(body[1] === 0); }
-        else if (type === 3 && this.onmessage) { const m = readPublish(flags, body); this.onmessage(m.topic, m.text); }
+        else if (type === 3 && this.onmessage) { const m = readPublish(flags, body); try { this.onmessage(m.topic, m.text); } catch (er) { console.error(er); } } // (one bad message can't cut off the ones after it)
       }).slice();
     };
     ws.onclose = () => { clearInterval(this.pingT); if (this.onclose) this.onclose(); };

@@ -25,8 +25,9 @@ export class Coop {
     this.mark = makeMarker(scene);
     bus.on('missionComplete', (def) => this.finish(true, def));
     bus.on('missionFailed', (def, why) => this.finish(false, def, why));
+    bus.on('actChanged', () => { if (G.net) G.net.jobsChanged(); });
     bus.on('missionStart', () => { if (this.lead) this.leave(); this.actT = 0; });
-    bus.on('netChanged', () => { if (!G.net.connected) { this.crew.clear(); this.drop(); this.asked = null; } this.actT = 0; this.sayT = 0; });
+    bus.on('netChanged', () => { if (!G.net.connected) { this.crew.clear(); this.drop(); this.asked = this.want = null; } this.actT = 0; this.sayT = 0; });
   }
   get open() { return G.save.data.settings.openJobs !== false; }
   setOpen(on) { G.save.data.settings.openJobs = !!on; G.save.dirty(); this.actT = 0; bus.emit('actChanged'); }
@@ -47,13 +48,19 @@ export class Coop {
   }
 
   // ------------------------------------------------------------ joining
+  // why not right now
+  cant() {
+    if (G.heists && (G.heists.job || G.heists.host || G.heists.member)) return 'Finish your heist first';
+    if (G.missions.active) return 'Finish or abandon your own mission first';
+    return G.player.state !== 'alive' ? 'Get back on your feet first' : '';
+  }
+  // Quick Play: we've only just come onto their server, so wait until they tell us what they're doing
+  soon(id) { this.want = { id, t: G.t }; }
   // from the Online tab: whatever that player has open
   join(id) {
     const r = G.net.remotes.get(id), a = r && r.act;
     if (!a || !a.o) return;
-    if (G.heists && (G.heists.job || G.heists.host || G.heists.member)) { G.ui.toast('Finish your heist first'); return; }
-    if (G.missions.active) { G.ui.toast('Finish or abandon your own mission first'); return; }
-    if (G.player.state !== 'alive') return;
+    const why = this.cant(); if (why) { G.ui.toast(why); return; }
     this.asked = { id, t: G.t };
     G.ui.toast(`Asking ${r.name} to let you in`);
     if (a.k === 'lobby') { G.heists.askedIn = { id, t: Date.now() }; G.net.send({ t: 'heist', to: id, ev: 'askin', lead: id }); } else G.net.send({ t: 'coop', to: id, ev: 'ask' });
@@ -187,6 +194,10 @@ export class Coop {
       const a = this.now(), k = JSON.stringify(a), changed = k !== this._mine;
       if (changed || this.sayT <= 0) { this._mine = k; this.sayT = 6; G.net.send({ t: 'act', k: a.k, n: a.n, c: a.c || 0, m: a.m || 0, o: a.o ? 1 : 0 }); }
       if (changed) bus.emit('actChanged');
+    }
+    if (this.want) {
+      const r = G.net.remotes.get(this.want.id), late = G.t - this.want.t;
+      if (r && r.act && r.act.o) { this.want = null; this.join(r.id); } else if (late > 12 || (late > 3 && r && r.act && !r.act.o)) { this.want = null; G.ui.toast(r ? `${r.name} just closed that one. You're on their server now` : 'They just left. You\'re on the server now'); }
     }
     if (this.asked && G.t - this.asked.t > 8) { this.asked = null; G.ui.toast('No answer. Try again in a moment'); }
     for (const id of [...this.crew.keys()]) if (!G.net.remotes.has(id)) { this.crew.delete(id); this.actT = 0; }

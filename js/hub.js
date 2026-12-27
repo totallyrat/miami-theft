@@ -3,9 +3,14 @@ import { G, bus, dist, fmtMoney, escapeHtml } from './game.js';
 import { ico } from './icons.js';
 import { VEH } from './vehicles.js';
 import { CONTACTS, MISSIONS } from './missions.js';
+import { JOBS } from './heists.js';
 
 const TABS = ['map', 'online', 'progress'], NAMES = { map: 'Map', online: 'Online', progress: 'Progress' };
 const pl = (n, one, many) => `${n} ${n === 1 ? one : many || one + 's'}`;
+
+// a name off the public list is only shown when it's one of ours (anybody can write to that list)
+let titles = null;
+const known = (t) => { if (!titles) titles = new Set([...Object.values(JOBS), ...MISSIONS.map((m) => m.title), ...(G.story ? G.story.lines.flatMap((l) => l.chapters.map((c) => c.title)) : [])].filter(Boolean).map((x) => x.slice(0, 26))); return titles.has(t); };
 
 export class Hub {
   constructor(mm) {
@@ -42,7 +47,7 @@ export class Hub {
     this.moveInk();
     if (now) { void this.root.offsetWidth; this.root.classList.remove('jump'); } else bus.emit('sound', 'ui');
     this._k = null;
-    if (tab === 'online') { if (G.net && !G.net.connected) G.net.browse(); this.online(); } else if (G.net) G.net.stopBrowsing();
+    if (tab === 'online') { if (G.net) G.net.browse(); this.online(); } else if (G.net) G.net.stopBrowsing();
     if (tab === 'progress') this.progress();
     if (tab === 'map' && !now) this.mm.drawFull();
   }
@@ -66,11 +71,25 @@ export class Hub {
 
   // ================================================================ Online
   online() { this.put('online', G.net && G.net.connected ? this.inServer() : this.lobby()); }
+  // Quick Play: every heist and mission with room in it, on your own server and on all the public ones
+  quickPlay(near = [], mine = '') {
+    const N = G.net, all = [...near, ...N.jobs()], kind = this.kind || 'all', B = N.browsing, wait = !B || (!B.ready && !B.failed);
+    const l = all.filter((q) => kind === 'all' || (kind === 'heist') === q.heist).slice(0, 24), count = (k) => all.filter((q) => (k === 'heist') === q.heist).length;
+    const tab = (k, name, n) => `<button data-h="kind" data-v="${k}" class="${kind === k ? 'on' : ''}">${name}${n ? ` <small>${n}</small>` : ''}</button>`;
+    const row = (q) => {
+      const v = `${q.code || ''}:${q.id}`, ask = this.moveAsk === v, C = G.coop, H = G.heists, inIt = !q.code && !!((C.lead && C.lead.id === q.id) || (H && H.member && H.member.leader === q.id)), title = known(q.title.slice(0, 26)) ? q.title : q.heist ? 'A heist' : 'A mission';
+      return `<div class="hb-row qp"><i class="${q.heist ? 'hot' : ''}">${ico(q.heist ? 'mask' : 'flag')}</i><span><b>${escapeHtml(title)}</b><small>${q.heist ? 'Heist' : 'Mission'} with ${escapeHtml(q.who || 'somebody')}, ${q.code ? `on ${escapeHtml(q.host)}'s server` : 'on this server'}</small></span><u class="hb-fill" style="--p:${q.c / q.m}">${q.c}/${q.m}</u><button class="cta" data-h="quick" data-v="${v}"${this.busy || inIt ? ' disabled' : ''}>${inIt ? 'You\'re in' : ask ? 'Switch server?' : 'Join'}</button></div>`;
+    };
+    const none = kind === 'heist' ? 'No open heists right now.' : kind === 'mission' ? 'No open missions right now.' : 'Nothing open right now.';
+    const empty = B && B.failed && !near.length ? "Can't reach the other servers. Check your internet connection." : wait && !near.length ? 'Looking on all public servers' : `${none} Start one yourself on a public server, and everybody playing sees it here.`;
+    return `<header class="hb-head"><h2>Quick Play</h2><div class="seg">${tab('all', 'All', 0)}${tab('heist', 'Heists', count('heist'))}${tab('mission', 'Missions', count('mission'))}</div></header>
+      <div class="hb-list">${mine}${l.map(row).join('') || (mine ? '' : `<div class="hb-empty slim${wait ? ' wait' : ''}">${ico('bolt')}<p>${empty}</p></div>`)}</div>`;
+  }
   lobby() {
     const N = G.net, B = N.browsing, list = N.servers(), pub = !!G.save.data.settings.hostPublic, busy = this.busy;
     const rows = list.map((s) => `<button class="hb-row" data-h="join" data-v="${s.code}"${s.n >= s.max || busy ? ' disabled' : ''}><i>${ico('people')}</i><span><b>${escapeHtml(s.host)}'s server</b><small>${s.n >= s.max ? 'Full' : pl(s.n, 'player')}${s.jobs ? `, ${pl(s.jobs, 'open job')}` : ''}${s.ultra ? ', shared Ultra traffic' : ''}</small></span><u class="hb-fill" style="--p:${s.n / s.max}">${s.n}/${s.max}</u><em>${s.n >= s.max ? 'Full' : 'Join'}</em></button>`).join('');
     const empty = B && B.failed ? "Can't reach the server list. Check your internet connection." : !B || !B.ready ? 'Looking for servers' : 'No public servers right now. Start one and it shows up here for everyone.';
-    return `<div class="hbw"><div class="hb-main"><h2>Public servers</h2>
+    return `<div class="hbw"><div class="hb-main">${this.quickPlay()}<h2>Public servers</h2>
         <div class="hb-list">${rows || `<div class="hb-empty${!B || (!B.ready && !B.failed) ? ' wait' : ''}">${ico('online')}<p>${empty}</p></div>`}</div></div>
       <div class="hb-sidebar">
         ${N.limbo ? `<section class="hb-box lost"><h3>Server ${N.limbo} has no host</h3><p>Take over and it goes on with you. Whoever is still around gets back in by itself.</p><button class="cta" data-h="takeover"${busy ? ' disabled' : ''}>${busy === 'take' ? 'Taking over' : 'Take over'}</button></section>` : ''}
@@ -85,18 +104,17 @@ export class Hub {
   inServer() {
     const N = G.net, me = G.player.char, C = G.coop, rem = [...N.remotes.values()];
     const where = (r) => { const c = r.char; return c.y < -900 ? '' : r.room ? 'Inside a building' : `${G.map.districtAt(c.x, c.z)}, ${dist(c.x, c.z, me.x, me.z) < 1000 ? Math.round(dist(c.x, c.z, me.x, me.z) / 10) * 10 + ' m' : (dist(c.x, c.z, me.x, me.z) / 1000).toFixed(1) + ' km'} away`; };
-    const jobs = rem.filter((r) => r.act && r.act.o), mine = C.now();
-    const jobRow = (r) => `<div class="hb-row"><i class="hot">${ico(r.act.k === 'lobby' ? 'mask' : 'flag')}</i><span><b>${escapeHtml(r.act.n)}</b><small>${r.act.k === 'lobby' ? 'Heist lobby' : 'Mission'}, started by ${escapeHtml(r.name)}</small></span><u class="hb-fill" style="--p:${r.act.c / (r.act.m || 1)}">${r.act.c}/${r.act.m}</u><button class="cta" data-h="quick" data-v="${r.id}"${r.act.c >= r.act.m ? ' disabled' : ''}>${r.act.c >= r.act.m ? 'Full' : 'Join'}</button></div>`;
+    const mine = C.now(), near = N.openJobs().filter((q) => q.id !== N.myId);
     const myRow = mine.k === 'lobby' || mine.k === 'mission' ? `<div class="hb-row mine"><i>${ico(mine.k === 'lobby' ? 'mask' : 'flag')}</i><span><b>${escapeHtml(mine.n)}</b><small>${this.openLabel(mine)}</small></span><u class="hb-fill" style="--p:${mine.c / mine.m}">${mine.c}/${mine.m}</u></div>` : '';
     const doing = (r) => { const a = r.act; return a && a.n ? escapeHtml(a.n) : r.veh ? 'Driving' : 'Walking around'; };
     const row = (r) => `<div class="hb-row"><i style="${r.gangColor ? `background:${r.gangColor}` : ''}">${escapeHtml([...r.name][0] || '?').toUpperCase()}</i><span><b>${escapeHtml(r.name)}${r.gangId && N.gangById(r.gangId) ? ` <q>${escapeHtml(N.gangById(r.gangId).name)}</q>` : ''}${r.stars ? ` <s>${'★'.repeat(r.stars)}</s>` : ''}</b><small>${doing(r)}${where(r) ? ', ' + escapeHtml(where(r)) : ''}</small></span>
-        <button data-h="show" data-v="${r.id}" title="Show on the map" aria-label="Show ${escapeHtml(r.name)} on the map">${ico('pin')}</button><button data-h="msg" data-v="${r.id}" title="Message" aria-label="Message ${escapeHtml(r.name)}">${ico('chat')}</button>${N.isHost ? (this.kickAsk === r.id ? `<button class="bad" data-h="kick" data-v="${r.id}">Remove</button>` : `<button data-h="kickask" data-v="${r.id}" title="Remove from the server" aria-label="Remove ${escapeHtml(r.name)} from the server">${ico('x')}</button>`) : ''}</div>`;
-    return `<div class="hbw"><div class="hb-main"><h2>Open jobs</h2><div class="hb-list">${myRow}${jobs.map(jobRow).join('') || (myRow ? '' : `<div class="hb-empty slim"><p>Nobody has a job open. Start a mission or a heist and others can join you from here.</p></div>`)}</div>
+        <button data-h="show" data-v="${r.id}" title="Show on the map" aria-label="Show ${escapeHtml(r.name)} on the map">${ico('pin')}</button><button data-h="msg" data-v="${r.id}" title="Message" aria-label="Message ${escapeHtml(r.name)}">${ico('chat')}</button><button data-h="face" data-v="${r.id}" title="FaceTime" aria-label="FaceTime ${escapeHtml(r.name)}">${ico('video')}</button>${N.isHost ? (this.kickAsk === r.id ? `<button class="bad" data-h="kick" data-v="${r.id}">Remove</button>` : `<button data-h="kickask" data-v="${r.id}" title="Remove from the server" aria-label="Remove ${escapeHtml(r.name)} from the server">${ico('x')}</button>`) : ''}</div>`;
+    return `<div class="hbw"><div class="hb-main">${this.quickPlay(near, myRow)}
         <h2>Players <small>${rem.length + 1} of 10</small></h2><div class="hb-list"><div class="hb-row mine"><i>${escapeHtml([...G.save.data.name][0] || '?').toUpperCase()}</i><span><b>${escapeHtml(G.save.data.name)}</b><small>You${N.isHost ? ', hosting this server' : ''}, garage ${N.garageIndex + 1}</small></span></div>${rem.map(row).join('')}</div></div>
       <div class="hb-sidebar"><section class="hb-box hot"><h3>${N.isHost ? 'Your server' : 'This server'}</h3>${N.seek ? '<p class="hb-seek">The host is gone. Looking for a new one</p>' : ''}
           ${N.code ? `<div class="hb-code" aria-label="Server code">${[...N.code].map((c) => `<b>${c}</b>`).join('')}</div><p>Friends join with this code, or with the link.</p><div class="hb-two"><button class="ghost" data-h="copy" data-v="code">${ico('copy')} Copy code</button><button class="ghost" data-h="copy" data-v="link">${ico('copy')} Copy link</button></div>` : `<p>${escapeHtml(N.serverUrl || '')}</p>`}
           ${N.isHost ? `<div class="seg wide"><button data-h="live" data-v="0" class="${N.pub ? '' : 'on'}">${ico('lock')} Code only</button><button data-h="live" data-v="1" class="${N.pub ? 'on' : ''}">${ico('online')} Public</button></div><small>${N.pub ? 'Anyone playing can find and join it.' : 'Only people with the code can join.'}</small>` : ''}</section>
-        <section class="hb-box"><label class="tog2" data-h="openjobs"><span><b>Let others join my jobs</b><small>Missions and heist lobbies you start show up in the list. Helpers get half a mission's pay on top of yours.</small></span><i class="sw3${C.open ? ' on' : ''}"></i></label></section>
+        <section class="hb-box"><label class="tog2" data-h="openjobs"><span><b>Let others join my jobs</b><small>Missions and heist lobbies you start show up in Quick Play${N.pub || !N.isHost ? ', on other public servers too' : ''}. Helpers get half a mission's pay on top of yours.</small></span><i class="sw3${C.open ? ' on' : ''}"></i></label></section>
         <button class="hb-leave" data-h="leave">Leave the server</button>${this.after()}</div></div>`;
   }
   // what happens to the server when I go
@@ -155,7 +173,7 @@ export class Hub {
   async start(kind, opts) {
     if (this.busy) return;
     this.busy = kind; this.online();
-    try { await G.netStart(opts); } finally { this.busy = null; if (this.mm.isOpen && this.tab === 'online') { if (!G.net.connected) G.net.browse(); this._k = null; this.online(); } }
+    try { await G.netStart(opts); } finally { this.busy = null; if (this.mm.isOpen && this.tab === 'online') { G.net.browse(); this._k = null; this.online(); } }
   }
   act(a, v, b) {
     const N = G.net, val = (id) => { const i = this.panes.online.querySelector('#' + id); return i ? i.value.trim() : ''; };
@@ -177,7 +195,9 @@ export class Hub {
       case 'takeover': this.busy = 'take'; this.online(); N.takeOver().then((ok) => { this.busy = null; if (!ok) G.ui.toast('Still can\'t get through. Check your internet connection'); this._k = null; if (this.mm.isOpen && this.tab === 'online') this.online(); }); break;
       case 'leave': N.leave(); this._k = null; N.browse(); this.online(); break;
       case 'openjobs': G.coop.setOpen(!G.coop.open); this.online(); break;
-      case 'quick': G.coop.join(v); break;
+      case 'kind': this.kind = v; this.online(); break;
+      case 'quick': this.quick(v); break;
+      case 'face': this.mm.closeFull(); G.facetime.friends.call(v); break;
       case 'kickask': this.kickAsk = v; this.online(); setTimeout(() => { if (this.kickAsk === v) { this.kickAsk = null; if (this.mm.isOpen && this.tab === 'online') this.online(); } }, 3000); break;
       case 'kick': this.kickAsk = null; N.kick(v); break;
       case 'msg': { const r = N.remotes.get(v); if (!r) break; this.mm.closeFull(); G.phone.ensureThread('p:' + v, r.name, '👤', r.gangColor || '#555'); G.phone.toggle(true); G.phone.go('thread', 'p:' + v); break; }
@@ -185,6 +205,16 @@ export class Hub {
       case 'story': { const l = G.story.by[v], p = l && l.pin; if (p) this.point(l.name, p.label, p.x, p.z, l.color, l.letter); break; }
       case 'own': { const o = this._own && this._own[+v]; if (o && o.x !== undefined) this.point(o.name, o.sub, o.x, o.z); break; }
     }
+  }
+  // in with them: on this server right away, on another one by going there first
+  async quick(v) {
+    const [code, id] = v.split(':'), N = G.net, why = G.coop.cant();
+    if (!code) { G.coop.join(id); return; }
+    if (why) { G.ui.toast(why); return; } if (this.busy) return;
+    if (N.connected && this.moveAsk !== v) { this.moveAsk = v; this.online(); setTimeout(() => { if (this.moveAsk === v) { this.moveAsk = null; if (this.mm.isOpen && this.tab === 'online') this.online(); } }, 4000); return; }
+    this.moveAsk = null; if (N.connected) N.leave();
+    await this.start('join', { mode: 'join', code });
+    if (N.connected && N.code === code) G.coop.soon(id);
   }
   point(name, label, x, z, col, ic) {
     this.go('map');

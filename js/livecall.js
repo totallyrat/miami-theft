@@ -158,7 +158,7 @@ export class LiveCall {
     U.uIndoor.value = 0; U.uNight.value = 1; U.uFogNear.value = 500; U.uFogFar.value = 900; U.uFlash.value = 0; U.uAmb.value.setRGB(...L.amb); U.uSunCol.value.setRGB(...L.sun);
     r.autoClear = false; r.setRenderTarget(null); r.setScissorTest(true); r.setClearColor(0x000000, 1); void ql;
     const shot = (A, x, y, w, h, main) => {
-      this.cam.aspect = w / h; A.aim(this.cam); this.cam.updateProjectionMatrix(); if (main) { this.cam.projectionMatrix.elements[8] += 0.17; this.cam.projectionMatrix.elements[9] += 0.1; this.cam.projectionMatrixInverse.copy(this.cam.projectionMatrix).invert(); } /* a little to the left and down: you are in the top right corner */ this.cam.updateMatrixWorld(); this.cam.matrixWorldInverse.copy(this.cam.matrixWorld).invert();
+      this.cam.aspect = w / h; A.aim(this.cam); this.cam.updateProjectionMatrix(); if (main) { const f = this.who && this.who.peer ? 0.74 : 1, E = this.cam.projectionMatrix.elements; E[0] *= f; E[5] *= f; E[8] += 0.17; E[9] += f < 1 ? -0.12 : 0.1; this.cam.projectionMatrixInverse.copy(this.cam.projectionMatrix).invert(); } /* a little to the left and down: you are in the top right corner */ this.cam.updateMatrixWorld(); this.cam.matrixWorldInverse.copy(this.cam.matrixWorld).invert();
       // the light comes from just beside the phone
       U.uSunDir.value.set(A.pos.x - A.c.x + 0.5, 1.0, A.pos.z - A.c.z + 0.2).normalize();
       this.cr.begin(this.cam); this.cr.push(A.c); this.cr.end(); r.setViewport(x, y, w, h); r.setScissor(x, y, w, h); if (main) corners(); else r.clear(true, true, false); r.render(this.scene, this.cam);

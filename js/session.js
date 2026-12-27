@@ -39,27 +39,27 @@ export class Session {
     this.room = null; this.seen = new Map(); this.cans = new Map(); this.out = []; this.outT = 0;
     this.lost = null; this.limbo = null; this.queue = []; this.heard = Date.now(); this.dead = false;
     this.beatT = this.keepT = this.adT = this.pingT = this.helloT = 0; this.last = Date.now();
-    this.stop = ticker(500, () => this.tick());
+    this.side = new Map(); this.stop = ticker(500, () => this.tick());
   }
   get will() { return { topic: this.base + '/r', text: JSON.stringify({ w: this.me }) }; }
 
   // ------------------------------------------------------------ getting in
   async create() {
     let last = null;
-    for (let i = 0; i < BROKERS.length && !this.dead; i++) try { const r = await Relay.open(BROKERS[i], 5000, this.will); this.attach(r, i); break; } catch (e) { last = e; }
+    for (let i = 0; i < BROKERS.length && !this.dead; i++) try { const r = await Relay.reach(BROKERS[i], 5000, this.will); this.attach(r, i); break; } catch (e) { last = e; }
     if (!this.up) { this.close(); throw new Error('Could not reach the multiplayer relay (are you offline?)'); }
     this.rule(null);
   }
   // the host sits on one of the relays: knock on all of them at once, the first answer is it
   async join() {
-    const got = await this.search(9000, (topic, w) => topic === this.base + '/c/' + this.me && w.m && (w.m.t === 'welcome' || w.m.t === 'full') && w, (r) => r.publish(this.base + '/j', JSON.stringify({ f: this.me, c: this.net.can(), m: this.net.hello() })));
-    if (!got || !got.hit) { this.close(); throw new Error(got ? 'No game found with code ' + this.code : 'Could not reach the multiplayer relay (are you offline?)'); }
+    const got = await this.search(13000, (topic, w) => topic === this.base + '/c/' + this.me && w.m && (w.m.t === 'welcome' || w.m.t === 'full') && w, (r) => r.publish(this.base + '/j', JSON.stringify({ f: this.me, c: this.net.can(), m: this.net.hello() })));
+    if (!got || !got.hit) { this.close(); throw new Error(got ? (got.all ? 'No game found with code ' + this.code : `Couldn't get through to ${this.code}. Try again in a moment`) : 'Could not reach the multiplayer relay (are you offline?)'); }
     const w = got.hit; this.hostId = w.h; this.term = +w.e || 0; this.attach(got.relay, got.idx); this.follow(w, true); this.net.onMessage(w.m); for (const [t, x] of got.held) this.hear(t, x);
   }
   // open every relay, listen on each, and stop at the first message `want` likes. No match: the first relay in line that's up
   async search(ms, want, knock) {
     const open = [], order = [this.idx, ...BROKERS.map((_, i) => i).filter((i) => i !== this.idx)]; let hit = null, res; const found = new Promise((r) => { res = r; });
-    const tries = order.map((i) => Relay.open(BROKERS[i], Math.min(ms - 500, 6000), this.will).then((relay) => {
+    const tries = order.map((i) => Relay.reach(BROKERS[i], ms - 1000, this.will).then((relay) => {
       if (hit || this.dead) { relay.close(); return; }
       const o = { relay, idx: i, held: [] }; open.push(o); relay.onclose = () => { const n = open.indexOf(o); if (n >= 0) open.splice(n, 1); };
       relay.onmessage = (topic, text) => { const w = parse(text); if (hit) { if (hit.o === o) o.held.push([topic, text]); return; } const m = w && want(topic, w); if (m) { hit = { o, m }; res(); } };
@@ -68,9 +68,9 @@ export class Session {
     }).catch(() => {}));
     await Promise.race([found, wait(ms), Promise.all(tries).then(() => (open.length ? new Promise(() => {}) : null))]);
     const o = hit ? hit.o : order.map((i) => open.find((q) => q.idx === i)).find(Boolean);
-    for (const q of open) { clearInterval(q.k); if (q !== o) { q.relay.close(); } }
+    const all = open.length === BROKERS.length; for (const q of open) { clearInterval(q.k); if (q !== o) { q.relay.close(); } }
     if (!hit) hit = { m: null }; if (this.dead && o) { o.relay.close(); return null; }
-    return o ? { relay: o.relay, idx: o.idx, hit: hit.m, held: o.held } : null;
+    return o ? { relay: o.relay, idx: o.idx, hit: hit.m, held: o.held, all } : null;
   }
   attach(relay, idx) {
     this.relay = relay; this.idx = idx; this.up = true; this.upT = this.heard = Date.now();
@@ -118,14 +118,32 @@ export class Session {
   // the public list: it says so every few seconds, and at once when somebody asks who's there
   advert(gone) {
     if (!this.relay || !this.isHost || (!this.pub && !gone)) return; this.adT = Date.now();
-    this.relay.publish(LISTING, JSON.stringify(gone ? { v: PROTOCOL, c: this.code, x: 1 } : Object.assign({ v: PROTOCOL, c: this.code, m: 10 }, this.net.advert())));
+    const out = (t) => { this.relay.publish(LISTING, t); for (const r of this.side.values()) if (r) r.publish(LISTING, t); };
+    if (gone) { out(JSON.stringify({ v: PROTOCOL, c: this.code, x: 1 })); return; }
+    // with as many of the open jobs as fit: a longer advert isn't read by anybody (hear, below)
+    const { o, ...a } = this.net.advert(), m = Object.assign({ v: PROTOCOL, c: this.code, m: 10 }, a); let text = JSON.stringify(m);
+    for (let i = 0; i < o.length; i++) { m.o = o.slice(0, i + 1); const t = JSON.stringify(m); if (t.length > 395) break; text = t; }
+    out(text);
   }
-  setPublic(on) { this.pub = !!on; this.advert(!on); this.beat(); }
+  // the other relays hear about a public server too: whoever can't get through to ours right away still sees it in the list
+  echo() {
+    if (!this.isHost || !this.pub || this.dead) { this.hush(); return; }
+    BROKERS.forEach((url, i) => {
+      if (i === this.idx || this.side.has(i)) return; this.side.set(i, null);
+      Relay.reach(url, 8000).then((r) => {
+        if (this.dead || !this.isHost || !this.pub || this.side.get(i) !== null) { r.close(); return; }
+        this.side.set(i, r); r.onclose = () => { if (this.side.get(i) === r) this.side.delete(i); }; r.onmessage = () => this.asked(); r.subscribe(LISTING + '/q'); this.asked();
+      }, () => setTimeout(() => { if (this.side.get(i) === null) this.side.delete(i); }, 15000));
+    });
+  }
+  hush() { if (!this.side.size) return; for (const r of this.side.values()) if (r) { r.onclose = null; r.close(); } this.side.clear(); }
+  asked() { if (this.isHost && this.pub && Date.now() - this.adT > 900) { this.adT = Date.now(); setTimeout(() => this.advert(), Math.random() * 250); } }
+  setPublic(on) { this.pub = !!on; this.advert(!on); if (!on) setTimeout(() => { if (!this.pub) this.hush(); }, 400); this.beat(); }
 
   // ------------------------------------------------------------ being a player
   hear(topic, text) {
     if (this.dead) return;
-    if (topic === LISTING + '/q') { if (this.isHost && this.pub && Date.now() - this.adT > 900) { this.adT = Date.now(); setTimeout(() => this.advert(), Math.random() * 250); } return; }
+    if (topic === LISTING + '/q') { this.asked(); return; }
     const w = parse(text), k = topic.slice(this.base.length); if (!w || !topic.startsWith(this.base)) return;
     if (k === '/j' || k === '/h/' + this.me) { this.onPlayer(w, k === '/j'); return; }
     if (w.w !== undefined) { this.onCut(w.w); return; }
@@ -205,7 +223,7 @@ export class Session {
     if (this.linking) return; this.linking = true;
     while (!this.dead && !this.up) {
       if (this.isHost) { // the same relay again, then the next one in line: the others look in the same order
-        for (let n = 0; n < BROKERS.length + 1 && !this.up && !this.dead && this.isHost; n++) { const i = (this.idx + Math.max(0, n - 1)) % BROKERS.length; try { const r = await Relay.open(BROKERS[i], 4000, this.will); if (this.dead) r.close(); else { this.attach(r, i); if (this.isHost) { r.unsubscribe(this.base + '/a'); r.subscribe(this.base + '/j'); r.subscribe(LISTING + '/q'); this.beat(); } } } catch (e) { await wait(400); } }
+        for (let n = 0; n < BROKERS.length + 1 && !this.up && !this.dead && this.isHost; n++) { const i = (this.idx + Math.max(0, n - 1)) % BROKERS.length; try { const r = await Relay.reach(BROKERS[i], 4500, this.will); if (this.dead) r.close(); else { this.attach(r, i); if (this.isHost) { r.unsubscribe(this.base + '/a'); r.subscribe(this.base + '/j'); r.subscribe(LISTING + '/q'); this.beat(); } } } catch (e) { await wait(400); } }
       } else { // wherever there's a heartbeat
         const got = await this.search(3400, (topic, w) => topic === this.base + '/r' && isId(w.h) && !w.by && w.e >= this.term && w);
         if (got && !this.dead) { this.attach(got.relay, got.idx); if (got.hit) this.hear(this.base + '/r', JSON.stringify(got.hit)); }
@@ -225,8 +243,9 @@ export class Session {
       if (!this.up) { if (now - this.downT > 26000) this.giveUp(); return; }
       if (now - this.beatT >= BEAT - 250) this.beat(); if (this.out.length && now - this.outT > this.gap) this.flush();
       for (const [id, t] of this.seen) if (now - t > GONE) this.drop(id);
-      if (this.pub && now - this.adT > 6000) this.advert(); return;
+      if (this.pub) { this.echo(); if (now - this.adT > 6000) this.advert(); } return;
     }
+    if (this.side.size) this.hush();
     if (!this.hostId) return;
     if (this.up && !this.lost && now - this.keepT > 2500) { this.keepT = now; this.say('/h/' + this.hostId, { f: this.me, c: this.net.can() }); }
     if (!this.lost && now - this.heard > QUIET) this.lose('quiet');
@@ -240,33 +259,38 @@ export class Session {
     }
     this.close();
   }
-  close() { this.dead = true; this.stop(); clearTimeout(this.outW); const r = this.relay; this.relay = null; this.up = false; if (r) r.close(); this.room = null; this.isHost = false; this.raw = null; }
+  close() { this.dead = true; this.stop(); this.hush(); clearTimeout(this.outW); const r = this.relay; this.relay = null; this.up = false; if (r) r.close(); this.room = null; this.isHost = false; this.raw = null; }
 }
+
+// what a server says is open on it. Anybody can write to the list, so only the shape we know gets through
+const jobsOf = (o) => (Array.isArray(o) ? o.slice(0, 8) : []).filter((q) => Array.isArray(q) && /^p[a-z0-9]{2,12}$/.test(q[0])).map((q) => { const n = (v) => Math.max(1, Math.min(16, Math.floor(+v) || 1)); return { id: q[0], heist: !!q[1], title: String(q[2] || '').slice(0, 26), c: n(q[3]), m: n(q[4]), who: safeName(q[5]) }; }).filter((q) => q.c < q.m);
 
 // ---------------------------------------------------------------- the public list, while you're looking at it
 // Anyone can write to it, so nothing in it is trusted.
 export class Listing {
   constructor(changed) { this.relays = []; this.found = new Map(); this.ready = this.failed = this.dead = false; this.changed = changed; this.open(); this.stop = ticker(1500, () => this.tick()); this.askT = 0; }
-  async open() {
-    await Promise.all(BROKERS.map(async (url) => {
-      try {
-        const r = await Relay.open(url, 6000); if (this.dead) { r.close(); return; }
-        this.relays.push(r); r.onmessage = (topic, text) => this.hear(text); r.onclose = () => { this.relays = this.relays.filter((q) => q !== r); };
-        r.subscribe(LISTING); r.publish(LISTING + '/q', '{"v":1}'); if (!this.ready) setTimeout(() => { if (!this.dead) { this.ready = true; this.changed(); } }, 900); // (a moment for the answers)
-      } catch (e) { /* that one is down: the others will do */ }
-    }));
-    if (!this.dead && !this.relays.length) { this.failed = true; this.changed(); setTimeout(() => { if (!this.dead) { this.failed = false; this.open(); } }, 6000); }
+  open() { this.t0 = Date.now(); for (const url of BROKERS) this.dial(url); }
+  // one relay: tried until it answers, and again when it hangs up
+  dial(url) {
+    if (this.dead) return;
+    Relay.reach(url, 7000).then((r) => {
+      if (this.dead) { r.close(); return; }
+      this.relays.push(r); this.failed = false; r.onmessage = (topic, text) => this.hear(text); r.onclose = () => { this.relays = this.relays.filter((q) => q !== r); setTimeout(() => this.dial(url), 2000); };
+      r.subscribe(LISTING); r.publish(LISTING + '/q', '{"v":1}'); if (this.relays.length === BROKERS.length) setTimeout(() => this.settle(), 900); // (a moment for the answers)
+    }, () => { if (this.dead) return; if (!this.relays.length && !this.failed) { this.failed = true; this.changed(); } setTimeout(() => this.dial(url), 2500); });
   }
+  settle() { if (this.dead || this.ready || !this.relays.length) return; this.ready = true; this.changed(); }
   hear(text) {
     if (text.length > 400) return; const m = parse(text); if (!m || m.v !== PROTOCOL || !/^[A-Z2-9]{4}$/.test(m.c)) return;
     if (m.x) { if (this.found.delete(m.c)) this.changed(); return; }
     if (!this.found.has(m.c) && this.found.size >= 60) return;
-    const num = (v, a, b) => Math.max(a, Math.min(b, Math.floor(+v) || 0)); this.found.set(m.c, { code: m.c, host: safeName(m.h), n: num(m.n, 1, 10), max: 10, ultra: !!m.u, jobs: num(m.j, 0, 10), t: Date.now() }); this.ready = true; this.changed();
+    const num = (v, a, b) => Math.max(a, Math.min(b, Math.floor(+v) || 0)); this.found.set(m.c, { code: m.c, host: safeName(m.h), n: num(m.n, 1, 10), max: 10, ultra: !!m.u, jobs: num(m.j, 0, 10), open: jobsOf(m.o), t: Date.now() }); this.ready = true; this.changed();
   }
   tick() {
-    const now = Date.now(); let gone = false; for (const [c, s] of this.found) if (now - s.t > 20000) { this.found.delete(c); gone = true; } if (gone) this.changed();
+    const now = Date.now(); let gone = false; if (now - this.t0 > 5000) this.settle(); for (const [c, s] of this.found) if (now - s.t > 20000) { this.found.delete(c); gone = true; } if (gone) this.changed();
     if (now - this.askT > 7000) { this.askT = now; for (const r of this.relays) { r.ping(); r.publish(LISTING + '/q', '{"v":1}'); } }
   }
+  jobs(not) { const l = []; for (const s of this.found.values()) if (s.code !== not && s.n < s.max) for (const q of s.open) l.push(Object.assign({ code: s.code, host: s.host, n: s.n }, q)); return l.sort((a, b) => b.heist - a.heist || b.c / b.m - a.c / a.m || b.n - a.n); }
   list(not) { return [...this.found.values()].filter((s) => s.code !== not).sort((a, b) => (a.n >= a.max) - (b.n >= b.max) || b.n - a.n); }
   close() { this.dead = true; this.stop(); for (const r of this.relays) { r.onclose = null; r.close(); } this.relays = []; }
 }
