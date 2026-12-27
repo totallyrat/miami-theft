@@ -2,46 +2,69 @@
 // the left (every place has a category and a type), place cards with Go, and turn-by-turn directions.
 import { isleOutline } from './bay.js';
 import { precinctMask } from './precincts.js';
-import { G, clamp, dist, bus, escapeHtml } from './game.js';
+import { G, clamp, dist, bus, escapeHtml, angWrap, angDiff } from './game.js';
 import { WORLD, AIRPORT, CLOTHES_SUBS } from './map.js';
 import { railPath, stationName } from './metro.js';
 import { Hub } from './hub.js';
-import { ico } from './icons.js';
-import { plan, project, snap, fmtDist, fmtEta } from './route.js';
+import { ico, ICON } from './icons.js';
+import { plan, project, snap, turnKind, compass, fmtDist, fmtEta } from './route.js';
+import { SeaChart, waterName } from './seachart.js';
 
 const S = 0.5; // pixels per metre on the pre-rendered map
 
+const FOV = 32 * Math.PI / 180, MINZ = 0.8, MAXZ = 20; // (FOV: the same as in map3d.js)
+// the map's own colours: calm land, bright streets, water that gets lighter towards the shore
+const MC = { sea: '#155379', shoal: '#1d6c8f', shallow: '#2b87a3', land: '#2d2f40', block: '#383b50', house: '#4b4f6a', tower: '#68709a', park: '#3c7d52', wild: '#4c7550', swamp: '#456b52', sand: '#dcc891', main: '#ece7f4', road: '#a6a4bd', pave: '#5f6276', dock: '#a5855c' };
+const FONT = '"Barlow Condensed", sans-serif', HEAD = 'Oswald, "Barlow Condensed", sans-serif';
+
 // ------------------------------------------------------------ places: every one has a category and a type
 export const CATS = [
-  { id: 'story', name: 'Story & Races', ic: '⭐', col: '#ffb400' },
-  { id: 'stores', name: 'Stores', ic: '🛒', col: '#e8a400' },
-  { id: 'food', name: 'Food & Nightlife', ic: '🍹', col: '#e8417e' },
-  { id: 'money', name: 'Banks & Jewelers', ic: '💰', col: '#2f9e44' },
-  { id: 'cars', name: 'Cars & Garages', ic: '🚗', col: '#2a6fe0' },
-  { id: 'property', name: 'Property', ic: '🏙', col: '#a8803a' },
-  { id: 'city', name: 'City & Travel', ic: '🏛', col: '#6a4fd8' },
-  { id: 'keys', name: 'Keys & Sea', ic: '🌴', col: '#0f9fb0' },
+  { id: 'story', name: 'Story & Races', g: 'star', col: '#e08a00' },
+  { id: 'stores', name: 'Stores', g: 'store', col: '#c77a00' },
+  { id: 'food', name: 'Food & Nightlife', g: 'cup', col: '#e8417e' },
+  { id: 'money', name: 'Banks & Jewelers', g: 'bank', col: '#2f9e44' },
+  { id: 'cars', name: 'Cars & Garages', g: 'car', col: '#2a6fe0' },
+  { id: 'property', name: 'Property', g: 'home', col: '#a8703a' },
+  { id: 'city', name: 'City & Travel', g: 'tower', col: '#6a4fd8' },
+  { id: 'keys', name: 'Keys & Sea', g: 'anchor', col: '#0f8fa0' },
 ];
 const CAT = Object.fromEntries(CATS.map((c) => [c.id, c]));
-// type -> [category, name, icon, colour]
+// type -> [category, name, icon (or a letter), colour, how early it shows: 0 always, 1 a little closer, 2 up close]
 const SUBS = {
-  sunny: ['stores', 'Sunny Mart', '🏪'], bodega: ['stores', 'Bodegas', '🥫'], liquor: ['stores', 'Soda shops', '🥤'], gas: ['stores', 'Gas-N-Go', '⛽'],
-  pharm: ['stores', 'Pharmacies', '💊'], ammo: ['stores', 'AmmoStation', '🔫', '#b5541c'], cell: ['stores', 'CellFix', '📱'], pawn: ['stores', 'Pawn Kings', '💍'],
-  clothing: ['stores', 'Clothing', '👕', '#d6457e'], vape: ['stores', 'Comic shops', '📚'], cigar: ['stores', 'Record shops', '🎵'],
-  cafes: ['food', 'Cafés', '☕'], donut: ['food', 'Donut Daze', '🍩'], pizza: ['food', 'Pizza', '🍕'], taco: ['food', 'Tacos El Santo', '🌮'],
-  patio: ['food', 'El Patio', '🌶'], club: ['food', 'Club Neon', '🎧', '#9b2fff'], hotel: ['food', 'Hotel Flamingo', '🏨'], casino: ['food', 'Flamingo Casino', '🦩', '#ff2fa0'],
-  banks: ['money', 'Banks', '🏦'], reserve: ['money', 'Federal Reserve', '🏛', '#8a7322'], qb: ['money', 'QuickBuck', 'Q', '#10b65a'], jewel: ['money', 'Jewelers', '💎', '#1f9e9e'],
-  garage: ['cars', 'Garages', 'P', '#3a4a66'], pgarage: ['cars', 'Private garages', 'P', '#5a3f8a'], dealer: ['cars', 'Sunset Motors', '🚗'], bikeshop: ['cars', 'Wheelie World', '🏍'],
-  autoshop: ['cars', 'Auto Shops', '🔧'], spray: ['cars', 'Spray-N-Pray', '🎨'], chop: ['cars', "Rosa's Chop Shop", '🔩'], hopcity: ['cars', 'Hop City Customs', '🚙'],
-  apartments: ['property', 'Apartments', '🏠'], offices: ['property', 'Offices', '💼'], towers: ['property', 'Landmark towers', '🗼'], gyms: ['property', 'Gyms', '💪'],
-  warehouse: ['property', 'Warehouses', '📦'], bases: ['property', 'Bases', '⛁'], hangars: ['property', 'Hangars', '🛩'],
-  hospital: ['city', 'Hospital', '✚', '#e03131'], police: ['city', 'Police', '👮', '#1c3fa8'], metro: ['city', 'Metrorail', '🚇', '#ff8a2a'], airport: ['city', 'Airport', '✈'],
-  sights: ['city', 'Out of town', '🌴', '#4f8a3a'], ports: ['city', 'Ports', '⚓'], govtower: ['city', 'Government Tower', '🏛'], other: ['city', 'Other', '•'],
-  races: ['story', 'Races', '🏁', '#111'],
-  mansions: ['property', 'Mansions', '🏝', '#c0568c'], piers: ['keys', 'Piers & yachts', '⛵', '#0f9fb0'],
-  keyshops: ['keys', 'Keys shops', '🎣', '#0f9fb0'], airfields: ['keys', 'Airfields', '🛫', '#2a6fe0'], fishspots: ['keys', 'Your fishing spots', '🐟', '#1c8fd6'], wrecks: ['keys', 'Wrecks (tips)', '⚓', '#8a6a2a'],
+  sunny: ['stores', 'Sunny Mart', 'store'], bodega: ['stores', 'Bodegas', 'store'], liquor: ['stores', 'Soda shops', 'cup'], gas: ['stores', 'Gas-N-Go', 'fuel'],
+  pharm: ['stores', 'Pharmacies', 'cross', '#2f9e7a'], ammo: ['stores', 'AmmoStation', 'aim', '#b5541c'], cell: ['stores', 'CellFix', 'phone'], pawn: ['stores', 'Pawn Kings', 'ring'],
+  clothing: ['stores', 'Clothing', 'shirt', '#d6457e'], vape: ['stores', 'Comic shops', 'book'], cigar: ['stores', 'Record shops', 'disc'],
+  cafes: ['food', 'Cafés', 'cup'], donut: ['food', 'Donut Daze', 'disc'], pizza: ['food', 'Pizza', 'fork'], taco: ['food', 'Tacos El Santo', 'fork'],
+  patio: ['food', 'El Patio', 'fork'], club: ['food', 'Club Neon', 'music', '#9b2fff', 1], hotel: ['food', 'Hotel Flamingo', 'bed', '', 1], casino: ['food', 'Flamingo Casino', 'star', '#ff2fa0', 0],
+  banks: ['money', 'Banks', 'bank', '', 1], reserve: ['money', 'Federal Reserve', 'bank', '#8a7322', 1], qb: ['money', 'QuickBuck', 'Q', '#0f9f58'], jewel: ['money', 'Jewelers', 'gem', '#1f9e9e'],
+  garage: ['cars', 'Garages', 'P', '#3a4a86'], pgarage: ['cars', 'Private garages', 'P', '#5a3f8a'], dealer: ['cars', 'Sunset Motors', 'car', '', 1], bikeshop: ['cars', 'Wheelie World', 'bike', '', 1],
+  autoshop: ['cars', 'Auto Shops', 'wrench'], spray: ['cars', 'Spray-N-Pray', 'spray'], chop: ['cars', "Rosa's Chop Shop", 'gear', '', 1], hopcity: ['cars', 'Hop City Customs', 'wrench', '', 1],
+  apartments: ['property', 'Apartments', 'home'], offices: ['property', 'Offices', 'office', '', 1], towers: ['property', 'Landmark towers', 'tower', '', 1], gyms: ['property', 'Gyms', 'gym'],
+  warehouse: ['property', 'Warehouses', 'box', '', 1], bases: ['property', 'Bases', 'lock', '', 1], hangars: ['property', 'Hangars', 'plane'],
+  hospital: ['city', 'Hospital', 'cross', '#e03131', 0], police: ['city', 'Police', 'shield', '#1c3fa8', 1], metro: ['city', 'Metrorail', 'train', '#e0701a'], airport: ['city', 'Airport', 'plane', '', 0],
+  sights: ['city', 'Out of town', 'leaf', '#4f8a3a', 1], ports: ['city', 'Ports', 'anchor', '', 0], govtower: ['city', 'Government Tower', 'tower', '', 1], other: ['city', 'Other', 'pin'],
+  races: ['story', 'Races', 'flag', '#1b1b22', 0],
+  mansions: ['property', 'Mansions', 'home', '#c0568c', 1], piers: ['keys', 'Piers & yachts', 'boat', '#0f8fa0', 0],
+  keyshops: ['keys', 'Keys shops', 'fish', '#0f8fa0', 1], airfields: ['keys', 'Airfields', 'plane', '#2a6fe0', 1], fishspots: ['keys', 'Your fishing spots', 'fish', '#1c8fd6', 1], wrecks: ['keys', 'Wrecks (tips)', 'anchor', '#8a6a2a', 1],
 };
-const DISTRICTS = [['WYNWOOD', -350, -620], ['DOWNTOWN', -80, -60], ['BRICKELL', -100, 480], ['LITTLE HAVANA', -750, 400], ['ALLAPATTAH', -950, -450], ['MIDTOWN', -490, -170], ['COCONUT GROVE', -100, 780], ['MIAMI BEACH', 850, -500], ['SOUTH BEACH', 850, 450], ['PORT', 400, 480], ['BISCAYNE BAY', 400, -480], ['FUERA STREETS', -1470, -560], ['THE EVERGLADES', -2320, -400], ['SOUTH DADE', -800, 1500]];
+// one tap: only these, the nearest one picked with its Go button. @mine and @jobs aren't types but questions (vis, below)
+const QUICK = [
+  { id: 'mine', name: 'Yours', g: 'home', subs: ['@mine'] }, { id: 'jobs', name: 'Jobs', g: 'star', subs: ['@jobs'] }, { id: 'wear', name: 'Clothes', g: 'shirt', subs: ['clothing'] },
+  { id: 'cars', name: 'Garages', g: 'car', subs: ['garage', 'pgarage', 'autoshop', 'spray'] }, { id: 'food', name: 'Food', g: 'fork', subs: ['cafes', 'donut', 'pizza', 'taco', 'patio'] }, { id: 'money', name: 'Money', g: 'bank', subs: ['banks', 'qb', 'jewel', 'reserve'] },
+  { id: 'health', name: 'Health', g: 'cross', subs: ['hospital', 'pharm'] }, { id: 'docks', name: 'Docks', g: 'boat', subs: ['piers', 'ports', 'keyshops'] }, { id: 'fly', name: 'Flying', g: 'plane', subs: ['airport', 'airfields', 'hangars'] }, { id: 'out', name: 'Explore', g: 'leaf', subs: ['sights', 'wrecks', 'fishspots'] },
+];
+const AFLOAT = ['piers', 'ports', 'keyshops', 'mansions', 'wrecks', 'fishspots']; // what matters from a boat
+// names on the map: [name, x, z, 0 = a district, 1 = water]
+const NAMES = [['WYNWOOD', -350, -620], ['DOWNTOWN', -80, -60], ['BRICKELL', -100, 480], ['LITTLE HAVANA', -750, 400], ['ALLAPATTAH', -950, -450], ['MIDTOWN', -490, -170], ['COCONUT GROVE', -100, 780], ['MIAMI BEACH', 850, -500], ['SOUTH BEACH', 850, 450], ['PORT OF MIAMI', 405, 366], ['FUERA STREETS', -1470, 0], ['THE EVERGLADES', -2300, -420], ['SOUTH DADE', -760, 1500], ['MIA', -710, -1180],
+  ['Biscayne Bay', 400, -480, 1], ['Biscayne Bay', 395, 700, 1], ['Florida Bay', -1500, 2560, 1], ['Atlantic Ocean', 420, 2700, 1], ['Atlantic Ocean', -700, 4250, 1], ['The Gulf', -2350, 1500, 1]];
+// what's drawn on a pin: white icons, made once from the icon set
+const GLYPHS = {};
+function glyph(k) {
+  let i = GLYPHS[k]; if (i) return i.ok ? i : null; if (!ICON[k]) return null;
+  i = GLYPHS[k] = new Image(); i.onload = () => { i.ok = true; }; i.src = 'data:image/svg+xml,' + encodeURIComponent(ICON[k].replace('<svg class="ico"', '<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96"').replace(/currentColor/g, '#fff')); return null;
+}
+const isLetter = (g) => typeof g === 'string' && g.length === 1;
+const mark = (g) => (isLetter(g) ? escapeHtml(g) : ico(ICON[g] ? g : 'pin')); // the same thing in the lists
 const titleCase = (s) => s.toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase());
 const WIDE = 760; // narrower than this, the panel and card float over the map instead of sitting beside it
 
@@ -68,7 +91,9 @@ export class Minimap {
     this.route = null; // { x, z, label, user, nav: plan(), i, s }
     this.t = 0;
     this.zoom = 2.4; this.vx = 0; this.vz = 0; this.fs = 1; this.fdpr = 1;
-    this.sel = null; this.hits = []; this.openCats = new Set();
+    this.sel = null; this.hits = []; this.openCats = new Set(); this.near = null;
+    this.turn = 0; this.tiltK = 1; this.k3 = 0; // how the 3D map is held (Ultra): turned, tilted, and 0 = flat .. 1 = 3D
+    this.chart = new SeaChart(G.map);
     this.lastOut = { x: 0, z: 0 };
     this.prerender();
     this.bindFull();
@@ -93,62 +118,67 @@ export class Minimap {
     c.width = W; c.height = H;
     const x = c.getContext('2d');
     const X = (wx) => (wx - WORLD.minX) * S, Z = (wz) => (wz - WORLD.minZ) * S;
-    const rect = (r, col) => { x.fillStyle = col; x.fillRect(X(r.x0), Z(r.z0), (r.x1 - r.x0) * S, (r.z1 - r.z0) * S); };
-    x.fillStyle = '#0d5f7a'; x.fillRect(0, 0, W, H);
-    for (const L of m.wild || []) rect(L, '#3f6b3a');
-    for (const L of m.land) rect(L, '#2b2e35');
-    for (const I of m.isles2 || []) { x.fillStyle = '#2f6b3f'; x.beginPath(); isleOutline(I).forEach(([px, pz], i) => (i ? x.lineTo(X(px), Z(pz)) : x.moveTo(X(px), Z(pz)))); x.fill(); }
-    for (const M of m.marinas || []) for (const r of M.rects) rect(r, '#a5855c');
-    for (const E of m.estates || []) { for (const r of E.dock) rect(r, '#8a6a48'); }
-    for (const B of m.bases || []) { x.fillStyle = '#5c5a4e'; x.fillRect(X(B.x - 42), Z(B.z - 42), 84 * S, 84 * S); }
+    // everything that's drawn is also written down: the 3D map (map3d.js) is made from the same list
+    const L = this.layers = [];
+    const rect = (r, col, tag, edge) => { x.fillStyle = col; x.fillRect(X(r.x0), Z(r.z0), (r.x1 - r.x0) * S, (r.z1 - r.z0) * S); L.push({ x0: r.x0, z0: r.z0, x1: r.x1, z1: r.z1, col, tag, edge }); };
+    const poly = (pts, col, tag, edge) => { x.fillStyle = col; x.beginPath(); pts.forEach((p, i) => (i ? x.lineTo(X(p[0]), Z(p[1])) : x.moveTo(X(p[0]), Z(p[1])))); x.fill(); L.push({ pts, col, tag, edge }); };
+    const round = (r, d) => { const o = []; for (const [cx, cz, a0] of [[r.x1, r.z0, -Math.PI / 2], [r.x1, r.z1, 0], [r.x0, r.z1, Math.PI / 2], [r.x0, r.z0, Math.PI]]) for (let i = 0; i <= 4; i++) { const a = a0 + i / 4 * Math.PI / 2; o.push([cx + Math.cos(a) * d, cz + Math.sin(a) * d]); } return o; };
+    const out = (pts, d) => { const cx = pts.reduce((q, p) => q + p[0], 0) / pts.length, cz = pts.reduce((q, p) => q + p[1], 0) / pts.length; return pts.map(([px, pz]) => { const l = Math.hypot(px - cx, pz - cz) || 1; return [px + (px - cx) / l * d, pz + (pz - cz) / l * d]; }); };
+    const oval = (o, k = 1) => { const p = []; for (let i = 0; i < 18; i++) { const a = i / 18 * Math.PI * 2, ca = Math.cos(a) * o.a * k, sa = Math.sin(a) * o.c * k, q = o.q || 0; p.push([o.x + ca * Math.cos(q) - sa * Math.sin(q), o.z + ca * Math.sin(q) + sa * Math.cos(q)]); } return p; };
+    const cayo = (d) => { const I = m.island, o = [], z0 = I.z0 - Math.min(0, d), z1 = I.z1 + Math.min(0, d); for (let z = z0; z <= z1; z += 6) o.push([I.shore(z)[1] + d, z]); for (let z = z1; z >= z0; z -= 6) o.push([I.shore(z)[0] - d, z]); return o; };
+    x.fillStyle = MC.sea; x.fillRect(0, 0, W, H);
+    // the shallows: lighter water along every coast, so a boat can see where it's getting tight
+    for (const [d, col] of [[52, MC.shoal], [22, MC.shallow]]) {
+      for (const r of [...(m.wild || []), ...m.land]) poly(round(r, d), col, 'shore');
+      for (const I of m.isles2 || []) poly(out(isleOutline(I), d * 0.6), col, 'shore');
+      for (const K of m.keys || []) poly(K.pts.map((p, i) => [p[0] + K.nor[i][0] * d * 0.8, p[1] + K.nor[i][1] * d * 0.8]), col, 'shore');
+      if (m.island) poly(cayo(d * 0.7), col, 'shore');
+    }
+    for (const r of m.wild || []) rect(r, r.name === 'glades' ? MC.swamp : MC.wild, 'land', '#6d7a56');
+    for (const r of m.land) rect(r, MC.land, 'land', '#8f86a0');
+    for (const f of m.fields || []) if (Number.isFinite(f.x0)) rect(f, '#6f8a4e');
+    for (const w of m.wet || []) if (w.lake) poly(oval(w.lake), MC.shoal); else if (Number.isFinite(w.x0)) rect(w, MC.shoal);
+    for (const I of m.isles2 || []) poly(isleOutline(I), MC.park, 'land', '#c9b27a');
+    for (const M of m.marinas || []) for (const r of M.rects) rect(r, MC.dock);
+    for (const E of m.estates || []) { for (const r of E.dock) rect(r, MC.dock); }
+    for (const B of m.bases || []) rect({ x0: B.x - 42, z0: B.z - 42, x1: B.x + 42, z1: B.z + 42 }, '#6a6857');
     // Cutler Point Port + Cayo Negro (Andresk's island)
-    if (m.port) { const P = m.port; rect({ x0: P.x0, z0: P.z0, x1: 140, z1: P.z1 }, '#5d6068'); for (const r of P.piers) rect(r, '#8f96a1'); }
-    if (m.island) {
-      const I = m.island;
-      for (const [m0, col] of [[0, '#c9b27a'], [10, '#3f6b3a']]) { x.fillStyle = col; x.beginPath(); for (let z = I.z0 + m0; z <= I.z1 - m0; z += 3) x.lineTo(X(I.shore(z)[1] - m0), Z(z)); for (let z = I.z1 - m0; z >= I.z0 + m0; z -= 3) x.lineTo(X(I.shore(z)[0] + m0), Z(z)); x.fill(); }
-      rect(I.dock, '#8a6a48'); rect(I.house, '#d8d4cc');
-      x.fillStyle = '#ffffff'; x.font = `bold ${Math.max(9, 22 * S)}px sans-serif`; x.textAlign = 'center';
-      x.fillText('CAYO NEGRO', X(I.x), Z(1806));
-      x.textAlign = 'left';
-    }
+    if (m.port) { const P = m.port; rect({ x0: P.x0, z0: P.z0, x1: 140, z1: P.z1 }, MC.pave); for (const r of P.piers) rect(r, '#9aa0b2'); }
+    if (m.island) { const I = m.island; poly(cayo(0), MC.sand, 'land', '#b79f6a'); poly(cayo(-10), MC.wild); rect(I.dock, MC.dock); rect(I.house, '#e6e0d8'); }
     // the Keys: sand-rimmed islands, docks, the airfields (the highway + bridges come with the road rects below)
-    for (const K of m.keys || []) { for (const [d, col] of [[0, '#c9b27a'], [9, '#3f6b3a']]) { x.fillStyle = col; x.beginPath(); for (let i = 0; i < K.pts.length; i++) x.lineTo(X(K.pts[i][0] - K.nor[i][0] * d), Z(K.pts[i][1] - K.nor[i][1] * d)); x.fill(); } for (const c of K.cuts || []) { x.save(); x.beginPath(); for (const p of K.pts) x.lineTo(X(p[0]), Z(p[1])); x.clip(); rect(c, '#0d5f7a'); x.restore(); } }
-    for (const r of m.keysDocks || []) rect(r, '#8a6a48');
+    for (const K of m.keys || []) {
+      for (const [d, col] of [[0, MC.sand], [9, MC.wild]]) poly(K.pts.map((p, i) => [p[0] - K.nor[i][0] * d, p[1] - K.nor[i][1] * d]), col, d ? undefined : 'land', '#c9b27a');
+      for (const c of K.cuts || []) if (Number.isFinite(c.x0)) rect(c, MC.shallow);
+    }
+    for (const r of m.keysDocks || []) rect(r, MC.dock);
     for (const A of m.airfields || []) {
-      rect(A.taxi, '#4a4d55'); rect(A.drive, '#5d6068'); rect(A.apron, '#5d6068'); rect({ x0: A.x0, z0: A.z - A.w / 2, x1: A.x1, z1: A.z + A.w / 2 }, '#9aa0aa');
-      rect({ x0: A.hangar.x - A.hangar.w / 2, z0: A.hangar.z - A.hangar.d / 2, x1: A.hangar.x + A.hangar.w / 2, z1: A.hangar.z + A.hangar.d / 2 }, '#6f7884');
+      rect(A.taxi, MC.pave); rect(A.drive, MC.pave); rect(A.apron, MC.pave); rect({ x0: A.x0, z0: A.z - A.w / 2, x1: A.x1, z1: A.z + A.w / 2 }, '#a7aabd');
+      rect({ x0: A.hangar.x - A.hangar.w / 2, z0: A.hangar.z - A.hangar.d / 2, x1: A.hangar.x + A.hangar.w / 2, z1: A.hangar.z + A.hangar.d / 2 }, '#7a8098');
     }
-    if (m.keys) {
-      x.fillStyle = '#ffffff'; x.font = `bold ${Math.max(9, 20 * S)}px sans-serif`; x.textAlign = 'center';
-      for (const K of m.keys) { const lx = (K.x0 + K.x1) / 2, side = K.id === 'largo' ? [K.x1 + 120, (K.z0 + K.z1) / 2] : [lx, K.z1 + 40]; x.fillText(K.name.toUpperCase(), X(side[0]), Z(side[1])); }
-      x.font = `bold ${Math.max(10, 34 * S)}px sans-serif`; x.globalAlpha = 0.55; x.fillText('FLORIDA BAY', X(-1900), Z(2700)); x.fillText('ATLANTIC OCEAN', X(-300), Z(3900)); x.globalAlpha = 1;
-      x.textAlign = 'left';
-    }
-    rect(m.sand, '#c9b27a');
-    rect({ x0: 1007, z0: -900, x1: 1030, z1: 900 }, '#2f6b3f');
-    for (const b of m.blocks) rect({ x0: b.x0 - 3, z0: b.z0 - 3, x1: b.x1 + 3, z1: b.z1 + 3 }, b.park ? '#2f6b3f' : '#3a3e47');
-    for (const b of m.buildings) rect(b, b.kind === 'tower' ? '#565d6b' : '#4a4f5a');
-    for (const p of m.pois) rect(p.rect, '#5a5468');
+    rect(m.sand, MC.sand);
+    rect({ x0: 1007, z0: -900, x1: 1030, z1: 900 }, MC.park);
+    for (const b of m.blocks) rect({ x0: b.x0 - 3, z0: b.z0 - 3, x1: b.x1 + 3, z1: b.z1 + 3 }, b.park ? MC.park : MC.block);
+    for (const b of m.buildings) rect(b, b.kind === 'tower' ? MC.tower : MC.house);
+    for (const p of m.pois) rect(p.rect, '#726590');
     // MIA: grass airfield, aprons, taxiway, runways, terminal and hangars
     { const A = AIRPORT;
-      rect({ x0: A.land.x0, z0: A.land.z0, x1: A.land.x1, z1: A.fenceZ }, '#2f5a33');
-      rect({ x0: A.apron.x0, z0: A.taxiway.z1, x1: A.apron.x1, z1: A.fenceZ }, '#5d6068');
-      rect(A.taxiway, '#4a4d55');
-      for (const lx of A.links) rect({ x0: lx - 11, z0: A.runways[1].z - 29, x1: lx + 11, z1: A.taxiway.z1 }, '#4a4d55');
-      for (const r of A.runways) rect({ x0: r.x0, z0: r.z - r.w / 2, x1: r.x1, z1: r.z + r.w / 2 }, '#9aa0aa');
-      { const N = A.north; for (const lx of [-1640, -440]) rect({ x0: lx - 13, x1: lx + 13, z0: N.runway.z, z1: -1583 }, '#4a4d55'); rect(N.cargoApron, '#565961'); rect(N.apron, '#5d6068'); rect(N.twyS, '#4a4d55'); rect(N.twyN, '#4a4d55'); rect({ x0: N.runway.x0, x1: N.runway.x1, z0: N.runway.z - 25, z1: N.runway.z + 25 }, '#9aa0aa'); rect(N.concourse, '#7d8796'); rect(N.cargo, '#6f7884'); rect({ x0: N.tower[0] - 15, x1: N.tower[0] + 15, z0: N.tower[1] - 11, z1: N.tower[1] + 11 }, '#7d8796'); }
-      rect(A.terminal, '#7d8796');
-      for (const h of A.hangars) rect({ x0: h.x - h.w / 2, z0: h.z - h.d / 2, x1: h.x + h.w / 2, z1: h.z + h.d / 2 }, '#6f7884');
+      rect({ x0: A.land.x0, z0: A.land.z0, x1: A.land.x1, z1: A.fenceZ }, '#43704c');
+      rect({ x0: A.apron.x0, z0: A.taxiway.z1, x1: A.apron.x1, z1: A.fenceZ }, MC.pave);
+      rect(A.taxiway, '#4c4f62');
+      for (const lx of A.links) rect({ x0: lx - 11, z0: A.runways[1].z - 29, x1: lx + 11, z1: A.taxiway.z1 }, '#4c4f62');
+      for (const r of A.runways) rect({ x0: r.x0, z0: r.z - r.w / 2, x1: r.x1, z1: r.z + r.w / 2 }, '#a7aabd');
+      { const N = A.north; for (const lx of [-1640, -440]) rect({ x0: lx - 13, x1: lx + 13, z0: N.runway.z, z1: -1583 }, '#4c4f62'); rect(N.cargoApron, '#565a6c'); rect(N.apron, MC.pave); rect(N.twyS, '#4c4f62'); rect(N.twyN, '#4c4f62'); rect({ x0: N.runway.x0, x1: N.runway.x1, z0: N.runway.z - 25, z1: N.runway.z + 25 }, '#a7aabd'); rect(N.concourse, '#8a92aa'); rect(N.cargo, '#7a8098'); }
+      rect(A.terminal, '#8a92aa');
+      for (const h of A.hangars) rect({ x0: h.x - h.w / 2, z0: h.z - h.d / 2, x1: h.x + h.w / 2, z1: h.z + h.d / 2 }, '#7a8098');
       x.strokeStyle = '#c9ced6'; x.lineWidth = Math.max(1, S * 1.5); x.setLineDash([4, 3]);
       x.beginPath(); x.moveTo(X(A.land.x0), Z(A.fenceZ)); x.lineTo(X(A.land.x1), Z(A.fenceZ)); x.lineTo(X(A.land.x1), Z(A.land.z0)); x.stroke(); x.setLineDash([]); }
-    for (const r of m.roadRects) rect(r, r.road.w >= 18 ? '#c7ccd4' : '#8f96a1');
-    for (const r of m.bridges) rect(r, '#d8dce2');
-    // Metrorail line + stations
+    for (const r of m.roadRects) if (r.road.w < 18) rect(r, MC.road, 'road');
+    for (const r of m.roadRects) if (r.road.w >= 18) rect(r, MC.main, 'road');
+    for (const r of m.bridges) rect(r, MC.main, 'road');
+    // Metrorail line
     const rp = railPath();
     x.strokeStyle = '#ff8a2a'; x.lineWidth = Math.max(2, 3 * S); x.setLineDash([6 * S + 2, 3 * S + 1]);
     x.beginPath(); rp.pts.forEach(([px, pz], i) => (i ? x.lineTo(X(px), Z(pz)) : x.moveTo(X(px), Z(pz)))); x.stroke(); x.setLineDash([]);
-    x.fillStyle = '#ffffff';
-    for (const st of rp.stations) { const p = rp.at(st.s); x.beginPath(); x.arc(X(p.x), Z(p.z), Math.max(2.5, 5 * S), 0, Math.PI * 2); x.fill(); }
     this.img = c;
     this.W = W; this.H = H;
   }
@@ -159,7 +189,7 @@ export class Minimap {
     const m = G.map, out = [];
     const add = (o) => {
       const sd = SUBS[o.sub] || SUBS.other;
-      o.cat = sd[0]; o.ic = o.ic || sd[2]; o.col = o.col || sd[3] || CAT[o.cat].col;
+      o.cat = sd[0]; o.g = o.g || sd[2]; o.col = o.col || sd[3] || CAT[o.cat].col; o.tier = sd[4] === undefined ? 2 : sd[4];
       if (o.gx === undefined) { o.gx = o.x; o.gz = o.z; }
       o.key = o.key || o.sub + ':' + out.length;
       out.push(o); return o;
@@ -170,11 +200,11 @@ export class Minimap {
       else if (p.type === 'landmark') sub = p.sub === 'cafe' ? 'cafes' : p.sub;
       else if (p.type === 'bank') sub = p.giant ? 'reserve' : p.small ? 'qb' : 'banks';
       if (!SUBS[sub]) sub = 'other';
-      add({ key: p.id, sub, name: p.name, x: p.cx, z: p.cz, gx: p.doorX, gz: p.doorZ, ic: p.ic, poi: p });
+      add({ key: p.id, sub, name: p.name, x: p.cx, z: p.cz, gx: p.doorX, gz: p.doorZ, poi: p });
     }
     for (const H of m.homes || []) {
       const sub = H.office ? 'offices' : H.eqx || H.tores ? 'towers' : 'apartments';
-      add({ key: 'h:' + H.id, sub, name: H.name, x: H.cx, z: H.cz, gx: H.doorX, gz: H.doorZ, home: H, ic: H.office ? '💼' : H.eqx ? '🏛' : H.tores ? '🗼' : H.tier === 'high' ? '🏙' : '🏠', col: H.tier === 'high' || H.office ? '#b8913f' : '#8a6a48' });
+      add({ key: 'h:' + H.id, sub, name: H.name, x: H.cx, z: H.cz, gx: H.doorX, gz: H.doorZ, home: H, col: H.tier === 'high' || H.office ? '#a8803a' : '#8a6a48' });
       if (H.gym) add({ key: 'gym:' + H.id, sub: 'gyms', name: H.name + ' gym', x: H.cx, z: H.cz, gx: H.doorX, gz: H.doorZ, home: H, quiet: true });
       if (H.garage) add({ key: 'pg:' + H.id, sub: 'pgarage', name: H.name + ' garage', x: H.garageX, z: H.garageZ, home: H });
     }
@@ -182,10 +212,10 @@ export class Minimap {
     for (const h of AIRPORT.hangars) add({ key: h.id, sub: 'hangars', name: 'MIA ' + h.name, x: h.x, z: h.z, gx: h.x, gz: h.z + h.d / 2 + 6 });
     { const t = AIRPORT.terminal; add({ key: 'mia', sub: 'airport', name: 'Miami International (MIA)', x: (t.x0 + t.x1) / 2, z: (t.z0 + t.z1) / 2, gx: (t.x0 + t.x1) / 2, gz: t.z1 + 14 }); }
     if (m.newPort) add({ key: 'cutler', sub: 'ports', name: m.newPort.name, x: m.newPort.gate[0] + 50, z: m.newPort.gate[1], gx: m.newPort.gate[0], gz: m.newPort.gate[1] });
-    for (const p of m.backPlaces || []) add({ key: 'bk:' + p.name, sub: 'sights', name: p.name, x: p.x, z: p.z, gx: p.gx, gz: p.gz, ic: p.ic });
+    for (const p of m.backPlaces || []) add({ key: 'bk:' + p.name, sub: 'sights', name: p.name, x: p.x, z: p.z, gx: p.gx, gz: p.gz });
     add({ key: 'pom', sub: 'ports', name: 'Port of Miami', x: 420, z: 405, gx: 420, gz: 365 });
     for (const A of m.airfields || []) add({ key: 'af:' + A.id, sub: 'airfields', name: A.name, x: (A.x0 + A.x1) / 2, z: A.z, gx: (A.drive.x0 + A.drive.x1) / 2, gz: (A.drive.z0 + A.drive.z1) / 2 });
-    if (G.sea) for (const sp of G.sea.shopsList()) add({ key: 'ks:' + sp.id, sub: 'keyshops', name: sp.name, x: sp.x, z: sp.z, gx: sp.door[0], gz: sp.door[1], ic: sp.ic });
+    if (G.sea) for (const sp of G.sea.shopsList()) add({ key: 'ks:' + sp.id, sub: 'keyshops', name: sp.name, x: sp.x, z: sp.z, gx: sp.door[0], gz: sp.door[1] });
     if (G.marina) for (const p of G.marina.pins()) add(p);
     if (G.estates && G.estates.pins) for (const p of G.estates.pins()) add(p);
     const rp = railPath();
@@ -196,32 +226,47 @@ export class Minimap {
   // story pins + race pins (they move and change, so they're collected fresh)
   dynPlaces() {
     const out = [];
-    if (G.story) for (const tp of G.story.pins) out.push({ key: 'st:' + tp.name, sub: 'st:' + tp.name, cat: 'story', name: tp.name, label: tp.label, x: tp.x, z: tp.z, gx: tp.x, gz: tp.z, letter: tp.letter, ic: tp.letter, col: tp.color, story: true });
-    if (G.sea) for (const p of G.sea.pins()) out.push(Object.assign({ cat: 'keys', gx: p.x, gz: p.z }, p, { ic: p.ic || this.subInfo(p.sub).ic, col: p.col || this.subInfo(p.sub).col }));
-    if (G.races) for (const pn of G.races.pins()) out.push({ key: 'race:' + pn.name, sub: 'races', cat: 'story', name: pn.name, x: pn.x, z: pn.z, gx: pn.x, gz: pn.z, ic: pn.icon || '🏁', col: '#111', race: pn });
+    if (G.story) for (const tp of G.story.pins) out.push({ key: 'st:' + tp.name, sub: 'st:' + tp.name, cat: 'story', name: tp.name, label: tp.label, x: tp.x, z: tp.z, gx: tp.x, gz: tp.z, letter: tp.letter, g: tp.letter, tier: 0, col: tp.color, story: true });
+    if (G.sea) for (const p of G.sea.pins()) out.push(Object.assign({ cat: 'keys', gx: p.x, gz: p.z }, p, { g: this.subInfo(p.sub).g, tier: 1, col: p.col || this.subInfo(p.sub).col }));
+    if (G.races) for (const pn of G.races.pins()) out.push({ key: 'race:' + pn.name, sub: 'races', cat: 'story', name: pn.name, x: pn.x, z: pn.z, gx: pn.x, gz: pn.z, g: 'flag', tier: 0, col: '#1b1b22', race: pn });
     return out;
   }
   subInfo(sub) {
-    if (sub && sub.startsWith('st:')) { const n = sub.slice(3), p = G.story && G.story.pins.find((q) => q.name === n); return { cat: 'story', name: n, ic: p ? p.letter : '★', col: p ? p.color : '#ffb400' }; }
-    const s = SUBS[sub] || SUBS.other; return { cat: s[0], name: s[1], ic: s[2], col: s[3] || CAT[s[0]].col };
+    if (sub && sub.startsWith('st:')) { const n = sub.slice(3), p = G.story && G.story.pins.find((q) => q.name === n); return { cat: 'story', name: n, g: p ? p.letter : 'star', col: p ? p.color : '#e08a00' }; }
+    const q = sub && sub[0] === '@' && QUICK.find((k) => k.subs.includes(sub)); if (q) return { cat: '', name: q.name, g: q.g, col: '#b13a8e' };
+    const s = SUBS[sub] || SUBS.other; return { cat: s[0], name: s[1], g: s[2], col: s[3] || CAT[s[0]].col };
   }
   get filt() { const d = G.save.data; if (!d.mapf || !Array.isArray(d.mapf.hide) || !Array.isArray(d.mapf.only)) d.mapf = { hide: [], only: [] }; return d.mapf; }
-  vis(p) { const f = this.filt; if (f.only.length) return f.only.includes(p.sub); return !f.hide.includes(p.cat) && !p.quiet; }
+  is(p, sub) { return sub === '@mine' ? this.mine(p) : sub === '@jobs' ? p.cat === 'story' : p.sub === sub; }
+  vis(p) { const f = this.filt; if (f.only.length) return f.only.some((s) => this.is(p, s)); return !f.hide.includes(p.cat) && !p.quiet; }
   mine(p) {
+    const d = G.save.data;
     if (p.sub === 'garage') return !!(G.places && p.poi === G.places.myGarage());
     if (p.home && G.homes && p.sub !== 'gyms') return G.homes.ownsIn(p.home);
+    const has = (l, id) => Array.isArray(l) && l.includes(id);
+    if (p.sub === 'gyms') return has(d.homes.gyms, p.home.id);
+    if (p.sub === 'warehouse') return has(d.warehouses, p.key) || !!(d.qubebe && d.qubebe.loan === p.key);
+    if (p.sub === 'bases') return has(d.bases, p.key); if (p.sub === 'hangars') return has(d.hangars, p.key); if (p.sub === 'airfields') return has(d.airfields, p.key.slice(3));
+    if (p.key === 'cutler') return !!d.port; if (p.sub === 'mansions') return !!p.mine || !!p.yours;
     return false;
   }
+  // which building stands at a pin (in 3D the pin floats above its roof)
+  roof(p) {
+    if (p._h !== undefined) return p._h; let h = 0; for (const b of G.map.buildings) if (p.x > b.x0 - 2 && p.x < b.x1 + 2 && p.z > b.z0 - 2 && p.z < b.z1 + 2) h = Math.max(h, b.h || 0);
+    return (p._h = h || (p.poi || p.home ? 8 : 0));
+  }
+  // where a boat can tie up
+  docks() { return this._docks || (this._docks = this.places.filter((p) => p.sub === 'piers' || p.sub === 'keyshops' || p.sub === 'ports')); }
 
   // ------------------------------------------------------------ routing
   setRoute(x, z, label, user = false) {
-    if (G.races && G.races.active) { if (user) G.ui.toast('🏁 No GPS during a race: follow the arrows'); return; }
+    if (G.races && G.races.active) { if (user) G.ui.toast('No GPS during a race: follow the arrows'); return; }
     const o = this.route;
     // chases re-aim the route every second or so: keep it (and your progress) when the target barely moved
     if (o && !user && !o.user && o.label === (label || 'Waypoint') && dist(o.x, o.z, x, z) < 4) return;
     this.route = { x, z, label: label || 'Waypoint', user, i: 0, s: 0, cool: 0, offT: 0, wrongT: 0, nav: null };
     this.recompute();
-    if (user) G.ui.toast(`📍 Route set${label ? ': ' + label : ''}`);
+    if (user) G.ui.toast(`Route set${label ? ': ' + label : ''}`);
     this._navKey = null;
     if (this.isOpen) this.renderCard();
   }
@@ -229,7 +274,7 @@ export class Minimap {
   inside() { const P = G.player; return !!(P.interior || (G.homes && G.homes.at) || P.char.x > WORLD.maxX + 150 || P.char.x < WORLD.minX - 50); }
   modeNow() {
     const v = G.player.char.vehicle;
-    if (!v) return 'foot';
+    if (!v) return 'foot'; if (v.kind === 'boat' || v.kind === 'sub') return 'boat';
     return v.kind === 'heli' || v.kind === 'plane' ? 'air' : 'car';
   }
   heading() {
@@ -238,26 +283,32 @@ export class Minimap {
     const s = v.speed < -2 ? -1 : 1;
     return { hx: Math.sin(v.yaw) * s, hz: Math.cos(v.yaw) * s, moving: Math.abs(v.speed) > 2, speed: v.def && v.def.max ? v.def.max : 40 };
   }
+  // the way there: over the roads, over the water, or straight through the air
+  planTo(o, gx, gz, mode) {
+    if (mode !== 'boat') return plan(G.map, o.x, o.z, gx, gz, { mode, ...this.heading() });
+    const v = G.player.char.vehicle, P = this.chart.plan(o.x, o.z, gx, gz, { air: v && v.def && v.def.air, speed: v && v.def && v.def.max, piers: this.docks() }); if (P) return P;
+    const Q = plan(G.map, o.x, o.z, gx, gz, { mode: 'air', speed: 20 }); Q.mode = 'boat'; Q.rough = !this.chart.ready; return Q; // (the sea chart isn't filled in yet)
+  }
   recompute() {
     const r = this.route;
     if (!r) return;
     const c = G.player.char, inside = this.inside(), o = inside ? this.lastOut : c;
     const mode = inside ? 'foot' : this.modeNow();
-    r.nav = plan(G.map, o.x, o.z, r.x, r.z, { mode, ...this.heading() });
+    r.nav = this.planTo(o, r.x, r.z, mode);
     r.mode = mode; r.i = 0; r.s = 0; r.offT = 0; r.wrongT = 0; r.cool = 1.5;
   }
 
   updateRoute(dt) {
     const c = G.player.char, inside = this.inside();
     if (!inside) { this.lastOut.x = c.x; this.lastOut.z = c.z; }
-    const r = this.route;
+    const r = this.route, v = c.vehicle, mode = this.modeNow();
+    if (!this.chart.ready && (mode === 'boat' || this.isOpen || G.t > 25)) this.chart.step(mode === 'boat' ? 5 : 0.8);
     if (!r) return;
-    const v = c.vehicle, mode = this.modeNow();
-    if (!r.nav || (!inside && r.mode !== mode)) this.recompute();
+    if (!r.nav || (!inside && r.mode !== mode) || (r.nav.rough && this.chart.ready)) this.recompute();
     if (inside) { this.banner(r, null); return; }
     const d = dist(c.x, c.z, r.x, r.z);
-    if (d < (mode === 'air' ? 30 : v ? 14 : 8)) {
-      if (r.user) { G.ui.toast(`📍 You have arrived${r.label && r.label !== 'Waypoint' ? ': ' + r.label : ''}`); bus.emit('sound', 'ui'); this.clearRoute(); return; }
+    if (d < (mode === 'air' ? 30 : mode === 'boat' ? 24 : v ? 14 : 8)) {
+      if (r.user) { G.ui.toast(`You have arrived${r.label && r.label !== 'Waypoint' ? ': ' + r.label : ''}`); bus.emit('sound', 'ui'); this.clearRoute(); return; }
       r.here = true;
     } else r.here = false;
     // aircraft go straight: just keep the line starting at you
@@ -268,13 +319,13 @@ export class Minimap {
     // off course? (too far from the line, or driving the wrong way along it) -> reroute
     r.cool -= dt;
     const offLeg = N.legs[pr.i] && N.legs[pr.i].off;
-    r.offT = mode !== 'air' && !offLeg && pr.d > (v ? 18 : 16) ? r.offT + dt : 0;
+    r.offT = mode !== 'air' && !offLeg && pr.d > (mode === 'boat' ? 70 : v ? 18 : 16) ? r.offT + dt : 0;
     if (v && mode === 'car' && Math.abs(v.speed) > 5 && pr.i < N.pts.length - 1) {
       const a = N.pts[pr.i], b = N.pts[pr.i + 1], l = Math.hypot(b.x - a.x, b.z - a.z) || 1, s = Math.sign(v.speed);
       const dot = (Math.sin(v.yaw) * s * (b.x - a.x) + Math.cos(v.yaw) * s * (b.z - a.z)) / l;
       r.wrongT = dot < -0.5 && l > 8 ? r.wrongT + dt : 0;
     } else r.wrongT = 0;
-    if (r.cool <= 0 && (r.offT > (v ? 0.8 : 2) || r.wrongT > 1.6)) { this.recompute(); r.rerouteT = 1.4; }
+    if (r.cool <= 0 && (r.offT > (mode === 'boat' ? 2.5 : v ? 0.8 : 2) || r.wrongT > 1.6)) { this.recompute(); if (mode !== 'boat') r.rerouteT = 1.4; }
     if (r.rerouteT > 0) r.rerouteT -= dt;
     this.banner(r, pr);
   }
@@ -307,13 +358,21 @@ export class Minimap {
     else if (r.rerouteT > 0) { kind = 'uturn'; big = 'Rerouting'; line = 'Finding you a better way…'; }
     else if (r.here) { kind = 'arrive'; big = 'Here'; line = `You're at ${r.label}`; }
     else if (r.mode === 'air') { kind = 'straight'; big = fmtDist(rem.m); line = `Fly straight to ${r.label}`; }
+    else if (r.mode === 'boat' && r.nav) { // there are no streets out here: which way to steer, and how far
+      const N = r.nav, c = G.player.char, v = c.vehicle, last = N.pts.length - 1, end = N.shore > 0 ? N.shore : last; let i = Math.min(end, r.i + 1); while (i < end && dist(c.x, c.z, N.pts[i].x, N.pts[i].z) < 45) i++;
+      const q = N.pts[i], dx = q.x - c.x, dz = q.z - c.z, l = Math.hypot(dx, dz) || 1, to = compass(dx / l, dz / l), st = N.steps.find((e) => e.x === q.x && e.z === q.z && e.kind !== 'arrive'), br = N.steps.find((e) => e.at >= r.s - 60 && e.at < r.s + 500 && / under /.test(e.text));
+      if (N.shore > 0 && r.i >= N.shore) i = last; const near = i === end && l < 40;
+      kind = near ? 'arrive' : v ? turnKind(Math.sin(v.yaw), Math.cos(v.yaw), dx / l, dz / l) : 'straight'; big = near ? 'Here' : fmtDist(l);
+      line = near ? (N.shore > 0 ? (N.steps.find((e) => e.kind === 'off') || { text: 'Tie up here' }).text : `You're at ${r.label}`) : kind === 'straight' ? `Straight on, ${to}` : kind === 'uturn' ? `Turn around, ${to}` : `Steer ${kind.endsWith('left') ? 'left' : 'right'}, ${to}`;
+      if (br && !near) then = `<div class="nv-then">${escapeHtml(br.text.replace(/^.* under /, 'Goes under '))}</div>`; else if (st && st.kind === 'off' && !near) then = `<div class="nv-then">${escapeHtml(st.text)}</div>`;
+    }
     else {
       const n = this.nextStep(r);
       kind = n.step.kind; line = stepText(n.step, r.label);
       big = n.d < 25 && n.step.kind !== 'arrive' ? 'Now' : fmtDist(n.d);
       if (n.then) then = `<div class="nv-then">Then <i>${arrowSvg(n.then.kind)}</i>${escapeHtml(n.then.kind === 'arrive' ? 'you arrive' : n.then.road || '')}</div>`;
     }
-    const foot = `<div class="nv-foot"><span>${escapeHtml(r.label)}</span><span>${fmtDist(rem.m)} · ${fmtEta(rem.s)}</span></div>`;
+    const foot = `<div class="nv-foot"><span>${escapeHtml(r.label)}</span><span>${fmtDist(rem.m)}, ${fmtEta(rem.s)}</span></div>`;
     const key = kind + big + line + then + foot;
     if (key !== this._navKey) {
       this._navKey = key;
@@ -330,6 +389,7 @@ export class Minimap {
     if (r && Math.abs(Math.round(r * this.dpr) - this.cv.width) > 1) this.resize();
     this.updateRoute(dt);
     if (this.isOpen) this.hub.update(dt);
+    if (this.isOpen && this.k3to !== undefined && this.k3 !== this.k3to) { this.k3 = clamp(this.k3 + Math.sign(this.k3to - this.k3) * dt / 0.5, 0, 1); if (!this.anim) this.drawFull(); }
     if (this.isOpen && this.anim) this.stepAnim(dt);
     this.t -= dt;
     if (this.t > 0) return;
@@ -350,7 +410,8 @@ export class Minimap {
     const c = G.player.char, i0 = Math.min(r.i, N.pts.length - 2), inside = this.inside(), o = inside ? this.lastOut : c;
     const segs = [];
     let cur = null;
-    const addPt = (x, z, off) => { if (!cur || cur.off !== off) { const last = cur && cur.pts[cur.pts.length - 1]; cur = { off, pts: last ? [last] : [] }; segs.push(cur); } cur.pts.push(proj(x, z)); };
+    const addPt = (x, z, off) => { if (!cur || cur.off !== off) { const last = cur && cur.pts[cur.pts.length - 1]; cur = { off, pts: last ? [last] : [] }; segs.push(cur); } cur.pts.push([x, z]); };
+    const trace = proj.trace || ((q) => q.forEach((p, i) => { const e = proj(p[0], p[1]); if (i) ctx.lineTo(e[0], e[1]); else ctx.moveTo(e[0], e[1]); }));
     addPt(o.x, o.z, !!(N.legs[i0] && N.legs[i0].off));
     for (let i = i0 + 1; i < N.pts.length; i++) addPt(N.pts[i].x, N.pts[i].z, !!(N.legs[i - 1] && N.legs[i - 1].off));
     ctx.lineJoin = 'round'; ctx.lineCap = 'round';
@@ -358,7 +419,7 @@ export class Minimap {
     for (const pass of [0, 1]) {
       for (const sg of segs) {
         if (sg.pts.length < 2) continue;
-        ctx.beginPath(); sg.pts.forEach((p, i) => (i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])));
+        ctx.beginPath(); trace(sg.pts);
         ctx.setLineDash(sg.off || N.mode === 'air' ? [lw * 1.4, lw * 1.1] : []);
         ctx.lineWidth = pass ? lw : lw + 3.5 * dpr; ctx.strokeStyle = pass ? (job ? '#ffcc33' : '#c34dff') : (job ? '#5a4100' : '#3a0d5c');
         ctx.stroke();
@@ -370,17 +431,17 @@ export class Minimap {
     const ctx = this.ctx, w = this.cv.width, h = this.cv.height, dpr = this.dpr;
     const P = G.player, tour = G.guides && G.guides.at, c = tour ? { x: tour[0], z: tour[1], yaw: 0, vehicle: null } : P.char;
     if (!tour && (P.interior || (G.homes && G.homes.at))) {
-      const label = P.interior ? (P.interior.name || '🅿️ Garage') : '🏙️ ' + G.homes.at.H.name;
-      ctx.fillStyle = P.interior && G.homes && P.interior === G.homes.club ? '#12091f' : '#20242b'; ctx.fillRect(0, 0, w, h); ctx.fillStyle = '#fff'; ctx.font = `${13 * dpr}px sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(label, w / 2, h / 2); return;
+      const label = P.interior ? (P.interior.name || 'Garage') : G.homes.at.H.name;
+      ctx.fillStyle = P.interior && G.homes && P.interior === G.homes.club ? '#12091f' : '#20242b'; ctx.fillRect(0, 0, w, h); ctx.fillStyle = '#fff'; ctx.font = `600 ${16 * dpr}px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(label, w / 2, h / 2); return;
     }
     const sp = c.vehicle ? Math.abs(c.vehicle.speed) : 0;
-    const range = 120 + sp * 4; // metres from centre to edge
+    const sail = c.vehicle && this.modeNow() === 'boat', range = sail ? 260 + sp * 9 : 120 + sp * 4; // metres from centre to edge (out on the water you need to see further)
     const sc = (h * 0.5) / range;  // px per metre
     const rot = P.camYaw - Math.PI;
     const cx = w / 2, cy = h * 0.58;
     const T = (x, z) => this.worldToMini(x, z, c.x, c.z, rot, sc, cx, cy);
     ctx.save();
-    ctx.fillStyle = '#0d5f7a'; ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = MC.sea; ctx.fillRect(0, 0, w, h);
     ctx.translate(cx, cy); ctx.rotate(rot); ctx.scale(sc / S, sc / S);
     ctx.drawImage(this.img, -(c.x - WORLD.minX) * S, -(c.z - WORLD.minZ) * S);
     if (G.police && G.police.stars && G.police.zone) { ctx.globalAlpha = G.police.flash ? 0.62 + Math.sin(G.t * 5) * 0.3 : 0.9; ctx.drawImage(precinctMask(G.police.zone), -(c.x - WORLD.minX) * S, -(c.z - WORLD.minZ) * S, this.W, this.H); ctx.globalAlpha = 1; }
@@ -389,15 +450,15 @@ export class Minimap {
     if (r && r.nav) {
       this.strokeRoute(ctx, T, 4 * dpr, dpr);
       const n = r.mode !== 'air' && this.nextStep(r);
-      if (n && n.step.kind !== 'arrive') this.turnArrow(ctx, r.nav, n.step, T, rot, 6.5 * dpr, dpr);
+      if (n && n.step.kind !== 'arrive') this.turnArrow(ctx, r.nav, n.step, T, 6.5 * dpr, dpr);
     }
     // places: bigger the closer they are, bigger still when you've filtered for them
     const only = this.filt.only.length > 0;
     let nearest = null, nd = Infinity;
     for (const p of this.places) {
-      if (!this.vis(p)) continue;
+      if (!this.vis(p) || (sail && !only && !AFLOAT.includes(p.sub))) continue;
       const d = dist(p.x, p.z, c.x, c.z);
-      if (only && d < nd) { nd = d; nearest = p; }
+      if ((only || (sail && p.sub === 'piers')) && d < nd) { nd = d; nearest = p; }
       if (d > range * 1.6) continue;
       const [x, y] = T(p.x, p.z);
       if (x < -10 || y < -10 || x > w + 10 || y > h + 10) continue;
@@ -408,7 +469,7 @@ export class Minimap {
     if (nearest && nd > range * 0.9) { const [x, y] = T(nearest.x, nearest.z); const e = clampEdge(x, y, w, h, 11 * dpr); this.icon(ctx, e[0], e[1], nearest, 8 * dpr, dpr, true); }
     // races: the pin while it's announced, the next checkpoint (+ the one after) as dots during the race
     const RC = G.races;
-    if (RC && (only ? this.filt.only.includes('races') : !this.filt.hide.includes('story'))) for (const pn of RC.pins()) { const [x, y] = T(pn.x, pn.z); const e = clampEdge(x, y, w, h, 10 * dpr); this.flag(ctx, e[0], e[1], 9 * dpr); }
+    if (RC && (only ? this.filt.only.some((s) => s === 'races' || s === '@jobs') : !this.filt.hide.includes('story'))) for (const pn of RC.pins()) { const [x, y] = T(pn.x, pn.z); const e = clampEdge(x, y, w, h, 10 * dpr); this.flag(ctx, e[0], e[1], 9 * dpr); }
     if (RC && RC.race && RC.state !== 'done') {
       const me = RC.race.player, a = RC.race.cps[me.cp], b2 = RC.race.cps[me.cp + 1];
       const Q = RC.race.route; ctx.beginPath(); for (let s = me.s, k = 0; k < 34 && s < Q.len; k++, s += 14) { const p = Q.at(s), [x, y] = T(p.x, p.z); if (k) ctx.lineTo(x, y); else ctx.moveTo(x, y); } ctx.lineJoin = ctx.lineCap = 'round'; ctx.strokeStyle = 'rgba(8,4,12,0.8)'; ctx.lineWidth = 7 * dpr; ctx.stroke(); ctx.strokeStyle = RC.race.col; ctx.lineWidth = 4 * dpr; ctx.stroke();
@@ -423,7 +484,7 @@ export class Minimap {
     }
     // storyline markers: they stay on the edge so you can always find them
     if (G.story) for (const tp of G.story.pins) {
-      if (only ? !this.filt.only.includes('st:' + tp.name) : this.filt.hide.includes('story')) continue;
+      if (only ? !this.filt.only.some((s) => s === '@jobs' || s === 'st:' + tp.name) : this.filt.hide.includes('story')) continue;
       const [x, y] = T(tp.x, tp.z); const e = clampEdge(x, y, w, h, 10 * dpr); this.tee(ctx, e[0], e[1], 9 * dpr, dpr, tp.letter, tp.color);
     }
     // vehicles with sirens, cops, remote players, mission blips
@@ -457,66 +518,63 @@ export class Minimap {
     ctx.restore();
     // north indicator
     const [nx, ny] = T(c.x, c.z - range * 0.8);
-    ctx.fillStyle = '#fff'; ctx.font = `bold ${10 * dpr}px sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#fff'; ctx.font = `600 ${12 * dpr}px ${HEAD}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     const nn = clampEdge(nx, ny, w, h, 9 * dpr);
     ctx.fillText('N', nn[0], nn[1]);
   }
 
   // a white arrow at a turn, pointing down the road you'll take
-  turnArrow(ctx, N, st, proj, rot, s, dpr) {
+  turnArrow(ctx, N, st, proj, s, dpr) {
     const i = N.pts.findIndex((p) => p.x === st.x && p.z === st.z);
     if (i < 0 || i >= N.pts.length - 1) return;
-    const a = N.pts[i], b = N.pts[i + 1];
-    const [x, y] = proj(a.x, a.z);
-    ctx.save(); ctx.translate(x, y);
-    ctx.rotate(rot + Math.atan2(b.z - a.z, b.x - a.x));
+    const a = N.pts[i], b = N.pts[i + 1], l = Math.hypot(b.x - a.x, b.z - a.z) || 1, p = proj(a.x, a.z), q = proj(a.x + (b.x - a.x) / l * 6, a.z + (b.z - a.z) / l * 6); if (!p || !q) return;
+    ctx.save(); ctx.translate(p[0], p[1]);
+    ctx.rotate(Math.atan2(q[1] - p[1], q[0] - p[0]));
     ctx.fillStyle = '#fff'; ctx.strokeStyle = '#3a0d5c'; ctx.lineWidth = 2 * dpr;
     ctx.beginPath(); ctx.moveTo(s, 0); ctx.lineTo(-s * 0.6, s * 0.75); ctx.lineTo(-s * 0.2, 0); ctx.lineTo(-s * 0.6, -s * 0.75); ctx.closePath(); ctx.stroke(); ctx.fill();
     ctx.restore();
   }
+  // a storyline: its letter, always in view
   tee(ctx, x, y, r, dpr, letter = 'T', color = '#ff5fa2') {
     ctx.fillStyle = color; dot(ctx, x, y, r);
     ctx.lineWidth = 2 * dpr; ctx.strokeStyle = '#fff'; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.stroke();
-    ctx.fillStyle = '#fff'; ctx.font = `bold ${r * 1.33}px Georgia, serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(letter, x, y + 0.5);
+    ctx.fillStyle = '#fff'; ctx.font = `600 ${r * 1.3}px ${HEAD}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(letter, x, y + r * 0.06);
   }
-  // chequered race flag pin
-  flag(ctx, x, y, r) {
-    ctx.fillStyle = '#111'; dot(ctx, x, y, r);
-    ctx.fillStyle = '#fff'; ctx.font = `bold ${r * 1.2}px sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillText('🏁', x, y + 0.5);
+  flag(ctx, x, y, r) { ctx.fillStyle = '#1b1b22'; dot(ctx, x, y, r); ctx.lineWidth = r * 0.16; ctx.strokeStyle = '#fff'; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.stroke(); this.sign(ctx, x, y, r, 'flag'); }
+  // the white icon (or letter) on a pin
+  sign(ctx, x, y, r, g) {
+    if (isLetter(g)) { ctx.fillStyle = '#fff'; ctx.font = `600 ${r * 1.35}px ${HEAD}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(g, x, y + r * 0.08); return; }
+    const im = glyph(ICON[g] ? g : 'pin'); if (im) { const s = r * 1.36; ctx.drawImage(im, x - s / 2, y - s / 2, s, s); }
   }
   // r = radius in canvas pixels. Small ones are just coloured dots; owned places get a gold ring
   icon(ctx, x, y, p, r, dpr, ring) {
-    ctx.fillStyle = p.col; dot(ctx, x, y, r);
+    ctx.fillStyle = 'rgba(12,6,20,0.55)'; dot(ctx, x, y, r + 1.3 * dpr); ctx.fillStyle = p.col; dot(ctx, x, y, r);
     if (this.mine(p)) { ctx.lineWidth = 2.2 * dpr; ctx.strokeStyle = '#ffd23f'; ctx.beginPath(); ctx.arc(x, y, r + 1.2 * dpr, 0, Math.PI * 2); ctx.stroke(); }
     else if (ring) { ctx.lineWidth = 1.6 * dpr; ctx.strokeStyle = '#fff'; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.stroke(); }
-    if (r < 4.6 * dpr) return;
-    ctx.fillStyle = '#fff';
-    ctx.font = `bold ${r * (p.ic.length > 1 ? 1.2 : 1.35)}px sans-serif`;
-    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillText(p.ic, x, y + 0.5);
+    if (r >= 4.6 * dpr) this.sign(ctx, x, y, r, p.g);
   }
-  label(ctx, text, x, y, dpr, size = 10.5) {
-    ctx.font = `600 ${size * dpr}px sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.lineWidth = 3 * dpr; ctx.strokeStyle = 'rgba(10,10,14,0.85)'; ctx.fillStyle = '#fff';
+  label(ctx, text, x, y, dpr, size = 13, col = '#fff', font = FONT) {
+    ctx.font = `600 ${size * dpr}px ${font}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
+    ctx.lineWidth = 3.4 * dpr; ctx.strokeStyle = 'rgba(16,9,26,0.82)'; ctx.fillStyle = col;
     ctx.strokeText(text, x, y); ctx.fillText(text, x, y);
   }
 
   // ------------------------------------------------------------ fullscreen map: panel, card, gestures
   bindFull() {
     const f = this.full;
-    f.innerHTML = `<div class="hub-pane on" data-pane="map"><canvas></canvas>
-      <aside class="mp-side"><div class="mp-head"><b>Places</b><button data-m="fold" aria-label="Hide filters">‹</button></div>
+    f.innerHTML = `<div class="hub-pane on" data-pane="map"><canvas class="mp-cv"></canvas>
+      <aside class="mp-side"><div class="mp-head"><b>All places</b><button data-m="fold" aria-label="Hide the list">${ico('x')}</button></div>
         <input class="mp-search" type="search" placeholder="Search places or streets" autocomplete="off" spellcheck="false"><div class="mp-list"></div></aside>
-      <button class="mp-unfold" data-m="unfold">Places</button>
+      <div class="mp-top"><button class="mp-unfold" data-m="unfold">${ico('search')}<span>Search</span></button><div class="mp-quick" role="group" aria-label="Show the nearest"></div></div>
       <div class="mp-card"></div>
-      <div class="mapbtns"><button class="zin" aria-label="Zoom in">＋</button><button class="zout" aria-label="Zoom out">－</button><button class="me" aria-label="Find me">◎</button></div></div>
+      <div class="mp-foot"><div class="mp-scale"><i></i><span></span></div><small class="mp-hint"></small></div>
+      <div class="mapbtns"><button class="m3d" data-m="3d" aria-label="3D map">3D</button><button class="north" data-m="north" aria-label="Turn the map north"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.6 16 12H8z" fill="#ff3f9e"/><path d="M12 21.400 8 12h8z" fill="#fff"/></svg></button><button class="zin" aria-label="Zoom in">${ico('plus')}</button><button class="zout" aria-label="Zoom out">${ico('minus')}</button><button class="me" aria-label="Find me">${ico('aim')}</button></div></div>
       <section class="hub-pane" data-pane="online" aria-label="Online"></section><section class="hub-pane" data-pane="progress" aria-label="Progress"></section>
       <header class="hub-bar"><svg class="hub-mark" role="img" aria-label="Miami Theft"><use href="#mark"/></svg><nav class="hub-tabs" role="tablist">${['map', 'online', 'progress'].map((t) => `<button role="tab" data-tab="${t}">${ico(t)}<span>${t[0].toUpperCase() + t.slice(1)}</span></button>`).join('')}<i class="hub-ink"></i></nav><div class="hub-info"></div><button class="close" aria-label="Close">${ico('x')}</button></header>`;
-    const cv = this.fcv = f.querySelector('canvas'); this.fctx = cv.getContext('2d');
-    this.side = f.querySelector('.mp-side'); this.list = f.querySelector('.mp-list'); this.card = f.querySelector('.mp-card'); this.search = f.querySelector('.mp-search');
+    const cv = this.fcv = f.querySelector('.mp-cv'); this.fctx = cv.getContext('2d');
+    this.side = f.querySelector('.mp-side'); this.list = f.querySelector('.mp-list'); this.card = f.querySelector('.mp-card'); this.search = f.querySelector('.mp-search'); this.quick = f.querySelector('.mp-quick'); this.foot = { bar: f.querySelector('.mp-scale i'), txt: f.querySelector('.mp-scale span'), hint: f.querySelector('.mp-hint') };
     this.hub = new Hub(this);
-    this.sideOpen = innerWidth >= WIDE && innerHeight >= 500; // on a phone the map comes first
+    this.sideOpen = false; // the map comes first; the list slides in when you ask for it
     f.classList.toggle('folded', !this.sideOpen);
     const btn = (sel, fn) => f.querySelector(sel).addEventListener('click', fn);
     btn('.close', () => this.closeFull());
@@ -525,7 +583,7 @@ export class Minimap {
     btn('.me', () => { const o = this.inside() ? this.lastOut : G.player.char; this.flyTo(o.x, o.z, Math.max(this.zoom, 3)); });
     f.addEventListener('click', (e) => { const b = e.target.closest('[data-m]'); if (b) this.onMapUi(b.dataset.m, b.dataset.v); });
     // the panel and card scroll with a finger; keep their touches away from the map and the game
-    for (const el of [this.side, this.card]) {
+    for (const el of [this.side, this.card, this.quick]) {
       el.addEventListener('touchstart', (e) => e.stopPropagation(), { passive: true });
       el.addEventListener('pointerdown', (e) => e.stopPropagation());
       el.addEventListener('wheel', (e) => e.stopPropagation(), { passive: true });
@@ -539,12 +597,13 @@ export class Minimap {
     const pts = new Map();
     let drag = null, pinch = null;
     const css = (e) => { const r = cv.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top, w: r.width, h: r.height }; };
-    const pinchState = () => { const [a, b] = [...pts.values()]; return { d: Math.hypot(a.x - b.x, a.y - b.y) || 1, mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2 }; };
+const pinchState = () => { const [a, b] = [...pts.values()]; return { d: Math.hypot(a.x - b.x, a.y - b.y) || 1, a: Math.atan2(b.y - a.y, b.x - a.x), mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2 }; };
+    const follow = (sx, sy, w) => { const q = this.screenToWorld(sx, sy); this.vx += w.x - q.x; this.vz += w.z - q.z; this.clampView(); };
     cv.addEventListener('pointerdown', (e) => {
       try { cv.setPointerCapture(e.pointerId); } catch (er) { /* not every browser */ }
       const p = css(e); pts.set(e.pointerId, p); this.anim = null;
-      if (pts.size === 1) drag = { x: p.x, y: p.y, sx: p.x, sy: p.y, t: performance.now(), moved: false };
-      else if (pts.size === 2) { const s = pinchState(); pinch = { ...s, zoom: this.zoom, w: this.screenToWorld(s.mx, s.my) }; if (drag) drag.moved = true; }
+      if (pts.size === 1) drag = { x: p.x, y: p.y, sx: p.x, sy: p.y, t: performance.now(), moved: false, w: this.screenToWorld(p.x, p.y), hold: this.in3D && (e.button === 2 || e.ctrlKey || e.shiftKey) };
+      else if (pts.size === 2) { const s = pinchState(); pinch = { ...s, zoom: this.zoom, turn0: this.turn, tilt0: this.tiltK, how: '', w: this.screenToWorld(s.mx, s.my) }; if (drag) drag.moved = true; }
       if (document.activeElement === this.search) this.search.blur();
       e.preventDefault();
     });
@@ -552,13 +611,15 @@ export class Minimap {
       if (!pts.has(e.pointerId)) return;
       const p = css(e); pts.set(e.pointerId, p);
       if (pinch && pts.size >= 2) {
-        const s = pinchState();
-        this.zoom = clamp(pinch.zoom * s.d / pinch.d, 0.8, 14); this.layoutScale();
-        this.vx = pinch.w.x - (s.mx - p.w / 2) / this.fs; this.vz = pinch.w.z - (s.my - p.h / 2) / this.fs;
-        this.clampView(); this.drawFull();
+        const s = pinchState(), da = angDiff(s.a, pinch.a);
+        // 3D: two fingers up or down together tilt the map, turning them turns it
+        if (this.in3D && !pinch.how) { if (Math.abs(s.d / pinch.d - 1) > 0.07 || Math.abs(da) > 0.14) pinch.how = 'zoom'; else if (Math.abs(s.my - pinch.my) > 14) pinch.how = 'tilt'; }
+        if (pinch.how === 'tilt') { this.tiltK = clamp(pinch.tilt0 - (s.my - pinch.my) / 170, 0, 1.3); this.drawFull(); e.preventDefault(); return; }
+        this.zoom = clamp(pinch.zoom * s.d / pinch.d, MINZ, MAXZ); this.layoutScale(); if (this.in3D) this.turn = angWrap(pinch.turn0 - (Math.abs(da) > 0.14 ? da - Math.sign(da) * 0.14 : 0));
+        follow(s.mx, s.my, pinch.w); this.drawFull();
       } else if (drag) {
         if (!drag.moved && Math.hypot(p.x - drag.sx, p.y - drag.sy) > (e.pointerType === 'mouse' ? 4 : 10)) drag.moved = true;
-        if (drag.moved) { this.vx -= (p.x - drag.x) / this.fs; this.vz -= (p.y - drag.y) / this.fs; this.clampView(); this.drawFull(); }
+        if (drag.moved) { if (drag.hold) { this.turn = angWrap(this.turn + (p.x - drag.x) * 0.006); this.tiltK = clamp(this.tiltK - (p.y - drag.y) / 220, 0, 1.3); } else follow(p.x, p.y, drag.w); this.drawFull(); }
         drag.x = p.x; drag.y = p.y;
       }
       e.preventDefault();
@@ -567,8 +628,8 @@ export class Minimap {
       if (!pts.has(e.pointerId)) return;
       const p = css(e);
       pts.delete(e.pointerId);
-      if (pinch) { if (pts.size < 2) pinch = null; if (pts.size === 1) { const q = [...pts.values()][0]; drag = { x: q.x, y: q.y, sx: q.x, sy: q.y, t: 0, moved: true }; } else drag = null; return; }
-      if (drag && !drag.moved && e.type === 'pointerup' && performance.now() - drag.t < 700) this.tap(p.x, p.y, e.pointerType !== 'mouse');
+      if (pinch) { if (pts.size < 2) pinch = null; if (pts.size === 1) { const q = [...pts.values()][0]; drag = { x: q.x, y: q.y, sx: q.x, sy: q.y, t: 0, moved: true, w: this.screenToWorld(q.x, q.y) }; } else drag = null; return; }
+      if (drag && !drag.moved && !drag.hold && e.type === 'pointerup' && performance.now() - drag.t < 700) this.tap(p.x, p.y, e.pointerType !== 'mouse');
       if (!pts.size) drag = null;
     };
     cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
@@ -577,14 +638,27 @@ export class Minimap {
   }
   baseScale() { return Math.min(innerWidth / (WORLD.maxX - WORLD.minX), innerHeight / (WORLD.maxZ - WORLD.minZ)); }
   layoutScale() { this.fs = this.baseScale() * this.zoom; } // css px per metre
-  screenToWorld(sx, sy) { const r = this.fcv.getBoundingClientRect(); return { x: this.vx + (sx - r.width / 2) / this.fs, z: this.vz + (sy - r.height / 2) / this.fs }; }
+  get in3D() { return this.k3 > 0.01 && !!this.m3; }
+  // the closer you look, the further the map leans over
+  get tilt() { const q = clamp((Math.log(this.zoom) - Math.log(0.95)) / (Math.log(4.5) - Math.log(0.95)), 0, 1); return this.in3D ? this.k3 * clamp(this.tiltK * (0.5 + 0.44 * q * q * (3 - 2 * q)), 0, 1.04) : 0; }
+  // where a spot in the world is on the screen (canvas pixels), and back. Seen from straight above, or like map3d.js sees it
+  camera() {
+    const W = this.fcv.width, H = this.fcv.height, F = H / 2 / Math.tan(FOV / 2), k = this.fs * this.fdpr, D = F / k, tilt = this.tilt, turn = this.in3D ? this.turn * this.k3 : 0, X = this.vx, Z = this.vz;
+    const st = Math.sin(tilt), ct = Math.cos(tilt), sa = Math.sin(turn), ca = Math.cos(turn), low = D * 0.08, depth = (x, z) => ((x - X) * sa - (z - Z) * ca) * st + D;
+    const P = (x, z, y = 0) => { const dx = x - X, dz = z - Z, r = dx * ca + dz * sa, u = dx * sa - dz * ca, h = tilt ? y : 0, q = u * st - h * ct + D; if (q < low) return null; const s = F / q; return [W / 2 + r * s, H / 2 - (u * ct + h * st) * s, s / k]; };
+    P.back = (sx, sy) => { const a = sx - W / 2, b = H / 2 - sy, u = b * D / Math.max(1e-3, F * ct - b * st), r = a * (u * st + D) / F; return { x: X + r * ca + u * sa, z: Z + r * sa - u * ca }; };
+    // a line on the ground, cut off where it runs behind you
+    P.trace = (ctx, pts) => { let pen = false; for (let i = 1; i < pts.length; i++) { let [ax, az] = pts[i - 1], [bx, bz] = pts[i]; const qa = depth(ax, az), qb = depth(bx, bz); if (qa < low * 1.1 && qb < low * 1.1) { pen = false; continue; } if (qa < low * 1.1 || qb < low * 1.1) { const t = (low * 1.1 - qa) / (qb - qa), mx = ax + (bx - ax) * t, mz = az + (bz - az) * t; if (qa < qb) { ax = mx; az = mz; pen = false; } else { bx = mx; bz = mz; } } const a = P(ax, az), b = P(bx, bz); if (!a || !b) { pen = false; continue; } if (!pen) ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); pen = true; } };
+    P.d = D; P.tilt = tilt; P.turn = turn; P.flat = !tilt && !turn; return P;
+  }
+  screenToWorld(sx, sy) { this.layoutScale(); return this.camera().back(sx * this.fdpr, sy * this.fdpr); }
   clampView() { this.vx = clamp(this.vx, WORLD.minX, WORLD.maxX); this.vz = clamp(this.vz, WORLD.minZ, WORLD.maxZ); }
   zoomBy(f, sx, sy) {
     const r = this.fcv.getBoundingClientRect();
     if (sx === undefined) { sx = r.width / 2 + this.viewPad(); sy = r.height / 2; }
     const w = this.screenToWorld(sx, sy);
-    this.zoom = clamp(this.zoom * f, 0.8, 14); this.layoutScale();
-    this.vx = w.x - (sx - r.width / 2) / this.fs; this.vz = w.z - (sy - r.height / 2) / this.fs;
+    this.zoom = clamp(this.zoom * f, MINZ, MAXZ);
+    const q = this.screenToWorld(sx, sy); this.vx += w.x - q.x; this.vz += w.z - q.z;
     this.anim = null; this.clampView(); this.drawFull();
   }
   // half the difference between what the panel and the card cover: things get centred in what's left
@@ -594,8 +668,8 @@ export class Minimap {
     return (L - R) / 2;
   }
   flyTo(x, z, zoom) {
-    const k = clamp(zoom || this.zoom, 0.8, 14);
-    this.anim = { t: 0, x0: this.vx, z0: this.vz, k0: this.zoom, x1: x - this.viewPad() / (this.baseScale() * k), z1: z, k1: k };
+    const k = clamp(zoom || this.zoom, MINZ, MAXZ), pad = this.viewPad() / (this.baseScale() * k), t = this.in3D ? this.turn : 0;
+    this.anim = { t: 0, x0: this.vx, z0: this.vz, k0: this.zoom, x1: x - pad * Math.cos(t), z1: z - pad * Math.sin(t), k1: k };
   }
   fitTo(pts) {
     let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
@@ -604,7 +678,7 @@ export class Minimap {
     const usableW = innerWidth - (wide ? (this.sideOpen ? this.side.offsetWidth : 0) + this.card.offsetWidth + 80 : 60);
     const usableH = innerHeight - (wide ? 140 : innerHeight * 0.5);
     const k = Math.min(Math.max(100, usableW) / Math.max(120, x1 - x0), Math.max(100, usableH) / Math.max(120, z1 - z0)) / this.baseScale();
-    this.flyTo((x0 + x1) / 2, (z0 + z1) / 2 + (wide ? 0 : innerHeight * 0.18 / (this.baseScale() * clamp(k, 0.8, 8))), clamp(k, 0.8, 8));
+    this.flyTo((x0 + x1) / 2, (z0 + z1) / 2 + (wide ? 0 : innerHeight * 0.18 / (this.baseScale() * clamp(k, MINZ, 8))), clamp(k, MINZ, 8));
   }
   stepAnim(dt) {
     const a = this.anim;
@@ -620,19 +694,21 @@ export class Minimap {
   tap(sx, sy, finger) {
     let best = null, bd = Infinity;
     for (const h of this.hits) { const d = Math.hypot(h.x - sx, h.y - sy) - h.r; if (d < (finger ? 14 : 6) && d < bd) { bd = d; best = h; } }
-    if (best) { this.select(best.p); return; }
+    if (best) { this.near = null; this.select(best.p); return; }
     const w = this.screenToWorld(sx, sy);
-    const sn = snap(G.map, w.x, w.z);
-    const name = sn && sn.d < 40 ? sn.edge.road.name : G.map.districtAt(w.x, w.z);
-    this.select({ key: 'pin', pin: true, name: 'Dropped pin', label: name, x: w.x, z: w.z, gx: w.x, gz: w.z, ic: '📍', col: '#ff3b30', cat: null });
+    const sn = snap(G.map, w.x, w.z), sea = this.chart.ready ? this.chart.wet(w.x, w.z) : false;
+    const name = sea ? waterName(w.x, w.z).replace(/^the/, 'The') : sn && sn.d < 40 ? sn.edge.road.name : G.map.districtAt(w.x, w.z);
+    this.near = null; this.select({ key: 'pin', pin: true, name: sea ? 'A spot on the water' : 'Dropped pin', label: name, x: w.x, z: w.z, gx: w.x, gz: w.z, g: 'pin', col: '#e0344c', cat: null });
   }
-  select(p) {
+  select(p, stay) {
     this.sel = p; p._t = 0;
     const o = this.inside() ? this.lastOut : G.player.char;
     const mode = this.inside() ? 'foot' : this.modeNow();
-    this.selPlan = p.dest ? null : plan(G.map, o.x, o.z, p.gx, p.gz, { mode, ...this.heading() });
+    const S = this.selPlan = p.dest ? null : this.planTo(o, p.gx, p.gz, mode);
+    // over the water, and you're not in a boat: say so, and where the nearest one can pick you up
+    this.selBoat = null; if (S && mode !== 'boat' && mode !== 'air' && this.chart.ready) { const n = S.pts.length, a = S.pts[n - 2], b = S.pts[n - 1]; if (a && S.legs[n - 2].off) { let wet = 0; for (let i = 1; i < 12; i++) if (this.chart.wet(a.x + (b.x - a.x) * i / 12, a.z + (b.z - a.z) * i / 12)) wet++; if (wet && Math.hypot(b.x - a.x, b.z - a.z) > 30) this.selBoat = this.places.filter((q) => q.sub === 'piers').sort((q, w) => dist(o.x, o.z, q.x, q.z) - dist(o.x, o.z, w.x, w.z))[0] || null; } }
     this.renderCard();
-    if (!p.pin) this.flyTo(p.x, p.z, Math.max(this.zoom, 3.2));
+    if (!p.pin && !stay) this.flyTo(p.x, p.z, Math.max(this.zoom, 3.2));
     bus.emit('sound', 'ui');
   }
   onMapUi(a, v) {
@@ -651,11 +727,21 @@ export class Minimap {
         if (i >= 0) f.only.splice(i, 1); else f.only.push(v);
         G.save.dirty(); this.renderList(); this.drawFull();
         // show me where they are
-        if (i < 0) { const all = [...this.places, ...this.dynPlaces()].filter((p) => p.sub === v); if (all.length > 1) this.fitTo(all); else if (all.length) this.flyTo(all[0].x, all[0].z, Math.max(this.zoom, 3)); }
+        if (i < 0) { const all = [...this.places, ...this.dynPlaces()].filter((p) => this.is(p, v)); if (all.length > 1) this.fitTo(all); else if (all.length) this.flyTo(all[0].x, all[0].z, Math.max(this.zoom, 3)); }
         break;
       }
-      case 'reset': f.only = []; f.hide = []; G.save.dirty(); this.renderList(); this.drawFull(); break;
-      case 'place': { const p = [...this.places, ...this.dynPlaces()].find((q) => q.key === v); if (p) { if (innerWidth < WIDE) this.onMapUi('fold'); this.select(p); } break; }
+      // one tap: only these on the map, and the nearest one picked
+      case 'quick': {
+        const Q = QUICK.find((q) => q.id === v), on = Q && this.quickOn(Q); f.only = on || !Q ? [] : [...Q.subs]; G.save.dirty(); this.sel = null; this.near = null;
+        if (!on && Q) { this.findNear(); if (this.near) this.pickNear(0); else G.ui.toast(v === 'mine' ? 'You don\'t own a place yet' : 'Nothing like that right now'); }
+        this.renderList(); this.renderCard(); this.drawFull(); break;
+      }
+      case 'near': this.pickNear((this.near ? this.near.i : 0) + +v); break;
+      case 'boat': { const b = this.selBoat; if (b) { this.near = null; this.select(b); } break; }
+      case '3d': this.set3D(!this.want3D); break;
+      case 'north': { const a = this.turn, b = this.tiltK, t0 = performance.now(), go = () => { const t = Math.min(1, (performance.now() - t0) / 320), e = 1 - (1 - t) ** 3; this.turn = a * (1 - e); this.tiltK = b + (1 - b) * e; if (this.isOpen) this.drawFull(); if (t < 1) requestAnimationFrame(go); }; go(); break; }
+      case 'reset': this.near = null; f.only = []; f.hide = []; G.save.dirty(); this.renderList(); this.drawFull(); break;
+      case 'place': { const p = [...this.places, ...this.dynPlaces()].find((q) => q.key === v); if (p) { if (innerWidth < WIDE) this.onMapUi('fold'); this.near = null; this.select(p); } break; }
       case 'road': {
         const c = this.inside() ? this.lastOut : G.player.char;
         let best = null, bd = Infinity;
@@ -664,14 +750,14 @@ export class Minimap {
           const A = G.map.nodes[e.a], t = clamp((c.x - A.x) * e.dx + (c.z - A.z) * e.dz, 0, e.len), x = A.x + e.dx * t, z = A.z + e.dz * t, d = Math.hypot(x - c.x, z - c.z);
           if (d < bd) { bd = d; best = { x, z }; }
         }
-        if (best) { if (innerWidth < WIDE) this.onMapUi('fold'); this.select({ key: 'road:' + v, pin: true, name: v, label: 'Street · ' + G.map.districtAt(best.x, best.z), x: best.x, z: best.z, gx: best.x, gz: best.z, ic: '🛣', col: '#555c69', cat: null }); this.flyTo(best.x, best.z, Math.max(this.zoom, 3.2)); }
+        if (best) { if (innerWidth < WIDE) this.onMapUi('fold'); this.select({ key: 'road:' + v, pin: true, name: v, label: 'Street in ' + G.map.districtAt(best.x, best.z), x: best.x, z: best.z, gx: best.x, gz: best.z, g: 'road', col: '#5a5f78', cat: null }); this.flyTo(best.x, best.z, Math.max(this.zoom, 3.2)); }
         break;
       }
-      case 'x': this.sel = null; this.renderCard(); break;
+      case 'x': this.sel = null; if (this.near) { this.near = null; f.only = []; G.save.dirty(); this.renderList(); } this.renderCard(); break;
       case 'go': {
         const p = this.sel; if (!p) break;
         this.setRoute(p.gx, p.gz, p.key === 'pin' ? p.label : p.name, true);
-        this.sel = null; this.renderCard();
+        this.sel = null; if (this.near) { this.near = null; f.only = []; G.save.dirty(); this.renderList(); } this.renderCard();
         if (this.route && this.route.nav) this.fitTo(this.route.nav.pts);
         break;
       }
@@ -680,26 +766,46 @@ export class Minimap {
       case 'step': { const st = this.route && this.route.nav && this.route.nav.steps[+v]; if (st) this.flyTo(st.x, st.z, Math.max(this.zoom, 5)); break; }
     }
   }
+  quickOn(q) { const o = this.filt.only; return o.length === q.subs.length && q.subs.every((x) => o.includes(x)); }
+  findNear() { const c = this.inside() ? this.lastOut : G.player.char, l = [...this.places, ...this.dynPlaces()].filter((p) => this.vis(p)).sort((a, b) => dist(c.x, c.z, a.x, a.z) - dist(c.x, c.z, b.x, b.z)); this.near = l.length ? { l, i: 0 } : null; }
+  pickNear(i) { const n = this.near; if (!n) return; n.i = (i + n.l.length) % n.l.length; const p = n.l[n.i], o = this.inside() ? this.lastOut : G.player.char; this.select(p, true); this.fitTo([o, p]); }
+  renderQuick() {
+    const h = QUICK.map((q) => `<button data-m="quick" data-v="${q.id}" class="${this.quickOn(q) ? 'on' : ''}" aria-pressed="${this.quickOn(q)}">${ico(q.g)}<span>${q.name}</span></button>`).join(''); if (h === this._qk) return; this._qk = h; const x = this.quick.scrollLeft; this.quick.innerHTML = h; this.quick.scrollLeft = x;
+  }
+  // ---- 3D, on Ultra: map3d.js draws the city under this canvas
+  get can3D() { return !!(G.R && G.R.ultra); }
+  get want3D() { return this.can3D && G.save.data.settings.map3d !== false; }
+  set3D(on) { G.save.data.settings.map3d = !!on; G.save.dirty(); bus.emit('sound', 'ui'); this.ready3D(); }
+  async ready3D() {
+    const f = this.full, on = this.want3D; f.classList.toggle('can3d', this.can3D); f.querySelector('.m3d').classList.toggle('on', on);
+    if (!this.can3D && this.m3) { this.m3.dispose(); this.m3.canvas.remove(); this.m3 = null; this.k3 = 0; }
+    if (on && !this.m3 && !this._m3w) {
+      this._m3w = true; const cv = document.createElement('canvas'); cv.className = 'mp-3d'; this.fcv.before(cv);
+      try { const { Map3D } = await import('./map3d.js'); await new Promise((r) => setTimeout(r, 60)); this.m3 = new Map3D(cv, this.layers); } catch (e) { console.warn('3D map', e); cv.remove(); this.no3D = true; } this._m3w = false;
+    }
+    this.k3to = on && this.m3 ? 1 : 0; this.hint();
+  }
+  hint() { this.foot.hint.textContent = this.k3to ? (G.isTouch ? 'Two fingers turn and tilt the map' : 'Drag with the right mouse button to turn and tilt') : ''; }
   // the filter panel: categories you can switch off, types inside them to show only those (plus nearest-first lists)
   renderList() {
-    if (!this.isOpen) return;
+    if (!this.isOpen) return; this.renderQuick();
     const q = this.search.value.trim().toLowerCase(), f = this.filt;
     const c = this.inside() ? this.lastOut : G.player.char;
     const all = [...this.places, ...this.dynPlaces()];
-    const row = (p) => `<button class="mp-row" data-m="place" data-v="${escapeHtml(p.key)}"><i style="background:${p.col}">${escapeHtml(p.ic)}</i><span><b>${escapeHtml(p.name)}</b><small>${escapeHtml(p.label || this.subInfo(p.sub).name)} · ${escapeHtml(G.map.districtAt(p.x, p.z))}</small></span><em>${fmtDist(dist(c.x, c.z, p.x, p.z))}</em></button>`;
+    const row = (p) => `<button class="mp-row" data-m="place" data-v="${escapeHtml(p.key)}"><i style="background:${p.col}">${mark(p.g)}</i><span><b>${escapeHtml(p.name)}</b><small>${escapeHtml(p.label || this.subInfo(p.sub).name)}, ${escapeHtml(G.map.districtAt(p.x, p.z))}</small></span><em>${fmtDist(dist(c.x, c.z, p.x, p.z))}</em></button>`;
     let html = '';
     if (q) {
       const hits = all.filter((p) => !p.quiet && (p.name.toLowerCase().includes(q) || this.subInfo(p.sub).name.toLowerCase().includes(q) || (CAT[p.cat] && CAT[p.cat].name.toLowerCase().includes(q))));
       hits.sort((a, b) => (b.name.toLowerCase().startsWith(q) - a.name.toLowerCase().startsWith(q)) || dist(c.x, c.z, a.x, a.z) - dist(c.x, c.z, b.x, b.z));
       const roads = [...new Set(G.map.edges.map((e) => e.road.name))].filter((n) => n && n.toLowerCase().includes(q)).slice(0, 4);
-      html += roads.map((n) => `<button class="mp-row" data-m="road" data-v="${escapeHtml(n)}"><i style="background:#555c69">🛣</i><span><b>${escapeHtml(n)}</b><small>Street</small></span></button>`).join('');
+      html += roads.map((n) => `<button class="mp-row" data-m="road" data-v="${escapeHtml(n)}"><i style="background:#5a5f78">${ico('road')}</i><span><b>${escapeHtml(n)}</b><small>Street</small></span></button>`).join('');
       html += hits.slice(0, 14).map(row).join('');
       this.list.innerHTML = html || '<p class="mp-empty">Nothing by that name in Miami.</p>';
       return;
     }
-    if (f.only.length || f.hide.length) html += `<button class="mp-reset" data-m="reset">${f.only.length ? `Only ${f.only.length === 1 ? escapeHtml(this.subInfo(f.only[0]).name) : f.only.length + ' types'} · ` : ''}Show everything</button>`;
+    if (f.only.length || f.hide.length) html += `<button class="mp-reset" data-m="reset">${f.only.length ? `Only ${f.only.length === 1 ? escapeHtml(this.subInfo(f.only[0]).name.toLowerCase()) : f.only.length + ' types'}. ` : ''}Show everything</button>`;
     if (f.only.length) {
-      const near = all.filter((p) => f.only.includes(p.sub)).sort((a, b) => dist(c.x, c.z, a.x, a.z) - dist(c.x, c.z, b.x, b.z)).slice(0, 8);
+      const near = all.filter((p) => f.only.some((o) => this.is(p, o))).sort((a, b) => dist(c.x, c.z, a.x, a.z) - dist(c.x, c.z, b.x, b.z)).slice(0, 8);
       if (near.length) html += `<div class="mp-near"><h4>Nearest</h4>${near.map(row).join('')}</div>`;
     }
     for (const C of CATS) {
@@ -709,8 +815,8 @@ export class Minimap {
       const off = f.hide.includes(C.id), open = this.openCats.has(C.id) || [...subs.keys()].some((s) => f.only.includes(s));
       const n = [...subs.values()].reduce((a, b) => a + b, 0);
       html += `<div class="mp-cat${open ? ' open' : ''}${off ? ' off' : ''}" style="--c:${C.col}">
-        <div class="mp-crow"><button class="mp-cname" data-m="cat" data-v="${C.id}"><i>${C.ic}</i><span>${C.name}</span><small>${n}</small><u>›</u></button><button class="mp-eye" data-m="eye" data-v="${C.id}" aria-label="Show or hide ${C.name}">${off ? '◌' : '●'}</button></div>
-        <div class="mp-subs">${[...subs.entries()].map(([s, k]) => { const si = this.subInfo(s); return `<button class="mp-chip${f.only.includes(s) ? ' on' : ''}" data-m="sub" data-v="${escapeHtml(s)}"><i style="background:${si.col}">${escapeHtml(si.ic)}</i>${escapeHtml(si.name)}<small>${k}</small></button>`; }).join('')}</div></div>`;
+        <div class="mp-crow"><button class="mp-cname" data-m="cat" data-v="${C.id}"><i style="background:${C.col}">${ico(C.g)}</i><span>${C.name}</span><small>${n}</small></button><button class="mp-eye" data-m="eye" data-v="${C.id}" aria-pressed="${!off}" aria-label="Show ${C.name}"><i class="sw3${off ? '' : ' on'}"></i></button></div>
+        <div class="mp-subs">${[...subs.entries()].map(([s, k]) => { const si = this.subInfo(s); return `<button class="mp-chip${f.only.includes(s) ? ' on' : ''}" data-m="sub" data-v="${escapeHtml(s)}"><i style="background:${si.col}">${mark(si.g)}</i>${escapeHtml(si.name)}<small>${k}</small></button>`; }).join('')}</div></div>`;
     }
     const keep = this.list.scrollTop;
     this.list.innerHTML = html;
@@ -723,12 +829,14 @@ export class Minimap {
     if (live && (p || !r)) return; // only the directions need live updates
     if (p) {
       const P = this.selPlan, isDest = r && dist(r.x, r.z, p.gx, p.gz) < 6;
-      const sub = p.cat ? `${p.label ? escapeHtml(p.label) + ' · ' : ''}${escapeHtml(this.subInfo(p.sub).name)} · ${escapeHtml(G.map.districtAt(p.x, p.z))}` : escapeHtml(p.label || '');
-      const how = P ? `${fmtDist(P.len)} · ${fmtEta(P.secs)} ${P.mode === 'air' ? 'flying' : P.mode === 'foot' ? 'on foot' : 'by car'}` : '';
-      const meta = [how, this.mine(p) ? '<em>Yours</em>' : '', p.race ? `starts in ${Math.max(0, Math.ceil(p.race.t))} s` : ''].filter(Boolean).join(' · ');
-      el.innerHTML = `<div class="mp-ctop"><i style="background:${p.col}">${escapeHtml(p.ic)}</i><div><b>${escapeHtml(p.name)}</b><small>${sub}</small></div><button data-m="x" aria-label="Close">✕</button></div>
-        ${meta ? `<div class="mp-cmeta">${meta}</div>` : ''}
-        <div class="mp-cbtns">${isDest ? '<button class="end" data-m="end">End route</button>' : `<button class="go" data-m="go">${arrowSvg('straight')} Go</button>`}</div>`;
+      const kind = p.cat ? this.subInfo(p.sub).name : '', sub = [p.label || (kind !== p.name ? kind : ''), p.cat ? G.map.districtAt(p.x, p.z) : ''].filter(Boolean).map(escapeHtml).join(', ');
+      const how = P ? `<b>${fmtEta(P.secs)}</b> ${P.mode === 'air' ? 'flying' : P.mode === 'boat' ? 'by boat' : P.mode === 'foot' ? 'on foot' : 'by car'}, ${fmtDist(P.len)}` : '';
+      const meta = [how, this.mine(p) ? '<em>Yours</em>' : '', p.race ? `Starts in ${Math.max(0, Math.ceil(p.race.t))} s` : ''].filter(Boolean).map((t) => `<span>${t}</span>`).join('');
+      const n = this.near, step = n && n.l.length > 1 && n.l[n.i] === p ? `<div class="mp-next"><button data-m="near" data-v="-1" aria-label="The one before">${arrowSvg('straight')}</button><span>${n.i ? `${n.i + 1} of ${n.l.length}, nearest first` : `Nearest of ${n.l.length}`}</span><button data-m="near" data-v="1" aria-label="The next one">${arrowSvg('straight')}</button></div>` : '';
+      const boat = this.selBoat ? `<div class="mp-boat">${ico('boat')}<span>There's water in between. You can call a boat to ${escapeHtml(this.selBoat.name)}.</span><button data-m="boat">Show pier</button></div>` : '';
+      el.innerHTML = `<div class="mp-ctop"><i style="background:${p.col}">${mark(p.g)}</i><div><b>${escapeHtml(p.name)}</b><small>${sub}</small></div><button data-m="x" aria-label="Close">${ico('x')}</button></div>
+        ${meta ? `<div class="mp-cmeta">${meta}</div>` : ''}${boat}
+        <div class="mp-cbtns">${isDest ? '<button class="end" data-m="end">End route</button>' : `<button class="go" data-m="go">${arrowSvg('straight')} Go</button>`}</div>${step}`;
       el.className = 'mp-card place'; el.style.display = ''; this._cardKey = null;
       return;
     }
@@ -743,29 +851,31 @@ export class Minimap {
       return `<button class="mp-step${done ? ' done' : ''}${cur ? ' cur' : ''}" data-m="step" data-v="${i}"><i>${arrowSvg(st.kind)}</i><span>${escapeHtml(stepText(st, r.label))}</span><small>${prev ? fmtDist(st.at - prev.at) : ''}</small></button>`;
     }).join('');
     const ol = el.querySelector('.mp-steps'), keep = ol ? ol.scrollTop : 0, was = el.classList.contains('dir');
-    el.innerHTML = `<div class="mp-eta"><div><b>${fmtEta(rem.s)}</b><span>${fmtDist(rem.m)}${left > 0 ? ` · ${left} turn${left > 1 ? 's' : ''} to go` : ' · straight there'}</span></div><button class="end" data-m="end">End</button></div>
-      <div class="mp-to">${N.mode === 'air' ? '✈ Flying' : N.mode === 'foot' ? '🚶 Walking' : '🚗 Driving'} to <b>${escapeHtml(r.label)}</b></div>
+    el.innerHTML = `<div class="mp-eta"><div><b>${fmtEta(rem.s)}</b><span>${fmtDist(rem.m)}${left > 0 ? `, ${left} turn${left > 1 ? 's' : ''} to go` : ', straight there'}</span></div><button class="end" data-m="end">End</button></div>
+      <div class="mp-to">${ico(N.mode === 'air' ? 'plane' : N.mode === 'boat' ? 'boat' : N.mode === 'foot' ? 'sprint' : 'car')} ${N.mode === 'air' ? 'Flying' : N.mode === 'boat' ? 'Sailing' : N.mode === 'foot' ? 'Walking' : 'Driving'} to <b>${escapeHtml(r.label)}</b></div>
       <div class="mp-steps">${steps}</div>
-      <button class="mp-drive" data-m="drive">${N.mode === 'air' ? 'Fly' : N.mode === 'foot' ? 'Walk' : 'Drive'} ▶</button>`;
+      <button class="mp-drive" data-m="drive">${N.mode === 'air' ? 'Fly' : N.mode === 'boat' ? 'Sail' : N.mode === 'foot' ? 'Walk' : 'Drive'}</button>`;
     el.className = 'mp-card dir' + (was ? ' still' : ''); el.style.display = '';
     const nl = el.querySelector('.mp-steps');
     if (was) nl.scrollTop = keep;
   }
   openFull(tab) {
     if (this.isOpen) { if (tab) this.hub.go(tab); return; }
-    this.isOpen = true; G.uiOpen = true; G.input.unlock();
+    this.isOpen = true; this._openAt = performance.now(); G.uiOpen = true; G.input.unlock();
     clearTimeout(this._closeT);
     this.full.classList.remove('closing'); this.full.classList.add('open');
     const o = this.inside() ? this.lastOut : G.player.char;
     this.anim = null; this.sel = null; this.search.value = '';
-    this.zoom = 2.4; this.vx = o.x; this.vz = o.z;
-    this.resizeFull(); this.layoutScale();
+    this.near = null; if (this.filt.only.length) { this.filt.only = []; } // (a filter is for one look: everything's back the next time)
+    this.turn = 0; this.tiltK = 1; this.zoom = this.modeNow() === 'boat' && !this.inside() ? 2 : 3; this.vx = o.x; this.vz = o.z;
+    this.resizeFull(); this.layoutScale(); this.ready3D(); if (this.m3) this.k3 = this.k3to = this.want3D ? 1 : 0;
     this.renderList(); this.renderCard();
     if (this.route && this.route.nav) { this.fitTo([o, ...this.route.nav.pts.slice(this.route.i)]); this.stepAnim(1); }
     else this.vx -= this.viewPad() / this.fs;
     this.drawFull();
     this.hub.opened(tab);
   }
+  get covers() { return this.isOpen && performance.now() - this._openAt > 600; }
   closeFull() {
     if (!this.isOpen) return;
     this.hub.closed();
@@ -785,123 +895,120 @@ export class Minimap {
     if (!this.isOpen) return;
     if (this.fcv.width !== Math.round(innerWidth * this.fdpr)) this.resizeFull();
     this.layoutScale();
-    const ctx = this.fctx, w = this.fcv.width, h = this.fcv.height, dpr = this.fdpr, m = G.map;
-    const k = this.fs * dpr, zoom = this.zoom;
-    ctx.fillStyle = '#0d5f7a'; ctx.fillRect(0, 0, w, h);
-    const ox = w / 2 - (this.vx - WORLD.minX) * k, oy = h / 2 - (this.vz - WORLD.minZ) * k;
-    ctx.imageSmoothingEnabled = true;
-    ctx.drawImage(this.img, ox, oy, this.W / S * k, this.H / S * k);
-    const pz = G.police && (G.police.stars ? G.police.zone : G.police.record && G.police.record.until > G.t ? G.police.record.zone : null);
-    if (pz) { ctx.globalAlpha = G.police.stars ? 1 : 0.5; ctx.drawImage(precinctMask(pz), ox, oy, this.W / S * k, this.H / S * k); ctx.globalAlpha = 1; }
-    const P = (x, z) => [ox + (x - WORLD.minX) * k, oy + (z - WORLD.minZ) * k];
-    const vx0 = this.vx - w / 2 / k, vx1 = this.vx + w / 2 / k, vz0 = this.vz - h / 2 / k, vz1 = this.vz + h / 2 / k;
+    const ctx = this.fctx, w = this.fcv.width, h = this.fcv.height, dpr = this.fdpr, m = G.map, P = this.camera(), three = this.in3D;
+    const k = this.fs * dpr, zoom = this.zoom, pz = G.police && (G.police.stars ? G.police.zone : G.police.record && G.police.record.until > G.t ? G.police.record.zone : null);
+    if (three) {
+      this.m3.setZone(pz ? precinctMask(pz) : null, G.police && G.police.stars ? 1 : 0.5); this.m3.render({ x: this.vx, z: this.vz, d: P.d, turn: P.turn, tilt: P.tilt }, innerWidth, innerHeight, dpr); ctx.clearRect(0, 0, w, h);
+    } else {
+      ctx.fillStyle = MC.sea; ctx.fillRect(0, 0, w, h);
+      const ox = w / 2 - (this.vx - WORLD.minX) * k, oy = h / 2 - (this.vz - WORLD.minZ) * k;
+      ctx.imageSmoothingEnabled = true; ctx.drawImage(this.img, ox, oy, this.W / S * k, this.H / S * k);
+      if (pz) { ctx.globalAlpha = G.police.stars ? 1 : 0.5; ctx.drawImage(precinctMask(pz), ox, oy, this.W / S * k, this.H / S * k); ctx.globalAlpha = 1; }
+    }
+    // what's in view, as a box on the ground
+    const cs = [P.back(0, 0), P.back(w, 0), P.back(0, h), P.back(w, h)], vx0 = Math.min(...cs.map((q) => q.x)), vx1 = Math.max(...cs.map((q) => q.x)), vz0 = Math.min(...cs.map((q) => q.z)), vz1 = Math.max(...cs.map((q) => q.z));
     const inView = (r) => r.x1 > vx0 && r.x0 < vx1 && r.z1 > vz0 && r.z0 < vz1;
-    const rr = (r, col) => { ctx.fillStyle = col; ctx.fillRect(ox + (r.x0 - WORLD.minX) * k, oy + (r.z0 - WORLD.minZ) * k, (r.x1 - r.x0) * k, (r.z1 - r.z0) * k); };
-    // zoomed in: crisp buildings and streets drawn over the (blurry when stretched) picture
-    if (zoom >= 4.5) for (const b of m.buildings) if (inView(b)) rr(b, b.kind === 'tower' ? '#565d6b' : '#4a4f5a');
-    if (zoom >= 2.6) { for (const r of m.roadRects) if (inView(r)) rr(r, r.road.w >= 18 ? '#c7ccd4' : '#8f96a1'); for (const r of m.bridges) if (inView(r)) rr(r, '#d8dce2'); }
-    // labels never overlap: each one claims its box
-    const boxes = [];
-    const free = (x, y, hw, hh) => { for (const L of boxes) if (Math.abs(L[0] - x) < L[2] + hw && Math.abs(L[1] - y) < L[3] + hh) return false; boxes.push([x, y, hw, hh]); return true; };
-    // street names
-    if (zoom >= 3.4) {
-      ctx.font = `600 ${10.5 * dpr}px sans-serif`;
-      for (const r of m.roadRects) {
-        if (!inView(r)) continue;
-        const ns = r.road.dir === 'NS';
-        const a = ns ? Math.max(r.z0, vz0) : Math.max(r.x0, vx0), b = ns ? Math.min(r.z1, vz1) : Math.min(r.x1, vx1);
-        ctx.font = `600 ${10.5 * dpr}px sans-serif`;
-        const tw = ctx.measureText(r.road.name).width;
-        if ((b - a) * k < tw + 60 * dpr) continue;
-        const mid = (a + b) / 2, [x, y] = ns ? P(r.road.at, mid) : P(mid, r.road.at);
-        if (!free(x, y, ns ? 8 * dpr : tw / 2, ns ? tw / 2 : 8 * dpr)) continue;
-        ctx.save(); ctx.translate(x, y); if (ns) ctx.rotate(-Math.PI / 2);
-        this.label(ctx, r.road.name, 0, 0, dpr); ctx.restore();
-      }
+    if (!three) { // zoomed in: crisp buildings and streets drawn over the (blurry when stretched) picture
+      const rr = (r, col) => { const [x, y] = P(r.x0, r.z0); ctx.fillStyle = col; ctx.fillRect(x, y, (r.x1 - r.x0) * k, (r.z1 - r.z0) * k); };
+      if (zoom >= 4.5) for (const b of m.buildings) if (inView(b)) rr(b, b.kind === 'tower' ? MC.tower : MC.house);
+      if (zoom >= 2.6) { for (const big of [false, true]) for (const r of m.roadRects) if ((r.road.w >= 18) === big && inView(r)) rr(r, big ? MC.main : MC.road); for (const r of m.bridges) if (inView(r)) rr(r, MC.main); }
     }
-    // districts (they fade as you zoom in)
-    const da = clamp(1 - (zoom - 3) / 2.5, 0, 1);
-    if (da > 0) {
-      ctx.font = `800 ${13 * dpr}px sans-serif`; ctx.fillStyle = `rgba(255,255,255,${0.55 * da})`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      for (const [n, x, z] of DISTRICTS) { const [a, b] = P(x, z); ctx.fillText(n, a, b); }
-      ctx.fillStyle = `rgba(255,255,255,${0.9 * da})`; { const A = AIRPORT.terminal; const [a, b] = P((A.x0 + A.x1) / 2, A.z1 + 40); ctx.fillText('✈ MIA', a, b); }
+    // nothing overlaps: everything claims its spot, the most important things first
+    const boxes = [], hit = (x, y, hw, hh) => { for (const L of boxes) if (Math.abs(L[0] - x) < L[2] + hw && Math.abs(L[1] - y) < L[3] + hh) return true; return false; };
+    const free = (x, y, hw, hh) => { if (hit(x, y, hw, hh)) return false; boxes.push([x, y, hw, hh]); return true; };
+    const wide = (t, size, font = FONT) => { ctx.font = `600 ${size * dpr}px ${font}`; return ctx.measureText(t).width; };
+    const r = this.route, c = G.player.char, o = this.inside() ? this.lastOut : c, sel = this.sel, only = this.filt.only.length > 0, sail = this.modeNow() === 'boat' && !this.inside();
+    const me = P(o.x, o.z); if (me) boxes.push([me[0], me[1], 13 * dpr, 13 * dpr]);
+
+    // ---- pins: which ones, and where. Big things show from far away, shops once you're closer, and never on top of each other
+    this.hits = []; const pins = [], base = clamp(6.5 + zoom * 1.05, 8, 14) * (only ? 1.2 : 1), dyn = this.dynPlaces();
+    const spot = (p) => { const t = three ? this.roof(p) : 0, q = P(p.x, p.z, t > 10 ? t + 6 : 0); return q && q[0] > -30 * dpr && q[1] > -30 * dpr && q[0] < w + 30 * dpr && q[1] < h + 40 * dpr ? { x: q[0], y: q[1], foot: t > 10 ? P(p.x, p.z, t) : null } : null; };
+    if (sel) { const q = spot(sel); if (q) { boxes.push([q.x, q.y - 14 * dpr, 17 * dpr, 26 * dpr]); sel._at = q; } else sel._at = null; }
+    if (r) { const q = P(r.x, r.z); if (q) boxes.push([q[0], q[1] - 14 * dpr, 14 * dpr, 22 * dpr]); }
+    const order = [...dyn.filter((p) => p.cat === 'story'), ...this.places.filter((p) => this.mine(p)), ...(only ? this.near ? this.near.l : [] : [])], got = new Set(order.map((p) => p.key)), rest = [...dyn, ...this.places].filter((p) => !got.has(p.key));
+    for (const tier of [0, 1, 2]) for (const p of tier ? rest : [...order, ...rest]) {
+      if (sel && p.key === sel.key) continue; const early = only || order.includes(p) || (sail && AFLOAT.includes(p.sub)) ? 0 : sail && zoom < 5 ? 2 : p.tier;
+      if (early !== tier || !this.vis(p) || (tier === 1 && zoom < 1.35) || (tier === 2 && zoom < 2.7)) continue;
+      const q = spot(p); if (!q) continue; const st = !!p.story || !!p.race, rad = (st ? 12 : base * (tier === 2 ? 0.86 : 1)) * dpr;
+      if (hit(q.x, q.y, rad * 0.86, rad * 0.86) && !st && !(only && zoom > 3)) continue;
+      boxes.push([q.x, q.y, rad, rad]); pins.push([p, q, rad, st, tier]);
     }
-    // the route: casing + a little parade of dots marching towards the destination
-    const r = this.route, c = G.player.char, o = this.inside() ? this.lastOut : c;
+    // ---- names: the pins' own first, then streets, parts of town and waters, wherever there's room left
+    boxes.push([w / 2, 88 * dpr, w / 2, 30 * dpr], [90 * dpr, h - 34 * dpr, 200 * dpr, 34 * dpr], [w - 130 * dpr, h - 40 * dpr, 140 * dpr, 34 * dpr]); // (not under the buttons)
+    const words = [], say = (t, x, y, size, col, font, a = 1, ang = 0) => words.push([t, x, y, size, col, font, a, ang]);
+    for (const [p, q, rad, st, tier] of pins) {
+      const text = st ? (p.race ? `${p.name} ${Math.floor(Math.max(0, p.race.t) / 60)}:${String(Math.floor(Math.max(0, p.race.t) % 60)).padStart(2, '0')}` : zoom > 2.2 ? `${p.name}: ${p.label}` : p.name) : p.name;
+      if (!(st ? zoom >= 1.2 : only || tier === 0 && zoom >= 1.9 || tier === 1 && zoom >= 2.9 || zoom >= 4.6)) continue;
+      const tw = wide(text, 13.5) / 2 + 3 * dpr, y = q.y + rad + 9 * dpr; if (free(q.x, y, tw, 7 * dpr)) say(text, q.x, y, 13.5);
+    }
+    if (zoom >= 3.2) for (const s2 of m.roadRects) {
+      if (!inView(s2)) continue; const ns = s2.road.dir === 'NS', big = s2.road.w >= 18; if (!big && zoom < 4.4) continue;
+      const a = ns ? Math.max(s2.z0, vz0) : Math.max(s2.x0, vx0), b = ns ? Math.min(s2.z1, vz1) : Math.min(s2.x1, vx1), tw = wide(s2.road.name, 12.5); if ((b - a) * k < tw + 60 * dpr) continue;
+      for (const f of three ? [0.5, 0.32, 0.68] : [0.5]) { const mid = a + (b - a) * f, A = ns ? P(s2.road.at, mid - 8) : P(mid - 8, s2.road.at), B = ns ? P(s2.road.at, mid + 8) : P(mid + 8, s2.road.at); if (!A || !B || A[0] < 0 || A[0] > w || A[1] < 60 * dpr || A[1] > h) continue;
+        let g = Math.atan2(B[1] - A[1], B[0] - A[0]); if (g > Math.PI / 2 - 0.01) g -= Math.PI; if (g < -Math.PI / 2 - 0.01) g += Math.PI; if (ns && P.flat) g = -Math.PI / 2; const x = (A[0] + B[0]) / 2, y = (A[1] + B[1]) / 2, cg = Math.abs(Math.cos(g)), sg = Math.abs(Math.sin(g)); if (free(x, y, tw / 2 * cg + 8 * dpr * sg, tw / 2 * sg + 8 * dpr * cg)) { say(s2.road.name, x, y, 12.5, '#fff', FONT, 1, g); break; } }
+    }
+    const da = clamp(1 - (zoom - 5) / 2, 0, 1); if (da > 0) for (const [n, x, z, water] of [...NAMES, ...(m.keys || []).map((K) => [K.name, (K.x0 + K.x1) / 2, (K.z0 + K.z1) / 2 + 26]), ['Cayo Negro', m.island.x, m.island.z]]) { const q = P(x, z); if (!q) continue; const size = water ? 16 : n === n.toUpperCase() ? 15 : 13.5, tw = wide(n, size, water ? FONT : HEAD) / 2; if (free(q[0], q[1], tw, 9 * dpr)) say(n, q[0], q[1], size, water ? '#a9dcec' : '#fff', water ? FONT : HEAD, (water ? 0.85 : 0.8) * da); }
+    for (const [t, x, y, size, col, font, a, ang] of words) if (font === HEAD || a < 1 || ang) { ctx.globalAlpha = a; ctx.save(); ctx.translate(x, y); if (ang) ctx.rotate(ang); this.label(ctx, t, 0, 0, dpr, size, col, font); ctx.restore(); ctx.globalAlpha = 1; }
+
+    // ---- the route: casing + a little parade of dots marching towards the destination
     if (r && r.nav) {
-      this.strokeRoute(ctx, P, 5 * dpr, dpr);
+      P.trace0 = P.trace; P.trace = (pts) => P.trace0(ctx, pts); this.strokeRoute(ctx, P, 5.5 * dpr, dpr);
       const N = r.nav;
       ctx.save(); ctx.lineWidth = 2.2 * dpr; ctx.strokeStyle = 'rgba(255,255,255,0.8)'; ctx.setLineDash([0.1, 16 * dpr]); ctx.lineDashOffset = -G.t * 40 * dpr; ctx.lineCap = 'round';
-      ctx.beginPath(); { let p = P(o.x, o.z); ctx.moveTo(p[0], p[1]); for (let i = r.i + 1; i < N.pts.length; i++) { p = P(N.pts[i].x, N.pts[i].z); ctx.lineTo(p[0], p[1]); } } ctx.stroke(); ctx.restore();
-      if (zoom >= 2 && N.mode !== 'air') { const n = this.nextStep(r); for (const st of N.steps) if (st.kind !== 'depart' && st.kind !== 'arrive' && st.at > r.s - 2 && (st === (n && n.step) || zoom >= 4)) this.turnArrow(ctx, N, st, P, 0, 8.5 * dpr, dpr); }
+      ctx.beginPath(); P.trace([[o.x, o.z], ...N.pts.slice(r.i + 1).map((p) => [p.x, p.z])]); ctx.stroke(); ctx.restore();
+      if (zoom >= 2 && N.mode !== 'air') { const n = this.nextStep(r); for (const st of N.steps) if (st.kind !== 'depart' && st.kind !== 'arrive' && st.at > r.s - 2 && (st === (n && n.step) || zoom >= 4)) this.turnArrow(ctx, N, st, P, 8.5 * dpr, dpr); }
     }
-    // places: dots when you're zoomed out, icons as you get closer, names closer still. Filtered ones are bigger
-    this.hits = [];
-    const only = this.filt.only.length > 0;
-    const base = clamp(2.6 + zoom * 1.9, 4, 14) * (only ? 1.3 : 1);
-    const glyph = zoom >= 1.6 || only, names = zoom >= 4.2 || only;
-    const sel = this.sel, named = [];
-    for (const p of this.places) {
-      if (!this.vis(p) || p === sel) continue;
-      const [x, y] = P(p.x, p.z);
-      if (x < -20 || y < -20 || x > w + 20 || y > h + 20) continue;
-      const rad = (glyph ? base : 3.4) * dpr;
-      this.icon(ctx, x, y, p, rad, dpr, only);
-      this.hits.push({ x: x / dpr, y: y / dpr, r: Math.max(rad / dpr, 6), p });
-      if (names) named.push([p, x, y, rad]);
+    // ---- and now draw them, the ones at the back first
+    pins.sort((a, b) => a[1].y - b[1].y);
+    for (const [p, q, rad, st] of pins) {
+      if (q.foot) { ctx.strokeStyle = 'rgba(255,255,255,0.75)'; ctx.lineWidth = 1.6 * dpr; ctx.beginPath(); ctx.moveTo(q.x, q.y); ctx.lineTo(q.foot[0], q.foot[1]); ctx.stroke(); }
+      if (p.race) this.flag(ctx, q.x, q.y, rad); else if (st) this.tee(ctx, q.x, q.y, rad, dpr, p.letter, p.col); else this.icon(ctx, q.x, q.y, p, rad, dpr, only);
+      this.hits.push({ x: q.x / dpr, y: q.y / dpr, r: Math.max(rad / dpr, 8), p });
     }
-    for (const [p, x, y, rad] of named) {
-      ctx.font = `600 ${10.5 * dpr}px sans-serif`;
-      const tw = ctx.measureText(p.name).width;
-      if (free(x, y + rad + 8 * dpr, tw / 2 + 2 * dpr, 7 * dpr)) this.label(ctx, p.name, x, y + rad + 8 * dpr, dpr);
-    }
-    // races, story pins, other players
-    for (const p of this.dynPlaces()) {
-      if (!this.vis(p)) continue;
-      const [x, y] = P(p.x, p.z), rad = 12 * dpr;
-      if (p.race) { this.flag(ctx, x, y, rad); const t = Math.max(0, p.race.t); this.label(ctx, `${p.name} · ${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`, x, y - 22 * dpr, dpr, 11); }
-      else { this.tee(ctx, x, y, rad, dpr, p.letter, p.col); this.label(ctx, `${p.name}: ${p.label}`, x, y - 22 * dpr, dpr, 11); }
-      this.hits.push({ x: x / dpr, y: y / dpr, r: 14, p });
-    }
+    for (const [t, x, y, size, col, font, a, ang] of words) if (!(font === HEAD || a < 1 || ang)) this.label(ctx, t, x, y, dpr, size, col || '#fff');
     const RC = G.races;
-    if (RC && RC.race && RC.state !== 'done') { const a = RC.race.cps[RC.race.player.cp]; if (a) { const [x, y] = P(a.x, a.z); ctx.fillStyle = '#ffd23f'; dot(ctx, x, y, 7 * dpr); } }
+    if (RC && RC.race && RC.state !== 'done') { const a = RC.race.cps[RC.race.player.cp], q = a && P(a.x, a.z); if (q) { ctx.fillStyle = '#ffd23f'; dot(ctx, q[0], q[1], 7 * dpr); } }
     const AR = G.airRaces && G.airRaces.race;
-    if (AR && G.airRaces.state !== 'done') { const q = AR.course.rings[AR.player.k]; if (q) { const [x, y] = P(q.x, q.z); ctx.fillStyle = '#ffd23f'; dot(ctx, x, y, 7 * dpr); } }
+    if (AR && G.airRaces.state !== 'done') { const a = AR.course.rings[AR.player.k], q = a && P(a.x, a.z); if (q) { ctx.fillStyle = '#ffd23f'; dot(ctx, q[0], q[1], 7 * dpr); } }
     if (G.net) for (const rp of G.net.remoteList()) {
-      const [x, y] = P(rp.char.x, rp.char.z);
-      ctx.fillStyle = rp.gangColor || '#fff'; dot(ctx, x, y, 5 * dpr); this.label(ctx, rp.name, x, y - 12 * dpr, dpr, 10);
-      this.hits.push({ x: x / dpr, y: y / dpr, r: 8, p: { key: 'pl:' + rp.name, pin: true, name: rp.name, label: 'Online player', x: rp.char.x, z: rp.char.z, gx: rp.char.x, gz: rp.char.z, ic: '👤', col: rp.gangColor || '#555', cat: null } });
+      const q = P(rp.char.x, rp.char.z); if (!q) continue; const [x, y] = q;
+      ctx.fillStyle = '#fff'; dot(ctx, x, y, 7.5 * dpr); ctx.fillStyle = rp.gangColor || '#8b45ff'; dot(ctx, x, y, 5.5 * dpr); this.label(ctx, rp.name, x, y - 15 * dpr, dpr, 13);
+      this.hits.push({ x: x / dpr, y: y / dpr, r: 9, p: { key: 'pl:' + rp.name, pin: true, name: rp.name, label: 'Online player', x: rp.char.x, z: rp.char.z, gx: rp.char.x, gz: rp.char.z, g: 'people', col: rp.gangColor || '#8b45ff', cat: null } });
     }
     // the route's end
-    if (r) {
-      const [x, y] = P(r.x, r.z), bob = Math.sin(G.t * 3) * 2 * dpr, job = G.missions.active && !r.user;
-      this.pin(ctx, x, y + bob, dpr, job ? '#ffb400' : '#c34dff', '★');
-      this.hits.push({ x: x / dpr, y: (y - 24 * dpr) / dpr, r: 14, p: { key: 'dest', pin: true, dest: true, name: r.label, label: 'Your destination', x: r.x, z: r.z, gx: r.x, gz: r.z, ic: '★', col: job ? '#ffb400' : '#c34dff', cat: null } });
-    }
+    if (r) { const q = P(r.x, r.z); if (q) {
+      const [x, y] = q, bob = Math.sin(G.t * 3) * 2 * dpr, job = G.missions.active && !r.user, col = job ? '#e08a00' : '#c34dff';
+      this.pin(ctx, x, y + bob, dpr, col, 'star');
+      this.hits.push({ x: x / dpr, y: (y - 24 * dpr) / dpr, r: 14, p: { key: 'dest', pin: true, dest: true, name: r.label, label: 'Your destination', x: r.x, z: r.z, gx: r.x, gz: r.z, g: 'star', col, cat: null } });
+    } }
     // the picked place: a big pin that drops in
-    if (sel) {
-      const [x, y] = P(sel.x, sel.z);
+    if (sel && sel._at) {
+      const { x, y, foot } = sel._at; if (foot) { ctx.strokeStyle = '#fff'; ctx.lineWidth = 2 * dpr; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(foot[0], foot[1]); ctx.stroke(); }
       sel._t = Math.min(1, (sel._t || 0) + 0.12);
-      const drop = (1 - easeOutBack(sel._t)) * -40 * dpr, big = sel.cat && !sel.pin;
-      if (big) this.icon(ctx, x, y, sel, base * 1.5 * dpr, dpr, true);
-      this.pin(ctx, x, y + drop - (big ? base * 1.5 * dpr : 0), dpr, sel.col, sel.ic);
-      if (big) this.label(ctx, sel.name, x, y + base * 1.5 * dpr + 10 * dpr, dpr, 12);
+      this.pin(ctx, x, y - (1 - easeOutBack(sel._t)) * 40 * dpr, dpr * 1.35, sel.col, sel.g || 'pin');
+      this.label(ctx, sel.name, x, y + 11 * dpr, dpr, 15);
     }
     // you
-    const [px, py] = P(o.x, o.z);
-    ctx.fillStyle = 'rgba(77,163,255,0.22)'; dot(ctx, px, py, (16 + Math.sin(G.t * 4) * 3) * dpr);
-    ctx.save(); ctx.translate(px, py); ctx.rotate(-(c.vehicle ? c.vehicle.yaw : c.yaw));
-    const a = 9 * dpr;
-    ctx.fillStyle = '#fff'; ctx.strokeStyle = '#0a3d8a'; ctx.lineWidth = 2 * dpr;
-    ctx.beginPath(); ctx.moveTo(0, a); ctx.lineTo(a * 0.7, -a * 0.7); ctx.lineTo(0, -a * 0.3); ctx.lineTo(-a * 0.7, -a * 0.7); ctx.closePath(); ctx.fill(); ctx.stroke();
-    ctx.restore();
+    if (me) {
+      const [px, py] = me, yaw = c.vehicle ? c.vehicle.yaw : c.yaw, q = P(o.x + Math.sin(yaw) * 5, o.z + Math.cos(yaw) * 5) || [px, py + 1];
+      ctx.fillStyle = 'rgba(77,163,255,0.26)'; dot(ctx, px, py, (17 + Math.sin(G.t * 4) * 3) * dpr);
+      ctx.save(); ctx.translate(px, py); ctx.rotate(Math.atan2(q[1] - py, q[0] - px) - Math.PI / 2);
+      const a = 10 * dpr;
+      ctx.fillStyle = '#fff'; ctx.strokeStyle = '#1257c4'; ctx.lineWidth = 2.6 * dpr; ctx.lineJoin = 'round';
+      ctx.beginPath(); ctx.moveTo(0, a); ctx.lineTo(a * 0.75, -a * 0.75); ctx.lineTo(0, -a * 0.35); ctx.lineTo(-a * 0.75, -a * 0.75); ctx.closePath(); ctx.stroke(); ctx.fill();
+      ctx.restore();
+    }
+    // how far is that? A bar as long as a round number of metres
+    const F = this.foot; let len = 50; for (const q of [50, 100, 200, 500, 1000, 2000]) if (q * this.fs < 130) len = q; const key = len + ':' + Math.round(len * this.fs);
+    if (key !== F.key) { F.key = key; F.bar.style.width = Math.round(len * this.fs) + 'px'; F.txt.textContent = len >= 1000 ? len / 1000 + ' km' : len + ' m'; }
+    const nb = this._north || (this._north = this.full.querySelector('.north')); nb.style.setProperty('--turn', `${(-P.turn * 180 / Math.PI).toFixed(1)}deg`); nb.classList.toggle('show', three);
   }
-  pin(ctx, x, y, dpr, col, glyph) {
+  pin(ctx, x, y, dpr, col, g) {
     const r = 11 * dpr, top = y - r * 2.2;
     ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.beginPath(); ctx.ellipse(x, y, r * 0.55, r * 0.2, 0, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = col; ctx.strokeStyle = '#fff'; ctx.lineWidth = 2 * dpr;
     ctx.beginPath(); ctx.moveTo(x, y); ctx.bezierCurveTo(x - r * 0.4, top + r * 1.6, x - r, top + r * 0.9, x - r, top); ctx.arc(x, top, r, Math.PI, 0); ctx.bezierCurveTo(x + r, top + r * 0.9, x + r * 0.4, top + r * 1.6, x, y); ctx.closePath(); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = '#fff'; ctx.font = `bold ${r * 1.1}px sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(glyph || '', x, top + 0.5);
+    this.sign(ctx, x, top, r * 0.94, g);
   }
 }
 

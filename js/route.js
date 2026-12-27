@@ -22,7 +22,7 @@ export function turnKind(h1x, h1z, h2x, h2z) {
 }
 const turnCost = (T, k) => (k === 'straight' ? T.straight : k === 'uturn' ? T.uturn : k.startsWith('slight') ? T.slight : k.startsWith('sharp') ? T.sharp : k === 'right' ? T.right : T.left);
 
-class Heap {
+export class Heap {
   constructor() { this.k = []; this.v = []; }
   get size() { return this.k.length; }
   push(k, v) {

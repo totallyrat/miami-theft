@@ -538,7 +538,7 @@ function frame(now) {
   G.audio.update(dt);
   G.glow.flush();
   R.adapt(frameMs); // dynamic resolution runs on every preset (before drawing: changing the size clears the canvas)
-  R.render(dt);
+  if (!G.minimap.covers) R.render(dt); // (the open map hides the world, so there's no need to draw it)
   input.endFrame();
 }
 

@@ -218,7 +218,7 @@ export class Hub {
   }
   point(name, label, x, z, col, ic) {
     this.go('map');
-    this.mm.select({ key: 'hub', pin: true, name, label, x, z, gx: x, gz: z, ic: ic || '📍', col: col || '#ff3f9e', cat: null });
+    this.mm.select({ key: 'hub', pin: true, name, label, x, z, gx: x, gz: z, g: ic || 'pin', col: col || '#ff3f9e', cat: null });
     this.mm.flyTo(x, z, Math.max(this.mm.zoom, 3.4));
   }
 }
