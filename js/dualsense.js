@@ -7,22 +7,25 @@ const SONY = 0x054c, MODELS = [0x0ce6, 0x0df2]; // DualSense, DualSense Edge
 const TABLE = (() => { const t = new Uint32Array(256); for (let i = 0; i < 256; i++) { let c = i; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[i] = c >>> 0; } return t; })();
 export const crc32 = (bytes) => { let c = 0xffffffff; for (const b of bytes) c = TABLE[(c ^ b) & 255] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
 
-// how a trigger can feel. The travel is cut in ten: 0 is let go, 9 is all the way in; strength 1 to 8
-const zones = (id, from, k, hz) => {
-  if (!(k > 0) || hz === 0) return FX.off(); let on = 0, f = 0; const s = Math.min(8, Math.round(k)) - 1;
-  for (let i = from; i < 10; i++) { on |= 1 << i; f |= s << (3 * i); }
-  return [id, on & 255, on >> 8, f & 255, (f >>> 8) & 255, (f >>> 16) & 255, (f >>> 24) & 255, 0, 0, hz || 0, 0];
+// how a trigger can feel. The travel is cut in ten: 0 is let go, 9 is all the way in; strength 1 to 8. FX.force is how
+// strong the player wants it (Settings, 1 is as it's meant)
+const zones = (id, l, hz) => {
+  let on = 0, f = 0; for (let i = 0; i < 10; i++) { const s = Math.min(8, Math.round(l(i) * FX.force)); if (s > 0) { on |= 1 << i; f |= (s - 1) << (3 * i); } }
+  return on && hz !== 0 ? [id, on & 255, on >> 8, f & 255, (f >>> 8) & 255, (f >>> 16) & 255, (f >>> 24) & 255, 0, 0, hz || 0, 0] : FX.off();
 };
 export const FX = {
+  force: 1,
   off: () => [5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
-  push: (from, k) => zones(0x21, from, k),                                  // pushes back from here on: a pedal, a heavy gun
-  gun: (a, b, k) => { const z = (1 << a) | (1 << b); return [0x25, z & 255, z >> 8, k - 1, 0, 0, 0, 0, 0, 0, 0]; }, // a trigger that breaks between a (2 to 7) and b (up to 8)
-  buzz: (from, k, hz) => zones(0x26, from, k, hz),                          // shakes from here on: automatic fire, wheels that slide
+  push: (from, k) => zones(0x21, (i) => (i < from ? 0 : k)),                // pushes back from here on
+  pedal: (a, b) => zones(0x21, (i) => a + (b - a) * i / 9),                 // heavier the further in: from a to b
+  gun: (a, b, k) => { const z = (1 << a) | (1 << b), s = Math.min(8, Math.round(k * FX.force)); return s > 0 ? [0x25, z & 255, z >> 8, s - 1, 0, 0, 0, 0, 0, 0, 0] : FX.off(); }, // a trigger that breaks between a (2 to 7) and b (up to 8)
+  buzz: (from, k, hz) => zones(0x26, (i) => (i < from ? 0 : k), hz),        // shakes from here on: wheels that spin
 };
+const soon = (p) => Promise.race([p, new Promise((ok) => setTimeout(ok, 600))]);
 
 export class DualSense {
   constructor() {
-    this.dev = null; this.bt = false; this.seq = 0; this.busy = false; this.more = false; this.key = '';
+    this.dev = null; this.bt = false; this.seq = 0; this.busy = false; this.more = false; this.key = ''; this.v2 = true;
     this.now = { r: FX.off(), l: FX.off(), rgb: [0, 0, 0], leds: 0, motors: null };
     this.touch = [null, null]; this.battery = -1; this.charging = false; this.onChange = null;
     this.read = (e) => this.input(e);
@@ -51,6 +54,7 @@ export class DualSense {
     const out = []; const walk = (cs) => { for (const c of cs || []) { out.push(...(c.outputReports || [])); walk(c.children); } }; walk(d.collections);
     this.bt = out.some((r) => r.reportId === 0x31);
     const r = out.find((x) => x.reportId === 2); this.size = Math.max(47, r ? Math.ceil((r.items || []).reduce((a, i) => a + i.reportSize * i.reportCount, 0) / 8) : 47);
+    try { const f = await soon(d.receiveFeatureReport(0x20)), o = f && f.getUint8(0) === 0x20 ? 44 : 43, n = f ? f.getUint16(o, true) : 0; this.v2 = d.productId === 0x0df2 || !n || n >= 0x0224; } catch (e) { this.v2 = true; } // its firmware: newer ones have a better vibration
     if (this.bt) { try { await d.receiveFeatureReport(5); } catch (e) { /* asking for this makes it send everything over Bluetooth */ } }
     this.dev = d; this.key = ''; this.touch = [null, null]; d.addEventListener('inputreport', this.read);
     await this.send(true); this.flush(); // (the first one takes the light bar over)
@@ -58,7 +62,7 @@ export class DualSense {
   }
   lost() { if (this.dev) this.dev.removeEventListener('inputreport', this.read); this.dev = null; this.touch = [null, null]; this.battery = -1; if (this.onChange) this.onChange(false); }
   // hand it back the way it was
-  rest() { if (!this.dev) return; this.now.r = FX.off(); this.now.l = FX.off(); this.now.rgb = [0, 0, 64]; this.now.leds = 0; this.send(); }
+  rest() { if (!this.dev) return; this.now.r = FX.off(); this.now.l = FX.off(); this.now.rgb = [0, 0, 64]; this.now.leds = 0; this.now.motors = null; this.key = ''; this.send(); }
 
   // how it should feel and look from now on; goes out only when something changed
   set(o) { Object.assign(this.now, o); this.flush(); }
@@ -69,8 +73,10 @@ export class DualSense {
   async send(first) {
     const d = this.dev, n = this.now; if (!d) return; this.busy = true;
     const c = new Uint8Array(47); c[0] = 0x0c; c[1] = 0x14; // both triggers; the light bar and the player lights
-    if (n.motors) { c[0] |= 3; c[2] = n.motors[1]; c[3] = n.motors[0]; }
-    c.set(n.r, 10); c.set(n.l, 21); if (first) { c[38] = 2; c[41] = 2; } c[43] = n.leds; c.set(n.rgb, 44);
+    if (first) { c[38] = 2; c[41] = 2; }
+    // the vibration goes along every time: a report without it stops the motors
+    if (n.motors) { const h = this.v2 ? 0 : 1; if (h) c[0] |= 3; else { c[0] |= 2; c[38] |= 4; } c[2] = n.motors[1] >> h; c[3] = n.motors[0] >> h; }
+    c.set(n.r, 10); c.set(n.l, 21); c[43] = n.leds; c.set(n.rgb, 44);
     try {
       if (this.bt) {
         const b = new Uint8Array(77); b[0] = this.seq << 4; this.seq = (this.seq + 1) & 15; b[1] = 0x10; b.set(c, 2);

@@ -45,12 +45,12 @@ export const SCREENS = {
   // ============================================================ home
   r_home() {
     const D = G.save.data, unread = (id) => (id === 'messages' ? Object.values(this.threads).reduce((a, t) => a + t.unread, 0) : id === 'missions' && G.heists ? G.heists.invites.size : 0);
-    const icon = (a) => { const n = unread(a.id), locked = a.id === 'concierge' && !(G.concierge && G.concierge.unlocked()); return `<button class="app" data-a="app" data-v="${a.id}"><span class="ai" style="background:${a.bg}">${a.icon}${locked ? `<i class="lockb">${PI.lock}</i>` : ''}</span>${n ? `<i class="badge">${n}</i>` : ''}<span class="al">${a.name}</span></button>`; };
+    const icon = (a) => { const n = unread(a.id), locked = a.id === 'concierge' && !(G.concierge && G.concierge.unlocked()); return `<button class="app" data-a="app" data-v="${a.id}"><span class="ai" style="background:${a.bg}">${a.icon}${locked ? `<i class="lockb">${PI.lock}</i>` : ''}</span>${n ? `<i class="badge">${n}</i>` : ''}<span class="al">${a.name}</span>${a.tag ? `<em class="tg">${a.tag}</em>` : ''}</button>`; };
     const m = G.missions.active, W = G.weather, O = G.drones.orders, o = O[O.length - 1], ds = W ? W.daySummary(W.day) : null;
     const w1 = W ? `<button class="wg wx" data-a="app" data-v="weather"><small>${E(here())}</small><span class="wx-n"><b>${deg(W.temp)}</b>${sky(W.type, isNight(G.R.hour))}</span><span class="wx-l">${W.label}</span><small>H:${deg(ds.hi)} L:${deg(ds.lo)}</small></button>` : '';
     const w2 = m ? `<button class="wg job" data-a="app" data-v="missions"><small>${m.def.story ? 'Main story' : 'On a job'}</small><b>${E(m.def.title)}</b><p>${E(m.def.steps[m.step] ? m.def.steps[m.step].text : '')}</p></button>`
       : o ? `<button class="wg dlv" data-a="track"><small>Zamazama</small><b>${E(o.label)}</b><p>${o.t >= o.eta ? 'Delivered' : `Here in ${Math.ceil(o.eta - o.t)} s`}</p><span class="bar"><i style="width:${clamp(o.t / o.eta, 0, 1) * 100}%"></i></span></button>`
-        : `<button class="wg cash" data-a="app" data-v="stats"><small>QuickBuck</small><b class="${String(D.money | 0).length > 7 ? 'lng' : ''}">${fmtMoney(D.money)}</b><p>${E(D.name || '')}</p></button>`;
+        : `<button class="wg cash" data-a="app" data-v="stats"><small>QuickBuck</small><b class="${String(D.money | 0).length > 6 ? 'lng' : ''}">${fmtMoney(D.money)}</b><p>${E(D.name || '')}</p></button>`;
     return `<div class="hwrap"><div class="hw">${w1}${w2}</div>${m && o ? `<button class="wstrip" data-a="track">${PI.drone}<b>${E(o.label)}</b><span>${o.t >= o.eta ? 'Delivered' : Math.ceil(o.eta - o.t) + ' s'}</span></button>` : ''}
       <div class="apps">${APPS.filter((a) => !DOCK.includes(a.id)).map(icon).join('')}</div></div>
       <div class="dock">${DOCK.map((id) => icon(APPS.find((a) => a.id === id))).join('')}</div>`;

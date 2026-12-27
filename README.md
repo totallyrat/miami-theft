@@ -40,15 +40,16 @@ Shared between players: positions, vehicles, wheelies, shooting/damage, chat, lo
 | Move / drive | WASD | left thumb stick; in a vehicle the stick steers and there are Gas and Brake pedals (Settings can switch them off) | left stick; R2 gas, L2 brake |
 | Look | mouse (click to lock) | drag the right side | right stick |
 | Shoot / aim | left / right click | the big button and the crosshair (aim assist on); drag the big one to keep aiming while you shoot | R2 / L2 |
-| Drive-by (in a car / on a bike / riding along) | same as shooting | the same buttons appear next to the pedals | L1 aim, R1 shoot; or hold ○ (also on a bike) |
-| Switch weapon (also mid-drive) · slot 1 = empty hands (no punching) | Q / X · mouse wheel · 1–9 | tap the bar at the bottom, then pick | L1 / R1 · D-pad ← → |
+| Drive-by (in a car / on a bike / riding along) | same as shooting | the same buttons appear next to the pedals | R1 shoot, ○ aim (in a lowrider: hold ○ to shoot) |
+| Switch weapon (also mid-drive) · slot 1 = empty hands (no punching) | Q / X · mouse wheel · 1–9 | tap the bar at the bottom, then pick | tap L1 / R1 · D-pad ← → |
+| Medkits, armor, food, headwear | the number keys | tap them in the bar | hold L1: the quick wheel |
 | Enter / exit vehicle | F | the car button / the door button | △ |
 | Use, interact, drill (hold) | E | the hand button or tap the prompt | □ (reloads when there's nothing to use) |
 | Jump / handbrake | Space | ⤒ / Ⓟ | ✕ |
 | Run | Shift (hold) | tap » once, you keep running until you stop; or hold it | L3 once, until you let go of the stick |
 | Headwear on / off | B | the cap button at the top right | D-pad ↓ (online: interactions) |
 | Camera | V | the camera button at the top right | R3 (in a car: D-pad ↓) |
-| Wheelie / stoppie (bikes) | Shift / Space | Wheelie / Stoppie | L1 / R1, or pull the stick back |
+| Wheelie / stoppie (bikes) | Shift / Space | Wheelie / Stoppie | ✕ or pull the stick back / push it forward while braking |
 | Join a race / Bike Race | stop inside the 🏁 / 🏍️ circle for 5 s | same | same |
 | Fly a plane | hold W to take off · A/D turn · Shift climb · Space sink / brake · S slow down and land · G landing gear (it looks after itself) | stick: pull it down to climb, push it up to dive, sideways to bank; Power and Less on the right, landing gear button | R2 gas · left stick: pull back to climb, push to sink, sideways to turn · L2 slow down · L3 landing gear |
 | Sneak (on foot) · look back (in a car) | C | the crouch button | ○ · R3 |
@@ -75,6 +76,13 @@ device? **Ultra (Extra)** adds on top: sharper and wider sun shadows (4K shadow 
 4-level bloom, god rays from the sun, up to 3× resolution on high-DPI screens, longer draw distance and more traffic and people.
 
 ## What's in it
+
+**Controllers, second round:**
+- **The quick wheel:** hold L1 for your medkits, armor, food and headwear. Point with the right stick, let go to use it. ✕ uses it and keeps the wheel open, ○ closes it, R1 goes through your headwear. You keep moving and driving, and playing alone the world slows down. A tap on L1 is still the previous gun.
+- **The brake pushes back harder the faster you go,** from almost nothing at a standstill to as hard as the trigger can. Floored at speed it pulses. The gas is heavier in a stronger car and jumps when it changes gear.
+- **Every gun has its own trigger:** the shot goes off right where the trigger breaks, and throws it back. The shotgun stays slack until it's pumped, an automatic kicks with every round and lighter on the last few, and an empty gun clicks. You feel the reload too.
+- **Vibration** that doesn't cut out any more, with short, sharp hits for shots and crashes and a rough one off the road. *Settings → Controller* has a strength for the vibration and one for the triggers.
+- **Zamazama** is the first app on the phone now, with *Shop* under it.
 
 **The Sound update:**
 - **All new sound:** every weapon has its own shot, echo (street, open field, indoors), reload and shells on the ground. Engines rev through their own sound, by type; tyres, doors, sirens, footsteps by surface, rain, wind, ocean, birds and crickets are new too. Everything is made in the browser while you play. No audio files.
@@ -401,6 +409,7 @@ js/score.js, js/scores.js      the band that plays the scores; the scores themse
 js/director.js                 which score, which version: what you do decides
 js/player.js, js/input.js     player controller, camera, keyboard/touch
 js/pad.js, js/dualsense.js    controllers: buttons, the menu cursor, vibration; triggers, light bar and touchpad (WebHID)
+js/quickwheel.js              the wheel on L1: medkits, armor, food, headwear
 js/npc.js, js/police.js       traffic, pedestrians, wanted system
 js/places.js                  shops, banks, vaults, garages, dealerships, spray shops
 js/drones.js, js/missions.js  Zamazama deliveries, missions

@@ -104,6 +104,7 @@ export class Player {
   useSnack() {
     const inv = this.inv();
     if (inv.snacks <= 0) return;
+    if (this.char.health >= this.maxHealth()) { G.ui.toast('Already at full health'); return; }
     inv.snacks--; this.char.health = Math.min(this.maxHealth(), this.char.health + 20); G.ui.toast('🌮 Delicious. +20 HP'); bus.emit('invChanged'); G.save.dirty();
   }
 
@@ -309,6 +310,7 @@ export class Player {
     const hx = _hand.x, hy = _hand.y, hz = _hand.z;
     G.weapons.fire(c, w.id, hx, hy, hz, this.aimDir.x, this.aimDir.y, this.aimDir.z, { team: 'player', spreadMul: this.aimTarget ? 0.6 : 1 });
     if (G.net) G.net.sendShot(w.id, hx, hy, hz, this.aimDir.x, this.aimDir.y, this.aimDir.z);
+    bus.emit('fired', w.id, ws.mag); // (what your hands feel: pad.js)
     if (ws.mag === 0 && ws.reserve > 0) this.startReload();
     bus.emit('invChanged');
   }

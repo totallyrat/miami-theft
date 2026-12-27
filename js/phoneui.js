@@ -61,11 +61,11 @@ export const ICONS = {
   concierge: svg('<path d="M3.800 16.600a8.200 8.200 0 0 1 16.400 0z" fill="#e6c983"/><rect x="2.400" y="17.300" width="19.200" height="2.300" rx="1.150" fill="#e6c983"/><rect x="10.600" y="6.200" width="2.800" height="2.400" rx="1" fill="#e6c983"/><circle cx="12" cy="5.400" r="1.400" fill="#e6c983"/>'),
   dark: svg('<path d="M3 8.200h18" stroke="#fff" stroke-width="1.800" stroke-linecap="round"/><path fill="#ff4d5e" d="M6.400 10.400h11.200v3H6.400z"/><path fill="#ff4d5e" fill-opacity=".72" d="M7.800 14.400h8.400v2.800H7.800z"/><path fill="#ff4d5e" fill-opacity=".45" d="M9.200 18.200h5.600v2.600H9.200z"/><path fill="#fff" d="M9.400 7V4.600L12 3l2.600 1.600V7z"/>'),
 };
-export const APPS = [
+export const APPS = [ // (the home screen shows them in this order; tag: a word under the name for what it's for)
+  { id: 'zama', name: 'Zamazama', icon: '<b class="zlogo">z<i>.</i></b>', bg: 'linear-gradient(170deg,#fff,#e6e2ea)', tag: 'Shop' },
   { id: 'phone', name: 'Phone', icon: ICONS.phone, bg: 'linear-gradient(165deg,#5ee68a,#0f9f4d)' },
   { id: 'messages', name: 'Messages', icon: ICONS.messages, bg: 'linear-gradient(150deg,#ff6ab4,#8b45ff)' },
   { id: 'missions', name: 'Jobs', icon: ICONS.missions, bg: 'linear-gradient(160deg,#ff7a5c,#dc1746)' },
-  { id: 'zama', name: 'Zamazama', icon: '<b class="zlogo">z<i>.</i></b>', bg: 'linear-gradient(170deg,#fff,#e6e2ea)' },
   { id: 'map', name: 'Maps', icon: ICONS.map, bg: 'linear-gradient(165deg,#5cc6ff,#1a5fe0)' },
   { id: 'weather', name: 'Weather', icon: ICONS.weather, bg: 'linear-gradient(165deg,#54bdff,#2554d6)' },
   { id: 'zcar', name: 'ZZ Car', icon: ICONS.zcar, bg: 'linear-gradient(165deg,#ffb84a,#f06400)' },
@@ -81,7 +81,7 @@ export const APPS = [
   { id: 'dark', name: 'Dark Estates', icon: ICONS.dark, bg: 'linear-gradient(165deg,#2b1a20,#0b0709)' },
   { id: 'settings', name: 'Settings', icon: ICONS.settings, bg: 'linear-gradient(165deg,#a9a4b6,#55505f)' },
 ];
-export const DOCK = ['phone', 'messages', 'missions', 'zama'];
+export const DOCK = ['phone', 'messages', 'missions', 'map']; // (no names down here)
 
 // ---- people: contacts get a photo of their real character (facetime.js takes it once), everybody else a coloured initial
 const initials = (n) => String(n).replace(/"[^"]*"/g, ' ').replace(/[^\p{L}\p{N} ]/gu, ' ').trim().split(/\s+/).slice(0, 2).map((w) => w[0] || '').join('').toUpperCase() || '?';
