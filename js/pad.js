@@ -5,6 +5,7 @@
 import { G, bus, clamp, escapeHtml } from './game.js';
 import { DualSense, FX } from './dualsense.js';
 import { QuickWheel } from './quickwheel.js';
+import { Feelings } from './padfeel.js';
 
 const DEAD = 0.13, ON = 0.35;
 // buttons by where they sit (the browser's "standard" order), and what's printed on them
@@ -42,7 +43,7 @@ const OFF = FX.off();
 export class Pad {
   constructor(I) {
     this.I = I; this.on = false; this.gp = null; this.kind = 'ps'; this.sony = false; this.b = []; this.was = []; this.eat = {}; this.acts = {}; this.menu = null;
-    this.c = { x: innerWidth / 2, y: innerHeight / 2, tx: 0, ty: 0, go: 0 }; this.hot = null; this.rep = 0; this.t = 0; this.pulses = []; this.shook = 0; this.flash = null; this.run = false; this.slow = 0; this.past = {}; this.kick = null; this.l1 = 0; this.lastUp = 0; this.quick = new QuickWheel();
+    this.c = { x: innerWidth / 2, y: innerHeight / 2, tx: 0, ty: 0, go: 0 }; this.hot = null; this.rep = 0; this.t = 0; this.pulses = []; this.shook = 0; this.flash = null; this.run = false; this.slow = 0; this.past = {}; this.kick = null; this.l1 = 0; this.lastUp = 0; this.quick = new QuickWheel(); this.feels = new Feelings(this);
     this.ds = new DualSense(); this.ds.onChange = (ok) => { this.said = this.said || ok; if (ok && G.ui && G.started && this.asked) { this.asked = false; G.ui.toast('DualSense linked: triggers, light bar and touchpad are on'); this.shake(0.4, 0.6, 0.15); } bus.emit('padChanged'); };
     const cur = this.cur = document.createElement('div'); cur.id = 'padcur'; document.body.appendChild(cur);
     // a mouse, a key or a finger takes over again
@@ -97,7 +98,7 @@ export class Pad {
     const I = this.I, P = G.player, c = P && P.char, v = c && c.vehicle, own = v && v.driver === c, a = {}, W = this.quick, B = (k) => this.down(k) && (!W.on || KEEP.includes(k)), hit = (k) => B(k) && !this.was[AT[k]];
     I.gpFire = I.gpAim = I.gpWheelie = I.gpStoppie = false; this.drive = false; if (!c) return;
     const lean = own && (v.kind === 'plane' || !!v.def.hop); // (L1 does something of its own in there)
-    if (lean || P.state !== 'alive' || G.sea && G.sea.fish || G.cutscene && G.cutscene.active || G.bases && G.bases.drone) { this.shut(false); this.l1 = this.down('L1') ? -1 : 0; if (!lean) this.shot = true; } else this.shoulder(R);
+    if (lean || P.state !== 'alive' || G.sea && G.sea.fish || G.cutscene && G.cutscene.active || G.bases && G.bases.drone || G.emperor && G.emperor.gun >= 0) { this.shut(false); this.l1 = this.down('L1') ? -1 : 0; if (!lean) this.shot = true; } else this.shoulder(R);
     // look: quicker towards the edge, and quicker still when you hold it there. Slower with your sights up
     const m = R[2]; this.slow = m > 0.95 ? Math.min(1, this.slow + dt * 1.6) : 0; const k = m ? Math.pow(m, 1.8) / m : 0, q = (P.aiming ? 0.42 : 1) * I.sens * dt;
     if (!W.on) { I.look.x += R[0] * k * (3.1 + this.slow * 1.3) * q; I.look.y += R[1] * k * 2.1 * q; }
@@ -112,8 +113,10 @@ export class Pad {
     if (G.bases && G.bases.drone) { I.move.x += L[0]; I.move.y -= L[1]; I.gpWheelie = r2 > 0.12; I.gpStoppie = l2 > 0.12; delete a.phone; this.apply(a); return; } // the base's drone
     if (own) {
       const bike = v.kind === 'bike', plane = v.kind === 'plane', fly = !!v.def.fly, hop = !!v.def.hop; this.drive = true; I.move.x += L[0];
-      say('jump', B('x') && !fly && !bike); say('camera', !ask && B('down')); say('lookBack', B('R3')); say(plane ? 'gear' : 'horn', B('L3'));
-      if (fly) { I.move.y -= L[1]; I.gpWheelie = r2 > 0.12; I.gpStoppie = l2 > 0.12; } else I.move.y += r2 - l2;
+      say('jump', B('x') && !fly && !bike); say('camera', !ask && B('down')); say('lookBack', B('R3')); say(plane || v.def.vtol ? 'gear' : 'horn', B('L3'));
+      if (v.def.vtol) { say('horn', B('right')); delete a.nextWeapon; delete a.prevWeapon; }
+      if (v.def.vtol && v.tiltTo) { I.move.y += r2 - l2; I.pitch = L[1]; } // (rotors forward: a plane)
+      else if (fly) { I.move.y -= L[1]; I.gpWheelie = r2 > 0.12; I.gpStoppie = l2 > 0.12; } else I.move.y += r2 - l2;
       if (plane) { I.pitch = L[1]; I.gpWheelie = B('L1'); I.gpStoppie = B('R1'); }
       else if (hop) { I.gpWheelie = B('L1'); I.gpStoppie = B('R1'); if (B('o')) I.gpFire = I.gpAim = true; }
       else { // every other one: R1 shoots, circle aims without shooting. Bikes lean with the stick, or back with cross
@@ -126,6 +129,7 @@ export class Pad {
       if (hit('L3')) this.run = !this.run; if (L[2] < 0.25) this.run = false;
       say('jump', B('x')); say('sprint', this.run); say('lookBack', B('o')); say('camera', B('R3')); say('nextWeapon', B('R1'));
       if (!ask && hit('down')) { if (G.social && G.social.online && !v) G.social.show(); else a.hat = true; }
+      if (G.emperor && G.emperor.gun >= 0) { this.run = false; say('prevWeapon', B('L1')); I.gpFire = this.down('R2'); I.gpAim = this.down('L2'); } // (at a turret L1 and R1 go from one to the next)
     }
     if (I.gpFire && !this.shot) { I.firePressed = true; const s = GUNS[P.equipped] && P.inv().weapons[P.equipped]; if (s && !s.mag && !s.reserve) this.shake(0, 0.5, 0.035); } // (click: it's empty)
     this.shot = I.gpFire;
@@ -273,7 +277,7 @@ export class Pad {
     if (play) {
       if (v) {
         const sp = Math.abs(v.speed || 0), sk = v.grounded === false ? 0 : v.skid || 0, wob = (f) => 0.5 + 0.5 * Math.sin(this.t * f) * Math.sin(this.t * f * 1.73 + 1); // (never the same twice: it's a road, not a phone)
-        if (v.def && v.def.fly) W = 0.07 + (v.spool || 0) * 0.05; else if (v.kind === 'plane') { if (v.grounded) S = clamp(sp / 150, 0, 0.35) * wob(30); }
+        if (v.def && v.def.vtol) S = 0; else if (v.def && v.def.fly) W = 0.07 + (v.spool || 0) * 0.05; else if (v.kind === 'plane') { if (v.grounded) S = clamp(sp / 150, 0, 0.35) * wob(30); }
         else if (own && (v.kind === 'car' || v.kind === 'bike')) {
           if (sk > 0.35) { W = sk * (0.2 + 0.4 * wob(70)); S = sk * 0.22 * wob(38); } else W = clamp((sp - 40) / 50, 0, 0.2) * wob(50);
           if (v.grounded !== false && this.off(v)) { S = Math.max(S, clamp(sp / 28, 0, 0.55) * wob(16 + sp * 0.5)); W = Math.max(W, clamp(sp / 60, 0, 0.3) * wob(41)); }
@@ -284,7 +288,7 @@ export class Pad {
       this.car = v; this.gear = v ? v.gear : 0;
       if (P.equipped !== this.held) { if (this.held && GUNS[P.equipped]) this.shake(0, 0.5, 0.035); this.held = P.equipped; }
       if (c.pose.drill) { S = Math.max(S, 0.3 + 0.15 * Math.sin(this.t * 23)); W = Math.max(W, 0.5); }
-      const dive = G.moves && G.moves.open; if (dive && !this.chute) this.shake(0.9, 0.6, 0.4); this.chute = !!dive;
+      const h = this.feels.hum(rt, c, v); S = Math.max(S, h[0]); W = Math.max(W, h[1]);
       if (c.health > 0 && c.health < 26) { const q = this.t % 1.05; if (q < 0.08 || (q > 0.24 && q < 0.31)) S = Math.max(S, 0.4); }
     }
     // one-offs start at full strength and die away
@@ -307,7 +311,7 @@ export class Pad {
   get force() { const s = this.set; return s.padForce === undefined ? (s.padTrig === false ? 0 : 0.8) : s.padForce; }
   triggers(c, v, quiet) {
     const P = G.player, I = this.I, K = this.kick; this.abs = 0; if (!this.on || !FX.force || quiet || this.menu || !c || P.state !== 'alive' || (G.cutscene && G.cutscene.active)) return { r: OFF, l: OFF };
-    if (v && v.driver === c) return this.pedals(v, K);
+    const own = this.feels.triggers(); if (own) return own; if (v && v.driver === c) return this.pedals(v, K);
     const g = GUNS[P.equipped], inv = g && P.inv().weapons[P.equipped]; if (!inv || c.swimming || P.limited) return { r: OFF, l: OFF };
     const l = K && K.both ? FX.push(0, K.both) : FX.gun(...g.l);
     if (K) return { r: FX.push(0, K.k), l }; if (P.reloadT > 0) return { r: OFF, l }; if (inv.mag <= 0) return { r: FX.gun(2, 4, 1), l }; // slack while you reload, a dry click when there's nothing left
@@ -318,7 +322,7 @@ export class Pad {
   // push; floored at speed it pulses under your finger. The gas is heavier in a stronger car, jumps when it changes gear
   // and shakes loose when the wheels spin
   pedals(v, K) {
-    if (v.broken || v.destroyed) return { r: OFF, l: OFF }; if (v.def.fly) return { r: FX.pedal(1, 3), l: FX.pedal(1, 3) };
+    if (v.broken || v.destroyed) return { r: OFF, l: OFF }; if (v.def.vtol && v.tiltTo) return { r: FX.pedal(1, 2 + 3 * clamp((v.speed - 60) / 40, 0, 1)), l: FX.pedal(1, 3.5) }; if (v.def.fly) return { r: FX.pedal(1, 3), l: FX.pedal(1, 3) };
     const s = v.speed || 0, a = Math.abs(s), t = v.ctrl.throttle || 0, air = v.grounded === false, bike = v.kind === 'bike'; if (v.kind === 'boat') return { r: FX.pedal(1, 1.6 + 3.4 * clamp(a / 28, 0, 1)), l: FX.pedal(0.6, 1.8) };
     if (v.kind === 'plane' && !v.grounded) return { r: FX.pedal(1, 2 + 2 * (v.thr || 0)), l: FX.pedal(1, 2) };
     const k = air ? 0.05 : Math.pow(clamp(a / 52, 0, 1), 0.85) * (bike ? 0.8 : 1), full = !air && a > 11 && (s > 0 ? t < -0.85 : t > 0.85); this.abs = full ? 1 + (Math.floor(this.t * 24) & 1) : 0;
@@ -347,13 +351,14 @@ export class Pad {
     const s = this.set, D = this.ds, tog = (k, l, sub) => `<label class="tog"><span>${l}<small>${sub}</small></span><input type="checkbox" data-k="${k}"${s[k] !== false ? ' checked' : ''}></label>`;
     return `<h3>Controller</h3>${this.state()}
       <label><span>Vibration</span><input type="range" min="0" max="1" step="0.1" data-k="padRumble" value="${s.padRumble === undefined ? 0.8 : s.padRumble}"></label>
+      ${tog('padSteps', 'Feel your footsteps', 'A light tap for every step')}
       ${D.can ? `<label><span>Trigger strength</span><input type="range" min="0" max="1" step="0.1" data-k="padForce" value="${this.force}"></label>` + tog('padLight', 'Light bar', 'DualSense: police lights, your health, your gang') : ''}`;
   }
   help() {
     const c = (...k) => k.map((x) => this.chip(x)).join(''), row = (k, t) => `<div>${k}<span>${t}</span></div>`;
     return `<div class="padhelp"><section><h3>On foot</h3>${row(c('ls') + c('rs'), 'Walk, look')}${row(c('L3'), 'Run until you let go of the stick')}${row(c('x'), 'Jump, climb, open the parachute')}${row(c('o'), 'Sneak')}${row(c('s'), 'Use, hold for locks. Reload when there\'s nothing to use')}${row(c('t'), 'Get in')}${row(c('L2', 'R2'), 'Aim, shoot')}${row(c('L1'), 'Hold: medkits, armor, food and headwear')}${row(c('L1', 'R1'), 'Tap: switch weapon')}${row(c('R3'), 'Camera')}</section>
       <section><h3>Driving</h3>${row(c('R2', 'L2'), 'Gas, brake')}${row(c('x'), 'Handbrake. On a bike: lean back')}${row(c('R1'), 'Shoot')}${row(c('o'), 'Aim')}${row(c('L1'), 'Hold: medkits, armor, food and headwear. In a lowrider: hop')}${row(c('L3'), 'Horn, siren')}${row(c('R3'), 'Look back')}${row(c('t'), 'Get out, jump out')}</section>
-      <section><h3>Flying</h3>${row(c('ls'), 'Plane: pull back to climb. Helicopter: tilt and turn')}${row(c('R2', 'L2'), 'Plane: gas, slower. Helicopter: up, down')}${row(c('L3'), 'Wheels')}</section>
+      <section><h3>Flying</h3>${row(c('ls'), 'Plane: pull back to climb. Helicopter: tilt and turn')}${row(c('R2', 'L2'), 'Plane: gas, slower. Helicopter: up, down')}${row(c('L3'), 'Wheels')}${row(c('L3'), 'Sky Emperor: tilt the rotors. As a plane it flies like one')}${row(c('right'), 'Sky Emperor: the ramp')}${row(c('R1'), 'Sky Emperor: the nose guns')}${row(c('L1', 'R1'), 'At a turret: to the next one')}</section>
       <section><h3>Everywhere</h3>${row(c('up'), 'Phone')}${row(c('map'), 'Map')}${row(c('left', 'right'), 'Switch weapon')}${row(c('down'), 'Camera in a car, headwear on foot. Online: interactions')}${row(c('opt'), 'Pause')}${row(c('ls', 'x', 'o'), 'In menus: move, choose, back')}${row(c('L1', 'R1'), 'In menus: next tab')}${row(c('L2', 'R2'), 'On the map: zoom')}</section></div>`;
   }
 }

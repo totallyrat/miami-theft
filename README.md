@@ -56,6 +56,8 @@ Shared between players: positions, vehicles, wheelies, shooting/damage, chat, lo
 | Boats: climb aboard, take the wheel, get up again | F | the hand button; the door button at the wheel | △ |
 | Dive | WASD where you look · Space up · C down · Shift kick · hold E to pry loose | stick · Up / Down · » · Hold | left stick · ✕ up · ○ down · L3 kick · R2 jab · □ hold |
 | Fly a helicopter | W/S forward / back · A/D turn · Shift up · Space down | stick + Up / Down | left stick · R2 up · L2 down |
+| Fly the Sky Emperor | W/S forward / back · A/D turn · Shift up · Space down · G rotors up or forward · F get up (AutoPilot) | stick + Up / Down · Tilt · the door button | left stick · R2 up · L2 down (as a plane: faster / slower, the stick climbs) · L3 rotors · △ get up |
+| Turrets in the ship | mouse aim, click shoot, right click zoom · Q / X next turret · F leave | drag to aim · the fire button | right stick · R2 shoot · L2 zoom · L1 / R1 next turret |
 | Plane Races | walk up to the planning board in your hangar, E | the hand button | □ |
 | Heists | the heist board in your Warehouse, E; hold E at checkpoints pads, vault consoles and loot | hold the Hold button | □ (hold) · in menus: left stick or D-pad, ✕ choose, ○ back |
 | Phone · map · pause | P or Tab · M · Esc | the phone and menu buttons at the top right · tap the minimap | D-pad ↑ · touchpad or Create · Options |
@@ -76,6 +78,15 @@ device? **Ultra (Extra)** adds on top: sharper and wider sun shadows (4K shadow 
 4-level bloom, god rays from the sun, up to 3× resolution on high-DPI screens, longer draw distance and more traffic and people.
 
 ## What's in it
+
+**The Sky Emperor update:**
+- **The Sky Emperor:** a VTOL ship. The rotors point up to hover and land, tilt them forward and she's a plane (over 350 km/h). Walk aboard over the ramp or get in at any time: get up from the wheel and the **AutoPilot** keeps her flying (hold this spot, circle, go to a place, land) while you walk around inside. It works the same with a friend at the controls.
+- **Three turrets** you control from seats inside (roof, belly, tail) and nose guns for the pilot. Her armor shrugs off bullets and mends itself; it takes four rockets to bring her down.
+- **Room for one car.** Drive it up the ramp, on the ground or out of a hangar, and drive it out again in the air: it comes down on parachutes.
+- **Nightclubs:** four of them, in Little Havana, Wynwood, Downtown and Miami Beach ($750,000 to $1,750,000, *Dark Estates → Nightclubs* on your phone). One setup job, *Opening Night*, and the club runs: guests, upgrades, posters to put up, a set behind the decks yourself, and a safe that fills while you play. The *After Dark* app shows how it's doing.
+- **The Sky Hangar** is under your running club: the lift goes down, the roof opens for the ship. Buy her there ($2,400,000), paint her, load a car.
+- **The Ironveil jobs:** three parts from the **Master Terminal**, only down in your hangar, for a client who signs as NOBODY. *Dead Air* ($1,500,000): three airships somewhere over Miami, found by feel. *Air Drop* ($1,500,000): out of the back of the ship onto the Overseas Highway, and back up the ramp at speed. *Ironveil* ($3,000,000): under the radar, onto their station at sea, and out again. They have a score of their own. Friends aboard see the same fight, shoot from the turrets, can come along inside, and get a share.
+- **More to feel on a controller:** a helicopter coming near, every footstep (*Settings → Controller* switches it off), jumps, landings and climbing, the parachute, a fish on the line, treasure under your hands, and cutscenes.
 
 **Controllers, second round:**
 - **The quick wheel:** hold L1 for your medkits, armor, food and headwear. Point with the right stick, let go to use it. ✕ uses it and keeps the wheel open, ○ closes it, R1 goes through your headwear. You keep moving and driving, and playing alone the world slows down. A tap on L1 is still the previous gun.
@@ -299,6 +310,7 @@ Open the phone and tap the **dynamic island** (the black pill at the top of the 
 - **Estates:** unlock every apartment, gym membership, hangar, warehouse, base and base upgrade
 - **Vehicles:** any vehicle free into your garage (cars, bikes, the tank) or dropped right next to you (helicopters and planes too)
 - **Money:** +$10k / $100k / $1M / $10M or any amount
+- **Nightclubs and the Sky Emperor** (in Estates) and **the Ironveil jobs** (in Stories): all four clubs, the ship, and any of the three parts right away
 - **The AI Takedown:** reset it (in Stories) to play it again and see the other ending
 
 Cheats only change your own save.
@@ -410,6 +422,12 @@ js/director.js                 which score, which version: what you do decides
 js/player.js, js/input.js     player controller, camera, keyboard/touch
 js/pad.js, js/dualsense.js    controllers: buttons, the menu cursor, vibration; triggers, light bar and touchpad (WebHID)
 js/quickwheel.js              the wheel on L1: medkits, armor, food, headwear
+js/padfeel.js                 what the world feels like in a controller: steps, climbing, helicopters, parachute, fishing, treasure, cutscenes
+js/emperor.js, js/vtol.js     the Sky Emperor: seats, turrets, car bay, helm / how she flies and the AutoPilot
+js/emperormodel.js            what she looks like, inside and out
+js/nightclubs.js, js/clubbuild.js  the nightclubs: business, setup job, posters, the decks / the buildings and the room
+js/skyhangar.js               the hangar under the club: launch, landing, desk, planning room
+js/ironveil.js, js/ironbuild.js  the Ironveil jobs / airships, drones, gunships, the station and its command room
 js/npc.js, js/police.js       traffic, pedestrians, wanted system
 js/places.js                  shops, banks, vaults, garages, dealerships, spray shops
 js/drones.js, js/missions.js  Zamazama deliveries, missions

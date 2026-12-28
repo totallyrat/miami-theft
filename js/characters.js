@@ -804,6 +804,7 @@ export class Character {
       if (vn < 0) { this.vx -= vn * out.nx; this.vz -= vn * out.nz; }
     }
     if (this.isPlayer && G.decks && !fr && (!this.swimming || this.vy < -3) && G.decks.land(this, nx, ny, nz)) return; // stepped or dropped onto a deck
+    if (this.isPlayer && G.emperor && G.emperor.near) [nx, nz] = G.emperor.wall(nx, ny, nz); // the hull of the Sky Emperor
     this.x = nx; this.y = ny; this.z = nz;
   }
 

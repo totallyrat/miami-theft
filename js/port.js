@@ -397,7 +397,7 @@ export class Port {
       if (Math.abs(v.speed) < 4) G.places.setPrompt('🪜 Climb aboard the Moray', () => G.moray.climbAboard(v));
       return;
     }
-    if (v.def.fly && !v.grounded) {
+    if (v.def.fly && !v.def.vtol && !v.grounded) {
       const hz = this.toWorld(0, 0, HELI_Z - 2.2), d = dist(v.x, v.z, hz.x, hz.z);
       if (d < 55 && v.y - this.subY < 90) {
         if (G.moray.liftBusy()) G.places.setPrompt('🚁 The Moray\'s heli lift is taken', null);

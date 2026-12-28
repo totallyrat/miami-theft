@@ -158,6 +158,8 @@ export class Hub {
     if (d.office) { const id = d.office.id || d.office, h = M.homes.find((q) => q.id === id); if (h) out.push({ ic: 'book', name: h.name, sub: 'Your office', ...at(h) }); }
     if (d.qubebe && d.qubebe.loan) { const p = poi(d.qubebe.loan); if (p) out.push({ ic: 'mask', name: p.name, sub: 'On loan from Qubebe', ...at(p) }); }
     for (const id of d.warehouses || []) { const p = poi(id); out.push({ ic: 'mask', name: p ? p.name : 'Warehouse', sub: 'Heist headquarters', ...(p ? at(p) : {}) }); }
+    for (const id in d.clubs || {}) { const p = poi(id); if (p) out.push({ ic: 'music', name: p.name, sub: d.clubs[id].on ? 'Nightclub and Sky Hangar' : 'Nightclub, not open yet', x: p.clubDoor[0], z: p.clubDoor[1] }); }
+    if (d.emperor && d.emperor.owned) out.push({ ic: 'heli', name: 'Sky Emperor', sub: 'In the hangar under your club' });
     for (const id of d.bases || []) { const b = (M.bases || []).find((q) => q.id === id), p = b && G.bases ? G.bases.byId(id) : null; out.push({ ic: 'lock', name: (b && b.name) || 'Underground base', sub: `Underground base, ${pl((d.baseUps[id] || []).length, 'upgrade')}`, ...(p && Number.isFinite(p.x) ? { x: p.x, z: p.z } : {}) }); }
     for (const id of d.hangars || []) { const p = poi(id); out.push({ ic: 'flag', name: p ? p.name : 'Hangar', sub: 'Hangar at the airport', ...(p ? at(p) : {}) }); }
     for (const id of d.airfields || []) { const A = (M.airfields || []).find((q) => q.id === id); if (A) out.push({ ic: 'flag', name: A.name, sub: 'Your airfield hangar', ...at({ x: A.hangar.x, z: A.hangar.z }) }); }

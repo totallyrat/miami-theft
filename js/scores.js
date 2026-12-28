@@ -216,6 +216,24 @@ export const SCORES = {
   },
 };
 
+// ================================================================ Ironveil: somebody is typing. The tick that runs through all of it is two letters of Morse code, I and K, long before you're told whose
+SCORES.ironveil = {
+  bpm: 116, g: 0.9, prog: { a: 'Bm G Em F#', b: 'Bm A G F#', t: 'Gmaj9 A Bm Bm', w: 'Gmaj9 A B B' },
+  layers: {
+    morse: { i: 'blip', m: 'F#5/1 -/1 F#5/1 -/3 F#5/3 -/1 F#5/1 -/1 F#5/3 -/1', g: 0.3, del: 0.35, pan: 0.3 }, keys: { i: 'tick', d: '7.6.66.7..5.66.6', g: 0.3, pan: -0.35 }, bell: { i: 'glassy', m: 'B4/6 F#5/2 D5/8 | -/16 | B4/6 G5/2 F#5/8 | -/16', g: 0.42, rev: 0.7 }, pad: { i: 'pad', c: H(16), g: 0.42 }, sub: { i: 'sub', a: 'b-----..b---..a-', g: 0.6 }, drone: [{ i: 'sub', a: B(16), g: 0.5 }, { i: 'reese', a: B(16), g: 0.22 }],
+    wind: { i: 'choir', c: H(32), o: 1, g: 0.32, rev: 0.8 }, rotor: { i: 'tom', d: 'x.4.x.4.x.4.x.4.', g: 0.3 }, fly: { i: 'spic', a: '0.2.1.2.0.2.1.3.', v: '9.6.7.6.9.6.7.6.', g: 0.4 }, air: { i: 'horn', m: 'B3/12 D4/4 | D4/16 | E4/12 G4/4 | F#4/16', g: 0.6, rev: 0.5 }, str: { i: 'strings', c: H(16), g: 0.42 },
+    heart: { i: 'heart', d: 'X..7....X..7....', g: 0.85 }, high: { i: 'strings', m: 'F#6/32 G6/32', o: -1, g: 0.3 }, low: { i: 'reese', a: B(16), g: 0.45 }, ping: { i: 'glassy', m: 'F#6/2 -/30', g: 0.4, del: 0.5 },
+    kickL: { i: 'kick', d: 'X..x..X...x.X...', g: 0.92 }, sn: { i: 'snare', d: '....X.......X..3', g: 0.55 }, march: { i: 'march', d: '..5.x.5...5.x.55', g: 0.36 }, bassL: { i: 'synbass', a: 'b.bbB.bbb.bbB.ab', g: 0.76 }, ost: { i: 'spic', a: '0120312001203120', v: '9647964796479647', g: 0.48 }, brass: { i: 'brass', m: 'B2/6 -/2 B2/2 -/6 | A2/6 -/2 A2/2 -/6 | G2/6 -/2 G2/2 -/6 | F#2/6 -/2 A#2/8', o: 1, g: 0.55 }, theme: { i: 'horn', m: 'B4/6 F#4/2 D5/8 | C#5/6 A4/2 E4/8 | B4/6 G4/2 D5/8 | C#5/8 A#4/8', g: 0.8 }, hatL: { i: 'hat', d: '8353835383538353', g: 0.2 }, taiko: { i: 'taiko', d: 'X.....x.X...x...', g: 0.55 }, stab: { i: 'braam', c: 'X'.padEnd(64, '.'), g: 0.5 },
+    piano: { i: 'piano', m: 'B4/6 F#5/2 D5/8 | C#5/12 E5/4 | D5/6 F#5/2 B4/8 | -/16', g: 0.5, rev: 0.6 }, veil: { i: 'choir', m: 'D5/16 | E5/16 | F#5/32', g: 0.4, rev: 0.8 },
+    winb: [{ i: 'piano', m: 'B4/6 F#5/2 D5/8 | C#5/8 E5/8 | D#5/6 F#5/2 B5/8 | F#5/16', g: 0.55 }, { i: 'horn', m: 'B3/16 | C#4/16 | D#4/32', g: 0.6 }, { i: 'strings', c: H(16), g: 0.5 }, { i: 'blip', m: '-/16 | -/16 | -/16 | F#5/1 -/1 F#5/1 -/3 F#5/3 -/1 F#5/1 -/1 F#5/3 -/1', g: 0.3 }], failb: [{ i: 'toll', m: 'B2/64', g: 0.6 }, { i: 'horn', m: 'B3/16 | A3/16 | F#3/32', g: 0.55 }, { i: 'strings', m: 'B3/16 | G3/16 | F#3/32', g: 0.45 }],
+  },
+  vars: {
+    plan: { on: 'morse keys bell pad:.8 sub:.7' }, fly: { on: 'fly air str rotor sub morse:.6' }, hunt: { on: 'drone ping fly:.5 morse wind:.7 keys:.6' }, sus: { on: 'low heart high ping keys', rise: 1 }, vault: { on: 'veil piano pad drone:.6 morse' },
+    loud: { on: 'kickL sn hatL bassL ost brass morse:.6 march', prog: 'b', hit: 'impact' }, escape: { on: 'kickL sn hatL bassL ost brass theme taiko stab march:.7', prog: 'b', rise: 1 }, win: { on: 'winb', prog: 'w', bars: 4, next: 'end' }, fail: { on: 'failb', bars: 4, next: 'end' },
+  },
+};
+SCORES.ironveil.vars.vault.prog = 't';
+
 // ================================================================ Vice FM, and the house set down in UNDR
 const FORM = [['in', 4], ['v', 8], ['c', 8], ['v', 8], ['c', 8], ['br', 4], ['c', 8], ['in', 4]];
 export const SONGS = {
@@ -234,6 +252,9 @@ export const SONGS = {
   overdrive: { name: 'Overdrive', bpm: 118, prog: { a: 'Fm Db Ab Eb', b: 'Bbm Db Fm Eb' }, form: FORM,
     layers: { bass: { i: 'synbass', a: 'bbBb.bBbbbBb.bBa', g: 0.7 }, kit: [{ i: 'kick', d: 'X...X...X...X..x', g: 0.8 }, { i: 'clapd', d: '....x.......x...', g: 0.5 }, { i: 'hato', d: '..x...x...x...x.', g: 0.22 }, { i: 'hat', d: '5353535353535353', g: 0.16 }], arp: { i: 'arp', a: '0.3.2.1.4.3.2.3.', o: 1, g: 0.26, del: 0.35 }, lead: { i: 'lead', m: 'C5/2 -/2 C5/2 Ab4/2 F4/8 | Db5/2 -/2 Db5/2 C5/2 Ab4/8 | Eb5/2 -/2 Eb5/2 C5/2 Ab4/8 | G4/2 -/2 Bb4/2 Eb5/10', g: 0.44, del: 0.3 }, pad: { i: 'pad', c: H(16), g: 0.42 }, stab: { i: 'stab', c: 'x.....x.........', g: 0.4 } },
     vars: { in: { on: 'arp pad kit:.5' }, v: { on: 'bass kit arp pad:.5' }, c: { on: 'bass kit lead stab pad arp:.7' }, br: { on: 'pad arp lead:.5', prog: 'b' } } },
+  afterdark: { name: 'After Dark', bpm: 124, club: true, prog: { a: 'Em9 Cmaj9 Am9 Bm7', b: 'Am9 Bm7 Cmaj9 D' }, form: [['in', 8], ['v', 16], ['c', 16], ['br', 8], ['v2', 8], ['c', 16]],
+    layers: { kick: { i: 'kick', d: 'X...X...X...X...', g: 0.95 }, clap: { i: 'clapd', d: '....x.......x..3', g: 0.45 }, hat: [{ i: 'hato', d: '..x...x...x...x.', g: 0.26 }, { i: 'rim', d: '...5..5....5..5.', g: 0.2, pan: 0.3 }], bass: { i: 'ebass', a: 'b..B..b.B..b.fbB', g: 0.75 }, keys: { i: 'rhodes', c: 'x..x..x...x.....', g: 0.46 }, pad: { i: 'pad', c: H(16), g: 0.42 }, lead: { i: 'mute', m: 'B4/3 E5/3 G5/2 F#5/8 | E5/3 D5/3 B4/2 G4/8 | C5/3 E5/3 A5/2 G5/8 | F#5/6 D5/2 B4/8', g: 0.44, del: 0.3 }, arp: { i: 'arp', a: '0.3.1.4.2.3.1.4.', g: 0.24, del: 0.45 }, conga: { i: 'conga', d: '..5.6..5..5.6.66', g: 0.3, pan: -0.3 }, str: { i: 'strings', c: H(16), o: 1, g: 0.26 } },
+    vars: { in: { on: 'kick hat pad' }, v: { on: 'kick clap hat bass keys conga' }, v2: { on: 'kick clap hat bass arp pad conga', prog: 'b' }, c: { on: 'kick clap hat bass keys lead str arp:.6', rise: 1 }, br: { on: 'pad lead:.7 arp conga:.6' } } },
   undr: { name: 'UNDR', bpm: 124, club: true, prog: { a: 'Cm9 Cm9 Abmaj9 Bb6', b: 'Fm9 Fm9 Gm7 Gm7' }, form: [['in', 8], ['v', 16], ['c', 16], ['br', 8], ['v2', 16], ['c', 16]],
     layers: { kick: { i: 'kick', d: 'X...X...X...X...', g: 0.95 }, clap: { i: 'clapd', d: '....x.......x...', g: 0.45 }, hat: [{ i: 'hato', d: '..x...x...x...x.', g: 0.26 }, { i: 'shaker', d: '5353535353535353', g: 0.16 }], bass: { i: 'synbass', a: '..b..bB...b..b.B', g: 0.75 }, keys: { i: 'stab', c: '...x..x....x..x.', g: 0.4, del: 0.25 }, org: { i: 'rhodes', c: '...x..x....x..x.', g: 0.5 }, pad: { i: 'pad', c: H(16), g: 0.45 }, vox: { i: 'choir', m: 'G4/16 | Bb4/16 | C5/16 | D5/16', g: 0.35 }, arp: { i: 'arp', a: '0..2..3.0..2..4.', g: 0.24, del: 0.5 } },
     vars: { in: { on: 'kick hat pad' }, v: { on: 'kick clap hat bass org' }, v2: { on: 'kick clap hat bass org arp', prog: 'b' }, c: { on: 'kick clap hat bass keys pad vox arp:.7', rise: 1 }, br: { on: 'pad vox arp hat:.5' } } },
@@ -256,6 +277,8 @@ const TRIM = {
   bunker: { plan: 0.47, drive: 0.5, stealth: 0.88, sus: 0.64, vault: 0.49, loud: 0.53, escape: 0.42, win: 0.57, fail: 0.86 },
   ai: { plan: 1.2, drive: 0.55, talk: 0.8, stealth: 1.27, sus: 0.77, vault: 0.72, loud: 0.48, escape: 0.51, win: 0.85, fail: 1.2 },
   road: { plan: 0.66, drive: 0.74, stealth: 0.66, sus: 0.8, vault: 0.64, sad: 0.77, loud: 0.48, escape: 0.5, win: 1.19, fail: 0.93 },
+  ironveil: { plan: 0.72, fly: 0.56, hunt: 0.74, sus: 0.76, vault: 0.62, loud: 0.49, escape: 0.45, win: 0.66, fail: 0.92 },
+  afterdark: { in: 0.36, v: 0.5, v2: 0.52, c: 0.52, br: 0.8 },
   sunsetstrip: { in: 0.87, v: 0.64, c: 0.72, br: 0.76 },
   goldcoast: { in: 0.57, v: 0.61, c: 0.65, br: 0.49 },
   callecho: { in: 0.95, v: 0.73, c: 0.81, br: 0.84 },

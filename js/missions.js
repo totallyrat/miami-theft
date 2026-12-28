@@ -192,7 +192,7 @@ export class Missions {
     if (s.type === 'race') { a.stepData.cp = 0; a.timer = 0; a.raceStarted = false; const p = s.points[0]; a.loc = { x: p[0], z: p[1], label: 'Checkpoint 1' }; }
     // message with a location link -> auto-route
     const linkLoc = a.loc;
-    const text = s.msg || (a.step === 0 ? null : s.text);
+    const text = s.quiet ? null : s.msg || (a.step === 0 ? null : s.text);
     if (a.step === 0 && s.text) G.phone.message(a.def.contact, s.text + '.', linkLoc);
     else if (text) G.phone.message(a.def.contact, text, linkLoc);
     if (linkLoc) G.minimap.setRoute(linkLoc.x, linkLoc.z, linkLoc.label);

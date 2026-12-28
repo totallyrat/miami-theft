@@ -19,6 +19,7 @@ import { buildOutskirts } from './outskirts.js';
 import { buildGovTowerExterior } from './govbh.js';
 import { buildSpot } from './spots.js';
 import { buildWarehouse } from './warehouse.js';
+import { buildNightclub } from './clubbuild.js';
 import { buildMetro } from './metro.js';
 import { SignBuilder } from './signs.js';
 import { buildAirport } from './airport.js';
@@ -592,7 +593,7 @@ export class City {
   // ------------------------------------------------------------ POIs
   poi(p) {
     const fn = {
-      shop: this.shop, bank: (q) => (q.giant ? buildReserve(this, q) : q.small ? this.qbank(q) : this.bank(q)), warehouse: this.warehouse, govtower: (q) => buildGovTowerExterior(this, q), garage: (q) => buildParking(this, q), dealer: this.dealer, bikeshop: this.dealer, hospital: (q) => buildHospital(this, q),
+      shop: this.shop, bank: (q) => (q.giant ? buildReserve(this, q) : q.small ? this.qbank(q) : this.bank(q)), warehouse: this.warehouse, nightclub: (q) => buildNightclub(this, q), govtower: (q) => buildGovTowerExterior(this, q), garage: (q) => buildParking(this, q), dealer: this.dealer, bikeshop: this.dealer, hospital: (q) => buildHospital(this, q),
       police: (q) => buildPolice(this, q), spray: (q) => buildSpray(this, q), landmark: this.landmark, autoshop: this.autoShop, casino: (q) => buildCasinoExterior(this, q),
     }[p.type];
     if (fn) fn.call(this, p);

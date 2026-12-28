@@ -43,10 +43,15 @@ const PROFILES = {
   chico: ['m', ['en-US'], 1.0, 1.1, []],
   vanderbilt: ['f', ['en-GB', 'en-US'], 1.0, 0.95, ['martha']],
   valet: ['m', ['en-US'], 1.1, 1.08, []],
+  dez: ['m', ['en-GB', 'en-US'], 0.95, 1.04, ['gordon', 'daniel']],
+  nina: ['f', ['en-US'], 1.12, 1.1, ['nicky', 'samantha']],
+  nobody: ['x', ['en-GB', 'en-US'], 0.62, 0.86, ['daniel']],
+  krane: ['f', ['en-GB', 'en-IE', 'en-US'], 0.86, 0.92, ['moira', 'fiona', 'martha']],
+  vance: ['m', ['en-US'], 0.72, 0.98, ['aaron']],
 };
 // names as they appear on screen -> profile
-const ALIAS = { 'tony': 'tony', 'flamingo': 'tony', 'captain reyes': 'reyes', 'captain ruiz': 'ruiz', 'el santo': 'santo', 'big mike': 'mike', 'dj neon': 'neon', 'zamazama flex': 'zz', 'jeffery equalix': 'jeffery', 'whilliam whright': 'whright', 'rian tores': 'tores', 'tores security': 'guard', 'reba mcreba': 'reba', 'colonel hayes': 'colonel', 'adrian voss': 'voss', 'mr. whitmore': 'manager', 'the moray': 'moray', 'hammerhead': 'hammer', 'mrs. vanderbilt-ruiz': 'vanderbilt' };
-const FEMALE_MODELS = new Set(['female', 'reba', 'cit02', 'cit09', 'cit13']);
+const ALIAS = { 'dez okafor': 'dez', 'nina volt': 'nina', 'isolde krane': 'krane', 'colonel vance': 'vance', 'ironveil officer': 'guard', 'tony': 'tony', 'flamingo': 'tony', 'captain reyes': 'reyes', 'captain ruiz': 'ruiz', 'el santo': 'santo', 'big mike': 'mike', 'dj neon': 'neon', 'zamazama flex': 'zz', 'jeffery equalix': 'jeffery', 'whilliam whright': 'whright', 'rian tores': 'tores', 'tores security': 'guard', 'reba mcreba': 'reba', 'colonel hayes': 'colonel', 'adrian voss': 'voss', 'mr. whitmore': 'manager', 'the moray': 'moray', 'hammerhead': 'hammer', 'mrs. vanderbilt-ruiz': 'vanderbilt' };
+const FEMALE_MODELS = new Set(['female', 'reba', 'cit02', 'cit05', 'cit09', 'cit13']);
 const NOVELTY = /albert|bad news|bahh|bells|boing|bubbles|cellos|wobble|good news|jester|organ|superstar|trinoids|whisper|zarvox|deranged|hysterical|fred|junior|kathy|ralph|eddy|flo\b|grandma|grandpa|reed|rocko|sandy|shelley|eloquence/i;
 const MALE = /\b(male|aaron|fred|daniel|arthur|gordon|rishi|jorge|juan|diego|carlos|luca|thomas|alex|tom|oliver|lee|reed|rocko|eddy|grandpa|ralph|junior|david|mark|guy|james|ryan|brian|eric|roger|christopher|andrew|william|george|matthew|steffan|liam|thomas|nathan|evan|martin|xander|aaron|tony|davis|jason|brandon|tim)\b/i;
 const FEMALE = /\b(female|samantha|karen|moira|tessa|fiona|victoria|kathy|nicky|martha|catherine|serena|susan|kate|allison|ava|zoe|joelle|monica|mónica|paulina|angelica|isabela|soledad|alice|federica|amelie|audrey|anna|zira|hazel|aria|jenny|sonia|libby|michelle|emma|natasha|flo|sandy|shelley|grandma|vicki|princess|ellen|sara|nora|jane|nancy|amber|ashley|cora|elizabeth|ana)\b/i;

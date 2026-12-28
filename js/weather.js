@@ -111,7 +111,7 @@ export class Weather {
     U.uCloud.value = c.cloud; U.uHaze.value = own ? 0 : c.haze; U.uWet.value = this.wet; U.uRain.value = c.rain;
     this.grip = 1 - 0.16 * this.wet * (U.uIndoor.value > 0.5 ? 0 : 1);
     U.uWind.value.x += dt * 0.0042 * c.wind; U.uWind.value.y += dt * 0.0026 * c.wind;
-    const m = this.rainMesh; m.visible = c.rain > 0.02 && U.uIndoor.value < 0.5 && !own;
+    const m = this.rainMesh; m.visible = c.rain > 0.02 && U.uIndoor.value < 0.5 && !own && !(G.emperor && G.emperor.cabin);
     if (m.visible) { m.material.uniforms.uSlant.value.set(c.wind * 1.5, c.wind * 0.8); m.position.set(0, 0, 0); }
   }
 

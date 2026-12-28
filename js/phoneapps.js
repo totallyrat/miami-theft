@@ -433,7 +433,7 @@ export const SCREENS = {
   // Dark Estates: the illegal side of real estate. Warehouses (heists), underground bases (+ upgrades)
   r_dark() {
     const d = G.save.data, tab = this.dtab || 'bases', bal = `<span class="bal">${fmtMoney(d.money)}</span>`;
-    this.nav = tabbar([['bases', 'Bases', 'down'], ['wh', 'Warehouses', 'box']], tab, 'dtab');
+    this.nav = tabbar([['bases', 'Bases', 'down'], ['wh', 'Warehouses', 'box'], ['nc', 'Nightclubs', 'star']], tab, 'dtab');
     const line = (t, end) => `<div class="ln"><span>${t}</span>${end}</div>`;
     if (tab === 'bases') {
       const own = d.bases || [], ups = d.baseUps || {};
@@ -444,11 +444,21 @@ export const SCREENS = {
           ${m && G.bases ? G.bases.UPGRADES.map((u) => line(`<b>${E(u.name)}</b><small>${E(u.desc)}</small>`, have.includes(u.id) ? got('In') : buyBtn(this, 'u:' + B.id + u.id, u.price, 'eupg', u.id, `data-b="${B.id}"`))).join('') : ''}${route(B.x, B.z, B.name, 'Route', 'q wide')}</div></div>`;
       }).join('');
     }
+    if (tab === 'nc') return big('Nightclubs', bal) + '<p class="lead">A club that earns while you play, once you\'ve got it open. And under every one of them, the Sky Hangar: room for the Sky Emperor and a planning room of its own.</p>' + G.clubs.list.map((p) => { const m = G.clubs.rec(p.id); return `<div class="cd pr-c${m ? ' mine' : ''}">${property({ h: 20, color: { nc1: 0x2a3b60, nc2: 0x23252d, nc3: 0x4a5070, nc4: 0xb46a5a }[p.id], id: p.id, dark: true, low: true })}<div class="pr-b"><div class="pr-h"><h2>${E(p.name)}</h2></div><p>${E(G.map.districtAt(p.cx, p.cz))}</p><div class="chips2">${chip('Nightclub')}${chip('Sky Hangar')}${chip('Planning room')}</div>${line(m ? (m.on ? '<b>Your club</b>' : '<b>Your club</b><small>Not open yet: talk to Dez</small>') : '<b>Buy</b>', m ? got('Yours') : buyBtn(this, 'nc:' + p.id, p.price, 'enc', p.id))}${route(p.clubDoor[0], p.clubDoor[1], p.name, 'Route', 'q wide')}</div></div>`; }).join('');
     const whs = d.warehouses || [];
     return big('Warehouses', bal) + '<p class="lead">Heist headquarters. Plan the casino vault and store sprees at the board inside: alone, with a hired crew or with friends.</p>' + G.map.pois.filter((p) => p.type === 'warehouse').map((w) => {
       const m = whs.includes(w.id);
       return `<div class="cd pr-c${m ? ' mine' : ''}">${property({ h: 24, color: 0x5a5462, id: w.id, dark: true, low: true, shed: true })}<div class="pr-b"><div class="pr-h"><h2>${E(w.name)}</h2></div><p>${E(G.map.districtAt(w.cx, w.cz))}</p><div class="chips2">${chip(`${w.W} × ${w.D} m`)}${chip('Planning room')}${chip('Gun lockers')}</div>${line(m ? '<b>Your warehouse</b>' : '<b>Buy</b>', m ? got('Yours') : buyBtn(this, 'w:' + w.id, w.price, 'ewh', w.id))}${route(w.walkDoor[0], w.walkDoor[1], w.name, 'Route', 'q wide')}</div></div>`;
     }).join('');
+  },
+
+  // After Dark: your clubs at a glance, and the ship
+  r_club() {
+    const C = G.clubs, L = C.owned(), R = G.emperor.rec, v = G.emperor.ship, lent = G.emperor.lent(); let o = '';
+    if (!L.length) o += none('star', 'No nightclub yet', 'Dark Estates has four of them') + btn('See the nightclubs', 'ncbuy', null, 'wide');
+    for (const p of L) { const r = C.rec(p.id); o += `<div class="cd"><div class="pr-b"><div class="pr-h"><h2>${E(p.name)}</h2></div><p>${r.on ? E(G.map.districtAt(p.cx, p.cz)) : 'Not open yet: go in and talk to Dez'}</p>${r.on ? spec('Popularity', Math.round(r.pop) + '%', r.pop / 100) + spec('In the safe', fmtMoney(Math.floor(r.safe)), r.safe / C.cap(r)) + `<div class="ln"><span><b>Coming in</b></span><b>${fmtMoney(C.rate(p.id))} a minute</b></div>` : ''}${route(p.clubDoor[0], p.clubDoor[1], p.name, r.on ? 'Go and empty the safe' : 'Route', 'q wide')}</div></div>`; }
+    if (R.owned) { const where = lent ? `${E(lent)} is flying her` : !v ? 'In the Sky Hangar' : v.frozen ? 'On her pad in the hangar' : G.emperor.with(v) ? 'You\'re on her' : `${v.grounded ? 'Standing in' : 'In the air over'} ${E(G.map.districtAt(v.x, v.z))}`; o += sec('Sky Emperor') + `<div class="cd"><div class="pr-b"><div class="pr-h"><h2>Sky Emperor</h2></div><p>${where}</p>${v ? spec('Hull', Math.round(v.health / v.maxHealth * 100) + '%', v.health / v.maxHealth) : ''}${btn('Call her to me', 'nccall', null, 'wide')}${v && !v.frozen ? btn('Send her home', 'nchome', null, 'q wide') : ''}</div></div>`; }
+    return big('After Dark') + o;
   },
 
   // ============================================================ Vehicle Info: what you're in, or standing next to

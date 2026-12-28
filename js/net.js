@@ -191,6 +191,8 @@ export class Net {
       case 'look': { const r = this.remotes.get(m.id); if (r && m.look) { r.look = m.look; dress(r.char, m.look); } break; }
       case 'name': { const r = this.remotes.get(m.id); if (r) { r.name = m.name; this.refreshGangColors(); } break; }
       case 'est': if (G.estates) G.estates.onNet(m); break;
+      case 'emp': if (G.emperor) G.emperor.onNet(m); break;
+      case 'iv': if (G.ironveil) G.ironveil.onNet(m); break;
       case 'heist': if (G.heists) G.heists.onNet(m); break;
       case 'air': if (G.airRaces) G.airRaces.onNet(m); break;
       case 'qbpay': if (G.qb) G.qb.onNet(m); break;
@@ -211,13 +213,13 @@ export class Net {
         const hit = G.weapons.trace(o[0], o[1], o[2], d[0], d[1], d[2], w.range, r.char);
         G.weapons.tracer(o[0], o[1], o[2], o[0] + d[0] * hit.t, o[1] + d[1] * hit.t, o[2] + d[2] * hit.t);
         G.weapons.muzzle(o[0], o[1], o[2]);
-        bus.emit('sound', m.w, o[0], o[2]);
+        bus.emit('sound', w.snd || m.w, o[0], o[2]);
         bus.emit('gunshot', r.char, o[0], o[2], m.w); // NPCs panic
         break;
       }
       case 'hit': {
         const r = this.remotes.get(m.from);
-        if (m.veh) { const v = G.player.vehicle; if (v) v.damage(m.dmg * 4, r && r.char); }
+        if (m.veh) { const v = G.player.vehicle || G.decks.shared(); if (v) v.damage(m.dmg * 4, r && r.char); }
         else G.player.hurt(m.dmg, r ? r.char : null);
         if (G.player.char.health <= 0 && r) this.send({ t: 'chat', to: 'all', text: `${r.name} knocked out ${G.save.data.name}` });
         break;
@@ -277,7 +279,7 @@ export class Net {
   removeRemote(id) {
     const r = this.remotes.get(id);
     if (!r) return;
-    if (r.veh) G.vehicles.remove(r.veh);
+    if (r.veh) { if (r.veh.def.vtol) G.emperor.dropCopy(r.veh); G.vehicles.remove(r.veh); }
     r.tag.remove();
     this.remotes.delete(id);
   }
@@ -341,13 +343,13 @@ export class Net {
       const f = (n, k = 100) => Math.round(n * k) / k;
       const msg = { t: 'st', p: [f(c.x), f(c.y), f(c.z), f(c.yaw)], a: [STATES.indexOf(ps.state), f(ps.walk), f(ps.run), ps.aim ? 1 : 0, f(ps.aimPitch || 0), ps.handsUp ? 1 : 0, f(ps.fall || 0), f(ps.phase, 10), f(ps.aim ? ps.aimTwist || 0 : 0)], h: Math.round(c.health), s: G.police.stars, i: this.roomKey() };
       if (G.ride && G.ride.active) msg.r = G.ride.netField();
-      const own = v || G.decks.shared(), dk = G.decks.field(); if (dk) msg.k = dk; if (own && !v) msg.d = 1; // (my boat, with nobody at the wheel)
+      const bay = v && G.emperor.inBay(v) ? v.inShip : null, own = bay || v || G.decks.shared(), dk = bay ? G.emperor.bayField(bay) : G.decks.field(); if (dk) msg.k = dk; if (own && (!v || bay)) msg.d = 1; if (G.emperor.gun >= 0 && G.emperor.on) { const g = G.emperor.on.guns, i = G.emperor.gun; if (g) msg.tu = [i, f(g[i][0]), f(g[i][1])]; } // (my boat, with nobody at the wheel)
       if (ps.diveP !== undefined && ps.diveP !== null) msg.u = [f(ps.diveP), f(ps.kick || 0), f(ps.jab || 0)]; // under water
       if (G.sea.fish && !dk) msg.f = 1; if (ps.activity === 'leap') msg.j = [f(ps.leap || 0), f(ps.leapA || 0), f(ps.leapIn || 0)]; // fishing off a pier; going in head first
       const mvF = G.moves.field(); if (mvF) msg.m = mvF; // over a fence, falling, under a parachute
       if (ps.sneak > 0.5) msg.q = 1; // crouched
       const em = G.social && G.social.field(); if (em) msg.e = em;
-      if (own) msg.c = (([v]) => [TYPES.indexOf(v.type), v.paint.getHex(), f(v.x), f(v.y), f(v.z), f(v.yaw), f(v.wheelie), f(v.roll), f(v.pitch), v.siren ? 1 : 0, f(v.speed), v.destroyed ? 1 : 0, f(v.turret || 0)])([own]);
+      if (own) msg.c = (([v]) => [TYPES.indexOf(v.type), v.paint.getHex(), f(v.x), f(v.y), f(v.z), f(v.yaw), f(v.wheelie), f(v.roll), f(v.pitch), v.siren ? 1 : 0, f(v.speed), v.destroyed ? 1 : 0, f(v.turret || 0)])([own]); if (own && own.def.vtol) msg.c.push(G.emperor.pack(own));
       if (G.weather && this.ownsClock() && !((this.clockN = (this.clockN || 0) + 1) % 20)) msg.w = G.weather.clock();
       this.send(msg);
     }
@@ -381,7 +383,7 @@ export class Net {
       if (c2.c) {
         const C = c2.c, Ca = a.c || C, type = TYPES[C[0]];
         if (!r.veh || r.veh.type !== type) {
-          if (r.veh) G.vehicles.remove(r.veh);
+          if (r.veh) { if (r.veh.def.vtol) G.emperor.dropCopy(r.veh); G.vehicles.remove(r.veh); }
           r.veh = new Vehicle(type, C[2], C[4], C[5], C[1]);
           r.veh.static = true; r.veh.noEnter = true; r.veh.keep = true; r.veh.remoteId = r.id; r.veh.remote = true;
           G.vehicles.list.push(r.veh);
@@ -394,13 +396,14 @@ export class Net {
         const fx = Math.sin(v.yaw), fz = Math.cos(v.yaw);
         v.vx = fx * v.speed; v.vz = fz * v.speed;
         if (v.kind === 'car' || v.kind === 'bike') v.rollWheels(dt, v.speed || 0);
-        if (v.def.fly) { v.spool = 1; v.rotor += dt * 30; v.alt = 0; }
+        if (v.def.vtol) { const K = 1 / Math.max(0.05, c2.rt - a.rt); if (!jump && c2.rt > a.rt) { v.vx = (C[2] - Ca[2]) * K; v.vz = (C[4] - Ca[4]) * K; } G.emperor.unpack(v, C[13]); v.rotor += dt * 26 * v.spool; }
+        else if (v.def.fly) { v.spool = 1; v.rotor += dt * 30; v.alt = 0; }
         if (C[11] && !v.destroyed) { v.destroyed = true; v.paint.setRGB(0.12, 0.11, 0.1); }
         if (c2.d) { if (v.driver === ch) v.driver = null; ch.vehicle = null; } else {
         v.driver = ch; ch.vehicle = v;
         v.placeDriver(ch); }
         ch.hidden = ch.hidden || !c2.d && !seatsShow(v) && !P.aim; // (leaning out for a drive-by: visible)
-      } else if (r.veh) { G.vehicles.remove(r.veh); r.veh = null; ch.vehicle = null; }
+      } else if (r.veh) { if (r.veh.def.vtol) G.emperor.dropCopy(r.veh); G.vehicles.remove(r.veh); r.veh = null; ch.vehicle = null; }
       // riding along in somebody's car (maybe mine): sit them in that seat, open + shut that seat's door
       const ride = c2.r || null, key = ride ? ride.join(':') : '';
       const rideV = (rr) => (rr[0] === this.myId ? G.player.char.vehicle : this.remotes.get(rr[0]) && this.remotes.get(rr[0]).veh);
@@ -414,7 +417,7 @@ export class Net {
       }
       ch.rideVeh = null;
       if (ride) { const ov = rideV(ride); if (ov && !ov.destroyed) { placePassenger(ch, ov, ov.kind === 'bike' ? 0 : ride[1]); ch.hidden = !!c2.i && c2.i !== this.roomKey(); ch.rideVeh = ov; P.aim = !!A[3]; } }
-      r.dk = c2.k || null; if (r.dk) G.decks.place(r, r.dk); else if (ch.onDeck) { ch.onDeck = null; r.dkS = null; P.activity = null; }
+      r.tu = Array.isArray(c2.tu) && c2.tu[0] >= 0 && c2.tu[0] < 3 ? [c2.tu[0] | 0, +c2.tu[1] || 0, +c2.tu[2] || 0] : null; r.dk = c2.k || null; if (r.dk) G.decks.place(r, r.dk); else if (ch.onDeck) { ch.onDeck = null; r.dkS = null; P.activity = null; }
       // name tag
       const tagVis = !ch.hidden && dist(ch.x, ch.z, G.camera.position.x, G.camera.position.z) < 120;
       const pv = this._pv || (this._pv = new THREE.Vector3());

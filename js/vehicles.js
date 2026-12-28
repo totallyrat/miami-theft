@@ -12,6 +12,8 @@ import { sit, straddle, standAt, seatInfo, doorMatrix } from './seating.js';
 import { WORLD } from './map.js';
 import { deckAt } from './bay.js';
 import { ROTOR, FAN, blurDisc } from './heli.js';
+import { vtolStep } from './vtol.js';
+import { drawEmperor, emperorParts } from './emperormodel.js';
 
 const C = (h) => h;
 const CAR_COLS = [0xd62828, 0xf77f00, 0xfcbf49, 0x2a9d8f, 0x264653, 0xe9edf2, 0x1d1d1f, 0x8d99ae, 0x3a86ff, 0xff006e, 0x8338ec, 0x06d6a0, 0xb5838d, 0x6d6875, 0xa3c4f3];
@@ -76,6 +78,7 @@ export const VEH = {
   bahia: { name: 'Bahía 48', model: 'bahia', kind: 'boat', cls: 'Boats', price: 0, max: 24, acc: 5.2, grip: 1, steer: 0.7, len: 15.2, wid: 4.3, hp: 3400, traffic: 0, cols: [0x14233a, 0xf2efe6, 0x5a6a72, 0x8a1c1c, 0x0f5a5a, 0x1a1a1c], open: true, seat: [0.5, 1.45, 0.42], air: 3.7 },
   azucena: { name: 'Azucena 72', model: 'azucena', kind: 'boat', cls: 'Boats', price: 0, max: 19, acc: 3.2, grip: 1, steer: 0.5, len: 23.4, wid: 5.7, hp: 6000, traffic: 0, cols: [0xf2efe6, 0x14233a, 0x5a6a72, 0x0f5a5a, 0x1a1a1c, 0x6a3a2a], open: true, seat: [0.3, 4.52, 0.32], air: 6.5 },
   leviathan: { name: 'Leviathan 115', model: 'leviathan', kind: 'boat', cls: 'Boats', price: 0, max: 15, acc: 2, grip: 1, steer: 0.34, len: 36, wid: 7.8, hp: 14000, traffic: 0, cols: [0x14233a, 0xf2efe6, 0x5a6a72, 0x1a1a1c, 0x0f5a5a, 0x5a1a22], open: true, seat: [0, 5.76, 2.2], air: 9.9 },
+  emperor: { name: 'Sky Emperor', model: 'emperor', kind: 'heli', fly: true, vtol: true, cls: 'Aircraft', price: 0, max: 100, acc: 9, grip: 1, steer: 1, len: 25, wid: 5, hp: 12000, traffic: 0, cols: [0xf0efe9, 0x1a1f2b, 0x3a1030, 0x1f3a34, 0x5a1a22, 0xc9a55a], seat: [0.78, 1.79, 8.95], climb: 10, sink: 9, armor: 0.2 },
 };
 // the car factory knows how big each car is and where you sit in it
 for (const k in VEH) { const z = carSize(VEH[k].model); if (z) { VEH[k].seat = z.seat; VEH[k].len = z.len; VEH[k].wid = z.wid; } }
@@ -134,7 +137,7 @@ export class Vehicle {
     this.circles = [];
     for (let i = 0; i < n; i++) this.circles.push(n === 1 ? 0 : -d.len / 2 + r + (i / (n - 1)) * (d.len - 2 * r));
     if (d.kind === 'bike') { this.bike = bikeInfo(d.model); this.circles = [-0.5, 0.5]; }
-    if (d.fly) { this.circles = [-5.8, -3.6, -1.2, 1.2]; this.circR = 1.15; this.spool = 0; this.grounded = true; }
+    if (d.fly) { this.circles = d.vtol ? [-6.5, -2, 2.5, 7.5] : [-5.8, -3.6, -1.2, 1.2]; this.circR = d.vtol ? 2.5 : 1.15; this.spool = 0; this.grounded = true; }
   }
 
   // driving stats (power, weight, grip, brakes, gears) incl. Auto Shop upgrades on cars + bikes you own
@@ -152,6 +155,7 @@ export class Vehicle {
     if (this.bumpT > 0) this.bumpT -= dt;
     if (this.static) return;
     if (this.kind === 'boat') return this.updateBoat(dt);
+    if (d.vtol) return vtolStep(this, dt);
     if (this.kind === 'heli') return d.fly ? this.updateFly(dt) : this.updateHeli(dt);
     if (this.kind === 'plane') return this.updatePlane(dt);
     if (this.frozen) { // held on a race grid: you can rev it, it doesn't move
@@ -522,7 +526,7 @@ export class Vehicle {
 
   damage(amount, by) {
     if (this.destroyed || amount <= 0) return;
-    this.health -= amount;
+    this.health -= amount * (this.def.armor || 1);
     if (by) this.lastHitBy = by;
     if (this.health <= 0) { this.health = 0; }
   }
@@ -1100,7 +1104,7 @@ export class VehicleRenderer {
   }
   blur(matrix, axis) {
     const key = 'blur:' + axis; let m = this.meshes[key];
-    if (!m) { const [g, mat] = blurDisc(axis); m = this.meshes[key] = new THREE.InstancedMesh(g, mat, 8); m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.frustumCulled = false; m.renderOrder = 4; m.count = 0; m.cap = 8; this.scene.add(m); }
+    if (!m) { const [g, mat] = blurDisc(axis); m = this.meshes[key] = new THREE.InstancedMesh(g, mat, 20); m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.frustumCulled = false; m.renderOrder = 4; m.count = 0; m.cap = 20; this.scene.add(m); }
     if (m.count < m.cap) m.setMatrixAt(m.count++, matrix);
   }
   push(v) {
@@ -1115,6 +1119,7 @@ export class VehicleRenderer {
     const cap = CAPS[v.type] || 8;
     v.bodyMatrix(this.m);
     if (hasCar(d.model)) { this.pushCar(v, d2, cap); return; }
+    if (d.vtol) { drawEmperor(this, v, d2 < (G.quality.draw < 500 ? 45 * 45 : 80 * 80)); return; }
     if (d.fly) { // flyable: the generic body path below, plus the main + tail rotors
       const sp = this.split(d.model, this.modelGeo(d.model, false));
       this.pushRaw(key, () => sp.body, 4, this.m, v.broken && !v.destroyed && Math.floor((G.t || 0) * 6) % 2 ? _warn : v.paint); this.glass(key + ':g', () => sp.glass, 4, this.m);
@@ -1273,7 +1278,7 @@ export function vehicleAll(type) {
   if (d.kind === 'car' || d.kind === 'bike') for (const w of wheelSet(d.model)) out.push([w.geo, T(...w.pivot)]);
   if (d.prop) out.push([vehicleGeo('prop'), T(...d.prop).multiply(new THREE.Matrix4().makeRotationZ(0.5))]);
   if (d.kind === 'tank') out.push([vehicleGeo('tankTurret'), T(0, 1.4, -0.3)]);
-  if (d.fly) out.push([vehicleGeo('mainrotor'), T(...ROTOR).multiply(new THREE.Matrix4().makeRotationY(0.6))], [vehicleGeo('tailfan'), T(...FAN)]);
+  if (d.vtol) out.push(...emperorParts()); else if (d.fly) out.push([vehicleGeo('mainrotor'), T(...ROTOR).multiply(new THREE.Matrix4().makeRotationY(0.6))], [vehicleGeo('tailfan'), T(...FAN)]);
   return out;
 }
 // one model -> its solid triangles and its windows (material flag 7)
@@ -1419,10 +1424,12 @@ export class Vehicles {
         if (b.id <= a.id || b.kind === 'heli' && !b.def.fly) continue;
         if (a.racer && b.racer && a.kind === 'plane' && b.kind === 'plane' && a.driver !== G.player.char && b.driver !== G.player.char) continue; // AI pilots don't wreck each other
         if ((a.kind === 'plane' || b.kind === 'plane') && Math.abs(a.y - b.y) < 25) planePair(a, b);
-        if (Math.abs(a.y - b.y) > 2) continue;
+        if (Math.abs(a.y - b.y) > 2 || a.carried || b.carried || a.def.vtol || b.def.vtol) continue;
         collidePair(a, b);
       }
     }
+    // the big ship: longer than a cell of the hash, so it looks further round itself
+    for (const a of L) if (a.def.vtol && !a.destroyed && a.frozen !== 'lift') for (const b of L) if (b !== a && !b.carried && !b.destroyed && Math.abs(b.y - a.y) < 3 && Math.abs(b.x - a.x) < 20 && Math.abs(b.z - a.z) < 20 && (b.kind !== 'heli' || b.def.fly) && !b.def.vtol) collidePair(a, b);
     this.updateDebris(dt);
   }
   // parts that broke off: tumble, bounce, slide to a stop, vanish after a while
@@ -1454,6 +1461,7 @@ export class Vehicles {
     if (G.net) G.net.renderVehicles(r);
     if (G.drones) G.drones.render(r);
     if (G.moves) G.moves.render(r); // parachutes
+    if (G.emperor) G.emperor.render(r); // the ones on cars
     for (const d of this.debris) { _dm.compose(_dv.set(d.x, d.y, d.z), d.q, _one); r.pushRaw(d.key, () => d.geo, 16, _dm, d.color); }
     r.end();
   }

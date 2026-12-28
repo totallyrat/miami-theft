@@ -40,7 +40,7 @@ const SUBS = {
   garage: ['cars', 'Garages', 'P', '#3a4a86'], pgarage: ['cars', 'Private garages', 'P', '#5a3f8a'], dealer: ['cars', 'Sunset Motors', 'car', '', 1], bikeshop: ['cars', 'Wheelie World', 'bike', '', 1],
   autoshop: ['cars', 'Auto Shops', 'wrench'], spray: ['cars', 'Spray-N-Pray', 'spray'], chop: ['cars', "Rosa's Chop Shop", 'gear', '', 1], hopcity: ['cars', 'Hop City Customs', 'wrench', '', 1],
   apartments: ['property', 'Apartments', 'home'], offices: ['property', 'Offices', 'office', '', 1], towers: ['property', 'Landmark towers', 'tower', '', 1], gyms: ['property', 'Gyms', 'gym'],
-  warehouse: ['property', 'Warehouses', 'box', '', 1], bases: ['property', 'Bases', 'lock', '', 1], hangars: ['property', 'Hangars', 'plane'],
+  warehouse: ['property', 'Warehouses', 'box', '', 1], nightclub: ['property', 'Nightclubs', 'music', '#b8328a', 1], bases: ['property', 'Bases', 'lock', '', 1], hangars: ['property', 'Hangars', 'plane'],
   hospital: ['city', 'Hospital', 'cross', '#e03131', 0], police: ['city', 'Police', 'shield', '#1c3fa8', 1], metro: ['city', 'Metrorail', 'train', '#e0701a'], airport: ['city', 'Airport', 'plane', '', 0],
   sights: ['city', 'Out of town', 'leaf', '#4f8a3a', 1], ports: ['city', 'Ports', 'anchor', '', 0], govtower: ['city', 'Government Tower', 'tower', '', 1], other: ['city', 'Other', 'pin'],
   races: ['story', 'Races', 'flag', '#1b1b22', 0],
@@ -246,6 +246,7 @@ export class Minimap {
     const has = (l, id) => Array.isArray(l) && l.includes(id);
     if (p.sub === 'gyms') return has(d.homes.gyms, p.home.id);
     if (p.sub === 'warehouse') return has(d.warehouses, p.key) || !!(d.qubebe && d.qubebe.loan === p.key);
+    if (p.sub === 'nightclub') return !!(d.clubs && d.clubs[p.key]);
     if (p.sub === 'bases') return has(d.bases, p.key); if (p.sub === 'hangars') return has(d.hangars, p.key); if (p.sub === 'airfields') return has(d.airfields, p.key.slice(3));
     if (p.key === 'cutler') return !!d.port; if (p.sub === 'mansions') return !!p.mine || !!p.yours;
     return false;

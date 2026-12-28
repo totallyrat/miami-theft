@@ -383,7 +383,7 @@ const GARAGE_SPOTS = [[-100, -210], [850, 0], [-600, -700], [-1000, -300], [-900
 const POI_SIZE = {
   shop: [16, 12], bank: [30, 24], dealer: [44, 34], bikeshop: [32, 24], hospital: [46, 34], police: [36, 26], spray: [16, 14],
   garage: [30, 36], casino: [52, 38], club: [26, 20], cafe: [14, 12], hotel: [30, 22], chop: [22, 18], gas: [18, 26], jewel: [16, 12], bigbank: [36, 26],
-  patio: [34, 30], taco: [14, 12], hopcity: [26, 20], giantbank: [56, 44], autoshop: [30, 22], smallbank: [20, 16], warehouse: [30, 24], govtower: [44, 44],
+  patio: [34, 30], taco: [14, 12], hopcity: [26, 20], giantbank: [56, 44], autoshop: [30, 22], smallbank: [20, 16], warehouse: [30, 24], govtower: [44, 44], nightclub: [30, 26],
 };
 // Corner stores, QuickBuck bank branches and the Warehouses (heist HQs): squeezed in between the existing
 // buildings with soft reservations (the lot they land on is skipped, every other building stays put)
@@ -419,6 +419,13 @@ export const WAREHOUSES = [
   { id: 'wh1', name: 'Wynwood Warehouse', price: 350000, x: -420, z: -650 },
   { id: 'wh2', name: 'Allapattah Depot', price: 250000, x: -880, z: -560 },
   { id: 'wh3', name: 'Overtown Freight', price: 450000, x: -560, z: -60 },
+];
+// the nightclubs (nightclubs.js): placed after everything else, so nothing older moves for them
+export const NIGHTCLUBS = [
+  { id: 'nc1', name: 'Paper Moon', price: 750000, x: -620, z: 330 },
+  { id: 'nc2', name: 'Voltage', price: 950000, x: -430, z: -780 },
+  { id: 'nc3', name: 'Halcyon', price: 1250000, x: -60, z: 60 },
+  { id: 'nc4', name: 'Solstice', price: 1750000, x: 880, z: 240 },
 ];
 // Mission places (Salazar's warehouse, La Brisa, the Equalix safe houses): real city buildings, claimed like the
 // apartment towers and rebuilt by spots.js on the same footprint, so each one stands on its own lot with its door on
@@ -604,6 +611,7 @@ export function buildMap() {
   placePoi({ id: 'govtower', type: 'govtower', name: 'Government Tower', ic: '🏛', x: -210, z: 55, soft: true, avoid: true });
   JEWELERS.forEach(([name, x, z], i) => placePoi({ id: 'jw' + i, type: 'shop', sub: 'jewel', name, x, z, soft: true, avoid: true }));
   CLOTHES_STORES.forEach(([sub, x, z], i) => placePoi({ id: 'cs' + i, type: 'shop', sub, name: STORE_KINDS[sub], x, z, soft: true, avoid: true }));
+  for (const c of NIGHTCLUBS) placePoi(Object.assign({ type: 'nightclub', soft: true, avoid: true }, c));
   // the alley behind every jeweler (and a walkway down its right side) stays clear so the back door is reachable
   for (const p of pois) if (p.sub === 'jewel') {
     const box = (lx0, lz0, lx1, lz1) => { const [ax, az] = poiToWorld(p, lx0, lz0), [bx, bz] = poiToWorld(p, lx1, lz1); return { soft: true, x0: Math.min(ax, bx), x1: Math.max(ax, bx), z0: Math.min(az, bz), z1: Math.max(az, bz) }; };

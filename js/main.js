@@ -84,6 +84,10 @@ import { Sea } from './sea.js';
 import { Estates } from './estateraid.js';
 import { Moves } from './moves.js';
 import { Decks } from './decks.js';
+import { Emperor } from './emperor.js';
+import { Nightclubs } from './nightclubs.js';
+import { SkyHangar } from './skyhangar.js';
+import { Ironveil } from './ironveil.js';
 import { KeysLife } from './keyslife.js';
 import { Mannequins } from './clothes.js';
 import { WildLife } from './backcountry.js';
@@ -229,6 +233,10 @@ async function boot() {
   G.marina = new Marina(R.scene);         // the piers: shops, moored boats, Solana Yachts, boat calling
   G.moves = new Moves();                  // vaulting, climbing, the parachute
   G.decks = new Decks();                  // walking about on boats
+  G.emperor = new Emperor();              // the Sky Emperor: ramp, turrets, autopilot, the car in the back
+  G.clubs = new Nightclubs(R.scene);      // the nightclubs: opening one, running it, playing in it
+  G.hangar = new SkyHangar(R.scene);      // the hangar under them
+  G.ironveil = new Ironveil(R.scene);     // the Master Terminal and its three jobs
   G.estates = new Estates(R.scene);       // the mansions on the bay islands: guards, alarms, safes
   G.loot = new Loot();                   // robbery money: yours once the cops have lost you
   G.concierge = new Concierge();         // the office's Concierge app
@@ -403,6 +411,7 @@ function indoorZone() {
   if (G.guides.zoneOn) return G.guides.zone;                           // the camera is touring something you bought
   if (G.bases && G.bases.drone) return null;                           // flying a drone over the city
   if (P.interior) return P.interior;                                   // garages, UNDR
+  if (G.emperor.cabin) return G.emperor.zone;                          // in the Sky Emperor
   const at = G.homes && G.homes.at;
   if (at) return at.dest.k === 'roof' ? null : at.fl;                    // flats + gyms (the roof is outside)
   for (const r of G.indoors) if (pc.x > r.x0 && pc.x < r.x1 && pc.z > r.z0 && pc.z < r.z1 && pc.y < r.h && (!r.test || r.test(pc.x, pc.z))) return r;
@@ -449,7 +458,7 @@ function frame(now) {
   if (!paused) {
     G.player.update(dt, input);
     G.vehicles.update(dt);
-    G.decks.carry(dt); G.moves.update(dt);
+    G.emperor.move(dt); G.decks.carry(dt); G.moves.update(dt);
     G.metro.update(dt);
     G.airport.update(dt); G.skies.update(dt);
     G.races.update(dt);
@@ -467,7 +476,7 @@ function frame(now) {
     G.police.update(dt);
     G.places.update(dt);
     G.airfields.update(dt); G.terminal.update(dt); // (after places: it starts every frame by clearing the prompt, and these two offer some)
-    G.homes.update(dt);
+    G.homes.update(dt); G.clubs.update(dt); G.hangar.update(dt); G.ironveil.update(dt);
     G.offices.update(dt);
     G.fuera.update(dt);
     G.casino.update(dt);
@@ -509,6 +518,7 @@ function frame(now) {
   } else input.consumeLook();
   G.player.lateUpdate(paused ? 0 : dt, input);
   if (G.raceShow.on) G.raceShow.camera(paused ? 0 : dt);
+  else if (G.emperor.gun >= 0 && !G.player.cinematic) G.emperor.camera(paused ? 0 : dt);
   else if (G.sea.dive) G.sea.dive.camera();
   else if (G.heistScreen.mode) G.heistScreen.camera(paused ? 0 : dt);
   else if (G.endRoad && G.endRoad.mode) G.endRoad.camera(dt);
@@ -518,7 +528,7 @@ function frame(now) {
   const zone = indoorZone();
   R.indoorZone = zone;
   if (zone) { const m = zone.mood && zone.mood.tint; U.uInTint.value.set(m ? m[0] : 1, m ? m[1] : 1, m ? m[2] : 1); }
-  const inK = zone ? (zone.day ? zone.day + (1 - zone.day) * U.uNight.value : 1) : 0; // (a hall made of glass lets the day in)
+  const inK = zone && zone.k !== undefined ? zone.k * U.uNight.value : zone ? (zone.day ? zone.day + (1 - zone.day) * U.uNight.value : 1) : 0; // (a hall made of glass lets the day in)
   U.uIndoor.value += (inK - U.uIndoor.value) * Math.min(1, dt * 3 + (paused ? 0.1 : 0));
   // render lists
   G.city.update(G.camera.position);

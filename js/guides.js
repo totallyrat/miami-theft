@@ -113,6 +113,14 @@ const TOURS = {
       { title: 'The car bay', text: 'A lift, tools and a floor big enough for a van. After a job, bring everything back here to get paid.', icon: 'car', cam: [c(1.4, 2.6, 3.4, -8, 1.2, 1), c(-1.2, 3.0, 8.8, -8.5, 1.2, -3)] },
     ] };
   },
+  nightclub(id) {
+    const p = G.clubs.poi(id); if (!p) return null; const c = local(p), D = p.D / 2, H = 12;
+    return { name: p.name, icon: 'music', at: [p.cx, p.cz], after: () => G.minimap.setRoute(p.clubDoor[0], p.clubDoor[1], p.name, true), shots: [
+      { title: 'Your nightclub', text: `${G.map.districtAt(p.cx, p.cz) || 'Miami'}. Dez comes with the building and is waiting inside. One job, and the doors open.`, cam: [c(24, 9, D + 30, 0, 6, D), c(6, 4, D + 20, 0, 6.5, D), c(-4, 2.2, D + 11, 0, 4.5, D)], secs: 6.4 },
+      { title: 'It earns while you play', text: 'More when it is popular and more at night. DJs, posters and sets you play yourself keep people coming. The money waits in the safe in the office.', icon: 'cash', cam: [c(-15, 3, D + 14, 0, 4, D), c(-7, 2.4, D + 9, 0, 3, D)] },
+      { title: 'The roof opens', text: 'The whole of it. Forty metres down is the Sky Hangar: a pad for the Sky Emperor, a planning room and a terminal nobody will explain.', icon: 'heli', cam: [c(26, H + 18, D + 18, 0, H, 0), c(10, H + 26, 14, 0, H, 0)] },
+    ] };
+  },
   base(id) {
     const S = G.bases, B = S && S.byId(id); if (!B) return null; const o = [B.ox, B.oz], c = (x, y, z, tx, ty, tz) => [o[0] + x, y, o[1] + z, o[0] + tx, ty, o[1] + tz], s = (x, y, z, tx, ty, tz) => [B.x + x, y, B.z + z, B.x + tx, ty, B.z + tz];
     const room = (x, z) => S.roomAt(B, x, z), on = (g) => { const I = S.ensure(B); for (const m of [I.mesh, B.inPad, B.inHatch]) g.lend(m, 'visible', true); S.applyUps(B, S.at === B && S.inst ? S.inst.ups : (G.save.data.baseUps || {})[id] || []); };

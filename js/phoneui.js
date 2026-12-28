@@ -59,6 +59,7 @@ export const ICONS = {
   settings: svg(`<g fill="#fff">${[0, 1, 2, 3, 4, 5, 6, 7].map((i) => `<rect x="10.500" y="1.600" width="3" height="5" rx="1.100" transform="rotate(${i * 45} 12 12)"/>`).join('')}<circle cx="12" cy="12" r="7.200"/></g><circle cx="12" cy="12" r="3.100" fill="#6b6678"/>`),
   harbor: svg('<path fill="#fff" d="M12.600 2.600v10.200h7.200C19.200 8 16.600 4.400 12.600 2.600z"/><path fill="#fff" fill-opacity=".72" d="M11 5.200v7.600H5.200C5.800 9.600 7.800 7 11 5.200z"/><path fill="#fff" d="M3 14.400h18c-.7 2.300-2 3.600-3.800 4.200H6.800C5 18 3.700 16.700 3 14.400z"/><path d="M3.600 21.200c1.400 0 1.400-.8 2.800-.8s1.400.8 2.800.8 1.400-.8 2.800-.8 1.400.8 2.800.8 1.400-.8 2.800-.8 1.400.8 2.800.8" stroke="#bff3ff" stroke-width="1.300" fill="none"/>'),
   concierge: svg('<path d="M3.800 16.600a8.200 8.200 0 0 1 16.400 0z" fill="#e6c983"/><rect x="2.400" y="17.300" width="19.200" height="2.300" rx="1.150" fill="#e6c983"/><rect x="10.600" y="6.200" width="2.800" height="2.400" rx="1" fill="#e6c983"/><circle cx="12" cy="5.400" r="1.400" fill="#e6c983"/>'),
+  club: svg('<circle cx="12" cy="12.6" r="7.400" fill="#fff"/><path d="M4.800 11.200h14.400M5.200 15h13.600M12 5.200c-3.400 4.400-3.400 10.400 0 14.800M12 5.200c3.400 4.400 3.400 10.400 0 14.800" stroke="#8a1f6a" stroke-width="1.300" fill="none"/><path d="M12 5.200V2.400" stroke="#fff" stroke-width="1.800" stroke-linecap="round"/>'),
   dark: svg('<path d="M3 8.200h18" stroke="#fff" stroke-width="1.800" stroke-linecap="round"/><path fill="#ff4d5e" d="M6.400 10.400h11.200v3H6.400z"/><path fill="#ff4d5e" fill-opacity=".72" d="M7.800 14.400h8.400v2.800H7.800z"/><path fill="#ff4d5e" fill-opacity=".45" d="M9.200 18.200h5.600v2.600H9.200z"/><path fill="#fff" d="M9.400 7V4.600L12 3l2.600 1.600V7z"/>'),
 };
 export const APPS = [ // (the home screen shows them in this order; tag: a word under the name for what it's for)
@@ -77,6 +78,7 @@ export const APPS = [ // (the home screen shows them in this order; tag: a word 
   { id: 'gangs', name: 'Gangs', icon: ICONS.gangs, bg: 'linear-gradient(165deg,#9d6bff,#4a1cc4)' },
   { id: 'vinfo', name: 'Vehicle Info', icon: ICONS.vinfo, bg: 'linear-gradient(165deg,#4a4356,#17131e)' },
   { id: 'mp', name: 'Online', icon: ICONS.mp, bg: 'linear-gradient(165deg,#6c86ff,#2a2cc8)' },
+  { id: 'club', name: 'After Dark', icon: ICONS.club, bg: 'linear-gradient(165deg,#ff7a4a,#8a1f6a 60%,#2a0f3a)' },
   { id: 'concierge', name: 'Concierge', icon: ICONS.concierge, bg: 'linear-gradient(165deg,#3a3022,#100d08)' },
   { id: 'dark', name: 'Dark Estates', icon: ICONS.dark, bg: 'linear-gradient(165deg,#2b1a20,#0b0709)' },
   { id: 'settings', name: 'Settings', icon: ICONS.settings, bg: 'linear-gradient(165deg,#a9a4b6,#55505f)' },

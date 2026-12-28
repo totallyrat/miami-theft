@@ -100,7 +100,7 @@ export class Cutscenes {
   }
 
   // ------------------------------------------------------------ helpers
-  shake(amp = 0.12, secs = 0.6) { this.shakeAmp = Math.max(amp, this.shakeT > 0 ? this.shakeAmp || 0 : 0); this.shakeT = Math.max(secs, this.shakeT || 0); }
+  shake(amp = 0.12, secs = 0.6) { bus.emit('csShake', amp, secs); this.shakeAmp = Math.max(amp, this.shakeT > 0 ? this.shakeAmp || 0 : 0); this.shakeT = Math.max(secs, this.shakeT || 0); }
   cut(px, py, pz, lx, ly, lz) { const c = this.cam; c.tPos.set(px, py, pz); c.tLook.set(lx, ly, lz); c.pos.copy(c.tPos); c.look.copy(c.tLook); c.lerp = 99; }
   glide(px, py, pz, lx, ly, lz, speed = 1.2) { const c = this.cam; c.tPos.set(px, py, pz); c.tLook.set(lx, ly, lz); c.lerp = speed; }
   say(name, line) {

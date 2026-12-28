@@ -133,7 +133,7 @@ export class Player {
     if (input.pressed.hat && !(G.heists && G.heists.job && G.heists.job.disguised)) toggleHat();
     if (input.pressed.camera) this.camMode = (this.camMode + 1) % 3;
     // switching weapons works mid-drive too (cars and bikes): Q / X, the mouse wheel, the D-pad or the bar
-    const cv = c.vehicle, canCycle = !this.limited && (!cv || cv.kind === 'car' || cv.kind === 'bike');
+    const cv = c.vehicle, canCycle = !this.limited && !(G.emperor.gun >= 0) && (!cv || cv.kind === 'car' || cv.kind === 'bike');
     if (G.social.open) { if (input.pressed.nextWeapon) G.social.cycle(1); if (input.pressed.prevWeapon) G.social.cycle(-1); } // (who, in the interactions menu)
     else if (input.pressed.nextWeapon && canCycle) this.cycleWeapon(1);
     else if (input.pressed.prevWeapon && canCycle) this.cycleWeapon(-1);
@@ -165,6 +165,7 @@ export class Player {
       if (c.knockT <= 0 && !c.dead) { P.state = 'stand'; P.fall = 0; }
       return;
     }
+    if (G.emperor.gun >= 0) { c.vx = c.vz = 0; c.weapon = null; P.aim = this.aiming = false; this.nearVehicle = null; if (input.pressed.enter) G.decks.up(); c.animate(dt); return; } // at a turret of the Sky Emperor
     if (G.moves.step(dt, input)) return; // over a fence, falling from high up, under the parachute (moves.js)
     const mv = input.move;
     const yaw = this.camYaw;
@@ -188,7 +189,8 @@ export class Player {
     if (input.pressed.lookBack && !lim) c.sneaking = !c.sneaking;
     if (c.sneaking && (sprint && mag > 0.1 || c.swimming || lim)) c.sneaking = false;
     P.sneak = smooth(P.sneak || 0, c.sneaking ? 1 : 0, 10, dt);
-    if (input.pressed.jump && c.deck && !lim && G.decks.edge(0.95) && G.decks.dive()) return; // off the edge of the deck: a header
+    if (input.pressed.jump && c.deck && !lim && c.deck.v.def.vtol && G.emperor.jump(c.deck)) return; // out of the back, up in the air
+    if (input.pressed.jump && c.deck && !lim && !c.deck.v.def.vtol && G.decks.edge(0.95) && G.decks.dive()) return; // off the edge of the deck: a header
     if (input.pressed.jump && c.grounded && !lim && !c.swimming) { c.vy = 6.2; c.grounded = false; c.sneaking = false; }
     P.jumpY = 0;
     G.moves.land(dt); // how hard you came down
@@ -532,12 +534,14 @@ export class Player {
     v.ctrl.handbrake = v.kind !== 'bike' && !!input.held.jump;
     v.ctrl.wheelie = (v.kind === 'bike' || v.kind === 'plane' || !!v.def.hop || !!v.def.fly) && input.wheelieHeld;
     v.ctrl.stoppie = (v.kind === 'bike' || v.kind === 'plane' || !!v.def.hop || !!v.def.fly) && input.stoppieHeld;
-    v.ctrl.pitch = v.kind === 'plane' ? input.pitch || 0 : 0; // the touch flight stick
+    v.ctrl.pitch = v.kind === 'plane' || v.def.vtol ? input.pitch || 0 : 0; // the touch flight stick
     if (G.raceShow.auto) { v.ctrl.throttle = v.speed > 1.5 ? -0.55 : 0; v.ctrl.steer = 0; } // over the finish line: it slows down by itself
-    if (input.pressed.horn) { v.horn = 0.4; bus.emit('horn', v); }
+    if (v.carried && G.emperor.inBay(v)) { G.emperor.bayDrive(v, input); return; } // in the back of the Sky Emperor
+    if (v.def.vtol) { if (input.pressed.gear) G.emperor.tilt(v); if (input.pressed.horn) G.emperor.ramp(v); }
+    else if (input.pressed.horn) { v.horn = 0.4; bus.emit('horn', v); }
     if (input.pressed.gear && v.kind === 'plane') v.toggleGear();
     if (v.police && input.pressed.horn) v.siren = !v.siren;
-    if (input.pressed.enter && G.moves.bail(v)) return; // out of a plane or a helicopter, up in the air
+    if (input.pressed.enter && !v.def.vtol && G.moves.bail(v)) return; // out of a plane or a helicopter, up in the air
     if (input.pressed.enter && G.decks.stand()) return; // up from a boat's wheel: you're on her deck
     if (input.pressed.enter) {
       if (Math.abs(v.speed) > 9) this.exitVehicle(true);
@@ -546,6 +550,7 @@ export class Player {
       return;
     }
     if (input.slot >= 0) G.ui.slotKey(input.slot);
+    if (v.def.vtol) { G.emperor.pilotGun(v, input, dt); return; }
     this.updateDriveBy(dt, input, v);
   }
 
@@ -727,7 +732,7 @@ export class Player {
     const sensY = G.save.data.settings.invertY ? -1 : 1;
     if (Math.abs(look.x) + Math.abs(look.y) > 0) this.lookIdle = 0; else this.lookIdle += dt;
     this.camYaw -= look.x;
-    this.camPitch = clamp(this.camPitch + look.y * sensY, -0.9, 1.2);
+    this.camPitch = clamp(this.camPitch + look.y * sensY * (G.emperor.gun >= 0 ? 1 - G.emperor.zoom * 0.6 : 1), G.emperor.gun >= 0 ? -1.4 : -0.9, G.emperor.gun >= 0 ? 1.45 : 1.2);
     let tx, ty, tz, dist, height;
     if (v) {
       // chase cam swings back behind the car when you stop looking around
@@ -741,6 +746,7 @@ export class Player {
       dist = [big * 0.75 + 3.6, big * 0.5 + 2.2, big * 1.2 + 6][this.camMode] + Math.min(sp * 0.05, 2);
       height = 1.3 + big * 0.12;
       if (v.def.fly) { dist = [15, 10.5, 24][this.camMode] + Math.min(sp * 0.06, 3); height = 4.4; } // up over the rotor, clear of the tail fin
+      if (v.def.vtol) { dist = [31, 22, 46][this.camMode] + Math.min(sp * 0.06, 6); height = 6.2; }
       tx = v.x; ty = v.y + height; tz = v.z;
       if (this.aiming) { ty += 0.9; dist *= 0.85; } // drive-by: the crosshair sits above the roof, not on it
       if (input.held.lookBack && !this.aiming) { this.camYaw = v.yaw + Math.PI; }
@@ -755,6 +761,7 @@ export class Player {
         tx += -Math.cos(this.camYaw) * 0.65; tz += Math.sin(this.camYaw) * 0.65;
       }
     }
+    const chute = v && G.emperor && G.emperor.drops.find((d) => d.b === v && d.open); if (chute) { dist += 8 * Math.min(1, chute.t / 2.5); ty += 2.6; } // under its parachutes: far enough back to see them
     const mvC = v ? null : G.moves.cam(this, dt); if (mvC) { dist = mvC[0]; ty = c.y + mvC[1]; } // falling, or under the parachute
     if (this.interior) dist = Math.min(dist, this.interior.camMax || 3.2);
     else if (!v && G.R.indoorZone && G.R.indoorZone.estate) dist = Math.min(dist, 3.1); // in a mansion
@@ -785,7 +792,8 @@ export class Player {
     const g = lh ? lh.floor : fl ? fl.y : G.map.groundY(cx, cz, v ? v.y + 1 : c.y + 0.6);
     if (cy < g + 0.4) cy = g + 0.4;
     if (roofed && cy > fl.y + 2.75) cy = fl.y + 2.75; // under the ceiling
-    if (!v && c.deck) { cy = Math.max(cy, -0.75, c.y + 0.25); if (dkF && dkF[7]) cy = Math.min(cy, c.y + dkF[7] - 0.2); }
+    if (!v && c.deck && c.deck.v.def.vtol) [cx, cy, cz] = G.emperor.keepIn(c.deck, cx, cy, cz, tx, ty, tz);
+    else if (!v && c.deck) { cy = Math.max(cy, -0.75, c.y + 0.25); if (dkF && dkF[7]) cy = Math.min(cy, c.y + dkF[7] - 0.2); }
     const iz = this.interior;
     if (iz && iz.ceil && !lh) { const top = iz.ceil(cx, cz) - 0.25; if (cy > top) cy = Math.max(top, g + 0.4); } // under the room's own ceiling
     if (lh && lh.ceil !== undefined && cy > lh.ceil) cy = Math.max(lh.ceil, g + 0.4); // under a base lift's blast doors

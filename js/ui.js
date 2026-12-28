@@ -405,11 +405,12 @@ export class UI {
       this.el.progress.querySelector('i').style.width = clamp(a.t / a.dur * 100, 0, 100) + '%';
     } else this.el.progress.style.display = 'none';
     // crosshair
-    this.el.cross.style.display = P.aiming ? 'block' : 'none';
+    this.el.cross.style.display = P.aiming && !(G.emperor.gun >= 0) ? 'block' : 'none';
     this.el.cross.classList.toggle('lock', !!P.aimTarget);
     // speedometer
     const v = c.vehicle;
     if (v && v.kind === 'plane' && v.vel) { this.el.speedo.style.display = 'block'; const alt = Math.max(0, v.y - Math.max(0, G.map.groundY(v.x, v.z))); this.el.speedo.innerHTML = `<b>${Math.round(v.vel.length() * 3.6)}</b><small>km/h</small><span class="pl">ALT ${Math.round(alt)} m · THR ${Math.round(v.thr * 100)}% · GEAR ${v.gearOk === false ? 'BROKEN' : v.gearDown ? (v.gearT > 0.95 ? 'DOWN' : '···') : (v.gearT < 0.05 ? 'UP' : '···')}</span>${!v.grounded && Math.abs(v.aoa || 0) > 0.24 ? '<span class="stall">STALL</span>' : ''}${v.broken ? '<span class="stall">ENGINE OUT</span>' : ''}`; }
+    else if (v && v.def.vtol) { this.el.speedo.style.display = 'block'; const w = Math.round((v.tilt || 0) * 100); this.el.speedo.innerHTML = `<b>${Math.round(Math.hypot(v.vx, v.vz) * 3.6)}</b><small>km/h</small><span class="pl">ALT ${Math.round(Math.max(0, v.alt || 0))} m · ${w <= 0 ? 'HOVER' : w >= 100 ? 'PLANE' : `ROTORS ${w}%`}${v.rampTo ? ' · RAMP OPEN' : ''}${v.grounded ? ' · ON THE GROUND' : ''}</span>${v.broken ? '<span class="stall">MAYDAY</span>' : ''}`; }
     else if (v && v.def.fly) { this.el.speedo.style.display = 'block'; this.el.speedo.innerHTML = `<b>${Math.round(Math.hypot(v.vx, v.vz) * 3.6)}</b><small>km/h</small><span class="pl">ALT ${Math.round(Math.max(0, v.alt || 0))} m · ROTOR ${Math.round((v.spool || 0) * 100)}%${v.grounded ? ' · ON THE SKIDS' : ''}</span>${v.broken ? '<span class="stall">ENGINE OUT</span>' : ''}`; }
     else if (v) { this.el.speedo.style.display = 'block'; this.el.speedo.innerHTML = `<b>${Math.round(Math.abs(v.speed) * 3.6)}</b><small>km/h</small>${v.kind === 'car' && v.gear ? `<i class="gear">${v.reverse ? 'R' : v.gear}</i><span class="rpm"><i style="width:${Math.round(Math.min(1, (v.rpm || 0) / v.spec.redline) * 100)}%"></i></span>` : ''}${v.health < v.maxHealth * 0.3 ? '<em>🔥</em>' : ''}`; }
     else if (G.moves.air) { this.el.speedo.style.display = 'block'; this.el.speedo.innerHTML = `<b>${Math.round(Math.max(0, G.moves.h || 0))}</b><small>m up</small><span class="pl">${Math.round(Math.hypot(c.vx, c.vz) * 3.6)} km/h · DOWN ${Math.round(Math.max(0, -c.vy) * 3.6)} km/h</span>`; }
@@ -421,7 +422,7 @@ export class UI {
     const dr = !!(G.bases && G.bases.drone); // flying a drone: the plane buttons climb/sink, the car button lands
     const rv = G.ride && G.ride.active ? G.ride.vehicle() : null; // riding along in a friend's car
     const vgun = !dr && !!(v || rv) && !!P.driveByGun(v || rv); // drive-by buttons
-G.input.touch.update({ v, drone: dr, pass: !!rv, lim: !!P.limited, dive: !!G.sea.dive, swim: !!c.swimming, fall: G.moves.sky, chute: !!G.moves.open, sneak: !!c.sneaking, gun: P.isGun(), vgun, near: !v && !rv && !!P.nearVehicle, use: !!(pr && pr.fn) || P.equipped === 'drill', hold: holdP, police: !!(v && v.police) });
+G.input.touch.update({ v, drone: dr, pass: !!rv, lim: !!P.limited, tur: G.emperor.gun >= 0, dive: !!G.sea.dive, swim: !!c.swimming, fall: G.moves.sky, chute: !!G.moves.open, sneak: !!c.sneaking, gun: P.isGun(), vgun, near: !v && !rv && !!P.nearVehicle, use: !!(pr && pr.fn) || P.equipped === 'drill', hold: holdP, police: !!(v && v.police) });
     this.updateSpeech(dt);
   }
 

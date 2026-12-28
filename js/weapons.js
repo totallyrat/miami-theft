@@ -10,6 +10,7 @@ export const WEAPONS = {
   shotgun: { id: 'shotgun', name: 'Pump Shotgun', icon: '💥', dmg: 13, pellets: 8, rate: 1.15, range: 32, mag: 6, spread: 0.075, price: 1800, ammo: 24, ammoPrice: 90, reload: 2.0, twoHand: true },
   rifle: { id: 'rifle', name: 'Assault Rifle', icon: '🪖', dmg: 31, rate: 8, range: 130, mag: 30, spread: 0.02, auto: true, price: 5000, ammo: 90, ammoPrice: 200, reload: 1.8, twoHand: true },
   rpg: { id: 'rpg', name: 'Rocket Launcher', icon: '🚀', dmg: 260, rate: 0.6, range: 170, mag: 1, rocket: true, price: 15000, ammo: 3, ammoPrice: 1500, reload: 2.2, twoHand: true },
+  turret: { id: 'turret', name: 'Turret', icon: '', dmg: 55, rate: 10, range: 420, mag: 1e9, spread: 0.007, auto: true, mounted: true, snd: 'rifle' }, // the Sky Emperor's (emperor.js)
 };
 
 const MAXP = 700;
@@ -118,7 +119,7 @@ export class Weapons {
       }
       last = hit;
     }
-    if (!w.melee) { this.muzzle(ox, oy, oz); bus.emit('sound', wid, ox, oz); }
+    if (!w.melee) { this.muzzle(ox, oy, oz); bus.emit('sound', w.snd || wid, ox, oz); }
     if (G.net && G.net.isAuthority && shooter && !shooter.isPlayer && !shooter.remote && !w.melee) G.net.send({ t: 'nshot', w: wid, o: [ox, oy, oz].map((n) => Math.round(n * 100) / 100), d: [dx, dy, dz].map((n) => Math.round(n * 1000) / 1000) });
     if (G.coop && G.coop.crew.size && shooter && shooter.mission && !w.melee && !w.rocket && !G.net.isAuthority) for (const to of G.coop.crew.keys()) G.net.send({ t: 'nshot', to, w: wid, o: [ox, oy, oz].map((n) => Math.round(n * 100) / 100), d: [dx, dy, dz].map((n) => Math.round(n * 1000) / 1000) });
     bus.emit('gunshot', shooter, ox, oz, wid);
@@ -134,7 +135,7 @@ export class Weapons {
     if (dy < -0.001) { const tg = (0.05 - oy) / dy; if (tg > 0 && tg < best.t) best.t = tg; }
     const chars = G.allChars ? G.allChars() : [];
     // the shooter's own ride: the car they drive, or the one they're a passenger in (drive-bys)
-    const iv = ignore ? ignore.vehicle || ignore.rideVeh || (ignore.isPlayer && G.ride && G.ride.vehicle()) || null : null;
+    const iv = ignore ? ignore.vehicle || ignore.rideVeh || ignore.ship || (ignore.deck && ignore.deck.v) || (ignore.onDeck) || (ignore.isPlayer && G.ride && G.ride.vehicle()) || null : null;
     for (let i = 0; i < chars.length; i++) {
       const c = chars[i];
       if (c === ignore || c.dead || c.hidden || (iv && (c.vehicle === iv || c.rideVeh === iv))) continue;
@@ -233,6 +234,7 @@ export class Weapons {
     }
     for (const tg of this.targets) if (tg.on && Math.hypot(tg.x - x, tg.y - y, tg.z - z) < radius + tg.r) tg.hit(dmg, source, 'explosion');
     for (const v of G.vehicles.list) {
+      if (v.def.vtol) { if (dmg > 0 && shipDist(v, x, y, z) < 3.2) G.emperor.rocket(v, source); continue; } // four of these and she's done
       const d = Math.hypot(v.x - x, v.z - z);
       if (d < radius * 1.3 && Math.abs(v.y - y) < radius) {
         const k = 1 - d / (radius * 1.3);
@@ -301,6 +303,10 @@ export class Weapons {
   }
 }
 
+// how far a point is from the hull or the wings of the Sky Emperor
+const box = (x, y, z, b) => Math.hypot(Math.max(b[0] - x, 0, x - b[1]), Math.max(b[2] - y, 0, y - b[3]), Math.max(b[4] - z, 0, z - b[5]));
+const HULL = [-2.5, 2.5, 0.6, 4.4, -13.4, 12.4], WING = [-8.2, 8.2, 3.8, 4.9, -6.4, 6.4];
+function shipDist(v, x, y, z) { const c = Math.cos(v.yaw), s = Math.sin(v.yaw), dx = x - v.x, dz = z - v.z, lx = dx * c - dz * s, lz = dx * s + dz * c; return Math.min(box(lx, y - v.y, lz, HULL), box(lx, y - v.y, lz, WING)); }
 // ray vs a vehicle's oriented box
 export function rayVehicle(ox, oy, oz, dx, dy, dz, v) {
   const d = v.def;
@@ -311,6 +317,7 @@ export function rayVehicle(ox, oy, oz, dx, dy, dz, v) {
   // into local: local x = (1,0,0) rotated = (c, -s)
   const lx = rx * c - rz * s, lz = rx * s + rz * c, ly = oy - v.y;
   const ldx = dx * c - dz * s, ldz = dx * s + dz * c, ldy = dy;
+  if (d.vtol) return Math.min(rayBox(lx, ly, lz, ldx, ldy, ldz, HULL), rayBox(lx, ly, lz, ldx, ldy, ldz, WING));
   const hx = d.wid / 2, hz = d.len / 2, h = d.kind === 'bike' ? 1.3 : d.kind === 'heli' ? 2.4 : d.len > 6 ? 3 : 1.6;
   let tmin = 0, tmax = Infinity;
   const slab = (o, dd, lo, hi) => {
@@ -322,4 +329,12 @@ export function rayVehicle(ox, oy, oz, dx, dy, dz, v) {
   };
   if (!slab(lx, ldx, -hx, hx) || !slab(ly, ldy, 0.15, h) || !slab(lz, ldz, -hz, hz)) return Infinity;
   return tmin;
+}
+function rayBox(x, y, z, dx, dy, dz, b) {
+  let t0 = 0, t1 = Infinity;
+  for (const [o, d, lo, hi] of [[x, dx, b[0], b[1]], [y, dy, b[2], b[3]], [z, dz, b[4], b[5]]]) {
+    if (Math.abs(d) < 1e-9) { if (o < lo || o > hi) return Infinity; continue; }
+    const p = (lo - o) / d, q = (hi - o) / d; t0 = Math.max(t0, Math.min(p, q)); t1 = Math.min(t1, Math.max(p, q)); if (t1 < t0) return Infinity;
+  }
+  return t0;
 }

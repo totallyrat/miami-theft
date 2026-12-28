@@ -13,7 +13,7 @@ import { PI, face } from './phoneui.js';
 import { SCREENS, RKIND, GANG_COLORS, hhmm } from './phoneapps.js';
 
 // the small title in the top bar (it fades in once the page's big title has scrolled away)
-const TITLES = { concierge: 'Concierge', phone: 'Phone', pcard: '', missions: 'Jobs', messages: 'Messages', gangs: 'Gangs', zama: 'Zamazama', zcar: 'Your cars', track: 'Orders', cart: 'Cart', ryder: 'Ryder', stats: 'QuickBuck', dark: 'Dark Estates', settings: 'Settings', homes: 'Estates', vinfo: 'Vehicle Info', race: 'Race', racep: 'Plane Races', raceg: 'Race group', newgroup: 'New group', ginfo: 'Group info', weather: '' };
+const TITLES = { concierge: 'Concierge', phone: 'Phone', pcard: '', missions: 'Jobs', messages: 'Messages', gangs: 'Gangs', zama: 'Zamazama', zcar: 'Your cars', track: 'Orders', cart: 'Cart', ryder: 'Ryder', stats: 'QuickBuck', club: 'After Dark', dark: 'Dark Estates', settings: 'Settings', homes: 'Estates', vinfo: 'Vehicle Info', race: 'Race', racep: 'Plane Races', raceg: 'Race group', newgroup: 'New group', ginfo: 'Group info', weather: '' };
 const ALWAYS = new Set(['concierge', 'stats', 'ryder', 'zama', 'vinfo', 'newgroup']); // pages without a big title of their own
 // where the back arrow goes
 const BACK = { pcard: 'phone', thread: 'messages', newgroup: 'messages', ginfo: 'thread', racek: 'race', raceg: 'race', racep: 'race', track: 'zama', cart: 'zama' };
@@ -545,6 +545,10 @@ export class Phone {
         this.render();
         break;
       }
+      case 'enc': { if (!G.clubs.poi(v) || G.clubs.rec(v) || !this.estateConfirm('nc:' + v)) break; G.clubs.buy(v); this.render(); break; }
+      case 'ncbuy': this.dtab = 'nc'; this.go('dark'); break;
+      case 'nccall': this.toggle(false); G.emperor.call(); break;
+      case 'nchome': G.emperor.home(); this.render(); break;
       case 'eafield': { if (!G.airfields || G.airfields.owned(v) || !this.estateConfirm('af:' + v)) break; G.airfields.buy(v); this.render(); break; }
       case 'ehangar': {
         const h = AIRPORT.hangars.find((x) => x.id === v), d = G.save.data;

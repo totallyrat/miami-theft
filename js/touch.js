@@ -11,6 +11,8 @@ const BIKE = { gas: [2, 2, 82, 112], brake: [94, 2, 82, 82], wheelie: [94, 94, 8
 const HOP = { ...BIKE, hand: [14, 192, 52] };
 const BOAT = { gas: [2, 2, 82, 112], brake: [94, 2, 82, 82], enter: [14, 124, 58], horn: [100, 94, 52] };
 const PLANE = { gas: [2, 2, 86, 86], brake: [2, 96, 86, 60], gear: [98, 14, 62], enter: [98, 88, 58] };
+const SHIP = { wheelie: [2, 96, 86, 86], stoppie: [2, 2, 86, 86], enter: [98, 14, 62], fire: [98, 86, 70], aim: [178, 60, 56], gear: [2, 192, 78, 50], horn: [90, 192, 78, 50] };
+const TURRET = { fire: [2, 2, 96], aim: [108, 8, 66], gear: [18, 108, 78, 50], enter: [108, 88, 60] };
 const HELI = { wheelie: [2, 96, 86, 86], stoppie: [2, 2, 86, 86], enter: [98, 14, 62], fire: [98, 86, 70], aim: [178, 60, 56] };
 // the stick does the gas and brakes too (a setting)
 const CAR1 = { hand: [2, 2, 88], enter: [10, 102, 60], horn: [102, 6, 56], fire: [82, 82, 70], aim: [162, 76, 56] };
@@ -133,7 +135,7 @@ export class Touch {
   update(c) {
     if (!G.isTouch) return;
     const S = G.save.data.settings, ped = S.pedals !== false, v = c.v;
-    const mode = c.dive ? 'dive' : c.drone ? 'drone' : v ? (v.kind === 'plane' ? 'plane' : v.def.fly ? 'heli' : v.kind === 'boat' ? 'boat' : v.kind === 'bike' ? 'bike' : v.def.hop ? 'hop' : 'car') : c.pass ? 'pass' : c.lim ? 'talk' : c.swim ? 'swim' : c.chute ? 'chute' : c.fall ? 'fall' : 'foot';
+    const mode = c.dive ? 'dive' : c.drone ? 'drone' : v ? (v.kind === 'plane' ? 'plane' : v.def.vtol ? 'ship' : v.def.fly ? 'heli' : v.kind === 'boat' ? 'boat' : v.kind === 'bike' ? 'bike' : v.def.hop ? 'hop' : 'car') : c.pass ? 'pass' : c.tur ? 'turret' : c.lim ? 'talk' : c.swim ? 'swim' : c.chute ? 'chute' : c.fall ? 'fall' : 'foot';
     const pedals = mode === 'plane' || (ped && (mode === 'car' || mode === 'bike' || mode === 'hop' || mode === 'boat'));
     if (mode !== this.mode) { this.drop(); this.mode = mode; }
     if (c.gun !== this.gun) { this.gun = c.gun; if (!c.gun && !c.vgun && this.in.aimToggle) { this.in.aimToggle = false; this.btn.aim.classList.remove('lit'); } }
@@ -150,19 +152,20 @@ export class Touch {
     else if (mode === 'chute') T = { jump: [16, 84, 74], enter: [112, 40, 58] };
     else if (mode === 'swim' || mode === 'talk') T = {};
     else {
-      const all = { car: ped ? CAR : CAR1, bike: ped ? BIKE : BIKE1, hop: ped ? HOP : BIKE1, boat: ped ? BOAT : BOAT1, plane: PLANE, heli: HELI, drone: HELI, pass: RIDE }[mode];
+      const all = { car: ped ? CAR : CAR1, bike: ped ? BIKE : BIKE1, hop: ped ? HOP : BIKE1, boat: ped ? BOAT : BOAT1, plane: PLANE, heli: HELI, drone: HELI, pass: RIDE, ship: SHIP, turret: TURRET }[mode];
       T = { ...all };
-      if (!c.vgun) { delete T.fire; delete T.aim; delete T.reload; }
+      if (!c.vgun && mode !== 'ship' && mode !== 'turret') { delete T.fire; delete T.aim; delete T.reload; }
     }
-    if (!v && !c.drone && !c.pass) {
+    if (!v && !c.drone && !c.pass && !c.tur) {
       if (c.hold) T.use = [160, 64, 86]; else if (c.use) T.use = WALK.use;
       if (c.near && mode !== 'talk' && mode !== 'chute') T.enter = WALK.enter;
     } else if (c.use || c.hold) T.use = [186, 4, 58];
     // what's drawn on them
-    const text = { gas: this.fly ? 'Power' : 'Gas', brake: this.fly ? 'Less' : 'Brake', wheelie: mode === 'heli' || mode === 'drone' ? 'Up' : mode === 'hop' ? 'Hop' : 'Wheelie', stoppie: mode === 'heli' || mode === 'drone' ? 'Down' : mode === 'hop' ? 'Rock' : 'Stoppie' };
+    const text = { gas: this.fly ? 'Power' : 'Gas', brake: this.fly ? 'Less' : 'Brake', wheelie: mode === 'heli' || mode === 'drone' || mode === 'ship' ? 'Up' : mode === 'hop' ? 'Hop' : 'Wheelie', stoppie: mode === 'heli' || mode === 'drone' || mode === 'ship' ? 'Down' : mode === 'hop' ? 'Rock' : 'Stoppie' };
+    if (mode === 'ship') { text.gear = 'Tilt'; text.horn = 'Ramp'; } if (mode === 'turret') text.gear = 'Next';
     if (c.hold) text.use = 'Hold'; if (mode === 'dive') { text.jump = 'Up'; text.lookBack = 'Down'; }
     if (mode === 'fall') text.jump = 'Chute'; if (mode === 'chute') { text.jump = 'Brake'; text.enter = 'Let go'; }
-    const icon = { ...ICON, fire: (mode === 'foot' || mode === 'dive') && !c.gun ? 'fist' : 'fire', enter: v || c.pass || c.drone ? 'out' : 'car', horn: c.police ? 'siren' : 'horn' };
+    const icon = { ...ICON, fire: (mode === 'foot' || mode === 'dive') && !c.gun ? 'fist' : 'fire', enter: v || c.pass || c.drone || c.tur ? 'out' : 'car', horn: c.police ? 'siren' : 'horn' };
     for (const a of ACTS) {
       const b = this.btn[a], p = T[a];
       b.style.display = p ? 'grid' : 'none';

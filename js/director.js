@@ -36,12 +36,18 @@ export class Director {
     if (G.bunker && G.bunker.run) { const r = G.bunker.run; return ['bunker', r.stage === 'brief' ? 'plan' : r.stage === 'pen' && !r.alarm ? 'drive' : r.stage === 'escape' ? 'escape' : r.stage === 'vault' && !r.waveLeft ? 'vault' : r.alarm || (r.loud && r.stage !== 'pen') ? 'loud' : r.sus > 0.35 ? 'sus' : r.stage === 'hack' ? 'vault' : 'stealth']; }
     if (G.aitakedown && G.aitakedown.run) { const r = G.aitakedown.run, M = G.missions.active, s = M && M.def === r.def && M.def.steps ? M.def.steps[M.step] : null, tx = (s && s.text) || ''; return ['ai', /^Get out/.test(tx) ? 'escape' : /^Destroy/.test(tx) || r.chasers.length ? 'loud' : r.group.alert && /Ironveil/.test(tx) ? 'loud' : /^Find a way/.test(tx) ? 'talk' : /^Get to LUMEN/.test(tx) ? 'vault' : r.sus > 0.3 ? 'sus' : G.aitakedown.inside ? 'stealth' : /bunker/.test(tx) ? 'stealth' : 'drive']; }
     if (G.endRoad && G.endRoad.run) { const r = G.endRoad.run; return ['road', r.stage === 'brief' ? 'plan' : r.stage === 'chase' || (r.stage === 'casino' && st) ? 'escape' : r.stage === 'visit' ? 'sad' : st || r.alarm || r.loud === true && r.stage === 'casino' ? 'loud' : r.stage === 'wh' ? 'stealth' : 'vault']; }
+    const iv = G.ironveil, R = iv && iv.run; if (R) return ['ironveil', this.iron(iv, R)]; if (iv && iv.guest && G.emperor.on) return ['ironveil', iv.foes.some((f) => !f.dead) ? 'loud' : 'fly'];
     if (J) {
       const id = J.kind === 'gov' ? 'gov' : J.kind === 'casino' ? 'casino' : 'job', s = J.stage, hot = J.loud || J.exposed || J.vault === 'late', ok = id !== 'job';
       if (s === 'prep') return [id, ok ? 'plan' : 'calm']; if (s === 'van' || s === 'gear' || s === 'pickup' || s === 'drive') return [id, ok ? 'drive' : 'calm']; if (s === 'escape') return [id, hot || st ? 'escape' : 'sus']; if (s === 'home') return [id, st ? 'escape' : ok ? 'drive' : 'calm'];
       if (!ok) return [id, st ? 'loud' : 'tense']; return [id, hot || s === 'assault' ? 'loud' : J.sus > 0.35 ? 'sus' : J.vault === 'open' ? 'vault' : 'stealth'];
     }
     return null;
+  }
+  // (which of its versions: by the job and how far you are)
+  iron(iv, r) {
+    const M = G.missions.active, s = M && M.def === r.def ? M.step : 0, hot = iv.foes.some((f) => !f.dead && f.k !== 'gun'); if (r.brief) return 'plan'; if (r.fin) return 'vault'; if (r.goHome) return hot ? 'loud' : 'fly'; if (!s) return 'fly';
+    if (r.n === 1) return s === 1 ? (hot ? 'loud' : 'hunt') : s === 2 ? 'loud' : 'vault'; if (r.n === 2) return s === 1 ? 'fly' : s < 4 ? 'hunt' : s === 4 ? 'loud' : 'escape'; return s === 1 ? (r.seen > 0.3 || hot ? 'sus' : 'hunt') : s < 6 ? 'loud' : s === 6 ? 'vault' : s === 7 ? 'escape' : 'vault';
   }
   // a plan on the wall, a briefing at the table
   planning() {
@@ -74,7 +80,7 @@ export class Director {
 
   update(dt) {
     this.guilt = Math.max(0, this.guilt - (G.police.stars ? 0 : dt)); if (!G.player || !G.save.data) return; this.t -= dt; if (this.t > 0) return; const step = 0.25 - this.t; this.t = 0.25;
-    const A = this.A, B = A.band, P = G.player, v = P.vehicle, H = G.homes, club = !!(H && H.club && P.interior === H.club), home = !!(A.homeRadio && H && H.at && H.at.dest.k === 'unit') || !!(A.homeRadio && G.endRoad && G.endRoad.music) || !!(A.homeRadio && P.interior), radio = club ? !A.clubYT : home || !!(v && A.radioOn && (v.kind !== 'heli' || v.def.fly) && v.type !== 'bmx' && !v.destroyed);
+    const A = this.A, B = A.band, P = G.player, v = P.vehicle, H = G.homes, nc = !!(G.clubs && G.clubs.at && P.interior === G.clubs.at && G.clubs.at.open), club = nc || !!(H && H.club && P.interior === H.club), home = !!(A.homeRadio && H && H.at && H.at.dest.k === 'unit') || !!(A.homeRadio && G.endRoad && G.endRoad.music) || !!(A.homeRadio && P.interior), radio = nc ? true : club ? !A.clubYT : home || !!(v && A.radioOn && (v.kind !== 'heli' || v.def.fly) && v.type !== 'bmx' && !v.destroyed);
     let want = null, quietly = false;
     if (this.demo) want = this.demo; // (somebody is trying them out in the admin cheats)
     else if (this.on && !A.paused) {
@@ -99,7 +105,7 @@ export class Director {
     // the radio: under the score it goes, and comes back when that's over
     const loud = !!want && !quietly, play = radio && !loud && !(G.cutscene.active && !club), to = play ? (club ? 1.25 : home ? 0.7 : 0.62) : 0, g = A.radioOut.gain, c = A.ctx.currentTime;
     if (to !== this.rTo) { this.rTo = to; g.cancelScheduledValues(c); g.setTargetAtTime(to, c, play ? 0.5 : 0.35); if (!play) this.rOff = A.T + 2.5; }
-    if (play) { const id = club ? 'undr' : FM[this.song], S = SONGS[id]; if (this.tune !== id || !A.radio.cur && !A.radio.next) { if (A.radio.cur && this.tune === id) return; if (this.tune === id && !club) { this.song = (this.song + 1) % FM.length; this.tune = null; return; } this.tune = id; this.tuneT = A.T; A.radio.play(S, S.form[0][0], { now: true }); } else if (!club && A.T - this.tuneT > 175) this.nextTrack(); }
+    if (play) { const id = nc ? 'afterdark' : club ? 'undr' : FM[this.song], S = SONGS[id]; if (this.tune !== id || !A.radio.cur && !A.radio.next) { if (A.radio.cur && this.tune === id) return; if (this.tune === id && !club) { this.song = (this.song + 1) % FM.length; this.tune = null; return; } this.tune = id; this.tuneT = A.T; A.radio.play(S, S.form[0][0], { now: true }); } else if (!club && A.T - this.tuneT > 175) this.nextTrack(); }
     else if (A.radio.cur && A.T > (this.rOff || 0)) { A.radio.stop(0.3); this.tune = null; }
   }
   race(R) {

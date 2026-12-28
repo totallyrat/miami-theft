@@ -8,6 +8,7 @@ import { UPGRADES } from './bases.js';
 import { CHAPTERS } from './milops.js';
 import { eotrSave } from './tonytower.js';
 import { SCORES } from './scores.js';
+import { PARTS } from './ironveil.js';
 
 const TABS = [['god', '🛡️ God mode'], ['story', '📖 Stories'], ['estates', '🏙️ Estates'], ['cars', '🚗 Vehicles'], ['money', '💰 Money'], ['music', '🎵 Music']];
 const GARAGE_KINDS = new Set(['car', 'bike', 'tank']);
@@ -58,7 +59,7 @@ export class Admin {
   // every score with its versions: tap through them and hear how one slides into the next
   t_music() {
     const D = G.audio.director, on = D && D.demo; if (!D) return '<div class="adm-card"><div><b>No sound yet</b><small>Tap once more, the browser has to let it in first.</small></div></div>';
-    const N = { heat: ['Trouble', { shock: 'What did you do', guilt: 'Guilt', watch: 'They were called', chase1: 'Police, 1-2 stars', chase2: 'Police, 3-4 stars', chase3: 'Police, 5-6 stars', search: 'They lost you', lost: 'Got away' }], casino: ['Casino Heist'], gov: ['Government Raid'], mia: ['MIA Infiltration'], island: ['The Big One'], bunker: ["Voss's Bunker"], ai: ['The AI Takedown'], road: ['End of the Road'], race: ['Races', { grid: 'Grid', a: 'Start', b: 'Middle', last: 'Final lap', win: 'Podium', lose: 'Not today' }], job: ['Missions'], coast: ['City by day', { a: '1', b: '2', c: '3', b2: '4' }], neon: ['City by night', { a: '1', b: '2', c: '3', d: '4' }], keys: ['The Keys', { a: '1', b: '2', c: '3', b2: '4' }], glades: ['The Everglades', { a: '1', b: '2', c: '3' }], deepblue: ['Under water', { a: 'Calm', danger: 'Shark' }], sky: ['In the air', { a: 'Low', b: 'High', fall: 'Falling', open: 'Parachute' }] };
+    const N = { heat: ['Trouble', { shock: 'What did you do', guilt: 'Guilt', watch: 'They were called', chase1: 'Police, 1-2 stars', chase2: 'Police, 3-4 stars', chase3: 'Police, 5-6 stars', search: 'They lost you', lost: 'Got away' }], casino: ['Casino Heist'], gov: ['Government Raid'], mia: ['MIA Infiltration'], island: ['The Big One'], bunker: ["Voss's Bunker"], ai: ['The AI Takedown'], road: ['End of the Road'], ironveil: ['The Ironveil jobs', { hunt: 'The signal', sus: 'Radar', vault: 'NOBODY' }], race: ['Races', { grid: 'Grid', a: 'Start', b: 'Middle', last: 'Final lap', win: 'Podium', lose: 'Not today' }], job: ['Missions'], coast: ['City by day', { a: '1', b: '2', c: '3', b2: '4' }], neon: ['City by night', { a: '1', b: '2', c: '3', d: '4' }], keys: ['The Keys', { a: '1', b: '2', c: '3', b2: '4' }], glades: ['The Everglades', { a: '1', b: '2', c: '3' }], deepblue: ['Under water', { a: 'Calm', danger: 'Shark' }], sky: ['In the air', { a: 'Low', b: 'High', fall: 'Falling', open: 'Parachute' }] };
     const V = { plan: 'Plan', drive: 'On the way', sea: 'By sea', fly: 'In the air', stealth: 'Quiet', sus: 'Suspicion', vault: 'The vault', loud: 'Loud', escape: 'Escape', plane: 'The plane', win: 'Done', fail: 'Failed', talk: 'LUMEN talks', sad: 'The visit', calm: 'Calm', tense: 'Tense', fight: 'Fight' };
     return `<div class="adm-card"><div><b>${on ? 'Playing: ' + N[on[0]][0] : 'Hear the scores'}</b><small>Pick a version, then another one of the same score: it changes on the beat, without a break.</small></div>${on ? '<button class="adm-sw on" data-do="score" data-v="">Stop</button>' : ''}</div>`
       + Object.keys(N).map((k) => `<div class="adm-card adm-score"><b>${N[k][0]}</b><span>${Object.keys(SCORES[k].vars).map((v) => `<button class="adm-b${on && on[0] === k && on[1] === v ? '' : ' ghost'}" data-do="score" data-v="${k}:${v}">${(N[k][1] && N[k][1][v]) || V[v] || v}</button>`).join('')}</span></div>`).join('');
@@ -83,7 +84,7 @@ export class Admin {
         <button class="adm-b ghost" data-do="passall" data-v="${L.key}" ${L.done || busy ? 'disabled' : ''}>Pass all</button>
         <button class="adm-b ghost" data-do="replaymenu" data-v="${L.key}" ${busy ? 'disabled' : ''}>↺ Replay${this.replayOpen === L.key ? ' ▴' : ''}</button></div></div>`
         + (this.replayOpen === L.key ? this.replayList(L.chapters.map((c) => c.title), 'replay', L.key) : '');
-    }).join('') + this.milCard(busy) + this.aiCard(busy) + '<p class="muted">Passing a chapter pays it out, unlocks its rewards and opens the next one straight away. Replay takes your progress back to the chapter you pick: everything after it has to be played again (or passed again here).</p>';
+    }).join('') + this.milCard(busy) + this.aiCard(busy) + this.ironCard(busy) + '<p class="muted">Passing a chapter pays it out, unlocks its rewards and opens the next one straight away. Replay takes your progress back to the chapter you pick: everything after it has to be played again (or passed again here).</p>';
   }
   // the chapter list under a storyline: tap one to go back to it
   replayList(titles, what, key) {
@@ -108,6 +109,11 @@ export class Admin {
     return `<div class="adm-card"><div><b>🤖 The AI Takedown</b><small>${st}</small></div>
       <div class="adm-btns"><button class="adm-b ghost" data-do="aireset" ${!d.aiDone || busy || A.run ? 'disabled' : ''}>Reset (play again)</button></div></div>`;
   }
+  // The Ironveil jobs: any part, right now. Gives you a club and the ship if you haven't got them, and puts you in the hangar
+  ironCard(busy) {
+    const I = G.ironveil, n = I.rec.done; return `<div class="adm-card"><div><b>The Ironveil jobs</b> <span class="adm-k">${n}/3</span><small>${I.run ? 'In progress' : 'Puts you in the Sky Hangar and starts the briefing. You get a club and the ship if you don\'t have them'}</small></div>
+      <div class="adm-btns">${PARTS.map((p) => `<button class="adm-b" data-do="iron" data-v="${p.n}" ${busy || I.run ? 'disabled' : ''}>${p.n}. ${p.name}</button>`).join('')}<button class="adm-b ghost" data-do="iron" data-v="0" ${!n || I.run ? 'disabled' : ''}>Reset</button></div></div>`;
+  }
   t_estates() {
     const d = G.save.data, homes = G.map.homes, units = homes.flatMap((h) => h.units), gyms = homes.filter((h) => h.gym);
     const whs = G.map.pois.filter((p) => p.type === 'warehouse');
@@ -118,6 +124,7 @@ export class Admin {
       + row('hangars', '🛩️ Hangars', AIRPORT.hangars.filter((h) => (d.hangars || []).includes(h.id)).length, AIRPORT.hangars.length, 'All five MIA hangars, each with its plane (opens the airfield, Plane Races)')
       + row('airfields', '🛫 Airfields', (d.airfields || []).length, AIRFIELDS.length, 'All four big hangars, and the lift to the planning room')
       + row('warehouses', '📦 Warehouses', whs.filter((w) => (d.warehouses || []).includes(w.id)).length, whs.length, 'All the heist HQs')
+      + row('clubs', 'Nightclubs and the Sky Emperor', G.clubs.open().length + (G.emperor.rec.owned ? 1 : 0), G.clubs.list.length + 1, 'All four clubs, open and earning, and the ship in the hangar under them')
       + row('bases', '⛁ Underground Bases', (G.map.bases || []).filter((B) => (d.bases || []).includes(B.id)).length, (G.map.bases || []).length, 'Both bunkers, with their 5-car garages and the planning board')
       + row('baseups', '🛸 Base upgrades', (G.map.bases || []).reduce((s, B) => s + ((d.baseUps || {})[B.id] || []).length, 0), (G.map.bases || []).length * UPGRADES.length, 'Drone Room, Underground Hangar, Living Area, Gym and the tunnels, in both bases')
       + `<div class="row"><button class="primary" data-do="estate" data-v="all">Unlock every estate</button></div>`;
@@ -160,6 +167,11 @@ export class Admin {
       case 'estate': this.unlock(v); break;
       case 'milpass': this.milPass(); break;
       case 'score': { const D = G.audio.director, [k, x] = v.split(':'); if (!D) break; if (!k) { D.demo = null; D.A.band.stop(1); D.last = ''; } else { D.demo = [k, x]; D.t = 0; } break; }
+      case 'iron': {
+        const n = +v, I = G.ironveil; if (!n) { I.rec.done = 0; G.save.dirty(); I.name(); G.ui.toast('The Ironveil jobs start over: part 1 is on the Master Terminal'); break; }
+        if (I.run || G.missions.active || (G.heists && G.heists.job) || G.player.vehicle || G.cutscene.active) { G.ui.toast('Finish what you\'re doing first, and be on foot'); break; }
+        if (!G.clubs.main()) { G.clubs.buy('nc4', true); const r = G.clubs.rec('nc4'); r.on = 1; r.pop = 80; } G.emperor.rec.owned = true; I.rec.done = Math.max(I.rec.done, n - 1); G.save.dirty(); G.hangar.enter(G.clubs.main()); setTimeout(() => { if (G.hangar.in && !I.run) I.brief(n); }, 900); return 'close';
+      }
       case 'aireset': delete d.aiDone; delete d.missions.done.aitakedown; G.save.dirty(); if (G.billboards) G.billboards.paintAds(); G.ui.toast('🤖 The AI Takedown is back on your heist board'); break;
       case 'replaymenu': this.replayOpen = this.replayOpen === v ? null : v; break;
       case 'replay': { const [key, i] = String(v).split(':'); return this.replay(key, +i); }
@@ -262,6 +274,7 @@ export class Admin {
     if (what === 'hangars' || what === 'all') { d.hangars = d.hangars || []; for (const h of AIRPORT.hangars) if (!d.hangars.includes(h.id)) { d.hangars.push(h.id); n++; bus.emit('hangarBought', h.id); } }
     if (what === 'airfields' || what === 'all') for (const A of AIRFIELDS) if (G.airfields && G.airfields.give(A.id)) n++;
     if (what === 'warehouses' || what === 'all') { d.warehouses = d.warehouses || []; for (const w of G.map.pois) if (w.type === 'warehouse' && !d.warehouses.includes(w.id)) { d.warehouses.push(w.id); n++; } }
+    if (what === 'clubs' || what === 'all') { for (const p of G.clubs.list) { if (G.clubs.buy(p.id, true)) n++; const r = G.clubs.rec(p.id); if (!r.on) { r.on = 1; r.pop = 80; n++; } } if (!G.emperor.rec.owned) { G.emperor.rec.owned = true; n++; } }
     if (what === 'bases' || what === 'all') { d.bases = d.bases || []; for (const B of G.map.bases || []) if (!d.bases.includes(B.id)) { d.bases.push(B.id); n++; } bus.emit('basesChanged'); }
     if (what === 'baseups' || what === 'all') {
       d.baseUps = d.baseUps || {};

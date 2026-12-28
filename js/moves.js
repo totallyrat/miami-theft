@@ -264,7 +264,7 @@ function at(s, t, top, cells) {
   const rib = Math.abs(Math.sin((s + 1) / 2 * cells * Math.PI)), a = s * ARC, z = NOSE + (TAIL - NOSE) * t, foil = 1.48 * Math.sqrt(Math.max(0, t + 0.012)) - 1.1 * t - 0.38 * t * t;
   const h = top ? foil * (0.62 + 0.2 * Math.sqrt(rib)) : -0.05 * Math.sqrt(rib) * Math.sin(Math.min(1, t * 1.1) * Math.PI), R = LINE + Math.max(0, h) + (top ? 0 : h); return [Math.sin(a) * R, Math.cos(a) * R - 0.2 * Math.abs(s) ** 3, z + (1 - Math.cos(a)) * -0.7];
 }
-function canopy(low) {
+export function canopy(low) {
   const b = new GeoBuilder(), { cells, across, along } = shape(low), N = cells * across, mid = [0, 0, 0], sub = (p, q) => [p[0] - q[0], p[1] - q[1], p[2] - q[2]], cross = (p, q) => [p[1] * q[2] - p[2] * q[1], p[2] * q[0] - p[0] * q[2], p[0] * q[1] - p[1] * q[0]];
   const nrm = (s, t, top) => { const e = 0.012, u = sub(at(Math.min(1, s + e), t, top, cells), at(Math.max(-1, s - e), t, top, cells)), v = sub(at(s, Math.min(1, t + e), top, cells), at(s, Math.max(0, t - e), top, cells)), n = cross(u, v), l = Math.hypot(...n) || 1, o = at(s, t, top, cells), up = n[0] * (o[0] - mid[0]) + n[1] * (o[1] - mid[1]) > 0 === top ? 1 : -1; return n.map((x) => x / l * up); };
   const tri = (P, C) => { const [p, q, r] = P.map((x) => x.p), n = cross(sub(q, p), sub(r, p)), m = P[0].n, o = n[0] * m[0] + n[1] * m[1] + n[2] * m[2] > 0 ? P : [P[0], P[2], P[1]]; b.triN(o[0].p, o[1].p, o[2].p, o[0].n, o[1].n, o[2].n, C, 255); };
@@ -281,6 +281,12 @@ function canopy(low) {
   }
   // the little walls at the tips that keep it flying straight
   for (const s of [-1, 1]) for (let j = 0; j < 4; j++) { const p = at(s, j / 4, false, cells), q = at(s, (j + 1) / 4, false, cells), d = (t) => 0.62 * Math.sin((0.15 + t * 0.85) * Math.PI) + 0.08, p2 = [p[0] + s * 0.05, p[1] - d(j / 4), p[2]], q2 = [q[0] + s * 0.05, q[1] - d((j + 1) / 4), q[2]]; for (const n of [[1, 0, 0], [-1, 0, 0]]) for (const T of [[p, q, q2], [p, q2, p2]]) tri(T.map((x) => ({ p: [x[0] + n[0] * 0.004, x[1], x[2]], n })), dim(CLOTH[4], 0.9)); }
+  return b.build();
+}
+// the lines of a car's (emperor.js draws it two and a half times as big): from four corners up to the cloth
+export function cargoRig(low) {
+  const b = new GeoBuilder(), X = new THREE.Vector3(), Y = new THREE.Vector3(), Z = new THREE.Vector3(), M = new THREE.Matrix4(); const rod = (p, q, r, col) => { Y.set(q[0] - p[0], q[1] - p[1], q[2] - p[2]); const L = Y.length(); Y.normalize(); X.set(0, 0, 1).cross(Y); if (X.lengthSq() < 1e-4) X.set(1, 0, 0); X.normalize(); Z.crossVectors(X, Y); M.makeBasis(X, Y, Z); M.setPosition(p[0], p[1], p[2]); b.push(M); b.cyl(0, 0, 0, r, L, 4, col); b.pop(); };
+  for (const s of [-1, 1]) for (const [t, z] of [[0.08, 0.62], [0.78, -0.62]]) { const k = [s * 0.12, 1.5, z * 0.2]; rod([s * 0.34, 0.05, z], k, 0.012, 0x2a2036); for (const S of low ? [0.95, 0.45] : [0.98, 0.72, 0.46, 0.2]) rod(k, at(s * S, t, false, 9), 0.006, 0xe9e2f2); }
   return b.build();
 }
 // the lines, gathered at the straps over your shoulders, the two handles you steer with, and the pack on your back
