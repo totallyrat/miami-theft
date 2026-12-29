@@ -27,19 +27,21 @@ export class Cutscenes {
     this.skipBtn = document.getElementById('cutskip');
     this.skipBtn.addEventListener('click', () => this.skip());
     this.skipBtn.addEventListener('touchstart', (e) => { e.preventDefault(); this.skip(); }, { passive: false });
+    document.addEventListener('keydown', (e) => { if (e.key === 'Enter' && this.active && this.active.mouse) { e.preventDefault(); this.skip(); } });
     this.tasks = [];
     this.cam = { pos: new THREE.Vector3(), look: new THREE.Vector3(), tPos: new THREE.Vector3(), tLook: new THREE.Vector3(), lerp: 1 };
   }
 
   get enabled() { return !!(G.R.ultra && (!G.net || !G.net.connected || G.net.ultraSync)); } // MP: only when the host runs Ultra
 
-  play(name, genFn, onEnd) {
+  // o.mouse: a short look at something, the mouse stays yours (Enter skips it)
+  play(name, genFn, onEnd, o = {}) {
     if (this.active) { if (onEnd) onEnd(true); return; }
-    this.active = { name, gen: genFn.call(this), wait: 0, until: null, onEnd, spawned: [], t: 0 };
-    this.tasks = []; this.shakeT = 0;
+    this.active = { name, gen: genFn.call(this), wait: 0, until: null, onEnd, spawned: [], t: 0, mouse: !!o.mouse };
+    this.tasks = []; this.shakeT = 0; this.skipBtn.textContent = o.mouse && !G.isTouch ? 'Enter: Skip ▸' : 'Skip ▸';
     document.body.classList.add('cutscene');
     G.player.cinematic = true;
-    G.input.unlock();
+    if (!o.mouse) G.input.unlock();
     if (G.phone.open) G.phone.toggle(false);
   }
 

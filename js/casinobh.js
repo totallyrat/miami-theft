@@ -11,6 +11,7 @@ import { GeoBuilder, F } from './models.js';
 import { MAT } from './render.js';
 import * as FN from './furniture.js';
 import * as K from './inkit.js';
+import { RoundDoor } from './vaultdoors.js';
 
 export const LEVELS = {
   P1: { id: 'P1', label: 'P1 · Parking', ox: 8600, oz: 0, W: 64, D: 40, H: 4.4, floor: 0x8a8790, ff: F.STONE, wall: 0xd6d0cc, wf: F.STUCCO, ceil: 0x4a4852, camMax: 6.5, mood: { sky: 0xf0e2ea, amb: 1.15, lamp: 0xffeedd, pow: 1.1, tint: [1.02, 0.96, 0.98] } },
@@ -293,13 +294,9 @@ export function buildBOH(scene) {
     lv.mesh = K.finish(scene, lv.b); lv.b = null;
     boh.levels[k] = lv;
   }
-  // the vault door (round, swings open) + the delivery barrier arm
-  const vb = new GeoBuilder(); K.roundVault(vb, 2.42);
+  // the vault door (round, comes out and rolls aside: vaultdoors.js) + the delivery barrier arm
   const vd = boh.levels.B2.pts.vaultDoor;
-  boh.vaultDoor = new THREE.Mesh(vb.build(), MAT.lite);
-  boh.vaultDoor.position.set(vd.x, vd.y, vd.z); boh.vaultDoor.visible = false;
-  scene.add(boh.vaultDoor);
-  boh.vaultCol = G.city.collider(vd.x - 2.7, vd.z - 0.4, vd.x + 2.7, vd.z + 0.4, 5, 'vault', -1);
+  boh.vaultDoor = new RoundDoor(scene, vd, G.city.collider(vd.x - 2.7, vd.z - 0.4, vd.x + 2.7, vd.z + 0.4, 5, 'vault', -1));
   // the beams across the way into the antechamber, between two posts
   { const z = boh.levels.B2.pts.lasers.zone, lb = new GeoBuilder(); for (const q of [z.z0 + 0.3, z.z1 - 0.5]) for (const y of [0.35, 0.85, 1.35, 1.85]) lb.boxMM(z.x0, y, q, z.x1, y + 0.03, q + 0.03, 0xff2020, F.EMIT, { bottom: true }); boh.lasers = new THREE.Mesh(lb.build(), MAT.lite); boh.lasers.visible = false; scene.add(boh.lasers); }
   const ab = new GeoBuilder();

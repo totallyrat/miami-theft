@@ -173,7 +173,7 @@ function drawPlan(c, S) {
       if (cas) { dash([[-27, -16], [-12, -16], [10, -16], [23, -14], [23, 14], [27, 16]].map((v) => P(p, ...v)), '#3dff8b'); dash([[32, 23], [22, 23], [0, 23], [0, 12], [0, -3]].map((v) => P(q, ...v)), '#3dff8b'); pin(...P(p, -5.8, -16.7), 'B'); pin(...P(q, 22, 23), 'C'); pin(...P(q, -7.5, -2), '1', '#8b45ff'); pin(...P(q, 7.5, -2), '2', '#8b45ff'); }
       else { dash((loud ? [[-28, -20], [-16, -9], [-3, 0], [12, 0], [28, 4]] : [[-28, -20], [-14, -21.7], [2, -22], [24, -22], [25.5, -16], [28, 2]]).map((v) => P(p, ...v)), '#3dff8b'); dash([[37, 24], [37.5, 10], [29, 6], [10, 6], [0, -5]].map((v) => P(q, ...v)), '#3dff8b'); pin(...P(p, -2, 0), 'B', '#ff4050'); pin(...P(q, 26, 23), 'C', '#ff4050'); pin(...P(q, -9, -4), '1', '#8b45ff'); pin(...P(q, 9, -4), '2', '#8b45ff'); }
       const vx = P(q, 0, cas ? -17 : -19); T('VAULT', vx[0], vx[1] + 14, 44, '#ffcf5c', 'center', 700);
-      note(cas ? 40 : 40, 610, 300, loud ? ['Straight down', 'Shutters drop: move'] : ['Both consoles', 'at the same time'], '#ffd0e4', -0.03);
+      note(cas ? 40 : 40, 610, 300, loud ? ['Straight down', 'Shutters drop: move'] : ['Panel 1 and 2 together', 'Shut the door after'], '#ffd0e4', -0.03);
     } else if (kind === 'spree') {
       const st = (plan.stores || []).map((id) => G.places.shops.find((s) => s.id === id)).filter(Boolean).map((s) => [s.poi.cx, s.poi.cz]);
       if (st.length) { const xs = st.map((p) => p[0]), zs = st.map((p) => p[1]), m = map(Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs), { x: 420, y: 40, w: 948, h: 624 }); if (m) { const pts = st.map((p) => [m.X(p[0]), m.Y(p[1])]); if (pts.length > 1) dash(pts, '#ffcf5c'); pts.forEach((p, i) => pin(p[0], p[1], String(i + 1))); } }

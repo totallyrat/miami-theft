@@ -63,3 +63,20 @@ body.racing #turn, body.vcall #turn, body.guide #turn { visibility: hidden; }
 }
 /* the job card on a tablet stays on the right, under the money */
 @media (min-width: 901px) and (min-height: 501px) { body.touch #mission, body.touch #heisthud, body.touch #isleHud, body.touch #vanHud, body.touch #bunkerHud, body.touch #eotrHud, body.touch #estHud { top: calc(120px + var(--sat)); } }
+
+/* ================================================================ the two panels beside a vault door (vaultpanels.js): 1, the door, 2, and what to do */
+#duo { display: none; position: absolute; left: 50%; top: calc(84px + var(--sat)); transform: translateX(-50%); width: min(480px, 56vw); padding: 12px 20px 14px; text-align: center; pointer-events: none; background: linear-gradient(180deg, rgba(46, 14, 62, 0.88), rgba(14, 7, 22, 0.93)); border-bottom: 3px solid; border-image: var(--dusk) 1; animation: promptin 0.24s var(--ease); }
+#duo .du-r { position: relative; display: flex; align-items: center; justify-content: center; }
+#duo b { position: relative; flex: none; width: 46px; height: 46px; display: grid; place-items: center; font-family: var(--head); font-weight: 700; font-size: 27px; line-height: 1; color: #fff; background: rgba(255, 255, 255, 0.13); }
+#duo b.ok { background: #3dff8b; color: #0d2417; } #duo b.now { background: #ff4fa8; animation: duonow 0.8s ease-in-out infinite; }
+#duo b i { position: absolute; top: -9px; right: -9px; width: 22px; height: 22px; display: grid; place-items: center; background: #f2b51d; color: #17121e; } #duo b i .ico { width: 15px; height: 15px; }
+#duo u { flex: 1; max-width: 96px; height: 6px; margin: 0 6px; background: rgba(255, 255, 255, 0.16); overflow: hidden; } #duo u s { display: block; height: 100%; background: #3dff8b; transform: scaleX(0); transform-origin: left; } #duo u.r s { transform-origin: right; }
+#duo span { flex: none; width: 46px; height: 46px; display: grid; place-items: center; border: 2px solid rgba(255, 255, 255, 0.4); } #duo span .ico { width: 26px; height: 26px; }
+#duo em { position: absolute; right: 0; top: 50%; transform: translateY(-50%); font-family: var(--head); font-style: normal; font-weight: 700; font-size: 29px; line-height: 1; color: var(--gold); font-variant-numeric: tabular-nums; } #duo em:empty { display: none; }
+#duo:not(.idle):not(.lost):not(.clip) .du-r { padding-right: 78px; }
+#duo h4 { margin: 10px 0 0; font-family: var(--head); font-weight: 600; font-size: 22px; line-height: 1.15; } #duo p { margin: 3px 0 0; font-size: 17px; font-weight: 600; line-height: 1.22; color: var(--tx); }
+#duo.shut span { border-color: var(--gold); color: var(--gold); } #duo.shut.go span { background: #ff4fa8; border-color: #ff4fa8; color: #fff; animation: duonow 0.8s ease-in-out infinite; } #duo.hot em { color: #ff6b7a; animation: duohot 0.5s steps(2) infinite; } #duo.shut.hot h4 { color: #ff8d98; }
+@keyframes duonow { 50% { box-shadow: 0 0 0 5px rgba(255, 79, 168, 0.45); } } @keyframes duohot { 50% { opacity: 0.35; } }
+@media (max-width: 900px), (max-height: 500px) { #duo { top: auto; bottom: calc(84px + var(--sab)); width: min(350px, 46vw); padding: 7px 12px 9px; } #duo b, #duo span { width: 30px; height: 30px; font-size: 18px; } #duo span .ico { width: 18px; height: 18px; } #duo b i { width: 17px; height: 17px; top: -7px; right: -7px; } #duo b i .ico { width: 12px; height: 12px; } #duo em { font-size: 21px; } #duo:not(.idle):not(.lost):not(.clip) .du-r { padding-right: 58px; } #duo h4 { font-size: 17px; margin-top: 5px; } #duo p { font-size: 15px; margin-top: 1px; line-height: 1.15; } }
+@media (max-width: 560px) { #duo { bottom: calc(250px + var(--sab)); width: min(360px, 92vw); } }
+@media (min-width: 901px) and (min-height: 501px) { body.duo #notes { left: calc(14px + var(--sal)); top: calc(var(--mm) * 0.72 + 62px + var(--sat)); } } /* (out of the card's way) */

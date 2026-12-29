@@ -11,7 +11,7 @@ export const LOOK = { // the colours each job wears on the board
 export function jobInfo(kind, H) {
   const M = G.milops, IR = G.islandRaid;
   return {
-    casino: () => ({ n: 'The Flamingo Casino Heist', s: 'Two floors under the casino', take: 'Up to $1,000,000', hot: 4, p: 'The vault sits two floors under the delivery garage: cash, gold and diamonds. You need both consoles at the vault door to get in, and two minutes is all you get inside.' }),
+    casino: () => ({ n: 'The Flamingo Casino Heist', s: 'Two floors under the casino', take: 'Up to $1,000,000', hot: 4, p: 'The vault sits two floors under the delivery garage: cash, gold and diamonds. Two panels, held together, open the vault. Shut the door again within two minutes and nobody knows you were there.' }),
     spree: () => ({ n: 'Store Spree', s: 'Four stores in one run', take: '$16,000 + the tills', hot: 2, p: 'Hit four stores in a row, then get back here with everything. Quick money, plenty of heat, no planning.' }),
     gov: () => ({ n: 'The Government Raid', s: 'The vault under Government Tower', take: 'Up to $3,000,000', hot: 5, p: 'Gold, bearer bonds and classified drives. Security is tighter than the casino, and your fake IDs only get you past the lobby.' }),
     mil: () => ({ n: 'Military Ops', s: M ? M.boardTitle() : '', take: 'Paid per chapter', hot: 3, p: M ? M.boardText() : '' }),
@@ -32,14 +32,14 @@ export function stepsOf(kind, loud) {
   const S = {
     casino: () => (loud ? [
       ['rifle', 'Gear up', 'Rifle, shotgun and vests from the lockers in the warehouse.'], ['door', 'Front doors', 'Straight into the Flamingo, all the way to STAFF ONLY at the back.'],
-      ['use', 'Two floors down', 'B1, then B2. Every guard down there is armed.'], ['lock', 'The vault', 'Hold both consoles together. Two minutes until SWAT.'], ['car', 'Get away', 'Lose the cops, then back to the warehouse.']] : [
+      ['use', 'Two floors down', 'B1, then B2. Every guard down there is armed.'], ['lock', 'Two panels', 'Held together they open the vault. Alone, a relay holds one for you. SWAT comes after two minutes.'], ['car', 'Get away', 'Lose the cops, then back to the warehouse.']] : [
       ['car', 'QuickBuck van', 'Get in outside. Drive it into the casino parking and down to P2.'], ['eye', 'Three ID checks', 'Stand on the yellow pad. Your staff ID is good for all three.'],
-      ['bolt', 'The lasers', 'In front of the vault. Wait until they go dark, then cross.'], ['lock', 'The vault', 'Hold both consoles together. You have two minutes inside.'], ['door', 'Shut the door', 'Close the vault, walk back to the van and drive home.']]),
+      ['bolt', 'The lasers', 'In front of the vault. Wait until they go dark, then cross.'], ['lock', 'Two panels', 'Held together they open the vault. Alone, clip your relay on one, then hold the other.'], ['door', 'Shut the door', 'Within two minutes, or the alarm goes off. Then walk back to the van.']]),
     gov: () => (loud ? [
       ['rifle', 'Gear up', 'Rifle, shotgun and vests from the lockers in the planning room.'], ['car', 'Government Tower', 'The black SUV takes you there. In through the front doors.'],
-      ['use', 'Three floors', 'Lobby, security floor, vault. They fight on every one.'], ['lock', 'The vault', 'Hold both consoles together. Two and a half minutes until SWAT.'], ['door', 'Get away', 'Back up, out the front, lose the cops, home to the base.']] : [
+      ['use', 'Three floors', 'Lobby, security floor, vault. They fight on every one.'], ['lock', 'Two panels', 'Held together they open the vault. Alone, a relay holds one for you. SWAT comes after 2:30.'], ['door', 'Get away', 'Back up, out the front, lose the cops, home to the base.']] : [
       ['car', 'The black SUV', 'It waits by the lift. Drive to Government Tower and walk in.'], ['eye', 'One ID check', 'Your ID opens the lobby check and no other door in the building.'],
-      ['use', 'Around the rest', 'The restroom vent or the fire door, then a vent or the lasers.'], ['lock', 'The vault', 'Hold both consoles together. You have two and a half minutes.'], ['door', 'Shut the door', 'Close the vault, go back the way you came, home to the base.']]),
+      ['use', 'Around the rest', 'The restroom vent or the fire door, then a vent or the lasers.'], ['lock', 'Two panels', 'Held together they open the vault. Alone, clip your relay on one, then hold the other.'], ['door', 'Shut the door', 'Within 2:30, or the alarm goes off. Then back the way you came.']]),
     spree: () => [['car', 'Any car', 'Take whatever is fast and has room for the money.'], ['cash', 'Four stores', 'Aim at the cashier, take the money, on to the next marker.'], ['clock', 'Eight minutes', 'Finish all four inside that and there is a bonus.'], ['home', 'Home', 'Lose the cops first, then back here.']],
     mil: () => [['map', 'Follow the marker', 'Every chapter starts at the yellow marker on your map.'], ['eye', 'Read the goal', 'It stands at the top of your screen, one step at a time.'], ['home', 'Come back', 'The next chapter waits on this screen.']],
     ai: () => [['chat', 'Pixel calls the shots', 'Listen to the calls. Every step comes from there.'], ['eye', 'LUMEN is watching', 'Cameras and drones count as eyes.'], ['bolt', 'Pull the plug', 'Get to the core and shut it down.']],
@@ -89,7 +89,7 @@ export function openHeistBoard(H, w, kinds, { LINEUPS, OFFICE_JOBS, JOBS }) {
       card('entry', 'heli', 'bolt', 'Helicopter', 'Land on the south beach. Rotors near the house wake everybody.')]));
     if (k === 'ai') parts.push(sect('Who comes along?', [`<button class="pb-c on" disabled>${ico('hand')}<span><b>Just you</b><small>LUMEN listens to every phone in Miami, so this one is solo.</small></span><i>${ico('check')}</i></button>`]));
     else parts.push(sect('Who comes along?', [
-      card('crew', 'solo', 'hand', 'Just you', k === 'casino' || k === 'gov' ? 'You carry one bag and work both consoles with a relay.' : 'Nobody to split with.'),
+      card('crew', 'solo', 'hand', 'Just you', k === 'casino' || k === 'gov' ? 'You carry one bag. A relay holds one vault panel while you hold the other.' : 'Nobody to split with.'),
       ...(k === 'mil' || ofc() ? [] : [card('crew', 'bots', 'people', 'Hired crew', 'Pick them up around town first. They carry bags and take a cut.')]),
       card('crew', 'online', 'online', 'Online crew', net ? `Opens a lobby. ${others ? `${others} other player${others > 1 ? 's' : ''} on this server.` : 'Nobody else is on this server yet.'}` : 'Join or start a server first (Map, Online tab).', !net)]));
     if (st.crew === 'bots') parts.push(sect('Which crew?', LINEUPS.map((l) => card('lineup', l.id, 'star', l.name, `${l.members.map((m) => m.name).join(', ')}. ${Math.round(l.cut * 100)}% each. ${E(l.desc)}`))));

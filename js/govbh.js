@@ -12,6 +12,7 @@ import { MAT } from './render.js';
 import { text, textPx } from './archi.js';
 import * as FN from './furniture.js';
 import * as K from './inkit.js';
+import { SlabDoor } from './vaultdoors.js';
 import { poiToWorld } from './map.js';
 import { box, wall, solid, sign, lamp, door, camBoxes, shell, rect, toW, dado, on } from './casinobh.js';
 
@@ -238,14 +239,9 @@ export function buildGovBH(scene) {
     lv.mesh = K.finish(scene, lv.b); lv.b = null;
     gbh.levels[k] = lv;
   }
-  // the vault's double door (two slabs that slide apart), the fire door, the lasers
-  const db = new GeoBuilder();
-  db.box(0, 0, 0, 4.4, 5.2, 0.8, 0xa4aab2); FN.rbox(db, -2.1, 0.15, 0.36, 2.1, 5.05, 0.5, 0.06, 0xc3c8ce); FN.rbox(db, -1.8, 0.45, 0.48, 1.8, 4.75, 0.54, 0.04, 0x9aa0a8);
-  for (let y = 0.9; y < 4.7; y += 0.9) { db.cyl(-1.7, y, 0.62, 0.09, 3.4, 14, 0xd9dde2, 255, 'x'); for (const x of [-1.2, 0, 1.2]) db.boxMM(x - 0.12, y - 0.16, 0.52, x + 0.12, y + 0.16, 0.74, 0x7d848d); }
-  for (let k = 0; k < 9; k++) for (const x of [-1.95, 1.95]) db.cyl(x, 0.4 + k * 0.55, 0.5, 0.06, 0.05, 12, GOLD, F.METAL, 'z'); K.vaultWheel(db, 1.35, 2.7, 0.7, 0.62, 5);
-  const dgeo = db.build(), vd = gbh.levels.GV.pts.vaultDoor;
-  gbh.doors = [-1, 1].map((s) => { const m = new THREE.Mesh(dgeo, MAT.lite); m.position.set(vd.x + s * 2.2, 0, vd.z); m.rotation.y = s > 0 ? Math.PI : 0; m.visible = false; scene.add(m); return { m, s }; });
-  gbh.vaultCol = G.city.collider(vd.x - 4.4, vd.z - 0.4, vd.x + 4.4, vd.z + 0.4, 5.2, 'vault', -1);
+  // the vault's double door (two slabs that slide into the walls: vaultdoors.js), the fire door, the lasers
+  const vd = gbh.levels.GV.pts.vaultDoor;
+  gbh.vaultDoor = new SlabDoor(scene, vd, G.city.collider(vd.x - 4.4, vd.z - 0.4, vd.x + 4.4, vd.z + 0.4, 5.2, 'vault', -1));
   const fl = gbh.levels.G2.pts.locks[0];
   const fb = new GeoBuilder(); fb.boxMM(fl.col.x0 + 0.12, 0, fl.col.z0, fl.col.x1 - 0.12, 2.3, fl.col.z1, 0xb0202f); K.onWall(fb, fl.col.x0 + 0.12, (fl.col.z0 + fl.col.z1) / 2, -PI / 2, () => { fb.boxMM(-0.75, 1.0, 0, 0.75, 1.08, 0.08, 0xc9ced4, F.METAL); fb.boxMM(-0.8, 0.05, 0, 0.8, 0.35, 0.01, 0xb9bec4, F.METAL); fb.boxMM(0.35, 1.4, 0, 0.6, 2.0, 0.012, 0x24384a, F.GLASS); });
   gbh.fireDoor = new THREE.Mesh(fb.build(), MAT.lite); gbh.fireDoor.visible = false; scene.add(gbh.fireDoor);
@@ -257,7 +253,7 @@ export function buildGovBH(scene) {
 }
 export function showGovLevel(gbh, id) {
   for (const k in gbh.levels) gbh.levels[k].mesh.visible = k === id;
-  for (const d of gbh.doors) d.m.visible = id === 'GV';
+  gbh.vaultDoor.visible = id === 'GV';
   gbh.fireDoor.visible = id === 'G2' && gbh.fireCol.on;
   gbh.lasers.visible = id === 'GV';
 }
