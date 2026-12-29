@@ -45,7 +45,7 @@ export function turret(scene) { // an anti-aircraft gun: the foot turns, the bar
 }
 
 // ------------------------------------------------------------ Station Veil
-export const HQ = { x: 640, z: 3050, y: 15 }, PADQ = [-24, 4], DOORQ = [13.9, 6], GUNS = [[-42, 0, -29], [-42, 0, 29], [6, 0, 30], [34, 10, -20]];
+export const HQ = { x: 640, z: 3050, y: 15 }, PADQ = [-24, 4], DOORQ = [13.9, 6], GUNS = [[-42, 0, -29], [-42, 0, 29], [6, 0, 30], [29, 16.4, 3.6]]; // (the last one on the bridge roof: in the open from every side)
 export const hq = (x, z) => [HQ.x + x, HQ.z + z];
 export const POSTS = [[-6, 14, -1.6], [-8, -10, -1.5], [4, 0, -1.6], [6, 20, -2.2], [-2, 27, 3], [6, -16, -1.2], [-14, -27, 0.3]];
 export function station(scene) {
