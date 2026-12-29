@@ -1081,17 +1081,17 @@ export class Moray {
     for (const c of this.npcs) { if (c.pose.activity === 'type') continue; const d = dist(c.x, c.z, pc.x, pc.z); if (d < 4) c.yaw += angDiff(Math.atan2(pc.x - c.x, pc.z - c.z), c.yaw) * Math.min(1, dt * 3); }
     if (P.interior === this.d1) {
       const p = this.d1.pts;
-      if (dist(pc.x, pc.z, p.up.x, p.up.z) < 1.3) G.places.setPrompt(G.port.surfaced() ? '🪜 Up the ladder, out onto the deck' : '🪜 The hatch (we\'re under way)', G.port.surfaced() ? () => this.leave() : null);
-      else if (dist(pc.x, pc.z, p.down.x, p.down.z) < 1.1) G.places.setPrompt('🪜 Down to the moon bay', () => this.downTo2());
-      else if (Math.abs(pc.x - p.table.x) < 2.6 && Math.abs(pc.z - p.table.z) < 2.3) G.places.setPrompt('🗺️ The Billionaire Bunker Raid', () => G.bunker && G.bunker.openPlan());
-      else if (dist(pc.x, pc.z, p.scope.x, p.scope.z) < 1.1) G.places.setPrompt('🔭 Periscope', () => this.periscope());
-      else if (this.ruiz && dist(pc.x, pc.z, this.ruiz.x, this.ruiz.z) < 2.0) G.places.setPrompt('⚓ Captain Ruiz: move the boat, the helicopter, the speedboat', () => this.talk());
-      else if (this.pixel && dist(pc.x, pc.z, this.pixel.x, this.pixel.z) < 1.9) G.places.setPrompt('💻 Pixel', () => G.ui.speech(this.pixel, pick(['I live here now. Ruiz says I can\'t rename her.', 'Rian Tores built a bunker under his tower with its own submarine door. A SUBMARINE DOOR. We have a submarine. Do the math.', 'The hologram\'s mine. I\'m very proud of it.', G.bunker && G.bunker.coolLeft() > 0 ? 'Ironveil is all over Tores Tower right now. Stay away from it for a bit.' : 'The table, when you\'re ready. Three million, give or take.'])));
+      if (dist(pc.x, pc.z, p.up.x, p.up.z) < 1.3) G.places.setPrompt(G.port.surfaced() ? '🪜 Up the ladder, out onto the deck' : '🪜 The hatch (we\'re under way)', G.port.surfaced() ? () => this.leave() : null, [p.up.x, p.up.z]);
+      else if (dist(pc.x, pc.z, p.down.x, p.down.z) < 1.1) G.places.setPrompt('🪜 Down to the moon bay', () => this.downTo2(), [p.down.x, p.down.z]);
+      else if (Math.abs(pc.x - p.table.x) < 2.6 && Math.abs(pc.z - p.table.z) < 2.3) G.places.setPrompt('🗺️ The Billionaire Bunker Raid', () => G.bunker && G.bunker.openPlan(), [p.down.x, p.down.z]);
+      else if (dist(pc.x, pc.z, p.scope.x, p.scope.z) < 1.1) G.places.setPrompt('🔭 Periscope', () => this.periscope(), [p.scope.x, p.scope.z]);
+      else if (this.ruiz && dist(pc.x, pc.z, this.ruiz.x, this.ruiz.z) < 2.0) G.places.setPrompt('⚓ Captain Ruiz: move the boat, the helicopter, the speedboat', () => this.talk(), [this.ruiz.x, this.ruiz.z]);
+      else if (this.pixel && dist(pc.x, pc.z, this.pixel.x, this.pixel.z) < 1.9) G.places.setPrompt('💻 Pixel', () => G.ui.speech(this.pixel, pick(['I live here now. Ruiz says I can\'t rename her.', 'Rian Tores built a bunker under his tower with its own submarine door. A SUBMARINE DOOR. We have a submarine. Do the math.', 'The hologram\'s mine. I\'m very proud of it.', G.bunker && G.bunker.coolLeft() > 0 ? 'Ironveil is all over Tores Tower right now. Stay away from it for a bit.' : 'The table, when you\'re ready. Three million, give or take.'])), [this.pixel.x, this.pixel.z]);
     } else if (P.interior === this.d2) {
       const p = this.d2.pts;
-      if (dist(pc.x, pc.z, p.up.x, p.up.z) < 1.2) G.places.setPrompt('🪜 Up to Deck 1', () => this.upTo1());
-      else if (dist(pc.x, pc.z, p.term.x, p.term.z) < 1.4) G.places.setPrompt(this.heliOwned() ? (this.heliOut() ? '🚁 Heli lift: the Halcyon is out' : '🚁 Heli lift: fly the Halcyon out') : `🚁 Heli lift: buy a helicopter (${fmtMoney(HELI_PRICE)})`, () => this.openLift());
-      else if (Math.abs(pc.x - p.pool.x) < p.pool.w / 2 + 1.6 && Math.abs(pc.z - p.pool.z) < p.pool.d / 2 + 1.6) G.places.setPrompt(this.boatOwned() ? (G.port.boatLive() ? '🚤 The moon pool: the Riptide is out' : '🚤 The moon pool: take the Riptide out') : `🚤 The moon pool: buy a speedboat (${fmtMoney(BOAT_PRICE)})`, () => this.openPool());
+      if (dist(pc.x, pc.z, p.up.x, p.up.z) < 1.2) G.places.setPrompt('🪜 Up to Deck 1', () => this.upTo1(), [p.up.x, p.up.z]);
+      else if (dist(pc.x, pc.z, p.term.x, p.term.z) < 1.4) G.places.setPrompt(this.heliOwned() ? (this.heliOut() ? '🚁 Heli lift: the Halcyon is out' : '🚁 Heli lift: fly the Halcyon out') : `🚁 Heli lift: buy a helicopter (${fmtMoney(HELI_PRICE)})`, () => this.openLift(), [p.term.x, p.term.z]);
+      else if (Math.abs(pc.x - p.pool.x) < p.pool.w / 2 + 1.6 && Math.abs(pc.z - p.pool.z) < p.pool.d / 2 + 1.6) G.places.setPrompt(this.boatOwned() ? (G.port.boatLive() ? '🚤 The moon pool: the Riptide is out' : '🚤 The moon pool: take the Riptide out') : `🚤 The moon pool: buy a speedboat (${fmtMoney(BOAT_PRICE)})`, () => this.openPool(), [p.term.x, p.term.z]);
     }
   }
 }

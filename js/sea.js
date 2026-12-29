@@ -89,7 +89,7 @@ export class Sea {
         if (nearDoor || inShop) { G.places.setPrompt(sh.id === 'tackle' ? '🎣 Reel Deal Tackle & Marine: talk to Skip' : '🤿 Doubloon Dive & Salvage: talk to Dutch', () => (sh.id === 'tackle' ? this.tackleShop('rods', null) : this.diveShop('gear', null))); return; }
         // on the shop's own dock: have your Keys boat brought round
         const dk = sh.id === 'tackle' ? [-860, 3086] : [-2560, 4144];
-        if (this.d.boat && dist(pc.x, pc.z, dk[0], dk[1]) < 7 && !this.boatLive()) { G.places.setPrompt(`🚤 Have your ${VEH[this.d.boat.type].name} brought to the dock`, () => this.spawnAtDock(sh.id)); return; }
+        if (this.d.boat && dist(pc.x, pc.z, dk[0], dk[1]) < 7 && !this.boatLive()) { G.places.setPrompt(`🚤 Have your ${VEH[this.d.boat.type].name} brought to the dock`, () => this.spawnAtDock(sh.id), [dk[0], dk[1]]); return; }
       }
       this.atWater(pc); return;
     }

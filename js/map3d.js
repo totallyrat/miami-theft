@@ -39,13 +39,13 @@ export class Map3D {
     const r = this.r = new THREE.WebGLRenderer({ canvas, antialias: true, stencil: true, powerPreference: 'high-performance' });
     r.outputColorSpace = THREE.LinearSRGBColorSpace; r.toneMapping = THREE.NoToneMapping; // (the colours are what's on the screen)
     this.scene = new THREE.Scene(); this.cam = new THREE.PerspectiveCamera(FOV * 180 / Math.PI, 1, 1, 1000);
-    this.u = { uHaze: { value: new THREE.Color().setRGB(0.18, 0.42, 0.56) }, uD: { value: 1000 }, uT: { value: 0 } };
+    this.u = { uHaze: { value: new THREE.Color().setRGB(0.18, 0.42, 0.56) }, uD: { value: 1000 }, uT: { value: 0 }, uUp: { value: 1 } }; // (uUp: how much of their height the houses show)
     r.setClearColor(this.u.uHaze.value, 1);
     this.build(layers);
   }
   mat(o = {}) {
     return new THREE.ShaderMaterial(Object.assign({ uniforms: this.u, side: THREE.DoubleSide,
-      vertexShader: 'attribute vec3 color; varying vec3 vC; varying float vD; void main() { vC = color; vec4 p = modelViewMatrix * vec4(position, 1.0); vD = -p.z; gl_Position = projectionMatrix * p; }',
+      vertexShader: 'attribute vec3 color; uniform float uUp; varying vec3 vC; varying float vD; void main() { vC = color; vec4 p = modelViewMatrix * vec4(position.x, position.y > 0.0 ? position.y * uUp : position.y, position.z, 1.0); vD = -p.z; gl_Position = projectionMatrix * p; }',
       fragmentShader: `varying vec3 vC; varying float vD; ${HAZE} void main() { gl_FragColor = vec4(haze(vC, vD), 1.0); }` }, o));
   }
   add(geo, mat, order) { const m = new THREE.Mesh(geo, mat); m.frustumCulled = false; m.renderOrder = order; m.matrixAutoUpdate = false; this.scene.add(m); return m; }
@@ -129,7 +129,7 @@ export class Map3D {
     if (this.w !== w || this.h !== h || this.dpr !== dpr) { this.w = w; this.h = h; this.dpr = dpr; this.r.setPixelRatio(dpr); this.r.setSize(w, h, false); this.cam.aspect = w / h; }
     const c = this.cam, st = Math.sin(v.tilt), ct = Math.cos(v.tilt), ux = Math.sin(v.turn), uz = -Math.cos(v.turn);
     c.near = Math.max(2, v.d * 0.06); c.far = v.d * 7 + 6000; c.position.set(v.x - ux * st * v.d, ct * v.d, v.z - uz * st * v.d); c.up.set(ux * ct, st, uz * ct); c.lookAt(v.x, 0, v.z); c.updateProjectionMatrix();
-    this.u.uD.value = v.d; this.u.uT.value = performance.now() / 1000 % 1000; this.r.render(this.scene, c);
+    this.u.uUp.value = v.up === undefined ? 1 : v.up; this.u.uD.value = v.d; this.u.uT.value = performance.now() / 1000 % 1000; this.r.render(this.scene, c);
   }
   dispose() { this.scene.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); }); this.r.dispose(); this.r.forceContextLoss(); }
 }

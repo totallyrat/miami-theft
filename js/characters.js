@@ -536,6 +536,13 @@ function computeAngles(c, P) {
       const st = s * 0.42 * w; mixA(5, -1.0 - st, 0, 0.1, sn); mixA(7, -1.0 + st, 0, -0.1, sn); mixA(6, 1.35 + Math.max(0, cph) * 0.45 * w, 0, 0, sn); mixA(8, 1.35 + Math.max(0, -cph) * 0.45 * w, 0, 0, sn);
       POSE[0] += (0.55 - POSE[0]) * sn; P.rootY = P.rootY * (1 - sn) - 0.29 * sn; if (!(P.aimT > 0.1)) { mixA(1, -0.75 + s * 0.12 * w, 0, 0.2, sn); mixA(2, -1.15, 0, 0, sn); if (!(P.holdT > 0.3)) { mixA(3, -0.75 - s * 0.12 * w, 0, -0.2, sn); mixA(4, -1.15, 0, 0, sn); } }
     }
+    // behind something low, back against it (cover.js): right down on your heels
+    const cv = P.cov || 0, wl = P.wall || 0, sl = P.slide || 0, idle = !(P.aimT > 0.1);
+    if (cv > 0.01 && !P.activity) { mixA(5, -1.74, 0, 0.16, cv); mixA(7, -1.62, 0, -0.2, cv); mixA(6, 2.1, 0, 0, cv); mixA(8, 2.0, 0, 0, cv); POSE[0] += (0.06 - POSE[0]) * cv; P.rootY += (-0.44 - P.rootY) * cv; }
+    // too tall to look over: flat against it, gun up by your chest
+    if (wl > 0.01 && !P.activity) { mixA(5, -0.24, 0, 0.07, wl); mixA(7, -0.1, 0, -0.09, wl); mixA(6, 0.3, 0, 0, wl); mixA(8, 0.16, 0, 0, wl); POSE[0] += (-0.07 - POSE[0]) * wl; P.rootY += (-0.03 - P.rootY) * wl; if (idle) { mixA(1, -0.1, 0, 0.16, wl); if (P.holdT > 0.3) { mixA(3, -0.62, 0, -0.06, wl); mixA(4, -1.75, 0, 0, wl); } else mixA(3, -0.1, 0, -0.16, wl); } }
+    // the last bit at a run: down on your hip, one leg out in front, a hand behind you
+    if (sl > 0.01 && !P.activity) { mixA(5, -1.5, 0, 0.1, sl); mixA(6, 0.14, 0, 0, sl); mixA(7, -1.75, 0, -0.42, sl); mixA(8, 2.4, 0, 0, sl); POSE[0] += (-0.4 - POSE[0]) * sl; P.rootY += (-0.58 - P.rootY) * sl; if (idle) { mixA(1, 0.75, 0, 0.42, sl); mixA(2, -0.3, 0, 0, sl); } }
     // off the ground: knees up, arms out. And coming down on it: knees soak it up
     const air = P.airT || 0, sq = P.squat || 0;
     if (air > 0.01 && !P.activity) { mixA(5, -0.95, 0, 0.1, air); mixA(6, 1.15, 0, 0, air); mixA(7, 0.1, 0, -0.1, air); mixA(8, 0.85, 0, 0, air); if (!(P.aimT > 0.1)) { mixA(1, -0.35, 0, 0.75, air); mixA(2, -0.55, 0, 0, air); if (!(hold > 0.3)) { mixA(3, 0.25, 0, -0.7, air); mixA(4, -0.6, 0, 0, air); } } POSE[0] += 0.12 * air; }
@@ -833,7 +840,8 @@ export class Character {
     if (P.state === 'stand') {
       P.walk = smooth(P.walk, clamp(sp / 1.6, 0, 1), 10, dt);
       P.run = smooth(P.run, clamp((sp - 2.2) / 3, 0, 1), 8, dt);
-      P.phase += dt * (sp > 0.1 ? 3.2 + sp * 1.25 : 0);
+      const back = this.isPlayer && sp > 0.4 && (this.vx * Math.sin(this.yaw) + this.vz * Math.cos(this.yaw)) < -0.35 * sp; // (going backwards: so do your feet)
+      P.phase += dt * (sp > 0.1 ? 3.2 + sp * 1.25 : 0) * (back ? -1 : 1);
       if (P.punch > 0) P.punch = Math.max(0, P.punch - dt * 3.5);
     }
   }

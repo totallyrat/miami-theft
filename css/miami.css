@@ -351,7 +351,8 @@ input[type=range]::-moz-range-thumb { width: 14px; height: 24px; background: #ff
 /* ================================================================ the map menu: Map, Online, Progress */
 #fullmap { --bar: calc(58px + var(--sat)); position: fixed; inset: 0; display: none; z-index: 30; background: var(--ink); touch-action: none; overflow: hidden; }
 #fullmap.open { display: block; animation: mpin 0.24s var(--ease); }
-#fullmap.closing { animation: mpout 0.18s ease-in forwards; pointer-events: none; }
+#fullmap.open.grow, #fullmap.closing.grow { animation: none; }
+#fullmap.closing:not(.grow) { animation: mpout 0.18s ease-in forwards; } #fullmap.closing { pointer-events: none; }
 @keyframes mpin { from { opacity: 0; transform: scale(1.03); } }
 @keyframes mpout { to { opacity: 0; transform: scale(1.02); } }
 @keyframes mpsub { from { opacity: 0; transform: translateY(-5px); } }

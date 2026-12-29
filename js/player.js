@@ -181,14 +181,16 @@ export class Player {
     const speed = lim ? 1.9 : c.swimming ? 2.2 : c.sneaking && !this.aiming ? 2.3 : this.aiming ? 2.4 : sprint ? 7.2 + this.fit().sta * 0.012 : 4.6;
     if (mag > 0.01) { wx /= Math.max(mag, 1e-3); wz /= Math.max(mag, 1e-3); }
     const tv = speed * mag;
-    c.physics(dt, wx * tv, wz * tv, c.grounded ? 14 : 2);
+    const cov = G.cover.move(dt, input, wx, wz, mag, wantAim); // (behind something: cover.js moves you)
+    if (!cov) c.physics(dt, wx * tv, wz * tv, c.grounded ? 14 : 2);
     // facing
     if (this.aiming || (wantAim && this.equipped === 'fist')) c.yaw += angDiff(this.camYaw, c.yaw) * Math.min(1, dt * 18);
-    else if (mag > 0.1) c.yaw += angDiff(Math.atan2(wx, wz), c.yaw) * Math.min(1, dt * 12);
+    else if (mag > 0.1 && !cov) c.yaw += angDiff(Math.atan2(wx, wz), c.yaw) * Math.min(1, dt * 12);
     // sneaking: quieter, lower, slower (sprinting, jumping or swimming ends it)
     if (input.pressed.lookBack && !lim) c.sneaking = !c.sneaking;
     if (c.sneaking && (sprint && mag > 0.1 || c.swimming || lim)) c.sneaking = false;
-    P.sneak = smooth(P.sneak || 0, c.sneaking ? 1 : 0, 10, dt);
+    if (!cov) P.sneak = smooth(P.sneak || 0, c.sneaking ? 1 : 0, 10, dt);
+    if (input.pressed.jump && cov) G.cover.leave();
     if (input.pressed.jump && c.deck && !lim && c.deck.v.def.vtol && G.emperor.jump(c.deck)) return; // out of the back, up in the air
     if (input.pressed.jump && c.deck && !lim && !c.deck.v.def.vtol && G.decks.edge(0.95) && G.decks.dive()) return; // off the edge of the deck: a header
     if (input.pressed.jump && c.grounded && !lim && !c.swimming) { c.vy = 6.2; c.grounded = false; c.sneaking = false; }
@@ -330,11 +332,12 @@ export class Player {
     ws.mag += take; ws.reserve -= take; bus.emit('invChanged'); G.save.dirty();
   }
 
+  canEnter(v) { return !(v.static && !v.npcProxy || v.destroyed || v.kind === 'heli' && !v.def.fly || v.noEnter || v.auto || deckOf(v)); }
   findVehicle() {
     const c = this.char;
     let best = null, bd = 3.2;
     for (const v of G.vehicles.list) {
-      if ((v.static && !v.npcProxy) || v.destroyed || v.kind === 'heli' && !v.def.fly || v.noEnter || v.auto || deckOf(v)) continue; // (boats: decks.js)
+      if (!this.canEnter(v)) continue; // (boats: decks.js)
       const dx = c.x - v.x, dz = c.z - v.z;
       const cs = Math.cos(v.yaw), sn = Math.sin(v.yaw);
       const lx = dx * cs - dz * sn, lz = dx * sn + dz * cs;
@@ -349,7 +352,7 @@ export class Player {
   beginEnter(v) {
     if (v.driver && v.driver.remote) { G.ui.toast("That's another player's ride!"); return; }
     if (v.npcProxy) { if (v.remote) return; v = G.net.takeVehicle(v); } // Ultra shared world: ask the host for it
-    this.trans = { type: 'enter', v, t: 0, phase: 'walk' };
+    G.cover.leave(); this.trans = { type: 'enter', v, t: 0, phase: 'walk' };
     this.aiming = false; this.char.pose.aim = false;
   }
   beginExit() {

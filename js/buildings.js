@@ -207,11 +207,11 @@ export class Homes {
       if (Math.abs(pc.x - H.cx) > H.W + 10 || Math.abs(pc.z - H.cz) > H.D + 10 || !H.lobby) continue;
       const fr = frameOf(H);
       const [dx, dz] = poiToWorld(fr, H.lobby.deskL, H.lobby.lz0 + 5.0);
-      if (dist(dx, dz, pc.x, pc.z) < 2.6) G.places.setPrompt(`${H.name} — residences${H.gym ? ' & gym' : ''}`, () => this.openRealty(H));
-      const [ex, ez] = poiToWorld(fr, 0, H.lobby.elevZ);
-      if (dist(ex, ez, pc.x, pc.z) < 3) G.places.setPrompt('Elevator', () => this.openElevator(H, 'lobby'));
+      if (dist(dx, dz, pc.x, pc.z) < 2.6) G.places.setPrompt(`${H.name} — residences${H.gym ? ' & gym' : ''}`, () => this.openRealty(H), [dx, dz]);
+      const [ex, ez] = poiToWorld(fr, 0, H.lobby.elevZ), eg = dist(ex, ez, pc.x, pc.z); if (eg > 3 && eg < 13) G.tap.hint(ex, ez); // (seen from the door)
+      if (dist(ex, ez, pc.x, pc.z) < 3) G.places.setPrompt('Elevator', () => this.openElevator(H, 'lobby'), [ex, ez]);
     }
-    if (this.casino && this.casino.elev && dist(this.casino.elev[0], this.casino.elev[1], pc.x, pc.z) < 2.6) G.places.setPrompt('Elevator ↓ UNDR club', () => this.enterClub());
+    if (this.casino && this.casino.elev && dist(this.casino.elev[0], this.casino.elev[1], pc.x, pc.z) < 2.6) G.places.setPrompt('Elevator ↓ UNDR club', () => this.enterClub(), [this.casino.elev[0], this.casino.elev[1]]);
   }
 
   // ------------------------------------------------------------ buying
@@ -332,7 +332,7 @@ export class Homes {
   updateUpstairs(dt) {
     const P = G.player, pc = P.char, { H, fl, dest } = this.at;
     for (const s of fl.spots) {
-      if (dist(s.x, s.z, pc.x, pc.z) > (s.r || 1.8)) continue;
+      if (dist(s.x, s.z, pc.x, pc.z) > (s.r || 1.8)) continue; const was = G.places.prompt;
       switch (s.k) {
         case 'elev': G.places.setPrompt('Elevator', () => this.openElevator(H, dest.k)); break;
         case 'wardrobe': G.places.setPrompt('Wardrobe — change your look', () => this.openWardrobe()); break;
@@ -343,6 +343,7 @@ export class Homes {
         case 'gym': G.places.setPrompt(`${s.label}`, () => this.workout(H, s)); break;
         default: if (H.towah && G.tonyTower) G.tonyTower.spot(H, s); else if (H.eqx && G.equalix) G.equalix.spot(H, s); else if (G.offices) G.offices.spot(H, s, dest);
       }
+      if (G.places.prompt && G.places.prompt !== was && !G.places.prompt.at) G.places.prompt.at = [s.x, s.z];
     }
     // pool on the roof: swim
     if (dest.k === 'roof' && H.pool) {
@@ -436,9 +437,9 @@ export class Homes {
   updateClub(dt) {
     const cl = this.club, pc = G.player.char;
     animateClub(cl, dt, !!this.dj);
-    if (dist(cl.spawn[0], cl.spawn[1], pc.x, pc.z) < 2.6) G.places.setPrompt('Elevator ↑ Casino lobby', () => this.leaveClub());
-    if (dist(cl.booth[0], cl.booth[1], pc.x, pc.z) < 3) G.cg.on ? G.places.setPrompt('DJ booth: next track', () => { G.audio.nextTrack(); G.ui.toast('🎧 New track'); }) : G.places.setPrompt('DJ booth: play a YouTube track', () => this.openDJ());
-    if (dist(cl.bar[0], cl.bar[1], pc.x, pc.z) < 3) G.places.setPrompt('Order a drink', () => this.openBar());
+    if (dist(cl.spawn[0], cl.spawn[1], pc.x, pc.z) < 2.6) G.places.setPrompt('Elevator ↑ Casino lobby', () => this.leaveClub(), [cl.spawn[0], cl.spawn[1]]);
+    if (dist(cl.booth[0], cl.booth[1], pc.x, pc.z) < 3) G.cg.on ? G.places.setPrompt('DJ booth: next track', () => { G.audio.nextTrack(); G.ui.toast('🎧 New track'); }, [cl.booth[0], cl.booth[1]]) : G.places.setPrompt('DJ booth: play a YouTube track', () => this.openDJ(), [cl.booth[0], cl.booth[1]]);
+    if (dist(cl.bar[0], cl.bar[1], pc.x, pc.z) < 3) G.places.setPrompt('Order a drink', () => this.openBar(), [cl.bar[0], cl.bar[1]]);
     const f = cl.floor;
     if (pc.x > f.x0 && pc.x < f.x1 && pc.z > f.z0 && pc.z < f.z1 && !G.player.activity) G.places.setPrompt('Dance', () => { G.player.activity = { type: 'dance', t: 0, dur: 1e9, style: (Math.random() * 4) | 0 }; });
     // youtube volume follows how close you are to the speakers

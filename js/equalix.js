@@ -876,8 +876,8 @@ export class Equalix {
     if (!H || !H.lobby || P.state !== 'alive' || pc.vehicle || P.interior || (G.homes && G.homes.at) || G.cutscene.active) { if (this.jeff && !this.inPenthouse()) this.dropJeff(); return; }
     if (Math.abs(pc.x - H.cx) > H.W + 10 || Math.abs(pc.z - H.cz) > H.D + 10) return;
     const fr = frameOf(H), [ex, ez] = poiToWorld(fr, 0, H.lobby.elevZ), [dx, dz] = poiToWorld(fr, H.lobby.deskL, H.lobby.lz0 + 5.0);
-    if (dist(ex, ez, pc.x, pc.z) < 3) G.places.setPrompt('Elevator', () => this.openElevator(H, 'lobby'));
-    else if (dist(dx, dz, pc.x, pc.z) < 2.6) G.places.setPrompt('Equalix Capital: reception', () => G.ui.toast((G.save.data.eqxStory || 0) >= 11 ? '🏛️ "The FBI sealed the upper floors. Mr. Equalix is... not available. Please stop asking."' : (G.save.data.eqxStory || 0) >= 1 ? '🏛️ "Mr. Equalix is expecting you. Penthouse, take the elevator."' : '🏛️ "Mr. Equalix sees people by appointment only."', 3000));
+    if (dist(ex, ez, pc.x, pc.z) < 3) G.places.setPrompt('Elevator', () => this.openElevator(H, 'lobby'), [ex, ez]);
+    else if (dist(dx, dz, pc.x, pc.z) < 2.6) G.places.setPrompt('Equalix Capital: reception', () => G.ui.toast((G.save.data.eqxStory || 0) >= 11 ? '🏛️ "The FBI sealed the upper floors. Mr. Equalix is... not available. Please stop asking."' : (G.save.data.eqxStory || 0) >= 1 ? '🏛️ "Mr. Equalix is expecting you. Penthouse, take the elevator."' : '🏛️ "Mr. Equalix sees people by appointment only."', 3000), [dx, dz]);
   }
 }
 function pickLine(a) { return a[Math.floor(Math.random() * a.length)]; }

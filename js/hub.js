@@ -128,7 +128,7 @@ export class Hub {
 
   // ================================================================ Progress
   progress() {
-    const d = G.save.data, S = d.stats, lines = G.story ? G.story.lines : [];
+    const d = G.save.data, S = d.stats, first = G.nit && G.nit.line, lines = [...(first ? [first] : []), ...(G.story ? G.story.lines : [])];
     const own = this.owned(), jobs = Object.entries(CONTACTS).filter(([id, c]) => id !== 'zz' && !c.story).map(([id, c]) => { const l = G.missions.contactMissions(id); return { id, c, n: l.filter((x) => x.done).length, of: l.length, next: l.find((x) => !x.done && !x.locked) }; }).filter((j) => j.of);
     const total = lines.reduce((a, l) => a + l.chapters.length, 0) + jobs.reduce((a, j) => a + j.of, 0), done = lines.reduce((a, l) => a + Math.min(l.chapter, l.chapters.length), 0) + jobs.reduce((a, j) => a + j.n, 0);
     const pct = total ? Math.round(done / total * 100) : 0;
@@ -204,7 +204,7 @@ export class Hub {
       case 'kick': this.kickAsk = null; N.kick(v); break;
       case 'msg': { const r = N.remotes.get(v); if (!r) break; this.mm.closeFull(); G.phone.ensureThread('p:' + v, r.name, '👤', r.gangColor || '#555'); G.phone.toggle(true); G.phone.go('thread', 'p:' + v); break; }
       case 'show': { const r = N.remotes.get(v); if (r) this.point(r.name, 'Player', r.char.x, r.char.z, r.gangColor); break; }
-      case 'story': { const l = G.story.by[v], p = l && l.pin; if (p) this.point(l.name, p.label, p.x, p.z, l.color, l.letter); break; }
+      case 'story': { const l = v === 'nit' ? G.nit.line : G.story.by[v], p = l && l.pin; if (p) this.point(l.name, p.label || l.current.title, p.x, p.z, l.color, l.letter); break; }
       case 'own': { const o = this._own && this._own[+v]; if (o && o.x !== undefined) this.point(o.name, o.sub, o.x, o.z); break; }
     }
   }

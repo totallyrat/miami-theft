@@ -69,14 +69,14 @@ export class Moves {
     const P = G.player, c = P.char;
     if (P.limited || P.interior || c.vehicle || c.deck || c.swimming && held || this.v || this.open) return false;
     const roof = c.floorRef && G.homes.at && G.homes.at.dest.k === 'roof'; if (c.floorRef && !roof) return false;
-    const mv = input.move, m = Math.hypot(mv.x, mv.y); let a = c.yaw;
+    const mv = input.move, m = Math.hypot(mv.x, mv.y); let a = G.cover.on ? G.cover.inYaw : c.yaw; // (behind cover: over it)
     if (m > 0.2) { const Y = P.camYaw; a = Math.atan2(Math.sin(Y) * mv.y - Math.cos(Y) * mv.x, Math.cos(Y) * mv.y + Math.sin(Y) * mv.x); } else if (held || !c.grounded) return false;
     const dx = Math.sin(a), dz = Math.cos(a), sp = Math.max(0, c.vx * dx + c.vz * dz);
     const o = this.look(c.x, c.y, c.z, dx, dz, !c.grounded ? 0.8 : held ? 0.7 + sp * 0.15 : 0.95 + sp * 0.16); if (!o) return false;
     this.start(o, sp); return true;
   }
   start(o, sp) {
-    const P = G.player, c = P.char, run = sp > 5.2, kind = o.h > REACH ? 'scale' : o.thin && o.h <= HOP ? 'over' : 'haul', V = this.v = { ...o, kind, run, sp, t: 0, x: c.x, y: c.y, z: c.z, near: Math.max(0, o.t0 - 0.36), side: 1 };
+    G.cover.leave(); const P = G.player, c = P.char, run = sp > 5.2, kind = o.h > REACH ? 'scale' : o.thin && o.h <= HOP ? 'over' : 'haul', V = this.v = { ...o, kind, run, sp, t: 0, x: c.x, y: c.y, z: c.z, near: Math.max(0, o.t0 - 0.36), side: 1 };
     if (kind === 'over') { V.dc = (o.t0 + o.t1) / 2; V.pk = Math.max(c.y + 0.22, o.top - 0.44); V.T = Math.max(o.end / Math.max(sp, 3.2), run ? 0.26 : 0.56 + o.h * 0.08); V.s = o.end / V.T; }
     else if (kind === 'haul') V.T = o.h < 1.2 ? (run ? 0.34 : 0.6) : (run ? 0.56 : 0.86) + (o.h - 1.2) * (run ? 0.17 : 0.3);
     else { // the jump at it, hand over hand, one leg over

@@ -220,7 +220,7 @@ export class Net {
       case 'hit': {
         const r = this.remotes.get(m.from);
         if (m.veh) { const v = G.player.vehicle || G.decks.shared(); if (v) v.damage(m.dmg * 4, r && r.char); }
-        else G.player.hurt(m.dmg, r ? r.char : null);
+        else if (!G.cover.saves(r && r.char)) G.player.hurt(m.dmg, r ? r.char : null);
         if (G.player.char.health <= 0 && r) this.send({ t: 'chat', to: 'all', text: `${r.name} knocked out ${G.save.data.name}` });
         break;
       }
@@ -347,7 +347,7 @@ export class Net {
       if (ps.diveP !== undefined && ps.diveP !== null) msg.u = [f(ps.diveP), f(ps.kick || 0), f(ps.jab || 0)]; // under water
       if (G.sea.fish && !dk) msg.f = 1; if (ps.activity === 'leap') msg.j = [f(ps.leap || 0), f(ps.leapA || 0), f(ps.leapIn || 0)]; // fishing off a pier; going in head first
       const mvF = G.moves.field(); if (mvF) msg.m = mvF; // over a fence, falling, under a parachute
-      if (ps.sneak > 0.5) msg.q = 1; // crouched
+      if (ps.sneak > 0.5) msg.q = ps.cov > 0.5 ? 2 : 1; // crouched, or right down behind something
       const em = G.social && G.social.field(); if (em) msg.e = em;
       if (own) msg.c = (([v]) => [TYPES.indexOf(v.type), v.paint.getHex(), f(v.x), f(v.y), f(v.z), f(v.yaw), f(v.wheelie), f(v.roll), f(v.pitch), v.siren ? 1 : 0, f(v.speed), v.destroyed ? 1 : 0, f(v.turret || 0)])([own]); if (own && own.def.vtol) msg.c.push(G.emperor.pack(own));
       if (G.weather && this.ownsClock() && !((this.clockN = (this.clockN || 0) + 1) % 20)) msg.w = G.weather.clock();
@@ -375,7 +375,7 @@ export class Net {
       if (mv) { P.soft = 14; P.actT = +mv[1] || 0; P.mA = (P.mA || 0) + ((+mv[2] || 0) - (P.mA || 0)) * Math.min(1, dt * 8); P.mB = (P.mB || 0) + ((+mv[3] || 0) - (P.mB || 0)) * Math.min(1, dt * 8); r.softT = 0.3; } else if (r.softT > 0 && (r.softT -= dt) <= 0) P.soft = 0;
       if (mv && mv[4]) r.chuteT = Math.max((r.chuteT || 0) + dt, +mv[4] - 0.3); else r.chuteT = undefined; if (c2.j) { P.leap = c2.j[0]; P.leapA = c2.j[1]; P.leapIn = c2.j[2]; } if (r.netAct) P.activity = r.netAct; else if (wasA) P.activity = null;
       ch.dead = P.state === 'dead'; ch.health = c2.h;
-      ch.sneaking = !!c2.q; P.sneak = (P.sneak || 0) + ((c2.q ? 1 : 0) - (P.sneak || 0)) * Math.min(1, dt * 10);
+      ch.sneaking = !!c2.q; P.sneak = (P.sneak || 0) + ((c2.q ? 1 : 0) - (P.sneak || 0)) * Math.min(1, dt * 10); P.cov = (P.cov || 0) + ((c2.q === 2 ? 1 : 0) - (P.cov || 0)) * Math.min(1, dt * 10);
       ch.hidden = !!c2.i && c2.i !== this.roomKey(); // inside somewhere else: don't draw them (same room: you see each other)
       r.room = c2.i || 0; // (a passenger in their car follows them in and out: ride.js)
       r.stars = c2.s;

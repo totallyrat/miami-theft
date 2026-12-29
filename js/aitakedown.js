@@ -192,7 +192,7 @@ export class AITakedown {
           update: () => {
             const r = self.run, pc = G.player.char;
             if (r.entered) return !G.cutscene.active && r.entryDone;
-            if (dist(pc.x, pc.z, VOSS.door[0], VOSS.door[1]) < 3.4 && !pc.vehicle) G.places.setPrompt('Enter the bunker', () => { r.entered = true; self.enterBunker(); self.entryScene(() => { r.entryDone = true; }); });
+            if (dist(pc.x, pc.z, VOSS.door[0], VOSS.door[1]) < 3.4 && !pc.vehicle) G.places.setPrompt('Enter the bunker', () => { r.entered = true; self.enterBunker(); self.entryScene(() => { r.entryDone = true; }); }, [VOSS.door[0], VOSS.door[1]]);
             return false;
           } },
         // 5. the door LUMEN slammed
@@ -671,7 +671,7 @@ export class AITakedown {
     if (r.resetT > 0) { r.resetT -= G.dt; if (r.resetT <= 0) { r.seq = shuffle(r.seq); r.pi = 0; this.armBreakers(); this.extra = { seq: r.seq.map((k) => BREAKER_COLS[k]), done: 0 }; } return false; }
     for (const bk of this.lv.breakers) {
       if (bk.pulled || dist(pc.x, pc.z, bk.at[0], bk.at[1]) > 1.7) continue;
-      G.places.setPrompt(`Pull the ${COL_NAME[bk.color]} breaker`, () => this.pull(bk));
+      G.places.setPrompt(`Pull the ${COL_NAME[bk.color]} breaker`, () => this.pull(bk), [bk.at[0], bk.at[1]]);
       break;
     }
     return false;
@@ -748,7 +748,7 @@ export class AITakedown {
   escapeUpdate() {
     const r = this.run, pc = G.player.char, L = this.lv.pts.lift;
     if (r.escaped) return true;
-    if (dist(pc.x, pc.z, L[0], L[1]) < 2.6) G.places.setPrompt('🛗 Take the lift up', () => { r.escaped = true; this.leaveBunker(); });
+    if (dist(pc.x, pc.z, L[0], L[1]) < 2.6) G.places.setPrompt('🛗 Take the lift up', () => { r.escaped = true; this.leaveBunker(); }, [L[0], L[1]]);
     return false;
   }
 
@@ -835,7 +835,7 @@ export class AITakedown {
     // the lift: locked while LUMEN runs the place
     const L = lv.pts.lift;
     if (dist(pc.x, pc.z, L[0], L[1]) < 2.6) {
-      if (!this.run) G.places.setPrompt('🛗 Take the lift up', () => this.leaveBunker());
+      if (!this.run) G.places.setPrompt('🛗 Take the lift up', () => this.leaveBunker(), [L[0], L[1]]);
       else if (!this.run.escaping) G.places.setPrompt('🛗 The lift is locked. LUMEN runs it.', null);
     }
   }

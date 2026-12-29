@@ -150,20 +150,20 @@ export class Heists {
       for (const w of this.whs) {
         if (!w.board) continue;
         if (dist(pc.x, pc.z, w.board[0], w.board[1]) < 2.2) {
-          if (this.usable(w.id)) G.places.setPrompt(J ? 'Call the job off' : 'Plan Heist', () => (J ? this.confirmCancel() : this.openBoard(w, this.boardKinds(w))));
+          if (this.usable(w.id)) G.places.setPrompt(J ? 'Call the job off' : 'Plan Heist', () => (J ? this.confirmCancel() : this.openBoard(w, this.boardKinds(w))), [w.board[0], w.board[1]]);
           else G.places.setPrompt(`${w.name} is for sale: Zamazama Estates, Warehouses (${fmtMoney(w.price)})`, null);
         }
-        if (J && J.stage === 'gear' && J.wh === w && dist(pc.x, pc.z, w.locker[0], w.locker[1]) < 2.2) G.places.setPrompt('🔫 Grab the gear (rifle, shotgun, armor)', () => this.grabGear());
+        if (J && J.stage === 'gear' && J.wh === w && dist(pc.x, pc.z, w.locker[0], w.locker[1]) < 2.2) G.places.setPrompt('🔫 Grab the gear (rifle, shotgun, armor)', () => this.grabGear(), [w.locker[0], w.locker[1]]);
       }
       const T = this.tower;
       if (T && T.entry && dist(pc.x, pc.z, T.entry[0], T.entry[1]) < 2.6 && pc.y < 3) {
-        if (J && J.kind === 'gov' && J.stage !== 'van' && J.stage !== 'gear' && J.stage !== 'pickup') G.places.setPrompt('🏛 Enter the Government Tower', () => this.goLevel('G1', 'fromStreet'));
+        if (J && J.kind === 'gov' && J.stage !== 'van' && J.stage !== 'gear' && J.stage !== 'pickup') G.places.setPrompt('🏛 Enter the Government Tower', () => this.goLevel('G1', 'fromStreet'), [T.entry[0], T.entry[1]]);
         else G.places.setPrompt('🏛 Government Tower: staff and appointments only', null);
       }
       const C = this.casino;
-      if (C && C.parkElev && dist(pc.x, pc.z, C.parkElev[0], C.parkElev[1]) < 2.2 && pc.y < 3) G.places.setPrompt('Elevator ↓ Parking (P1)', () => this.goLevel('P1', 'fromLobby'));
+      if (C && C.parkElev && dist(pc.x, pc.z, C.parkElev[0], C.parkElev[1]) < 2.2 && pc.y < 3) G.places.setPrompt('Elevator ↓ Parking (P1)', () => this.goLevel('P1', 'fromLobby'), [C.parkElev[0], C.parkElev[1]]);
       if (C && C.staffDoor && dist(pc.x, pc.z, C.staffDoor[0], C.staffDoor[1]) < 2.2 && pc.y < 3) {
-        if (J && J.kind === 'casino' && J.loud && J.stage !== 'drive') G.places.setPrompt('🚪 STAFF ONLY: down to the security floor (B1)', () => this.goLevel('B1', 'fromFloor'));
+        if (J && J.kind === 'casino' && J.loud && J.stage !== 'drive') G.places.setPrompt('🚪 STAFF ONLY: down to the security floor (B1)', () => this.goLevel('B1', 'fromFloor'), [C.staffDoor[0], C.staffDoor[1]]);
         else G.places.setPrompt('🚪 STAFF ONLY (locked)', null);
       }
     }

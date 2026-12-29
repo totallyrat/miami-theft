@@ -84,7 +84,7 @@ export class Admin {
         <button class="adm-b ghost" data-do="passall" data-v="${L.key}" ${L.done || busy ? 'disabled' : ''}>Pass all</button>
         <button class="adm-b ghost" data-do="replaymenu" data-v="${L.key}" ${busy ? 'disabled' : ''}>↺ Replay${this.replayOpen === L.key ? ' ▴' : ''}</button></div></div>`
         + (this.replayOpen === L.key ? this.replayList(L.chapters.map((c) => c.title), 'replay', L.key) : '');
-    }).join('') + this.milCard(busy) + this.aiCard(busy) + this.ironCard(busy) + '<p class="muted">Passing a chapter pays it out, unlocks its rewards and opens the next one straight away. Replay takes your progress back to the chapter you pick: everything after it has to be played again (or passed again here).</p>';
+    }).join('') + this.nitCard(busy) + this.milCard(busy) + this.aiCard(busy) + this.ironCard(busy) + '<p class="muted">Passing a chapter pays it out, unlocks its rewards and opens the next one straight away. Replay takes your progress back to the chapter you pick: everything after it has to be played again (or passed again here).</p>';
   }
   // the chapter list under a storyline: tap one to go back to it
   replayList(titles, what, key) {
@@ -113,6 +113,11 @@ export class Admin {
   ironCard(busy) {
     const I = G.ironveil, n = I.rec.done; return `<div class="adm-card"><div><b>The Ironveil jobs</b> <span class="adm-k">${n}/3</span><small>${I.run ? 'In progress' : 'Puts you in the Sky Hangar and starts the briefing. You get a club and the ship if you don\'t have them'}</small></div>
       <div class="adm-btns">${PARTS.map((p) => `<button class="adm-b" data-do="iron" data-v="${p.n}" ${busy || I.run ? 'disabled' : ''}>${p.n}. ${p.name}</button>`).join('')}<button class="adm-b ghost" data-do="iron" data-v="0" ${!n || I.run ? 'disabled' : ''}>Reset</button></div></div>`;
+  }
+  // New in Town: Qubebe's starter story, from any step
+  nitCard(busy) {
+    const N = G.nit, d = G.save.data; return `<div class="adm-card"><div><b>New in Town</b><small>${N.on ? 'In progress' : d.nitDone ? 'Done. Start it again from any part' : 'Qubebe\'s starter story. Start it from any part'}</small></div>
+      <div class="adm-btns">${[['go', 'Start'], ['shop', 'Order'], ['aim', 'Range'], ['cover', 'Cover'], ['estate', 'Estates']].map(([id, n]) => `<button class="adm-b" data-do="nit" data-v="${id}" ${busy ? 'disabled' : ''}>${n}</button>`).join('')}</div></div>`;
   }
   t_estates() {
     const d = G.save.data, homes = G.map.homes, units = homes.flatMap((h) => h.units), gyms = homes.filter((h) => h.gym);
@@ -167,6 +172,10 @@ export class Admin {
       case 'estate': this.unlock(v); break;
       case 'milpass': this.milPass(); break;
       case 'score': { const D = G.audio.director, [k, x] = v.split(':'); if (!D) break; if (!k) { D.demo = null; D.A.band.stop(1); D.last = ''; } else { D.demo = [k, x]; D.t = 0; } break; }
+      case 'nit': {
+        const N = G.nit; if (G.missions.active || (G.heists && G.heists.job) || G.player.vehicle || G.cutscene.active || G.tutorial.on) { G.ui.toast('Finish what you\'re doing first, and be on foot'); break; }
+        N.restart(N.at(v)); if (v !== 'go') { const w = N.w; G.player.spawnAt(w.walkDoor[0], w.walkDoor[1], w.yaw + Math.PI); } return 'close';
+      }
       case 'iron': {
         const n = +v, I = G.ironveil; if (!n) { I.rec.done = 0; G.save.dirty(); I.name(); G.ui.toast('The Ironveil jobs start over: part 1 is on the Master Terminal'); break; }
         if (I.run || G.missions.active || (G.heists && G.heists.job) || G.player.vehicle || G.cutscene.active) { G.ui.toast('Finish what you\'re doing first, and be on foot'); break; }

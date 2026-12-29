@@ -200,8 +200,8 @@ export class Fuera {
     }
     if (P.state !== 'alive' || pc.vehicle) return;
     // tacos (+HP), Hop City (buy a lowrider)
-    if (this.taco && this.taco.counter && dist(this.taco.counter[0], this.taco.counter[1], pc.x, pc.z) < 3) G.places.setPrompt('Tacos al pastor ($8, +35 HP)', () => { if (!G.save.spend(8)) return G.ui.toast("You can't afford tacos"); pc.health = Math.min(P.maxHealth(), pc.health + 35); G.ui.toast('🌮 Que rico. +35 HP'); bus.emit('sound', 'heal'); });
-    if (this.hop && this.hop.desk && dist(this.hop.desk[0], this.hop.desk[1], pc.x, pc.z) < 3) G.places.setPrompt('Hop City Customs: buy a lowrider', () => this.openHop());
+    if (this.taco && this.taco.counter && dist(this.taco.counter[0], this.taco.counter[1], pc.x, pc.z) < 3) G.places.setPrompt('Tacos al pastor ($8, +35 HP)', () => { if (!G.save.spend(8)) return G.ui.toast("You can't afford tacos"); pc.health = Math.min(P.maxHealth(), pc.health + 35); G.ui.toast('🌮 Que rico. +35 HP'); bus.emit('sound', 'heal'); }, [this.taco.counter[0], this.taco.counter[1]]);
+    if (this.hop && this.hop.desk && dist(this.hop.desk[0], this.hop.desk[1], pc.x, pc.z) < 3) G.places.setPrompt('Hop City Customs: buy a lowrider', () => this.openHop(), [this.hop.desk[0], this.hop.desk[1]]);
   }
   openHop() {
     const cols = [0x7a1fa2, 0x0f7a5a, 0xc0392b, 0x1f5fbf, 0xd4ac0d, 0xe0e0e8, 0x111111], price = this.friendly ? 22000 : 28000, V = VEH.lowrider;

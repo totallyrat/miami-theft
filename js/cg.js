@@ -68,7 +68,7 @@ class CrazyGames {
     });
   }
   // a break in the game. They decide whether there really is one (3 minutes apart at least); we leave the first minutes and the tutorial alone
-  midgame() { if (this.ads && this.S && this.t > 180 && G.save.data.tut === undefined && !(G.net && G.net.connected) && performance.now() - this.lastAd > 170000) this.video('midgame'); }
+  midgame() { if (this.ads && this.S && this.t > 180 && G.save.data.tut === undefined && G.save.data.nit === undefined && G.save.data.nitDue === undefined && !(G.net && G.net.connected) && performance.now() - this.lastAd > 170000) this.video('midgame'); }
   // the ones you ask for: is there one to offer?
   since() { return (Date.now() - (G.save.data.adT || 0)) / 60000; }
   canOffer() { return !!(this.ads && this.S && !this.blocked && !this.busy); }

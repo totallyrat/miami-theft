@@ -271,7 +271,7 @@ export class Minimap {
     this._navKey = null;
     if (this.isOpen) this.renderCard();
   }
-  clearRoute() { this.route = null; this.turnEl.style.display = 'none'; this._navKey = null; if (this.isOpen) this.renderCard(); }
+  clearRoute() { this.route = null; this.turnEl.style.display = 'none'; document.body.classList.remove('nav'); this._navKey = null; if (this.isOpen) this.renderCard(); }
   inside() { const P = G.player; return !!(P.interior || (G.homes && G.homes.at) || P.char.x > WORLD.maxX + 150 || P.char.x < WORLD.minX - 50); }
   modeNow() {
     const v = G.player.char.vehicle;
@@ -350,10 +350,10 @@ export class Minimap {
     const m = Math.max(0, N.len - r.s);
     return { m, s: N.len > 1 ? N.secs * m / N.len : 0 };
   }
-  // the sat-nav card under the minimap
+  // the directions: one row at the top of the screen, next to the minimap. Everything else up there moves down for it
   banner(r, pr) {
     const el = this.turnEl;
-    let kind, big, line, then = '';
+    let kind, big, line, then = '', near = 0;
     const rem = this.remaining(r);
     if (!pr) { kind = 'straight'; big = fmtDist(rem.m); line = 'Head outside to start the route'; }
     else if (r.rerouteT > 0) { kind = 'uturn'; big = 'Rerouting'; line = 'Finding you a better way…'; }
@@ -371,16 +371,17 @@ export class Minimap {
       const n = this.nextStep(r);
       kind = n.step.kind; line = stepText(n.step, r.label);
       big = n.d < 25 && n.step.kind !== 'arrive' ? 'Now' : fmtDist(n.d);
+      near = n.step.kind === 'arrive' ? 0 : clamp(1 - n.d / 260, 0, 1);
       if (n.then) then = `<div class="nv-then">Then <i>${arrowSvg(n.then.kind)}</i>${escapeHtml(n.then.kind === 'arrive' ? 'you arrive' : n.then.road || '')}</div>`;
     }
-    const foot = `<div class="nv-foot"><span>${escapeHtml(r.label)}</span><span>${fmtDist(rem.m)}, ${fmtEta(rem.s)}</span></div>`;
+    const foot = `<div class="nv-foot"><b>${fmtEta(rem.s)}</b><span>${fmtDist(rem.m)}</span></div>`;
     const key = kind + big + line + then + foot;
     if (key !== this._navKey) {
       this._navKey = key;
       el.className = G.missions.active && !r.user ? 'job' : '';
-      el.innerHTML = `<div class="nv-main"><i class="nv-ic">${arrowSvg(kind)}</i><div class="nv-tx"><b>${escapeHtml(big)}</b><span>${escapeHtml(line)}</span></div></div>${then}${foot}`;
+      el.innerHTML = `<div class="nv-main"><i class="nv-ic">${arrowSvg(kind)}</i><div class="nv-tx"><b>${escapeHtml(big)}</b><span>${escapeHtml(line)}</span></div></div>${then}${foot}<u></u>`;
     }
-    el.style.display = 'block';
+    el.style.setProperty('--p', near.toFixed(2)); el.style.display = 'flex'; document.body.classList.add('nav');
   }
 
   // ------------------------------------------------------------ drawing
@@ -391,7 +392,9 @@ export class Minimap {
     this.updateRoute(dt);
     if (this.isOpen) this.hub.update(dt);
     if (this.isOpen && this.k3to !== undefined && this.k3 !== this.k3to) { this.k3 = clamp(this.k3 + Math.sign(this.k3to - this.k3) * dt / 0.5, 0, 1); if (!this.anim) this.drawFull(); }
-    if (this.isOpen && this.anim) this.stepAnim(dt);
+    if ((this.isOpen || this.shut) && this.anim) this.stepAnim(dt);
+    // Ultra: the model is made once, when things are quiet, so the map never has to wait for it
+    if (!this.m3 && !this._m3w && !this.no3D && this.can3D && G.started && (this._idle = (this._idle || 0) + dt) > 4 && (this.want3D || G.save.data.settings.mini3d)) { this._idle = -60; this.ready3D(); }
     this.t -= dt;
     if (this.t > 0) return;
     this.t = 1 / 24; // the minimap doesn't need 60 fps
@@ -428,43 +431,77 @@ export class Minimap {
     }
     ctx.setLineDash([]);
   }
+  // how many metres the little map shows, from you to its edge. On foot and in tight streets it's close, so you can read every
+  // corner; the faster you go the further it looks, up in the air much further. Coming up to a turn it leans in again
+  reach(c) {
+    const v = c.vehicle, sp = v ? Math.abs(v.speed || 0) : Math.hypot(c.vx || 0, c.vz || 0), y = v ? v.y : c.y || 0, g = G.map.groundY(c.x, c.z, y), alt = Math.max(0, y - Math.max(g, -1.3)), mode = this.modeNow(), r = this.route; let R;
+    if (v && (v.def.fly || v.kind === 'plane') && alt > 2.5) R = 280 + Math.min(alt, 420) * 3.1 + Math.max(sp, Math.hypot(v.vx || 0, v.vz || 0)) * 5.5;
+    else if (!v && G.moves && G.moves.air) R = 150 + Math.min(alt, 400) * 1.7;
+    else if (mode === 'boat') R = 230 + sp * 9;
+    else {
+      if ((this._stT = (this._stT || 0) - 1 / 24) <= 0) { this._stT = 0.5; const q = snap(G.map, c.x, c.z); this._st = q && q.d < 30 ? clamp(0.7 + (q.edge.road.w - 8) / 30, 0.76, 1.2) : 1; }
+      R = (v ? 88 + sp * 4.7 : 70 + Math.min(sp, 8) * 2.2) * (this._st || 1);
+      const n = r && r.nav && mode !== 'air' && !r.here && this.nextStep(r); if (n && n.d < 200 && !['arrive', 'depart', 'straight'].includes(n.step.kind)) R = Math.min(R, Math.max(58, n.d * 1.02 + 30));
+    }
+    return clamp(R, 56, 1900);
+  }
+  // close by, the little 3D map lowers the houses, so they don't stand in front of the street you're looking for
+  low() { return 0.2 + 0.8 * clamp(((this.mr || 120) - 90) / 620, 0, 1); }
+  get mini3() { return this.can3D && !!G.save.data.settings.mini3d && !!this.m3 && !this.isOpen && !this.shut; }
+  // the bit of the route round a corner, in white: which street to take, at a glance
+  bend(ctx, N, st, proj, lw, len) {
+    const i = N.pts.findIndex((p) => p.x === st.x && p.z === st.z); if (i < 1 || i >= N.pts.length - 1) return; const L = [[N.pts[i].x, N.pts[i].z]];
+    for (const d of [-1, 1]) { let left = len, j = i; while (left > 0.5 && N.pts[j + d]) { const a = N.pts[j], b = N.pts[j + d], l = Math.hypot(b.x - a.x, b.z - a.z) || 1e-3, t = Math.min(1, left / l), q = [a.x + (b.x - a.x) * t, a.z + (b.z - a.z) * t]; if (d < 0) L.unshift(q); else L.push(q); left -= l; j += d; } }
+    ctx.beginPath(); if (proj.trace) proj.trace(L); else L.forEach((p, k) => { const e = proj(p[0], p[1]); if (k) ctx.lineTo(e[0], e[1]); else ctx.moveTo(e[0], e[1]); }); ctx.lineJoin = ctx.lineCap = 'round'; ctx.lineWidth = lw; ctx.strokeStyle = '#fff'; ctx.stroke();
+  }
   draw() {
+    if (this.shut || (this.isOpen && this.covers)) return; // (behind the big one)
     const ctx = this.ctx, w = this.cv.width, h = this.cv.height, dpr = this.dpr;
     const P = G.player, tour = G.guides && G.guides.at, c = tour ? { x: tour[0], z: tour[1], yaw: 0, vehicle: null } : P.char;
     if (!tour && (P.interior || (G.homes && G.homes.at))) {
       const label = P.interior ? (P.interior.name || 'Garage') : G.homes.at.H.name;
       ctx.fillStyle = P.interior && G.homes && P.interior === G.homes.club ? '#12091f' : '#20242b'; ctx.fillRect(0, 0, w, h); ctx.fillStyle = '#fff'; ctx.font = `600 ${16 * dpr}px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(label, w / 2, h / 2); return;
     }
-    const sp = c.vehicle ? Math.abs(c.vehicle.speed) : 0;
-    const sail = c.vehicle && this.modeNow() === 'boat', range = sail ? 260 + sp * 9 : 120 + sp * 4; // metres from centre to edge (out on the water you need to see further)
+    const sail = c.vehicle && this.modeNow() === 'boat', want = tour ? 150 : this.reach(c), was = this.mr || want, range = this.mr = Math.abs(Math.log(want / was)) > 2 ? want : was * Math.exp(Math.log(want / was) * (want > was ? 0.05 : 0.085)); // (in and out without a jolt)
     const sc = (h * 0.5) / range;  // px per metre
-    const rot = P.camYaw - Math.PI;
-    const cx = w / 2, cy = h * 0.58;
-    const T = (x, z) => this.worldToMini(x, z, c.x, c.z, rot, sc, cx, cy);
-    ctx.save();
-    ctx.fillStyle = MC.sea; ctx.fillRect(0, 0, w, h);
-    ctx.translate(cx, cy); ctx.rotate(rot); ctx.scale(sc / S, sc / S);
-    ctx.drawImage(this.img, -(c.x - WORLD.minX) * S, -(c.z - WORLD.minZ) * S);
-    if (G.police && G.police.stars && G.police.zone) { ctx.globalAlpha = G.police.flash ? 0.62 + Math.sin(G.t * 5) * 0.3 : 0.9; ctx.drawImage(precinctMask(G.police.zone), -(c.x - WORLD.minX) * S, -(c.z - WORLD.minZ) * S, this.W, this.H); ctx.globalAlpha = 1; }
-    ctx.restore();
+    const rot = P.camYaw - Math.PI, near = clamp((250 - range) / 180, 0, 1), zone = G.police && G.police.stars && G.police.zone, za = zone ? (G.police.flash ? 0.62 + Math.sin(G.t * 5) * 0.3 : 0.9) : 0, three = this.mini3 && !tour;
+    let cx = w / 2, cy = h * 0.58, T = (x, z) => this.worldToMini(x, z, c.x, c.z, rot, sc, cx, cy);
+    if (three) { // Ultra, if you like it: the same little city as the big map, seen from behind you
+      const tilt = range < 420 ? 0.7 + clamp((range - 80) / 340, 0, 1) * 0.28 : clamp(1.1 - range / 3400, 0.6, 0.98), ahead = range * 0.3, fx = Math.sin(P.camYaw), fz = Math.cos(P.camYaw), flat = T, X = c.x + fx * ahead, Z = c.z + fz * ahead, L = this.lens(w, h, sc * 0.92, tilt, Math.PI - P.camYaw, X, Z);
+      this.m3.setZone(zone ? precinctMask(zone) : null, za); this.m3.render({ x: X, z: Z, d: L.d, turn: L.turn, tilt, up: this.low() }, w / dpr, h / dpr, dpr); ctx.drawImage(this.m3.canvas, 0, 0, w, h);
+      T = (x, z) => { const q = L(x, z); if (q) return q; const f = flat(x, z); return [cx + (f[0] - cx) * 9, cy + (f[1] - cy) * 9]; }; T.trace = (pts) => L.trace(ctx, pts); [cx, cy] = L(c.x, c.z) || [cx, h * 0.8];
+    } else {
+      ctx.save();
+      ctx.fillStyle = MC.sea; ctx.fillRect(0, 0, w, h);
+      ctx.translate(cx, cy); ctx.rotate(rot); ctx.scale(sc, sc); ctx.translate(-c.x, -c.z);
+      ctx.drawImage(this.img, WORLD.minX, WORLD.minZ, this.W / S, this.H / S);
+      if (sc > 0.8 * dpr) { // close enough to see that the picture is stretched: streets and houses drawn sharp on top of it
+        const m = G.map, q = range * 2.2, seen = (b) => b.x1 > c.x - q && b.x0 < c.x + q && b.z1 > c.z - q && b.z0 < c.z + q, box = (b) => ctx.fillRect(b.x0, b.z0, b.x1 - b.x0, b.z1 - b.z0);
+        for (const b of m.buildings) if (seen(b)) { ctx.fillStyle = b.kind === 'tower' ? MC.tower : MC.house; box(b); }
+        for (const big of [false, true]) { ctx.fillStyle = big ? MC.main : MC.road; for (const b of m.roadRects) if ((b.road.w >= 18) === big && seen(b)) box(b); } ctx.fillStyle = MC.main; for (const b of m.bridges) if (seen(b)) box(b);
+      }
+      if (zone) { ctx.globalAlpha = za; ctx.drawImage(precinctMask(zone), WORLD.minX, WORLD.minZ, this.W / S, this.H / S); ctx.globalAlpha = 1; }
+      ctx.restore();
+    }
     const r = this.route;
     if (r && r.nav) {
-      this.strokeRoute(ctx, T, 4 * dpr, dpr);
-      const n = r.mode !== 'air' && this.nextStep(r);
-      if (n && n.step.kind !== 'arrive') this.turnArrow(ctx, r.nav, n.step, T, 6.5 * dpr, dpr);
+      const lw = (3.8 + near * 3.2) * dpr, n = r.mode !== 'air' && this.nextStep(r), turning = n && !['arrive', 'depart', 'straight'].includes(n.step.kind);
+      this.strokeRoute(ctx, T, lw, dpr); if (turning && near > 0.05) this.bend(ctx, r.nav, n.step, T, lw * 0.5, range * 0.26);
+      if (n && n.step.kind !== 'arrive') this.turnArrow(ctx, r.nav, n.step, T, (6.5 + near * 4) * dpr, dpr, turning && near > 0.05 ? range * 0.26 : 0);
     }
     // places: bigger the closer they are, bigger still when you've filtered for them
     const only = this.filt.only.length > 0;
-    let nearest = null, nd = Infinity;
+    // and the further it looks, the fewer: only the big ones and your own, none on top of another
+    let nearest = null, nd = Infinity; const far = range > 420 ? 2 : range > 190 ? 1 : 0, took = [];
     for (const p of this.places) {
       if (!this.vis(p) || (sail && !only && !AFLOAT.includes(p.sub))) continue;
       const d = dist(p.x, p.z, c.x, c.z);
       if ((only || (sail && p.sub === 'piers')) && d < nd) { nd = d; nearest = p; }
-      if (d > range * 1.6) continue;
+      if (d > range * (three ? 2.6 : 1.6) || (far && !only && !this.mine(p) && (p.tier > 2 - far || (far > 1 && p.tier === undefined)))) continue;
       const [x, y] = T(p.x, p.z);
       if (x < -10 || y < -10 || x > w + 10 || y > h + 10) continue;
-      const k = clamp(1.3 - 0.75 * d / (range * 1.4), 0.6, 1.3) * (only ? 1.3 : 1);
-      this.icon(ctx, x, y, p, 7 * dpr * k, dpr, only);
+      const k = clamp(1.3 - 0.75 * d / (range * 1.4), 0.6, 1.3) * (only ? 1.3 : far ? 0.86 : 1), rr = 7 * dpr * k; if (far) { if (took.length > 26 || took.some((q) => Math.abs(q[0] - x) < rr * 1.7 && Math.abs(q[1] - y) < rr * 1.7) || Math.hypot(x - cx, y - cy) < rr * 2.2) continue; took.push([x, y]); }
+      this.icon(ctx, x, y, p, rr, dpr, only);
     }
     // filtering for something that isn't on screen: the nearest one waits on the edge
     if (nearest && nd > range * 0.9) { const [x, y] = T(nearest.x, nearest.z); const e = clampEdge(x, y, w, h, 11 * dpr); this.icon(ctx, e[0], e[1], nearest, 8 * dpr, dpr, true); }
@@ -514,7 +551,7 @@ export class Minimap {
     // player arrow
     ctx.save(); ctx.translate(cx, cy); ctx.rotate(rot - (c.vehicle ? c.vehicle.yaw : c.yaw));
     ctx.fillStyle = '#fff'; ctx.strokeStyle = '#000'; ctx.lineWidth = 1.5 * dpr;
-    const a = 7 * dpr;
+    const a = (three ? 8.5 : 7) * dpr; if (three) ctx.lineWidth = 2 * dpr;
     ctx.beginPath(); ctx.moveTo(0, a); ctx.lineTo(a * 0.7, -a * 0.7); ctx.lineTo(0, -a * 0.3); ctx.lineTo(-a * 0.7, -a * 0.7); ctx.closePath(); ctx.fill(); ctx.stroke();
     ctx.restore();
     // north indicator
@@ -525,10 +562,10 @@ export class Minimap {
   }
 
   // a white arrow at a turn, pointing down the road you'll take
-  turnArrow(ctx, N, st, proj, s, dpr) {
+  turnArrow(ctx, N, st, proj, s, dpr, on = 0) {
     const i = N.pts.findIndex((p) => p.x === st.x && p.z === st.z);
     if (i < 0 || i >= N.pts.length - 1) return;
-    const a = N.pts[i], b = N.pts[i + 1], l = Math.hypot(b.x - a.x, b.z - a.z) || 1, p = proj(a.x, a.z), q = proj(a.x + (b.x - a.x) / l * 6, a.z + (b.z - a.z) / l * 6); if (!p || !q) return;
+    const a = N.pts[i], b = N.pts[i + 1], l = Math.hypot(b.x - a.x, b.z - a.z) || 1, f = Math.min(on, l * 0.9), at = (d) => proj(a.x + (b.x - a.x) / l * d, a.z + (b.z - a.z) / l * d), p = at(f), q = at(f + 6); if (!p || !q) return; // (on: that far down the new street)
     ctx.save(); ctx.translate(p[0], p[1]);
     ctx.rotate(Math.atan2(q[1] - p[1], q[0] - p[0]));
     ctx.fillStyle = '#fff'; ctx.strokeStyle = '#3a0d5c'; ctx.lineWidth = 2 * dpr;
@@ -643,8 +680,10 @@ const pinchState = () => { const [a, b] = [...pts.values()]; return { d: Math.hy
   // the closer you look, the further the map leans over
   get tilt() { const q = clamp((Math.log(this.zoom) - Math.log(0.95)) / (Math.log(4.5) - Math.log(0.95)), 0, 1); return this.in3D ? this.k3 * clamp(this.tiltK * (0.5 + 0.44 * q * q * (3 - 2 * q)), 0, 1.04) : 0; }
   // where a spot in the world is on the screen (canvas pixels), and back. Seen from straight above, or like map3d.js sees it
-  camera() {
-    const W = this.fcv.width, H = this.fcv.height, F = H / 2 / Math.tan(FOV / 2), k = this.fs * this.fdpr, D = F / k, tilt = this.tilt, turn = this.in3D ? this.turn * this.k3 : 0, X = this.vx, Z = this.vz;
+  camera() { return this.lens(this.fcv.width, this.fcv.height, this.fs * this.fdpr, this.tilt, this.in3D ? this.turn * this.k3 : 0, this.vx, this.vz); }
+  // W, H: the picture · k: its pixels per metre · X, Z: what's in the middle of it
+  lens(W, H, k, tilt, turn, X, Z) {
+    const F = H / 2 / Math.tan(FOV / 2), D = F / k;
     const st = Math.sin(tilt), ct = Math.cos(tilt), sa = Math.sin(turn), ca = Math.cos(turn), low = D * 0.08, depth = (x, z) => ((x - X) * sa - (z - Z) * ca) * st + D;
     const P = (x, z, y = 0) => { const dx = x - X, dz = z - Z, r = dx * ca + dz * sa, u = dx * sa - dz * ca, h = tilt ? y : 0, q = u * st - h * ct + D; if (q < low) return null; const s = F / q; return [W / 2 + r * s, H / 2 - (u * ct + h * st) * s, s / k]; };
     P.back = (sx, sy) => { const a = sx - W / 2, b = H / 2 - sy, u = b * D / Math.max(1e-3, F * ct - b * st), r = a * (u * st + D) / F; return { x: X + r * ca + u * sa, z: Z + r * sa - u * ca }; };
@@ -683,13 +722,45 @@ const pinchState = () => { const [a, b] = [...pts.values()]; return { d: Math.hy
   }
   stepAnim(dt) {
     const a = this.anim;
-    a.t = Math.min(1, a.t + dt / 0.5);
+    a.t = Math.min(1, a.t + dt / (a.dur || 0.5));
+    if (a.grow) { this.stepGrow(a); return; }
     const e = 1 - Math.pow(1 - a.t, 3);
     // zoom in log space so it doesn't lurch
     this.zoom = Math.exp(Math.log(a.k0) + (Math.log(a.k1) - Math.log(a.k0)) * e); this.layoutScale();
     this.vx = a.x0 + (a.x1 - a.x0) * e; this.vz = a.z0 + (a.z1 - a.z0) * e;
     this.drawFull();
     if (a.t >= 1) this.anim = null;
+  }
+  // ---- Ultra: the big map grows out of the little one, and goes back into it. You stay put on the screen between the two
+  // (that's what's worked out here), while the picture zooms, turns and leans
+  stepGrow(a) {
+    const e = a.t < 0.5 ? 4 * a.t ** 3 : 1 - Math.pow(-2 * a.t + 2, 3) / 2, mix = (p, q) => p + (q - p) * e; this.zoom = Math.exp(mix(Math.log(a.k0), Math.log(a.k1))); this.turn = mix(a.t0, a.t1); this.tiltK = mix(a.l0, a.l1); a.up = mix(a.h0, a.h1); this.layoutScale();
+    const f = this.fs, t = this.in3D ? this.turn * this.k3 : 0, x = mix(a.s0[0], a.s1[0]) / f, y = mix(a.s0[1], a.s1[1]) / f, ca = Math.cos(t), sa = Math.sin(t); this.vx = a.px - x * ca - y * sa; this.vz = a.pz - x * sa + y * ca;
+    this.drawFull(); if (a.t >= 1) this.anim = null;
+  }
+  // where the little map is on the screen, and how it looks at the world right now
+  small() {
+    const b = this.cv.getBoundingClientRect(); if (b.width < 30 || b.bottom < 0) return null; const m3 = this.can3D && G.save.data.settings.mini3d && this.m3, sc = b.height * 0.5 / (this.mr || 120);
+    return { b, inset: `inset(${b.top}px ${Math.max(0, innerWidth - b.right)}px ${Math.max(0, innerHeight - b.bottom)}px ${b.left}px)`, k: sc / this.baseScale(), turn: this.in3D ? angWrap(Math.PI - G.player.camYaw) : 0, lean: m3 ? 0.8 : 0, at: [b.left + b.width / 2 - innerWidth / 2, innerHeight / 2 - (b.top + b.height * (m3 ? 0.78 : 0.58))] };
+  }
+  // where you are from the middle of the big map (css pixels: right, up), flat
+  mid(o) { const f = this.fs, t = this.in3D ? this.turn * this.k3 : 0, dx = o.x - this.vx, dz = o.z - this.vz, ca = Math.cos(t), sa = Math.sin(t); return [(dx * ca + dz * sa) * f, (dx * sa - dz * ca) * f]; }
+  get grows() { return this.can3D && !!this.full.animate && !matchMedia('(prefers-reduced-motion: reduce)').matches; }
+  growIn(o) {
+    const q = this.small(); if (!q) return; const s1 = this.mid(o); this.anim = { grow: true, t: 0, dur: 0.62, px: o.x, pz: o.z, s0: q.at, s1, k0: q.k, k1: this.zoom, t0: q.turn, t1: 0, l0: q.lean, l1: 1, h0: this.low(), h1: 1 };
+    const f = this.full, E = 'cubic-bezier(0.62, 0.02, 0.2, 1)'; f.classList.add('grow'); f.animate([{ clipPath: q.inset }, { clipPath: 'inset(0px 0px 0px 0px)' }], { duration: 560, easing: E });
+    const come = (sel, from, delay) => { for (const el of f.querySelectorAll(sel)) el.animate([{ transform: from, opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 420, delay, easing: 'cubic-bezier(0.2, 0.9, 0.25, 1)', fill: 'backwards' }); };
+    f.querySelector('.hub-bar').animate([{ transform: 'translateY(-102%)' }, { transform: 'none' }], { duration: 460, delay: 330, easing: 'cubic-bezier(0.2, 0.95, 0.25, 1)', fill: 'backwards' });
+    [...f.querySelectorAll('.hub-tabs button')].forEach((el, i) => el.animate([{ transform: 'translateY(-46px)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 420, delay: 400 + i * 60, easing: 'cubic-bezier(0.2, 1.1, 0.3, 1)', fill: 'backwards' }));
+    come('.mp-top', 'translateY(-18px)', 480); come('.mp-foot', 'translateY(18px)', 480); come('.mapbtns', 'translateX(26px)', 480); come('.mp-card', 'translateX(26px)', 480);
+  }
+  growOut() {
+    const q = this.small(); if (!q) return false; const o = this.inside() ? this.lastOut : G.player.char, f = this.full; this.k3to = this.k3; this.shut = true;
+    this.anim = { grow: true, t: 0, dur: 0.4, px: o.x, pz: o.z, s0: this.mid(o), s1: q.at, k0: this.zoom, k1: q.k, t0: this.turn, t1: this.turn + angDiff(q.turn, this.turn), l0: this.tiltK, l1: q.lean, h0: 1, h1: this.low() };
+    f.querySelector('.hub-bar').animate([{ transform: 'none' }, { transform: 'translateY(-102%)' }], { duration: 170, easing: 'ease-in', fill: 'forwards' }); const go = []; for (const el of f.querySelectorAll('.mp-top, .mp-foot, .mapbtns, .mp-card, .mp-side')) go.push(el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 130, fill: 'forwards' }));
+    const a = f.animate([{ clipPath: 'inset(0px 0px 0px 0px)', opacity: 1 }, { opacity: 1, offset: 0.86 }, { clipPath: q.inset, opacity: 0 }], { duration: 430, easing: 'cubic-bezier(0.5, 0, 0.2, 1)', fill: 'forwards' });
+    const end = () => { this.ended = null; clearTimeout(this._closeT); this.shut = false; this.anim = null; for (const el of [f, ...f.querySelectorAll('.hub-bar, .mp-top, .mp-foot, .mapbtns, .mp-card, .mp-side')]) for (const n of el.getAnimations()) if (!(window.CSSTransition && n instanceof window.CSSTransition)) n.cancel(); f.classList.remove('grow', 'closing'); if (!this.isOpen) f.classList.remove('open'); this.t = 0; };
+    this.ended = end; a.onfinish = () => { if (this.ended === end) end(); }; this._closeT = setTimeout(() => { if (this.ended === end) end(); }, 650); return true;
   }
   // a tap on the map: a place, a pin, the route's end, or drop a pin on the spot
   tap(sx, sy, finger) {
@@ -780,12 +851,13 @@ const pinchState = () => { const [a, b] = [...pts.values()]; return { d: Math.hy
   async ready3D() {
     const f = this.full, on = this.want3D; f.classList.toggle('can3d', this.can3D); f.querySelector('.m3d').classList.toggle('on', on);
     if (!this.can3D && this.m3) { this.m3.dispose(); this.m3.canvas.remove(); this.m3 = null; this.k3 = 0; }
-    if (on && !this.m3 && !this._m3w) {
+    if ((on || (this.can3D && G.save.data.settings.mini3d)) && !this.m3 && !this._m3w && !this.no3D) {
       this._m3w = true; const cv = document.createElement('canvas'); cv.className = 'mp-3d'; this.fcv.before(cv);
       try { const { Map3D } = await import('./map3d.js'); await new Promise((r) => setTimeout(r, 60)); this.m3 = new Map3D(cv, this.layers); } catch (e) { console.warn('3D map', e); cv.remove(); this.no3D = true; } this._m3w = false;
     }
     this.k3to = on && this.m3 ? 1 : 0; this.hint();
   }
+  setMini3D() { this.mr = 0; this.ready3D(); }
   hint() { this.foot.hint.textContent = this.k3to || G.pad.on ? (how('Two fingers turn and tilt the map', 'Drag with the right mouse button to turn and tilt', 'The right stick moves the map, {L2} and {R2} zoom')) : ''; }
   // the filter panel: categories you can switch off, types inside them to show only those (plus nearest-first lists)
   renderList() {
@@ -862,9 +934,10 @@ const pinchState = () => { const [a, b] = [...pts.values()]; return { d: Math.hy
   }
   openFull(tab) {
     if (this.isOpen) { if (tab) this.hub.go(tab); return; }
+    if (this.ended) this.ended();
     this.isOpen = true; this._openAt = performance.now(); G.uiOpen = true; G.input.unlock();
     clearTimeout(this._closeT);
-    this.full.classList.remove('closing'); this.full.classList.add('open');
+    const grow = this.grows; this.full.classList.remove('closing'); this.full.classList.toggle('grow', grow); this.full.classList.add('open');
     const o = this.inside() ? this.lastOut : G.player.char;
     this.anim = null; this.sel = null; this.search.value = '';
     this.near = null; if (this.filt.only.length) { this.filt.only = []; } // (a filter is for one look: everything's back the next time)
@@ -873,18 +946,18 @@ const pinchState = () => { const [a, b] = [...pts.values()]; return { d: Math.hy
     this.renderList(); this.renderCard();
     if (this.route && this.route.nav) { this.fitTo([o, ...this.route.nav.pts.slice(this.route.i)]); this.stepAnim(1); }
     else this.vx -= this.viewPad() / this.fs;
+    if (grow) { if (!this.m3) this.k3 = 0; this.growIn(o); if (this.anim) this.stepAnim(1e-4); }
     this.drawFull();
     this.hub.opened(tab);
   }
-  get covers() { return this.isOpen && performance.now() - this._openAt > 600; }
+  get covers() { return this.isOpen && performance.now() - this._openAt > 700; }
   closeFull() {
     if (!this.isOpen) return;
-    this.hub.closed();
+    this.hub.closed(); const grow = this.grows && this.hub.tab === 'map' && G.player.state === 'alive';
     this.isOpen = false; G.uiOpen = !!(G.phone && G.phone.open);
     if (document.activeElement === this.search) this.search.blur();
     G.input.blockKeys = false;
-    this.full.classList.add('closing');
-    clearTimeout(this._closeT);
+    clearTimeout(this._closeT); this.full.classList.add('closing'); if (grow && this.growOut()) return; this.full.classList.remove('grow');
     this._closeT = setTimeout(() => { if (!this.isOpen) this.full.classList.remove('open', 'closing'); }, 200);
   }
   toggleFull() { if (this.isOpen) this.closeFull(); else this.openFull(); }
@@ -893,13 +966,13 @@ const pinchState = () => { const [a, b] = [...pts.values()]; return { d: Math.hy
     this.fcv.width = innerWidth * dpr; this.fcv.height = innerHeight * dpr; this.fdpr = dpr;
   }
   drawFull() {
-    if (!this.isOpen) return;
+    if (!this.isOpen && !this.shut) return;
     if (this.fcv.width !== Math.round(innerWidth * this.fdpr)) this.resizeFull();
     this.layoutScale();
     const ctx = this.fctx, w = this.fcv.width, h = this.fcv.height, dpr = this.fdpr, m = G.map, P = this.camera(), three = this.in3D;
     const k = this.fs * dpr, zoom = this.zoom, pz = G.police && (G.police.stars ? G.police.zone : G.police.record && G.police.record.until > G.t ? G.police.record.zone : null);
     if (three) {
-      this.m3.setZone(pz ? precinctMask(pz) : null, G.police && G.police.stars ? 1 : 0.5); this.m3.render({ x: this.vx, z: this.vz, d: P.d, turn: P.turn, tilt: P.tilt }, innerWidth, innerHeight, dpr); ctx.clearRect(0, 0, w, h);
+      this.m3.setZone(pz ? precinctMask(pz) : null, G.police && G.police.stars ? 1 : 0.5); this.m3.render({ x: this.vx, z: this.vz, d: P.d, turn: P.turn, tilt: P.tilt, up: this.anim && this.anim.up !== undefined ? this.anim.up : 1 }, innerWidth, innerHeight, dpr); ctx.clearRect(0, 0, w, h);
     } else {
       ctx.fillStyle = MC.sea; ctx.fillRect(0, 0, w, h);
       const ox = w / 2 - (this.vx - WORLD.minX) * k, oy = h / 2 - (this.vz - WORLD.minZ) * k;

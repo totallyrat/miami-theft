@@ -370,12 +370,12 @@ export class Port {
     if (!v && Math.abs(pc.x - 120) < 200 && Math.abs(pc.z - PORT.road.at) < 200) {
       const o = PORT.office.door;
       if (dist(pc.x, pc.z, o[0], o[1]) < 2.2) {
-        if (this.owned()) G.places.setPrompt('⚓ Cutler Point Port: yours', () => G.ui.toast('⚓ The Moray is yours. Walk aboard from the south pier, or call Captain Ruiz to move her out onto the water.', 4200));
+        if (this.owned()) G.places.setPrompt('⚓ Cutler Point Port: yours', () => G.ui.toast('⚓ The Moray is yours. Walk aboard from the south pier, or call Captain Ruiz to move her out onto the water.', 4200), [o[0], o[1]]);
         else G.places.setPrompt(`⚓ Buy Cutler Point Port (${fmtMoney(PORT.price)})`, () => this.openSale());
         return;
       }
       if (this.owned() && dist(pc.x, pc.z, PORT.board[0], PORT.board[1]) < 2.4 && !(G.islandRaid && G.islandRaid.wantsSub())) {
-        if (this.atHome() && G.moray) { G.places.setPrompt('🌊 Board the Moray', () => G.moray.board()); return; }
+        if (this.atHome() && G.moray) { G.places.setPrompt('🌊 Board the Moray', () => G.moray.board(), [PORT.board[0], PORT.board[1]]); return; }
         if (!this.atHome()) { G.places.setPrompt(this.trip ? `⚓ The Moray is under way to ${this.anchor.name} (${this.eta()}s)` : `⚓ The Moray is out at ${this.anchor.name}. Call Captain Ruiz to bring her home`, null); return; }
       }
     }

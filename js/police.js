@@ -347,7 +347,7 @@ export class Police {
       if (c.isCop) { this.copKills++; this.crime('killCop'); }
       else this.crime('kill', c.x, c.z);
     });
-    bus.on('gunshot', (shooter, x, z, wid) => { if (shooter && shooter.isPlayer && wid !== 'fist') this.crime('shoot', x, z); });
+    bus.on('gunshot', (shooter, x, z, wid) => { if (shooter && shooter.isPlayer && wid !== 'fist' && !G.nit.practice(x, z)) this.crime('shoot', x, z); });
     bus.on('carjack', (v, drv) => { if (drv.isCop) this.crime('stealCop'); else this.crime('carjack', v.x, v.z); });
     bus.on('enterVehicle', (v) => { if (v.police) this.crime('stealCop'); });
     bus.on('hitChar', (c, dmg, from) => { if (from && from.isPlayer && c.isCop) this.crime('assaultCop'); });

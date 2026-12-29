@@ -230,7 +230,7 @@ export class SkyRide {
       case 'coming': if (R.t > 150) this.abort(); break;
       case 'wait': {
         const [dx, dz] = v.doorPos(-1);
-        if (dist(dx, dz, pc.x, pc.z) < 3.4 && !pc.vehicle && P.state === 'alive' && !G.cutscene.active) G.places.setPrompt('🚁 Helicopter: climb in the back', () => this.pick());
+        if (dist(dx, dz, pc.x, pc.z) < 3.4 && !pc.vehicle && P.state === 'alive' && !G.cutscene.active) G.places.setPrompt('🚁 Helicopter: climb in the back', () => this.pick(), [dx, dz]);
         if (R.t > 180 || dist(v.x, v.z, pc.x, pc.z) > 260) { if (G.ui.speech) G.ui.speech(R.pilot, 'I can\'t wait around all day. Call Ruiz if you still need me.'); this.sendOff(); }
         break;
       }

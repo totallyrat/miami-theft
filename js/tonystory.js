@@ -368,7 +368,7 @@ export class TonyStory {
     if (!P.interior && !pc.vehicle && casinoP()) {
       const [x, z] = doorAt();
       if (dist(x, z, pc.x, pc.z) < 1.8 && Math.abs(pc.y - 0.15) < 1.5) {
-        if (G.heists && (G.heists.job || G.heists.lobby.open)) G.places.setPrompt('PRIVATE', null);
+        if (G.heists && (G.heists.job || G.heists.lobby.open)) G.places.setPrompt('PRIVATE', null, [x, z]);
         else if (!this.unlocked) G.places.setPrompt("PRIVATE. Tony's people only.", null);
         else G.places.setPrompt("Tony's backroom", () => this.enter());
       }
@@ -390,14 +390,14 @@ export class TonyStory {
       }
     } else if (this.tony) this.dropTony();
     const [dx, dz] = br(DOOR_IN[0], DOOR_IN[1]);
-    if (dist(dx, dz, pc.x, pc.z) < 1.4) G.places.setPrompt('Back to the casino floor', () => this.leave());
+    if (dist(dx, dz, pc.x, pc.z) < 1.4) G.places.setPrompt('Back to the casino floor', () => this.leave(), [dx, dz]);
     const [cx, cz] = br(COUCH[0] - 0.6, COUCH[1]);
     this.restCd -= dt;
     if (dist(cx, cz, pc.x, pc.z) < 1.5 && !P.activity) G.places.setPrompt('Rest on the couch', () => {
       const [lx, lz] = br(...COUCH);
       P.spawnAt(lx, lz, 0); pc.y += 0.45;
       P.activity = { type: 'sleep', t: 0, dur: 3, lift: 0.45, from: [cx, cz], onDone: () => { pc.health = P.maxHealth(); G.ui.toast('😴 Good as new. Tony put a blanket on you.', 2500); G.save.dirty(); } };
-    });
+    }, [cx, cz]);
   }
 
   // ---------------------------------------------------------------- scenes in the backroom

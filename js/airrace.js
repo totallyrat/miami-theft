@@ -255,7 +255,7 @@ export class AirRaces {
     if (pc.vehicle || this.race) return;
     for (const h of this.ownedHangars()) {
       const bp = boardPos(h);
-      if (dist(pc.x, pc.z, bp.x + 1.3, bp.z) < 2.6 && pc.y < 3) { G.places.setPrompt('✈️ Planning board: Plane Races', () => this.openBoard()); return; }
+      if (dist(pc.x, pc.z, bp.x + 1.3, bp.z) < 2.6 && pc.y < 3) { G.places.setPrompt('✈️ Planning board: Plane Races', () => this.openBoard(), [bp.x + 1.3, bp.z]); return; }
     }
   }
   openBoard() {

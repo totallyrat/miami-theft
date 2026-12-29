@@ -43,22 +43,23 @@ Shared between players: positions, vehicles, wheelies, shooting/damage, chat, lo
 | Drive-by (in a car / on a bike / riding along) | same as shooting | the same buttons appear next to the pedals | R1 shoot, ○ aim (in a lowrider: hold ○ to shoot) |
 | Switch weapon (also mid-drive) · slot 1 = empty hands (no punching) | Q / X · mouse wheel · 1–9 | tap the bar at the bottom, then pick | tap L1 / R1 · D-pad ← → |
 | Medkits, armor, food, headwear | the number keys | tap them in the bar | hold L1: the quick wheel |
-| Enter / exit vehicle | F | the car button / the door button | △ |
-| Use, interact, drill (hold) | E | the hand button or tap the prompt | □ (reloads when there's nothing to use) |
+| Enter / exit vehicle | F | tap the car's door | △ |
+| Use, interact, drill (hold) | E | tap the thing itself (it glows), or its label | □ (reloads when there's nothing to use) |
 | Jump / handbrake | Space | ⤒ / Ⓟ | ✕ |
-| Run | Shift (hold) | tap » once, you keep running until you stop; or hold it | L3 once, until you let go of the stick |
-| Headwear on / off | B | the cap button at the top right | D-pad ↓ (online: interactions) |
-| Camera | V | the camera button at the top right | R3 (in a car: D-pad ↓) |
+| Run | Shift (hold) | push the stick past its edge | L3 once, until you let go of the stick |
+| Headwear on / off | B | the menu button at the top right, then the cap | D-pad ↓ (online: interactions) |
+| Camera | V | the menu button at the top right, then the camera | R3 (in a car: D-pad ↓) |
 | Wheelie / stoppie (bikes) | Shift / Space | Wheelie / Stoppie | ✕ or pull the stick back / push it forward while braking |
 | Join a race / Bike Race | stop inside the 🏁 / 🏍️ circle for 5 s | same | same |
 | Fly a plane | hold W to take off · A/D turn · Shift climb · Space sink / brake · S slow down and land · G landing gear (it looks after itself) | stick: pull it down to climb, push it up to dive, sideways to bank; Power and Less on the right, landing gear button | R2 gas · left stick: pull back to climb, push to sink, sideways to turn · L2 slow down · L3 landing gear |
+| Take cover, and leave it | Z | tap the wall, crate or car | ○ next to cover |
 | Sneak (on foot) · look back (in a car) | C | the crouch button | ○ · R3 |
-| Boats: climb aboard, take the wheel, get up again | F | the hand button; the door button at the wheel | △ |
+| Boats: climb aboard, take the wheel, get up again | F | tap the ladder or the wheel; *Get out* at the wheel | △ |
 | Dive | WASD where you look · Space up · C down · Shift kick · hold E to pry loose | stick · Up / Down · » · Hold | left stick · ✕ up · ○ down · L3 kick · R2 jab · □ hold |
 | Fly a helicopter | W/S forward / back · A/D turn · Shift up · Space down | stick + Up / Down | left stick · R2 up · L2 down |
 | Fly the Sky Emperor | W/S forward / back · A/D turn · Shift up · Space down · G rotors up or forward · F get up (AutoPilot) | stick + Up / Down · Tilt · the door button | left stick · R2 up · L2 down (as a plane: faster / slower, the stick climbs) · L3 rotors · △ get up |
 | Turrets in the ship | mouse aim, click shoot, right click zoom · Q / X next turret · F leave | drag to aim · the fire button | right stick · R2 shoot · L2 zoom · L1 / R1 next turret |
-| Plane Races | walk up to the planning board in your hangar, E | the hand button | □ |
+| Plane Races | walk up to the planning board in your hangar, E | tap the board | □ |
 | Heists | the heist board in your Warehouse, E; hold E at checkpoints pads, vault consoles and loot | hold the Hold button | □ (hold) · in menus: left stick or D-pad, ✕ choose, ○ back |
 | Phone · map · pause | P or Tab · M · Esc | the phone and menu buttons at the top right · tap the minimap | D-pad ↑ · touchpad or Create · Options |
 
@@ -78,6 +79,14 @@ device? **Ultra (Extra)** adds on top: sharper and wider sun shadows (4K shadow 
 4-level bloom, god rays from the sun, up to 3× resolution on high-DPI screens, longer draw distance and more traffic and people.
 
 ## What's in it
+
+**The New in Town update:**
+- **New in Town:** a short story with **Qubebe** that starts right after the guide and shows you the ropes: order a weapon from Zamazama, shoot at a range, take cover, buy your first home on your phone and ride the elevator up to it. *Skip story* on the card ends it at any time, nothing is locked behind it, and Tony calls afterwards.
+- **Taking cover:** behind walls, crates, counters and parked cars, with one smooth move whether you're standing, crouching, walking or running (at a run you slide in). Lean out to shoot, let go to duck again. Friends see you do it.
+- **Press the world itself:** on a touch screen you tap the car door, the elevator, the clerk or the wall you want to hide behind. Whatever you can press glows a little, and the first few times a label tells you what it does. The buttons for all that are gone from the screen.
+- **A calmer screen on phones and tablets:** fewer buttons, running by pushing the stick past its edge, and directions in a row of their own at the top.
+- **The phone** has a new look, and lies on its side when you hold your device sideways, so every app fits.
+- **A minimap that keeps up with you:** close in on small streets and before a turn, further out the faster you go, and far out when you fly. On Ultra it can be **3D** too (*Settings → Minimap in 3D*), and the big map grows out of it.
 
 **The Sky Emperor update:**
 - **The Sky Emperor:** a VTOL ship. The rotors point up to hover and land, tilt them forward and she's a plane (over 350 km/h). Walk aboard over the ramp or get in at any time: get up from the wheel and the **AutoPilot** keeps her flying (hold this spot, circle, go to a place, land) while you walk around inside. It works the same with a friend at the controls.
@@ -329,6 +338,7 @@ Cheats only change your own save.
 
 ```
 index.html, css/style.css     page + UI
+css/world.css                 labels on things you can press, the stick, the directions
 js/main.js                    boot + game loop
 js/render.js                  renderer, shaders, sky, day/night, quality, dynamic resolution
 js/map.js, js/city.js         Miami layout (seeded) and the chunked geometry + collision
@@ -384,6 +394,9 @@ js/route.js, js/seachart.js   the way there: over the roads; over the water
 js/hats.js, js/clothes.js     headwear and the clothing counter
 js/heistboard.js              the board where you set up a heist
 js/touch.js                   the on-screen controls: a layout for everything you can do
+js/worldtap.js                pressing things in the world: what you can press, the glow, the labels
+js/cover.js                   taking cover: finding a spot, the way in, leaning out
+js/newintown.js, js/steps.js  New in Town, Qubebe's starter story; the step-by-step card it shares with the guide
 serve.py                      a small local server for trying the game out
 js/govbh.js                   the Government Tower: exterior + lobby, security floor (vents, fire door) and vault level (lasers)
 js/lobby.js                   the pre-heist lobby: line-up scene, info + invites panel

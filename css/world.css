@@ -1,0 +1,65 @@
+/* Miami Theft: what hangs in the world. The labels on things you can press (js/worldtap.js), the run ring on the stick,
+   and the directions at the top of the screen. */
+
+/* ================================================================ a label on the thing itself */
+#taps { position: absolute; inset: 0; overflow: hidden; }
+.tp { position: absolute; left: 0; top: 0; display: none; align-items: center; height: 0; pointer-events: none; will-change: transform; }
+.tp > *, #prompt > * { pointer-events: none; }
+.tp-r { position: relative; flex: none; width: 34px; height: 34px; margin-left: -17px; display: grid; place-items: center; font-style: normal; }
+.tp-r span { min-width: 30px; height: 30px; padding: 0 6px; display: grid; place-items: center; background: var(--p1); color: #fff; font-family: var(--head); font-weight: 600; font-size: 16px; box-shadow: inset 0 0 0 1.5px rgba(255, 235, 250, 0.75), 0 3px 12px rgba(6, 0, 12, 0.4); animation: tpin 0.28s var(--ease); }
+.tp-r .ico { width: 20px; height: 20px; } .tp-r .gpb { margin: 0 -6px; }
+.tp-t { display: flex; flex-direction: column; margin-left: 9px; padding: 3px 0; white-space: nowrap; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9), 0 0 9px rgba(0, 0, 0, 0.7); animation: tpt 0.3s var(--ease); max-width: 280px; }
+.tp-t b { font-size: 18px; font-weight: 600; line-height: 1.12; overflow: hidden; text-overflow: ellipsis; } .tp-t small { font-size: 15px; font-weight: 600; color: var(--warm); line-height: 1.15; }
+.tp.new .tp-r span { background: var(--dusk); }
+.tp.dead .tp-r span { opacity: 0.75; } .tp.dead .tp-t b { color: var(--dm); white-space: normal; }
+@keyframes tpin { from { transform: scale(0.3); opacity: 0; } } @keyframes tpt { from { transform: translateX(-10px); opacity: 0; } }
+/* touch: a round button right on it. The whole label counts, with room round it for a finger */
+.tp.tch { pointer-events: auto; } .tp.tch::before { content: ''; position: absolute; left: -36px; right: -12px; top: -34px; bottom: -34px; }
+.tp.tch .tp-r { width: 54px; height: 54px; margin-left: -27px; }
+.tp.tch .tp-r span { width: 46px; height: 46px; padding: 0; border-radius: 50%; background: rgba(16, 8, 26, 0.62); } .tp.tch .tp-r .ico { width: 25px; height: 25px; }
+.tp.tch.new .tp-r span { background: linear-gradient(135deg, #ff3f9e, #7d42ff); }
+.tp.tch .tp-t { margin-left: 6px; padding: 5px 12px 6px 10px; background: var(--p1); text-shadow: none; } .tp.tch .tp-t b { font-size: 17px; }
+/* new to you: a ring that keeps opening, so your eye finds it */
+.tp.new .tp-r::before, .tp.new .tp-r::after { content: ''; position: absolute; inset: 2px; border: 2px solid #ffd0ea; opacity: 0; animation: tpring 1.8s ease-out infinite; } .tp.new .tp-r::after { animation-delay: 0.9s; } .tp.tch.new .tp-r::before, .tp.tch.new .tp-r::after { border-radius: 50%; }
+@keyframes tpring { 0% { transform: scale(0.8); opacity: 0.9; } 100% { transform: scale(1.85); opacity: 0; } }
+/* you know this one by now: just a ring on it */
+.tp.mini .tp-r span { width: 34px; height: 34px; background: rgba(16, 8, 26, 0.4); box-shadow: inset 0 0 0 2px rgba(255, 235, 250, 0.72); } .tp.tch.mini .tp-r .ico { width: 19px; height: 19px; opacity: 0.9; }
+.tp.on .tp-r span, .tp.hit .tp-r span { background: #fff; color: #6d1fb0; transform: scale(0.9); } .tp.hit .tp-r span { animation: tphit 0.3s var(--ease); } @keyframes tphit { from { transform: scale(1.35); } }
+.tp.hold.on .tp-r::before { content: ''; position: absolute; inset: -4px; border-radius: 50%; border: 3px solid #ff3f9e; opacity: 1; animation: tphold 0.7s linear infinite alternate; } @keyframes tphold { to { transform: scale(1.16); } }
+body.touch #prompt { user-select: none; -webkit-user-select: none; }
+@media (prefers-reduced-motion: reduce) { .tp.new .tp-r::before, .tp.new .tp-r::after { animation: none; opacity: 0.5; } }
+
+/* ================================================================ the stick: push past its edge to run */
+#stick::after { content: ''; position: absolute; inset: calc(-20px * var(--u)); border-radius: 50%; border: 2px solid rgba(255, 160, 210, 0); transition: border-color 0.15s, inset 0.15s; pointer-events: none; }
+#stick:not(.rest)::after { border-color: rgba(255, 225, 246, 0.2); } #stick.run::after { border-color: #ff5fae; inset: calc(-15px * var(--u)); } #touch.m-bar #stick::after, #touch.m-fly #stick::after { display: none; }
+#stick.run #knob { box-shadow: 0 0 0 3px #fff, 0 2px 14px rgba(255, 63, 158, 0.9); }
+
+/* ================================================================ phone, and everything else behind one button */
+.qbar .ex { display: none; } .qbar.open .ex { display: grid; animation: qbin 0.22s var(--ease); } .qbar.open .ex[style*="none"] { display: none; } @keyframes qbin { from { transform: translateX(26px) scale(0.6); opacity: 0; } }
+.qbar [data-q=phone] { width: 52px; height: 52px; margin: -4px 0; background: linear-gradient(135deg, rgba(255, 63, 158, 0.72), rgba(125, 66, 255, 0.72)); box-shadow: inset 0 0 0 1.5px rgba(255, 235, 250, 0.6); } .qbar [data-q=phone] .ico { width: 27px; height: 27px; }
+body.touch #invbar:not(.open) .slot { background: rgba(16, 8, 26, 0.56); }
+
+/* ================================================================ the directions: one row, next to the minimap */
+body.nav { --nav: 58px; }
+#turn { position: absolute; left: calc(var(--mm) + 26px + var(--sal)); top: calc(14px + var(--sat)); margin: 0; display: none; align-items: stretch; height: 50px; width: max-content; min-width: 250px; max-width: min(500px, calc(100vw - var(--mm) - 250px - var(--sal) - var(--sar))); background: linear-gradient(90deg, rgba(28, 11, 42, 0.92), rgba(19, 9, 32, 0.84)); box-shadow: 0 6px 22px rgba(6, 0, 12, 0.42); pointer-events: auto; overflow: hidden; z-index: 4; font-family: inherit; }
+#turn .nv-main { flex: 1; min-width: 0; display: flex; align-items: center; gap: 11px; padding: 0 14px 0 0; background: none; } #turn.job .nv-main { background: none; }
+#turn .nv-ic { width: 50px; height: 50px; background: var(--dusk); } #turn .nv-ic svg { width: 34px; height: 34px; } #turn.job .nv-ic { background: linear-gradient(135deg, #ffb21f, #ff7a1a); }
+#turn .nv-tx { display: flex; flex-direction: row; align-items: baseline; gap: 9px; min-width: 0; line-height: 1.1; } #turn .nv-tx b { font-family: var(--head); font-size: 23px; font-weight: 600; letter-spacing: 0; white-space: nowrap; } #turn .nv-tx span { display: block; font-size: 17px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+#turn .nv-then { flex: none; max-width: 150px; padding: 0 12px; font-size: 14px; font-weight: 600; color: var(--dm); background: rgba(255, 220, 245, 0.07); } #turn.job .nv-then { background: rgba(255, 220, 245, 0.07); } #turn .nv-then svg { width: 18px; height: 18px; color: #fff; }
+#turn .nv-foot { flex: none; flex-direction: column; justify-content: center; align-items: flex-end; gap: 0; padding: 0 13px; font-size: 14px; line-height: 1.12; } #turn .nv-foot b { font-family: var(--head); font-weight: 600; font-size: 16px; white-space: nowrap; } #turn .nv-foot span:first-child, #turn .nv-foot span:last-child { font-weight: 500; opacity: 1; color: var(--dm); }
+/* it fills up as the turn comes closer */
+#turn > u { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: var(--dusk); transform: scaleX(var(--p, 0)); transform-origin: 0 50%; transition: transform 0.3s linear; } #turn.job > u { background: #ffb21f; }
+#notes, #guide { top: calc(14px + var(--sat) + var(--nav, 0px)); }
+body.racing #turn, body.vcall #turn, body.guide #turn { visibility: hidden; }
+@media (max-width: 900px), (max-height: 500px) {
+  #turn { left: calc(var(--mm) + 28px + var(--sal)); top: calc(12px + var(--sat)); height: 44px; min-width: 190px; max-width: min(430px, calc(100vw - var(--mm) - 190px - var(--sal) - var(--sar))); } body.nav { --nav: 51px; }
+  #turn .nv-ic { width: 44px; height: 44px; } #turn .nv-ic svg { width: 29px; height: 29px; } #turn .nv-main { gap: 9px; padding-right: 10px; } #turn .nv-tx b { font-size: 20px; } #turn .nv-tx span { font-size: 15.5px; } #turn .nv-then { display: none; }
+  #notes, #guide, #mission, #heisthud, #isleHud, #vanHud, #bunkerHud, #eotrHud, #estHud { top: calc(12px + var(--sat) + var(--nav, 0px)); }
+}
+@media (max-width: 700px) { #turn .nv-foot { display: none; } }
+@media (max-width: 560px) and (orientation: portrait) {
+  #turn { left: calc(12px + var(--sal)); right: calc(12px + var(--sar)); width: auto; max-width: none; top: calc(var(--mm) * 0.667 + 66px + var(--sat)); } #turn .nv-foot { display: flex; }
+  #notes, #guide, #mission, #heisthud, #isleHud, #vanHud, #bunkerHud, #eotrHud, #estHud, body.touch #district { top: calc(var(--mm) * 0.667 + 66px + var(--sat) + var(--nav, 0px)); }
+}
+/* the job card on a tablet stays on the right, under the money */
+@media (min-width: 901px) and (min-height: 501px) { body.touch #mission, body.touch #heisthud, body.touch #isleHud, body.touch #vanHud, body.touch #bunkerHud, body.touch #eotrHud, body.touch #estHud { top: calc(120px + var(--sat)); } }

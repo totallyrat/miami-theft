@@ -7,7 +7,7 @@ import { Character } from './characters.js';
 const SPEAKERS = {
   tony: ['Tony', '#ff5fa2'], santo: ['El Santo', '#2bd46a'], chato: ['Chato', '#8be04e'], flaco: ['Flaco', '#c9d46a'], lupe: ['Lupe', '#ffb3d1'],
   reba: ['Reba', '#29f0ff'], pixel: ['Pixel', '#3dff8b'], wheels: ['Wheels', '#ffd23f'], knuckles: ['Knuckles', '#ff7b3a'], reyes: ['Captain Reyes', '#4da3ff'],
-  manager: ['Mr. Whitmore', '#d9d4c7'], guard: ['Guard', '#9aa0a6'], homie: ['Homie', '#2bd46a'], hammer: ['Hammerhead', '#ff3b3b'],
+  manager: ['Mr. Whitmore', '#d9d4c7'], guard: ['Guard', '#9aa0a6'], homie: ['Homie', '#2bd46a'], hammer: ['Hammerhead', '#ff3b3b'], qubebe: ['Qubebe', '#ffb066'],
 };
 
 // ---------------------------------------------------------------- actors: NPCs that perform in scenes

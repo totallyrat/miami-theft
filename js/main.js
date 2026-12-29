@@ -28,6 +28,9 @@ import { Net } from './net.js';
 import { Coop } from './coop.js';
 import { Social } from './social.js';
 import { Tutorial } from './tutorial.js';
+import { NewInTown } from './newintown.js';
+import { Cover } from './cover.js';
+import { WorldTap } from './worldtap.js';
 import { FaceTime } from './facetime.js';
 import { Garages } from './garage.js';
 import { Cutscenes } from './cutscene.js';
@@ -182,7 +185,7 @@ async function boot() {
   G.net = new Net();
   G.coop = new Coop(R.scene);
   G.social = new Social();
-  G.tutorial = new Tutorial(R.scene);
+  G.tutorial = new Tutorial(R.scene); G.nit = new NewInTown(R.scene); G.cover = new Cover(); G.tap = new WorldTap(R.scene);
   G.facetime = new FaceTime();
   G.cutscene = new Cutscenes();
   G.scenes = new Scenes();
@@ -340,6 +343,7 @@ function startGame() {
   if (!d.named && cg.on) setTimeout(G.finishWelcome, 900); // (CrazyGames: straight into the game, with the name you have there)
   else if (!d.named) setTimeout(() => { G.phone.app = 'welcome'; G.phone.toggle(true); }, 700);
   else if (d.tut !== undefined) G.tutorial.begin(d.tut); // left in the middle of it last time
+  else if (d.nit !== undefined) G.nit.begin(d.nit);
 }
 
 // called by the phone's welcome screen
@@ -347,7 +351,7 @@ G.finishWelcome = () => {
   const d = G.save.data;
   d.named = true; d.tutorial = false; G.save.dirty();
   G.phone.toggle(false);
-  setTimeout(() => G.tutorial.begin(0), 600); // (its end, or skipping it, sets off Tony's first call)
+  setTimeout(() => G.tutorial.begin(0), 600); // (its end, or skipping it, sets off Qubebe's call, and his story ends with Tony's)
 };
 
 G.netStart = async (opts) => {
@@ -509,7 +513,7 @@ function frame(now) {
     G.weapons.update(dt);
     G.net.update(dt);
     G.coop.update(dt); G.social.update(dt);
-    G.tutorial.update(dt);
+    G.tutorial.update(dt); G.nit.update(dt); G.cover.update(dt);
     G.weather.update(dt);
     R.updateTime(dt);
     if (G._lastHour !== undefined && R.hour < G._lastHour) { G.save.data.day = (G.save.data.day || 0) + 1; G.save.dirty(); } // a new day
@@ -543,7 +547,7 @@ function frame(now) {
   if (G.skids) G.skids.update();
   if (G.lights) G.lights.render(R.scene);
   G.minimap.update(dt);
-  G.ui.update(dt);
+  G.tap.update(dt); G.ui.update(dt);
   G.phone.update(dt);
   G.facetime.update(dt);
   G.audio.update(dt); G.pad.update(dt, paused);

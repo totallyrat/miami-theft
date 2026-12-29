@@ -15,10 +15,6 @@ import { Notes } from './notes.js';
 const $ = (id) => document.getElementById(id);
 const _v = new THREE.Vector3();
 
-// prompts that want the use button held down (vault consoles, loot, vents, locks, drills): on a touch screen
-// the Use button becomes a big HOLD button for these
-const HOLD_RX = /hold|grabbing|clipping|syncing|holding|unscrewing|picking|drilling|together on|waiting for your crew/i;
-
 export class UI {
   constructor() {
     this.el = {
@@ -37,8 +33,6 @@ export class UI {
     bus.on('invChanged', () => this.buildInv());
     bus.on('money', (m, n, quiet) => { if (n < 0) this.moneyPop(n); });
     this.buildInv();
-    this.el.prompt.addEventListener('click', () => G.places && G.places.interact());
-    this.el.prompt.addEventListener('touchstart', (e) => { e.preventDefault(); G.places && G.places.interact(); }, { passive: false });
     // the trick gauge svg
     this.el.trick.innerHTML = `<svg viewBox="0 0 200 110" class="gauge"><path d="M15 100 A85 85 0 0 1 185 100" class="g-bg"/><path id="g-safe" class="g-safe"/><path id="g-danger" class="g-danger"/><line id="g-needle" x1="100" y1="100" x2="100" y2="22" class="g-needle"/></svg><div class="tl"></div><div class="tm"></div>`;
   }
@@ -263,7 +257,7 @@ export class UI {
       <div class="pn"><section data-p="settings" class="${tab === 'settings' ? 'on' : ''}"><div class="settings">
         <h3>Graphics</h3>${gfxHtml()}
         <label><span>Frame rate limit</span><span class="seg" data-seg="fpsCap">${[30, 60].map((v) => `<button data-v="${v}" class="${s.fpsCap === v ? 'on' : ''}">${v}</button>`).join('')}</span></label>
-        ${tog('showFps', 'Show frame rate')}
+        ${tog('showFps', 'Show frame rate')}${G.R.ultra ? tog('mini3d', 'Minimap in 3D', 'The little map as a model of the city, seen from behind you') : ''}
         <h3>Sound</h3>${rng('volume', 'Effects', 0, 1, 0.05)}${rng('music', 'Music', 0, 1, 0.05)}${tog('score', 'Dynamic music', 'A score that follows what you do. Off: only the radio')}${tog('voices', 'Voices', 'Dialogue is read aloud')}
         <h3>Online</h3>${tog('takeover', 'Take over as host', 'When the host leaves, the server can go on with you as the new host')}
         <h3>Controls</h3>${rng('sens', 'Look speed', 0.3, 2.5, 0.1)}${tog('invertY', 'Invert up and down')}${tog('aimAssist', 'Aim assist', 'Always on with touch')}${tog('flightAssist', 'Flight assist', 'Planes take off, turn and land the easy way. Off: the real thing, stalls and all')}${G.isTouch ? rng('tsize', 'Button size', 0.8, 1.35, 0.05) + tog('pedals', 'Gas and brake pedals', 'Off: the stick does the driving') : ''}
@@ -278,7 +272,7 @@ export class UI {
         G.save.dirty();
         if (k === 'volume' || k === 'music') G.audio.setVolume();
         if (k === 'sens') G.input.sens = s.sens;
-        if (k === 'tsize' || k === 'pedals') G.input.touch.fit();
+        if (k === 'mini3d') G.minimap.setMini3D(); if (k === 'tsize' || k === 'pedals') G.input.touch.fit();
         if (k === 'voices' && !s.voices && G.voice) G.voice.stop();
       }));
       root.querySelectorAll('[data-seg] button').forEach((b) => b.addEventListener('click', (e) => { e.preventDefault(); s.fpsCap = +b.dataset.v; G.save.dirty(); b.parentNode.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b)); }));
@@ -299,7 +293,7 @@ export class UI {
       <b>Left click</b> shoot, <b>right click</b> aim, <b>R</b> reload, <b>1 to 9</b> toolbar, <b>Q</b>, <b>X</b> or <b>wheel</b> switch weapon<br>
       <b>F</b> get in or out, <b>E</b> use (hold to drill), <b>Space</b> jump or handbrake<br>
       <b>Space</b> at a rail, wall or fence takes you over it. Keep it held while you run and it happens by itself<br>
-      <b>Tab</b> or <b>P</b> phone, <b>M</b> map, <b>H</b> horn or siren, <b>V</b> camera, <b>C</b> sneak, or look back in a car, <b>Esc</b> pause</p>
+      <b>Tab</b> or <b>P</b> phone, <b>M</b> map, <b>H</b> horn or siren, <b>V</b> camera, <b>C</b> sneak, or look back in a car, <b>Z</b> take cover behind what's in front of you, <b>Esc</b> pause</p>
       <h3>Bikes</h3><p><b>Shift</b> wheelie (lean back), <b>Space</b> stoppie (lean forward)</p>
       <h3>Planes</h3><p>Hold <b>W</b> to take off, <b>A</b> and <b>D</b> turn, <b>Shift</b> climb, <b>Space</b> sink or brake, <b>S</b> slow down and land. The wheels come up and down by themselves (<b>G</b> does it by hand)</p>
       <h3>Helicopters</h3><p><b>W</b> and <b>S</b> tilt it forward and back, <b>A</b> and <b>D</b> turn, <b>Shift</b> up, <b>Space</b> down. Let go and it stops in a hover</p>
@@ -383,8 +377,8 @@ export class UI {
     // prompt (interactions + vehicles)
     let ptxt = null, key = 'E';
     const mt = G.moves.tip();
-    if (mt) { ptxt = mt.text; key = mt.key; } else if (G.places.prompt) { ptxt = noKeys(G.places.prompt.text); }
-    else if (!c.vehicle && P.nearVehicle && P.state === 'alive') { const v = P.nearVehicle; ptxt = (v.driver ? 'Steal ' : 'Enter ') + v.def.name; key = 'F'; }
+    if (mt) { ptxt = mt.text; key = mt.key; } else if (G.places.prompt) { ptxt = G.tap.shows('prompt') ? null : noKeys(G.places.prompt.text); } // (it hangs on the thing itself: worldtap.js)
+    else if (!c.vehicle && P.nearVehicle && P.state === 'alive' && !G.tap.shows('car')) { const v = P.nearVehicle; ptxt = (v.driver ? 'Steal ' : 'Enter ') + v.def.name; key = 'F'; }
     const how = key + (G.pad.on ? G.pad.kind : '');
     if (ptxt !== this._ptxt || how !== this._pkey) {
       this._ptxt = ptxt; this._pkey = how;
@@ -418,11 +412,11 @@ export class UI {
     // wheelie gauge
     this.updateTrick(v);
     // touch context
-    const pr = G.places.prompt, holdP = !!(pr && !pr.fn && HOLD_RX.test(pr.text));
     const dr = !!(G.bases && G.bases.drone); // flying a drone: the plane buttons climb/sink, the car button lands
     const rv = G.ride && G.ride.active ? G.ride.vehicle() : null; // riding along in a friend's car
     const vgun = !dr && !!(v || rv) && !!P.driveByGun(v || rv); // drive-by buttons
-G.input.touch.update({ v, drone: dr, pass: !!rv, lim: !!P.limited, tur: G.emperor.gun >= 0, dive: !!G.sea.dive, swim: !!c.swimming, fall: G.moves.sky, chute: !!G.moves.open, sneak: !!c.sneaking, gun: P.isGun(), vgun, near: !v && !rv && !!P.nearVehicle, use: !!(pr && pr.fn) || P.equipped === 'drill', hold: holdP, police: !!(v && v.police) });
+    const ws2 = P.isGun() && d.inv.weapons[P.equipped], full = ws2 && WEAPONS[P.equipped].mag;
+    G.input.touch.update({ v, drone: dr, pass: !!rv, lim: !!P.limited, tur: G.emperor.gun >= 0, dive: !!G.sea.dive, swim: !!c.swimming, fall: G.moves.sky, chute: !!G.moves.open, sneak: !!c.sneaking, gun: P.isGun(), vgun, fist: P.equipped === 'fist', low: !!ws2 && ws2.reserve > 0 && ws2.mag < full * 0.67, job: !!(G.heists.job || G.missions.active) || G.police.stars > 0, cover: G.cover.on, police: !!(v && v.police) });
     this.updateSpeech(dt);
   }
 

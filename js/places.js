@@ -148,7 +148,7 @@ export class Places {
     const v = pc.vehicle;
     for (const dl of this.dealers) {
       const [x, z] = poiToWorld(dl, dl.desk.lx, dl.desk.lz + 2);
-      if (!v && dist(x, z, pc.x, pc.z) < 4) this.setPrompt(`Browse ${dl.name}`, () => G.ui.openDealer(dl.type === 'bikeshop' ? 'bikes' : 'cars', dl.name));
+      if (!v && dist(x, z, pc.x, pc.z) < 4) this.setPrompt(`Browse ${dl.name}`, () => G.ui.openDealer(dl.type === 'bikeshop' ? 'bikes' : 'cars', dl.name), [x, z]);
     }
     for (const sp of this.sprays) {
       if (v && dist(sp.doorX, sp.doorZ, v.x, v.z) < 8) {
@@ -167,7 +167,8 @@ export class Places {
     for (const s of this.shops) if (s.bank) this.updateVault(s, dt);
   }
 
-  setPrompt(text, fn) { if (!this.prompt || (fn && !this.prompt.fn)) this.prompt = { text, fn }; }
+  // at: where the thing is, for the glow and the label on it (worldtap.js): [x, z], [x, y, z] or somebody
+  setPrompt(text, fn, at) { if (!this.prompt || (fn && !this.prompt.fn)) this.prompt = { text, fn, at }; }
   interact() { if (this.prompt && this.prompt.fn) { const f = this.prompt.fn; this.prompt = null; f(); return true; } return false; }
 
   // spawn cashiers + guards only near the player (saves CPU everywhere else)
@@ -210,7 +211,7 @@ export class Places {
     if (!s || s.bank || !canBuy(s.sub) || s.robbing || s.alarm || s.cooldown > 0 || !s.cashiers || s.cashiers[0].dead) return;
     const fr = frame(s.poi), pc = G.player.char, c = Math.cos(fr.yaw), sn = Math.sin(fr.yaw), dx = pc.x - fr.cx, dz = pc.z - fr.cz;
     const lx = c * dx - sn * dz, lz = sn * dx + c * dz;
-    if (lx > -6.3 && lx < 0.8 && lz > -1.9 && lz < 0.4) this.setPrompt(`Shop at ${s.name}`, () => openStore(s));
+    if (lx > -6.3 && lx < 0.8 && lz > -1.9 && lz < 0.4) this.setPrompt(`Shop at ${s.name}`, () => openStore(s), s.cashiers[0]);
   }
 
   // ---------------------------------------------------------------- robbing a store / teller

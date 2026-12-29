@@ -127,7 +127,7 @@ export class Pad {
       I.move.x += L[0]; I.move.y -= L[1]; I.gpFire = this.pull('R2'); I.gpAim = this.pull('L2');
       // in: run until you let go of the stick
       if (hit('L3')) this.run = !this.run; if (L[2] < 0.25) this.run = false;
-      say('jump', B('x')); say('sprint', this.run); say('lookBack', B('o')); say('camera', B('R3')); say('nextWeapon', B('R1'));
+      say('jump', B('x')); say('sprint', this.run); say(G.cover.on || G.cover.near ? 'cover' : 'lookBack', B('o')); say('camera', B('R3')); say('nextWeapon', B('R1')); // (next to something to hide behind circle takes cover)
       if (!ask && hit('down')) { if (G.social && G.social.online && !v) G.social.show(); else a.hat = true; }
       if (G.emperor && G.emperor.gun >= 0) { this.run = false; say('prevWeapon', B('L1')); I.gpFire = this.down('R2'); I.gpAim = this.down('L2'); } // (at a turret L1 and R1 go from one to the next)
     }
@@ -356,7 +356,7 @@ export class Pad {
   }
   help() {
     const c = (...k) => k.map((x) => this.chip(x)).join(''), row = (k, t) => `<div>${k}<span>${t}</span></div>`;
-    return `<div class="padhelp"><section><h3>On foot</h3>${row(c('ls') + c('rs'), 'Walk, look')}${row(c('L3'), 'Run until you let go of the stick')}${row(c('x'), 'Jump, climb, open the parachute')}${row(c('o'), 'Sneak')}${row(c('s'), 'Use, hold for locks. Reload when there\'s nothing to use')}${row(c('t'), 'Get in')}${row(c('L2', 'R2'), 'Aim, shoot')}${row(c('L1'), 'Hold: medkits, armor, food and headwear')}${row(c('L1', 'R1'), 'Tap: switch weapon')}${row(c('R3'), 'Camera')}</section>
+    return `<div class="padhelp"><section><h3>On foot</h3>${row(c('ls') + c('rs'), 'Walk, look')}${row(c('L3'), 'Run until you let go of the stick')}${row(c('x'), 'Jump, climb, open the parachute')}${row(c('o'), 'Sneak, or take cover when there is some')}${row(c('s'), 'Use, hold for locks. Reload when there\'s nothing to use')}${row(c('t'), 'Get in')}${row(c('L2', 'R2'), 'Aim, shoot')}${row(c('L1'), 'Hold: medkits, armor, food and headwear')}${row(c('L1', 'R1'), 'Tap: switch weapon')}${row(c('R3'), 'Camera')}</section>
       <section><h3>Driving</h3>${row(c('R2', 'L2'), 'Gas, brake')}${row(c('x'), 'Handbrake. On a bike: lean back')}${row(c('R1'), 'Shoot')}${row(c('o'), 'Aim')}${row(c('L1'), 'Hold: medkits, armor, food and headwear. In a lowrider: hop')}${row(c('L3'), 'Horn, siren')}${row(c('R3'), 'Look back')}${row(c('t'), 'Get out, jump out')}</section>
       <section><h3>Flying</h3>${row(c('ls'), 'Plane: pull back to climb. Helicopter: tilt and turn')}${row(c('R2', 'L2'), 'Plane: gas, slower. Helicopter: up, down')}${row(c('L3'), 'Wheels')}${row(c('L3'), 'Sky Emperor: tilt the rotors. As a plane it flies like one')}${row(c('right'), 'Sky Emperor: the ramp')}${row(c('R1'), 'Sky Emperor: the nose guns')}${row(c('L1', 'R1'), 'At a turret: to the next one')}</section>
       <section><h3>Everywhere</h3>${row(c('up'), 'Phone')}${row(c('map'), 'Map')}${row(c('left', 'right'), 'Switch weapon')}${row(c('down'), 'Camera in a car, headwear on foot. Online: interactions')}${row(c('opt'), 'Pause')}${row(c('ls', 'x', 'o'), 'In menus: move, choose, back')}${row(c('L1', 'R1'), 'In menus: next tab')}${row(c('L2', 'R2'), 'On the map: zoom')}</section></div>`;

@@ -53,7 +53,8 @@ export class Phone {
     });
     this.screen.addEventListener('input', (e) => this.onInput(e));
     this.screen.addEventListener('change', (e) => this.onInput(e));
-    this.screen.addEventListener('touchstart', (e) => e.stopPropagation(), { passive: true });
+    this.screen.addEventListener('touchstart', (e) => { e.stopPropagation(); this.finger = true; }, { passive: true });
+    for (const n of ['touchend', 'touchcancel']) addEventListener(n, (e) => { if (!e.touches.length) this.finger = false; });
     // put away, the phone's top peeks up from the bottom-left corner: tap it to pull it out (or press P)
     const peek = (e) => {
       if (this.open) return;
@@ -68,7 +69,7 @@ export class Phone {
     this.root.addEventListener('click', (e) => { if (performance.now() - (this._peekAt || 0) < 500) { e.stopPropagation(); e.preventDefault(); } }, true);
     this.tick = 0;
     bus.on('garageChanged', () => this.open && this.app === 'zcar' && this.render());
-    bus.on('money', () => this.open && (this.app === 'stats' || this.app === 'home') && this.render());
+    bus.on('money', () => this.open && (this.app === 'stats' || this.app === 'home') && this.renderLive());
     bus.on('portrait', () => { clearTimeout(this._phT); this._phT = setTimeout(() => { if (this.open && !this._ghost && this.app !== 'facetime') this.refresh(); }, 180); });
   }
 
@@ -324,7 +325,7 @@ export class Phone {
     }
     if (this.app === 'facetime' && G.facetime) G.facetime.updateUI();
   }
-  renderLive() { const a = document.activeElement; if (!this.screen.contains(a) || a === document.body || a.tagName === 'BUTTON') this.render(); }
+  renderLive() { if (this.finger || performance.now() - (this.scrollAt || 0) < 900) { this.tick = 0.3; return; } const a = document.activeElement; if (!this.screen.contains(a) || a === document.body || a.tagName === 'BUTTON') this.render(); }
 
   // ------------------------------------------------------------ rendering
   render() {
@@ -332,10 +333,10 @@ export class Phone {
     const ob = this.screen.querySelector('.body'), key = this.app + ':' + (this.zshop || '') + ':' + (this.thread || '') + ':' + (this.ptab || '') + (this.etab || '') + (this.dtab || '');
     const keep = {}, slides = [];
     if (ob && this._scrollKey === key) {
-      this._scroll = ob.scrollTop;
+      this._scroll = ob.scrollTop; const hw = ob.querySelector('.hwrap'); this._hscroll = hw ? hw.scrollTop : 0;
       for (const el of this.screen.querySelectorAll('input[id]')) if (el.type === 'text' && el.value) keep[el.id] = el.value;
       for (const el of ob.querySelectorAll('.wxr, .cats, .ppl')) slides.push(el.scrollLeft);
-    } else this._scroll = 0;
+    } else this._scroll = this._hscroll = 0;
     this._scrollKey = key;
     this.nav = ''; this.act = '';
     const body = (this['r_' + this.app] || this.r_home).call(this), nav = this.nav, h = G.R.hour, app = this.app;
@@ -367,6 +368,7 @@ export class Phone {
     const past = () => this.screen.classList.toggle('scr', nb.scrollTop > 34);
     nb.addEventListener('scroll', past, { passive: true });
     if (this._scroll) { nb.scrollTop = this._scroll; past(); }
+    const hw = nb.querySelector('.hwrap'); if (hw) { if (this._hscroll) hw.scrollTop = this._hscroll; hw.addEventListener('scroll', () => { this.scrollAt = performance.now(); }, { passive: true }); }
   }
 
   // big purchases need a second tap
@@ -393,7 +395,7 @@ export class Phone {
     s[k] = inp.type === 'checkbox' ? inp.checked : inp.type === 'range' ? +inp.value : k === 'fpsCap' ? +inp.value : inp.value;
     G.save.dirty();
     if (k === 'volume' || k === 'music') G.audio.setVolume();
-    if (k === 'sens') G.input.sens = s.sens; if (k === 'tsize' || k === 'pedals') G.input.touch.fit();
+    if (k === 'sens') G.input.sens = s.sens; if (k === 'mini3d') G.minimap.setMini3D(); if (k === 'tsize' || k === 'pedals') G.input.touch.fit();
   }
 
   onClick(e) {

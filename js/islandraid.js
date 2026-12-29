@@ -489,8 +489,8 @@ export class IslandRaid {
     if (!pc.vehicle && G.map.onIsland(pc.x, pc.z) && !G.cutscene.active) { this.arrive(); return true; }
     if (pc.vehicle && pc.vehicle.def.fly && pc.vehicle.grounded && G.map.onIsland(pc.vehicle.x, pc.vehicle.z, 4)) { this.arrive(); return true; }
     if (G.cutscene.active) return false;
-    if (r.entry === 'sub' && !pc.vehicle && dist(pc.x, pc.z, PORT.board[0], PORT.board[1]) < 2.6) G.places.setPrompt('🌊 Board the Moray', () => this.subIn());
-    if (r.entry === 'boat' && !pc.vehicle && dist(pc.x, pc.z, I.boatQuay[0], I.boatQuay[1]) < 3.2) G.places.setPrompt('🛥️ Overalls on, onto the supply boat', () => this.boatIn());
+    if (r.entry === 'sub' && !pc.vehicle && dist(pc.x, pc.z, PORT.board[0], PORT.board[1]) < 2.6) G.places.setPrompt('🌊 Board the Moray', () => this.subIn(), [PORT.board[0], PORT.board[1]]);
+    if (r.entry === 'boat' && !pc.vehicle && dist(pc.x, pc.z, I.boatQuay[0], I.boatQuay[1]) < 3.2) G.places.setPrompt('🛥️ Overalls on, onto the supply boat', () => this.boatIn(), [I.boatQuay[0], I.boatQuay[1]]);
     if (r.entry === 'heli') {
       r.heliRetry -= dt;
       const at = G.homes && G.homes.at, roof = at && at.dest && at.dest.k === 'roof', outside = (roof || (!P.interior && !at)) && !pc.vehicle;
@@ -792,7 +792,7 @@ export class IslandRaid {
   insideUpdate(dt) {
     const r = this.run, pc = G.player.char;
     const near = (p, rad) => { const [x, z] = ML(p[0], p[1]); return dist(pc.x, pc.z, x, z) < rad; };
-    if (near(MSPOTS.frontExit, 1.6)) { G.places.setPrompt('🚪 Out the front door', () => this.leaveHouse('front')); return; }
+    if (near(MSPOTS.frontExit, 1.6)) { G.places.setPrompt('🚪 Out the front door', () => this.leaveHouse('front'), [x, z]); return; }
     if (near(MSPOTS.backExit, 1.6)) { G.places.setPrompt('🚪 Out the kitchen door', () => this.leaveHouse('back')); return; }
     if (!r.code && !r.vault && !r.loud && near(MSPOTS.laptop, 1.5)) { this.hold(dt, 'laptop', 3, "Hacking Andresk's laptop", () => { r.code = true; this.send('code', { code: r.codeStr }); G.ui.toast(`💻 Vault code: ${r.codeStr}. Andresk's dog's birthday.`, 5000); bus.emit('sound', 'ping'); }); return; }
     if (!r.vault && near(MSPOTS.keypad, 1.5)) {
@@ -839,12 +839,12 @@ export class IslandRaid {
     if (P.state === 'alive' && !G.cutscene.active && !pc.vehicle) {
       if (r.inside) { if (!this.takedownPrompt()) this.insideUpdate(dt); }
       else if (!this.takedownPrompt()) {
-        if (dist(pc.x, pc.z, HS.front[0], HS.front[1]) < 2.4) G.places.setPrompt('🚪 Front door', () => this.enterHouse('front'));
-        else if (dist(pc.x, pc.z, HS.back[0], HS.back[1]) < 2.4) G.places.setPrompt('🚪 Kitchen door', () => this.enterHouse('back'));
+        if (dist(pc.x, pc.z, HS.front[0], HS.front[1]) < 2.4) G.places.setPrompt('🚪 Front door', () => this.enterHouse('front'), [HS.front[0], HS.front[1]]);
+        else if (dist(pc.x, pc.z, HS.back[0], HS.back[1]) < 2.4) G.places.setPrompt('🚪 Kitchen door', () => this.enterHouse('back'), [HS.back[0], HS.back[1]]);
         const escaping = G.missions.active && G.missions.active.def === r.def && r.def.steps[G.missions.active.step] && G.missions.active.step === r.def.steps.length - 1;
         if (escaping) {
-          if (this.subOk() && dist(pc.x, pc.z, I.grotto.ledge[0], I.grotto.ledge[1]) < 4) G.places.setPrompt('🌊 Back to the Moray', () => this.subOut());
-          else if (dist(pc.x, pc.z, 718.6, 1486) < 3.2) G.places.setPrompt('🛥️ Take the speedboat', () => this.speedOut());
+          if (this.subOk() && dist(pc.x, pc.z, I.grotto.ledge[0], I.grotto.ledge[1]) < 4) G.places.setPrompt('🌊 Back to the Moray', () => this.subOut(), [I.grotto.ledge[0], I.grotto.ledge[1]]);
+          else if (dist(pc.x, pc.z, 718.6, 1486) < 3.2) G.places.setPrompt('🛥️ Take the speedboat', () => this.speedOut(), [718.6, 1486]);
         }
       }
     }

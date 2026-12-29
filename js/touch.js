@@ -1,22 +1,25 @@
 // The on-screen controls for phones and tablets. What sits under your thumbs depends on what you're doing: walking,
 // swimming, driving, riding, at the helm, flying, or in the passenger seat. Every layout is a table of buttons around the
-// bottom-right corner; the left thumb always has the stick (a steering bar once there are pedals).
-import { G } from './game.js';
+// bottom-right corner; the left thumb always has the stick (a steering bar once there are pedals). Push it past its edge to
+// run. Only what you need right now is there: everything in the world you press where it is (worldtap.js).
+import { G, clamp } from './game.js';
 import { ico } from './icons.js';
 
 // [x, y, width, height]: how far each button is from the bottom-right corner, before scaling to the screen
-const WALK = { fire: [2, 2, 90], sprint: [104, 6, 62], aim: [80, 80, 62], jump: [8, 104, 62], reload: [140, 134, 54], use: [172, 70, 62], enter: [76, 168, 62], lookBack: [174, 4, 54] };
-const CAR = { gas: [2, 2, 82, 112], brake: [94, 2, 82, 82], hand: [100, 94, 58], enter: [14, 124, 58], horn: [14, 192, 50], fire: [82, 162, 70], aim: [162, 162, 56] };
-const BIKE = { gas: [2, 2, 82, 112], brake: [94, 2, 82, 82], wheelie: [94, 94, 82, 52], stoppie: [94, 156, 82, 52], enter: [14, 124, 58], fire: [186, 84, 66], aim: [186, 160, 56] };
-const HOP = { ...BIKE, hand: [14, 192, 52] };
+const WALK = { fire: [2, 2, 90], aim: [102, 10, 66], jump: [12, 104, 62], reload: [84, 88, 54], lookBack: [178, 8, 54] };
+const EMPTY = { jump: [8, 8, 78] }, FISTS = { fire: [2, 2, 86], jump: [98, 8, 66] }, DIVE = { fire: [2, 2, 90], sprint: [104, 6, 62], jump: [8, 104, 66], lookBack: [84, 98, 60] };
+const CAR = { gas: [2, 2, 82, 112], brake: [94, 2, 82, 82], hand: [100, 94, 58], horn: [18, 126, 48], fire: [82, 162, 70], aim: [162, 162, 56] };
+const BIKE = { gas: [2, 2, 82, 112], brake: [94, 2, 82, 82], wheelie: [94, 94, 82, 52], stoppie: [94, 156, 82, 52], fire: [186, 84, 66], aim: [186, 160, 56] };
+const HOP = { ...BIKE, enter: [14, 124, 58], hand: [14, 192, 52] };
 const BOAT = { gas: [2, 2, 82, 112], brake: [94, 2, 82, 82], enter: [14, 124, 58], horn: [100, 94, 52] };
 const PLANE = { gas: [2, 2, 86, 86], brake: [2, 96, 86, 60], gear: [98, 14, 62], enter: [98, 88, 58] };
 const SHIP = { wheelie: [2, 96, 86, 86], stoppie: [2, 2, 86, 86], enter: [98, 14, 62], fire: [98, 86, 70], aim: [178, 60, 56], gear: [2, 192, 78, 50], horn: [90, 192, 78, 50] };
 const TURRET = { fire: [2, 2, 96], aim: [108, 8, 66], gear: [18, 108, 78, 50], enter: [108, 88, 60] };
 const HELI = { wheelie: [2, 96, 86, 86], stoppie: [2, 2, 86, 86], enter: [98, 14, 62], fire: [98, 86, 70], aim: [178, 60, 56] };
 // the stick does the gas and brakes too (a setting)
-const CAR1 = { hand: [2, 2, 88], enter: [10, 102, 60], horn: [102, 6, 56], fire: [82, 82, 70], aim: [162, 76, 56] };
-const BIKE1 = { wheelie: [2, 72, 96, 58], stoppie: [108, 2, 96, 58], enter: [10, 142, 60], fire: [108, 72, 70], aim: [108, 152, 56] };
+const CAR1 = { hand: [2, 2, 88], horn: [102, 6, 52], fire: [82, 82, 70], aim: [162, 76, 56] };
+const BIKE1 = { wheelie: [2, 72, 96, 58], stoppie: [108, 2, 96, 58], fire: [108, 72, 70], aim: [108, 152, 56] };
+const HOP1 = { ...BIKE1, enter: [10, 142, 60] };
 const BOAT1 = { enter: [2, 2, 78], horn: [92, 6, 56] };
 const RIDE = { fire: [2, 2, 90], aim: [80, 80, 62], reload: [104, 6, 60], enter: [8, 104, 62] };
 
@@ -31,7 +34,7 @@ export class Touch {
     this.root.innerHTML = `<div id="touchzone"></div>
       <div id="stick" class="rest"><i class="s-u"></i><i class="s-d"></i><i class="s-l"></i><i class="s-r"></i><div id="knob"></div></div>
       <div class="tbtns">${ACTS.map((a) => `<div class="tbtn${a === 'fire' ? ' big' : a === 'gas' || a === 'brake' ? ' pedal' : a === 'use' || a === 'enter' ? ' act' : ''}" data-act="${a}" title="${TITLE[a]}"></div>`).join('')}</div>
-      <div class="qbar"><button data-q="phone" aria-label="Phone">${ico('phone')}</button><button data-q="hat" aria-label="Headwear">${ico('cap')}</button><button data-q="camera" aria-label="Camera">${ico('camera')}</button><button data-q="menu" aria-label="Menu">${ico('menu')}</button></div>`;
+      <div class="qbar"><button data-q="hat" class="ex" aria-label="Headwear">${ico('cap')}</button><button data-q="camera" class="ex" aria-label="Camera">${ico('camera')}</button><button data-q="menu" class="ex" aria-label="Pause and settings">${ico('gear')}</button><button data-q="more" aria-label="More">${ico('menu')}</button><button data-q="phone" aria-label="Phone">${ico('phone')}</button></div>`;
     this.btn = {}; this.face = {};
     for (const b of this.root.querySelectorAll('.tbtn')) this.btn[b.dataset.act] = b;
     this.stick = this.root.querySelector('#stick'); this.knob = this.root.querySelector('#knob');
@@ -52,8 +55,12 @@ export class Touch {
   // ------------------------------------------------------------ the stick, and looking around
   bindZone() {
     const I = this.in, zone = this.root.querySelector('#touchzone'), stick = this.stick, knob = this.knob;
+    // a short touch that doesn't go anywhere is a tap on whatever is there
+    const taps = new Map();
     zone.addEventListener('touchstart', (e) => {
+      this.more(false);
       for (const t of e.changedTouches) {
+        taps.set(t.identifier, { x: t.clientX, y: t.clientY, t: performance.now() });
         if (t.clientX < innerWidth * 0.42 && I.joy.id === null) {
           I.joy.id = t.identifier; I.joy.ox = t.clientX; I.joy.oy = t.clientY; I.joy.x = 0; I.joy.y = 0;
           stick.classList.remove('rest'); stick.style.left = t.clientX + 'px'; stick.style.top = t.clientY + 'px'; knob.style.transform = 'translate(-50%,-50%)';
@@ -63,11 +70,13 @@ export class Touch {
     }, { passive: false });
     addEventListener('touchmove', (e) => {
       for (const t of e.changedTouches) {
+        const tp = taps.get(t.identifier); if (tp && Math.hypot(t.clientX - tp.x, t.clientY - tp.y) > 12) taps.delete(t.identifier);
         if (t.identifier === I.joy.id) {
           let dx = t.clientX - I.joy.ox, dy = this.bar ? 0 : t.clientY - I.joy.oy;
           const R = (this.bar ? 62 : 55) * this.u, l = Math.hypot(dx, dy);
-          if (l > R) { dx *= R / l; dy *= R / l; }
-          I.joy.x = dx / R; I.joy.y = -dy / R;
+          if (!this.bar && !this.fly) { if (l > R * 1.5 && !this.run) this.setRun(true); else if (l < R * 1.2 && this.run) this.setRun(false); } // past the edge: run
+          if (l > R) { const q = this.run ? 1.32 : 1; dx *= R * q / l; dy *= R * q / l; }
+          I.joy.x = clamp(dx / R, -1, 1); I.joy.y = clamp(-dy / R, -1, 1);
           knob.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
         } else if (I.lookTouch && t.identifier === I.lookTouch.id) {
           I.look.x += (t.clientX - I.lookTouch.x) * 0.0055 * I.sens; I.look.y += (t.clientY - I.lookTouch.y) * 0.0045 * I.sens;
@@ -77,13 +86,16 @@ export class Touch {
     }, { passive: true });
     const end = (e) => {
       for (const t of e.changedTouches) {
+        const tp = taps.get(t.identifier); taps.delete(t.identifier); if (tp && e.type === 'touchend' && performance.now() - tp.t < 300 && G.tap) G.tap.tap(t.clientX, t.clientY);
         if (t.identifier === I.joy.id) { I.joy.id = null; I.joy.x = I.joy.y = 0; stick.classList.add('rest'); knob.style.transform = ''; this.setRun(false); }
         if (I.lookTouch && t.identifier === I.lookTouch.id) I.lookTouch = null;
       }
     };
     addEventListener('touchend', end); addEventListener('touchcancel', end);
   }
-  setRun(on) { this.run = on; this.in.held.sprint = on; this.btn.sprint.classList.toggle('lit', on); }
+  setRun(on) { this.run = on; this.in.held.sprint = on; this.btn.sprint.classList.toggle('lit', on); this.stick.classList.toggle('run', on); }
+  // headwear, camera and pause: behind one button, away again as soon as you play on
+  more(on) { const b = this.q && this.q.more; if (!b || on === b.parentNode.classList.contains('open')) return; b.parentNode.classList.toggle('open', on); b.classList.toggle('lit', on); }
 
   // ------------------------------------------------------------ the buttons
   bindButtons() {
@@ -118,7 +130,7 @@ export class Touch {
   bindQuick() {
     const bar = this.root.querySelector('.qbar');
     this.q = {}; for (const b of bar.children) this.q[b.dataset.q] = b;
-    const go = (e) => { const b = e.target.closest('[data-q]'); if (!b) return; e.preventDefault(); e.stopPropagation(); if (performance.now() - (this.qAt || 0) < 250) return; this.qAt = performance.now(); this.in.press(b.dataset.q); };
+    const go = (e) => { const b = e.target.closest('[data-q]'); if (!b) return; e.preventDefault(); e.stopPropagation(); if (performance.now() - (this.qAt || 0) < 250) return; this.qAt = performance.now(); const q = b.dataset.q; if (q === 'more') { this.more(!bar.classList.contains('open')); return; } this.more(false); this.in.press(q); };
     bar.addEventListener('touchstart', go, { passive: false }); bar.addEventListener('click', go);
   }
   // everything let go of at once: changing seats mid-press must not leave the gas on
@@ -131,7 +143,7 @@ export class Touch {
   }
 
   // ------------------------------------------------------------ which buttons, where
-  // c: { v (vehicle), drone, pass, lim (somebody's talking), swim, dive, sneak, gun, vgun, near, use, hold, police }
+  // c: { v (vehicle), drone, pass, lim (somebody's talking), swim, dive, sneak, gun, vgun, fist, low (time to reload), job, police }
   update(c) {
     if (!G.isTouch) return;
     const S = G.save.data.settings, ped = S.pedals !== false, v = c.v;
@@ -141,29 +153,25 @@ export class Touch {
     if (c.gun !== this.gun) { this.gun = c.gun; if (!c.gun && !c.vgun && this.in.aimToggle) { this.in.aimToggle = false; this.btn.aim.classList.remove('lit'); } }
     this.pedals = pedals; this.fly = mode === 'plane'; this.bar = pedals && !this.fly;
     const hat = !!(G.save.data.inv.hats && G.save.data.inv.hats.length), worn = !!G.save.data.look.hat;
-    const key = [mode, pedals, c.gun, c.vgun, c.near, c.use, c.hold, c.police, hat, worn, G.phone.open].join();
+    const key = [mode, pedals, c.gun, c.vgun, c.fist, c.low, c.job, c.sneak, c.cover, c.police, hat, worn, G.phone.open].join();
     this.btn.lookBack.classList.toggle('lit', !!c.sneak);
     if (key === this.key) return;
     this.key = key;
     let T;
-    if (mode === 'foot') { T = { fire: WALK.fire, sprint: WALK.sprint, jump: WALK.jump, lookBack: WALK.lookBack }; if (c.gun) { T.aim = WALK.aim; T.reload = WALK.reload; } }
-    else if (mode === 'dive') T = { fire: WALK.fire, sprint: WALK.sprint, jump: [8, 104, 66], lookBack: [84, 98, 60] };
+    if (mode === 'foot') { T = c.gun ? { fire: WALK.fire, aim: WALK.aim, jump: WALK.jump } : c.fist ? { ...FISTS } : { ...EMPTY }; if (c.gun && c.low) T.reload = WALK.reload; if ((c.gun || c.job || c.sneak) && !c.cover) T.lookBack = c.gun ? WALK.lookBack : c.fist ? [174, 10, 56] : [98, 14, 60]; }
+    else if (mode === 'dive') T = { ...DIVE };
     else if (mode === 'fall') T = { jump: [28, 60, 104] };
     else if (mode === 'chute') T = { jump: [16, 84, 74], enter: [112, 40, 58] };
     else if (mode === 'swim' || mode === 'talk') T = {};
     else {
-      const all = { car: ped ? CAR : CAR1, bike: ped ? BIKE : BIKE1, hop: ped ? HOP : BIKE1, boat: ped ? BOAT : BOAT1, plane: PLANE, heli: HELI, drone: HELI, pass: RIDE, ship: SHIP, turret: TURRET }[mode];
+      const all = { car: ped ? CAR : CAR1, bike: ped ? BIKE : BIKE1, hop: ped ? HOP : HOP1, boat: ped ? BOAT : BOAT1, plane: PLANE, heli: HELI, drone: HELI, pass: RIDE, ship: SHIP, turret: TURRET }[mode];
       T = { ...all };
       if (!c.vgun && mode !== 'ship' && mode !== 'turret') { delete T.fire; delete T.aim; delete T.reload; }
     }
-    if (!v && !c.drone && !c.pass && !c.tur) {
-      if (c.hold) T.use = [160, 64, 86]; else if (c.use) T.use = WALK.use;
-      if (c.near && mode !== 'talk' && mode !== 'chute') T.enter = WALK.enter;
-    } else if (c.use || c.hold) T.use = [186, 4, 58];
     // what's drawn on them
     const text = { gas: this.fly ? 'Power' : 'Gas', brake: this.fly ? 'Less' : 'Brake', wheelie: mode === 'heli' || mode === 'drone' || mode === 'ship' ? 'Up' : mode === 'hop' ? 'Hop' : 'Wheelie', stoppie: mode === 'heli' || mode === 'drone' || mode === 'ship' ? 'Down' : mode === 'hop' ? 'Rock' : 'Stoppie' };
     if (mode === 'ship') { text.gear = 'Tilt'; text.horn = 'Ramp'; } if (mode === 'turret') text.gear = 'Next';
-    if (c.hold) text.use = 'Hold'; if (mode === 'dive') { text.jump = 'Up'; text.lookBack = 'Down'; }
+    if (mode === 'dive') { text.jump = 'Up'; text.lookBack = 'Down'; }
     if (mode === 'fall') text.jump = 'Chute'; if (mode === 'chute') { text.jump = 'Brake'; text.enter = 'Let go'; }
     const icon = { ...ICON, fire: (mode === 'foot' || mode === 'dive') && !c.gun ? 'fist' : 'fire', enter: v || c.pass || c.drone || c.tur ? 'out' : 'car', horn: c.police ? 'siren' : 'horn' };
     for (const a of ACTS) {

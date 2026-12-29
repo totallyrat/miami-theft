@@ -8,7 +8,7 @@ export class Qubebe {
   constructor() { this.calm = 0; this.after = null; }
   get s() { const d = G.save.data; return d.qubebe || (d.qubebe = {}); }
   wh(id) { return G.heists.whs.find((w) => w.id === id); }
-  quiet() { const P = G.player; return P && P.state === 'alive' && !P.cinematic && !G.cutscene.active && !G.facetime.active && !G.missions.active && !G.heists.job && !G.heists.lobby.open && !G.tutorial.on && !G.police.stars && !G.ui.dialogOpen && !G.minimap.isOpen && !G.guides.on && !(G.races && G.races.active) && !(G.airRaces && G.airRaces.active) && !(P.char.vehicle && P.char.vehicle.def.air); }
+  quiet() { const P = G.player; return P && P.state === 'alive' && !P.cinematic && !G.cutscene.active && !G.facetime.active && !G.missions.active && !G.heists.job && !G.heists.lobby.open && !G.tutorial.on && !G.nit.on && G.save.data.nitDue === undefined && !G.police.stars && !G.ui.dialogOpen && !G.minimap.isOpen && !G.guides.on && !(G.races && G.races.active) && !(G.airRaces && G.airRaces.active) && !(P.char.vehicle && P.char.vehicle.def.air); }
   update(dt) {
     this.tick = (this.tick || 0) + dt; if (this.tick < 0.5) return; const e = this.tick; this.tick = 0;
     if (!this.after && this.s.called) return;
@@ -26,7 +26,7 @@ export class Qubebe {
     };
     const deal = (line) => () => { go(); return { lines: line }; };
     G.facetime.call('qubebe', [
-      'Hello, hello! So this is the new face everybody whispers about. Qubebe. A pleasure.',
+      d.nitSkip ? 'Hello, hello! Qubebe again. You said you know your way. So I have something for people who know their way.' : 'Hello, hello! So this is the new face everybody whispers about. Qubebe. A pleasure.',
       'I am an architect. The vault under the Flamingo Casino? Mine. Every bolt. And they never paid me.',
       own ? 'You have a warehouse already. Good taste! I put my plans on the big screen on your back wall.' : `So you will collect it for me. I lend you one of my warehouses, ${n}. It is a loan! It is not yours.`,
       own ? 'Walk up to it, press Plan Heist, and I come over and show you everything. Yes?' : 'On the back wall there is a very big screen. Press Plan Heist. The first time I keep half. After that, you keep the warehouse. Yes?',

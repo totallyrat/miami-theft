@@ -195,14 +195,14 @@ export class Bases {
     if (dist(px, pz, I.lift[0], I.lift[1]) < LIFT_R - 0.8) { if (slow) G.places.setPrompt('⛁ Lift ↑ the surface', () => this.begin(B, 1, v || null, this.inst)); else G.places.setPrompt('⛁ Stop on the lift', null); return; }
     if (v) return;
     const mine = this.mineHere();
-    if (dist(pc.x, pc.z, I.desk.x, I.desk.z + 2.6) < 1.9) { G.places.setPrompt('🛎️ Front desk', () => this.frontDesk(B)); return; }
+    if (dist(pc.x, pc.z, I.desk.x, I.desk.z + 2.6) < 1.9) { G.places.setPrompt('🛎️ Front desk', () => this.frontDesk(B), [I.desk.x, I.desk.z + 2.6]); return; }
     if (dist(pc.x, pc.z, I.board[0], I.board[1]) < 2.4) {
       const J = G.heists && G.heists.job, M = G.milops;
       if (!mine) G.places.setPrompt(`${this.inst.name} plans the heists here`, null);
       else G.places.setPrompt(J ? 'Call the job off' : 'Plan Heist', () => (J ? G.heists.confirmCancel() : G.heists.openBoard(B.site, M && M.available() ? ['gov', 'mil'] : ['gov'])));
     }
     const J = G.heists && G.heists.job;
-    if (J && J.stage === 'gear' && dist(pc.x, pc.z, I.locker[0], I.locker[1]) < 2.4) G.places.setPrompt('🔫 Grab the gear (rifle, shotgun, armor)', () => G.heists.grabGear());
+    if (J && J.stage === 'gear' && dist(pc.x, pc.z, I.locker[0], I.locker[1]) < 2.4) G.places.setPrompt('🔫 Grab the gear (rifle, shotgun, armor)', () => G.heists.grabGear(), [I.locker[0], I.locker[1]]);
     // the upgrades
     for (const s of I.spots) {
       if (!this.has(s.up) || dist(s.x, s.z, pc.x, pc.z) > (s.r || 1.6)) continue;
@@ -226,10 +226,10 @@ export class Bases {
       for (let i = 0; i < I.hangar.mine.length; i++) {
         const bay = I.hangar.mine[i];
         if (this.bayTaken(bay)) continue;
-        if (dist(pc.x, pc.z, bay.x, bay.z) < 5) { G.places.setPrompt(`🚁 Empty stand: buy a Halcyon helicopter (${fmtMoney(HELI_BUY)})`, () => this.heliShop(B)); return; }
+        if (dist(pc.x, pc.z, bay.x, bay.z) < 5) { G.places.setPrompt(`🚁 Empty stand: buy a Halcyon helicopter (${fmtMoney(HELI_BUY)})`, () => this.heliShop(B), [bay.x, bay.z]); return; }
       }
     }
-    if (this.has('tunnel') && dist(pc.x, pc.z, I.cartHome[0], I.cartHome[1]) < 2.8) G.places.setPrompt('🚇 Tunnel cart: pick a stop', () => this.tunnelMenu(B));
+    if (this.has('tunnel') && dist(pc.x, pc.z, I.cartHome[0], I.cartHome[1]) < 2.8) G.places.setPrompt('🚇 Tunnel cart: pick a stop', () => this.tunnelMenu(B), [I.cartHome[0], I.cartHome[1]]);
   }
   canStore(B, v) {
     if (!['car', 'bike'].includes(v.kind) || v.police || v.def.len > 7.5) return false;

@@ -340,12 +340,12 @@ export class Garages {
     it.doorCol.on = E.door < 0.7;
     if (!near || d > 3.4) return;
     const g = it.poi;
-    if (g && g.office) G.places.setPrompt('Elevator', () => G.offices.openElevator(g.home, 'garage'));
-    else if (g && g.bonus) G.places.setPrompt('Elevator', () => G.homes.openElevator(g.home, 'garage'));
+    if (g && g.office) G.places.setPrompt('Elevator', () => G.offices.openElevator(g.home, 'garage'), [it.ox, it.oz - it.D / 2]);
+    else if (g && g.bonus) G.places.setPrompt('Elevator', () => G.homes.openElevator(g.home, 'garage'), [it.ox, it.oz - it.D / 2]);
     else G.places.setPrompt('Elevator', () => G.ui.openElevator(it.floor, FLOORS, (f) => {
       if (f === it.floor || this.interior !== it) return;
       this.loadFloor(f); G.player.spawnAt(it.call.x, it.call.z, 0); G.ui.toast(`Floor ${f + 1}`);
-    }));
+    }), [it.ox, it.oz - it.D / 2]);
   }
 
   leave(v) {

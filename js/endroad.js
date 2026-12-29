@@ -1129,7 +1129,7 @@ export class EndRoad {
       if (P.interior === this.wh) this.whPrompts(dt);
       else if (!P.interior) {
         const d = this.whDoor();
-        if (!r.desk && !pc.vehicle && dist(pc.x, pc.z, d.x, d.z) < 4) G.places.setPrompt("🚪 Go in (Salazar's warehouse)", () => this.enterWH());
+        if (!r.desk && !pc.vehicle && dist(pc.x, pc.z, d.x, d.z) < 4) G.places.setPrompt("🚪 Go in (Salazar's warehouse)", () => this.enterWH(), [d.x, d.z]);
         if (r.stage === 'visit' && r.sal && !r.fled) { const B = this.brisa(); if (dist(pc.x, pc.z, B.x, B.z) < 42 || (r.brisaGroup && r.brisaGroup.alert)) this.flee(false); }
       }
       if (r.stage === 'chase') this.chaseUpdate(dt);
@@ -1151,7 +1151,7 @@ export class EndRoad {
       c.brain = { update: (dt) => { c.physics(dt, 0, 0); c.pose.activity = 'drink'; } };
       G.npc.add(c);
     }
-    if (this.tony && dist(pc.x, pc.z, this.tony.x, this.tony.z) < 2.4) G.places.setPrompt('Talk to Tony', () => G.ui.speech(this.tony, ["Retired men don't take meetings. Pour yourself something.", 'You want to run it again? Screen\'s right there. I like watching.', 'Star Island in the morning, the casino at night. This is the life, kid.', "Salazar's boys keep calling. I let it ring. It's beautiful."][Math.floor(Math.random() * 4)]));
+    if (this.tony && dist(pc.x, pc.z, this.tony.x, this.tony.z) < 2.4) G.places.setPrompt('Talk to Tony', () => G.ui.speech(this.tony, ["Retired men don't take meetings. Pour yourself something.", 'You want to run it again? Screen\'s right there. I like watching.', 'Star Island in the morning, the casino at night. This is the life, kid.', "Salazar's boys keep calling. I let it ring. It's beautiful."][Math.floor(Math.random() * 4)]), [this.tony.x, this.tony.z]);
   }
   hqElevator() {
     const H = towah(), own = G.homes.owned('towah-suite'), u = H && H.units[0];

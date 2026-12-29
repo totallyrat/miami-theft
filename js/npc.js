@@ -271,7 +271,7 @@ export class NPCs {
     this.hash = new SpatialHash(10);
     this.spawnT = 0;
     this.out = [];
-    bus.on('gunshot', (shooter, x, z, wid) => this.panicAround(x, z, wid === 'fist' ? 8 : 45, shooter));
+    bus.on('gunshot', (shooter, x, z, wid) => G.nit && G.nit.practice(x, z) || this.panicAround(x, z, wid === 'fist' ? 8 : 45, shooter));
     bus.on('explosion', (x, y, z, r) => this.panicAround(x, z, r * 5, null));
     bus.on('hitChar', (c, dmg, from, kind, dx, dz) => this.onHit(c, dmg, from, kind, dx, dz));
     bus.on('carjack', (v, drv) => this.onCarjack(v, drv));
@@ -309,7 +309,7 @@ export class NPCs {
   onHit(c, dmg, from, kind, dx, dz) {
     if (dx || dz) c.lastDir = [dx, dz];
     c.lastKind = kind;
-    if (c.isPlayer) { G.player.hurt(dmg, from); if (kind === 'explosion' && !c.vehicle && dmg > 15 && !G.save.data.settings.god) c.knock(dx * 8, dz * 8, 1.2); return; }
+    if (c.isPlayer) { if (G.cover.saves(from, kind)) return; G.player.hurt(dmg, from); if (kind === 'explosion' && !c.vehicle && dmg > 15 && !G.save.data.settings.god) c.knock(dx * 8, dz * 8, 1.2); return; }
     if (c.remote) return; // remote players handle their own damage
     if (c.invulnerable) return;
     const wasAlive = !c.dead;

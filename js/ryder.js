@@ -68,7 +68,7 @@ export class Ryder {
       if (O.follow(J, J.path.pts, 12, dt)) { J.stage = 'wait'; J.t = 0; G.ui.toast(`🚗 ${J.name} is here: get in the back`, 3200, 'ryder'); bus.emit('sound', 'ui'); }
     } else if (J.stage === 'wait') {
       const [dx, dz] = car.doorPos(-1);
-      if (dist(dx, dz, pc.x, pc.z) < 3.2 && !pc.vehicle && P.state === 'alive' && !(G.cutscene && G.cutscene.active)) G.places.setPrompt(`🚗 Ryder: get in the back (${fmtMoney(J.fare)})`, () => this.ride());
+      if (dist(dx, dz, pc.x, pc.z) < 3.2 && !pc.vehicle && P.state === 'alive' && !(G.cutscene && G.cutscene.active)) G.places.setPrompt(`🚗 Ryder: get in the back (${fmtMoney(J.fare)})`, () => this.ride(), [dx, dz]);
       if (J.t > 120 || dist(car.x, car.z, pc.x, pc.z) > 150) {
         J.stage = 'leave'; J.t = 0; J.leave = J.path.leave; J.pts = null;
         G.ui.toast(`🚗 ${J.name} couldn't wait any longer. No charge.`, 3000, 'ryder');

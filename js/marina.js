@@ -126,7 +126,7 @@ export class Marina {
       G.places.setPrompt(PROMPT[s.kind][0], () => this.shop(s)); return;
     }
     const call = this.built[this.here.id] && this.built[this.here.id].call;
-    if (call && dist(pc.x, pc.z, call.x, call.z) < 1.8) G.places.setPrompt(this.fleet().length ? '🔔 Call one of your boats to this pier' : '🔔 Ring for your boat: you need to own one first', () => (this.fleet().length ? this.callUI() : this.broker()));
+    if (call && dist(pc.x, pc.z, call.x, call.z) < 1.8) G.places.setPrompt(this.fleet().length ? '🔔 Call one of your boats to this pier' : '🔔 Ring for your boat: you need to own one first', () => (this.fleet().length ? this.callUI() : this.broker()), [call.x, call.z]);
   }
   say(s, line) { const k = this.keepers.get(s.id); if (k && !k.c.dead && !k.c.removed && G.ui.speech) { k.c.brain.wave = 1.2; G.ui.speech(k.c, line); } }
   shop(s) {

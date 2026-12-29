@@ -415,7 +415,7 @@ export class PartTwo {
     // outside: the door
     if (!P.interior) {
       const s = this.spot();
-      if (!r.got && !pc.vehicle && dist(pc.x, pc.z, s.x, s.z) < 3) G.places.setPrompt('🚪 Slip inside (Federal Evidence Storage)', () => this.enterEV());
+      if (!r.got && !pc.vehicle && dist(pc.x, pc.z, s.x, s.z) < 3) G.places.setPrompt('🚪 Slip inside (Federal Evidence Storage)', () => this.enterEV(), [s.x, s.z]);
       return;
     }
     if (P.interior !== ev) return;

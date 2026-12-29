@@ -21,7 +21,7 @@ export class AutoShops {
   update() {
     const pc = G.player.char, v = pc.vehicle;
     if (!v) {
-      for (const p of this.shops) if (dist(p.doorX, p.doorZ, pc.x, pc.z) < 6) G.places.setPrompt(`🔧 ${p.name}: ride or drive in to tune it`, null);
+      for (const p of this.shops) if (dist(p.doorX, p.doorZ, pc.x, pc.z) < 6) G.places.setPrompt(`🔧 ${p.name}: ride or drive in to tune it`, null, [p.doorX, p.doorZ]);
       return;
     }
     const p = this.shopAt(v.x, v.z);

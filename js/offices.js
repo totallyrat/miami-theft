@@ -90,9 +90,9 @@ export class Offices {
       if (!H.lobby || Math.abs(pc.x - H.cx) > H.W + 10 || Math.abs(pc.z - H.cz) > H.D + 10) continue;
       const fr = frameOf(H), mine = this.mine() === H;
       const [dx, dz] = poiToWorld(fr, H.lobby.deskL, H.lobby.lz0 + 5.0);
-      if (dist(dx, dz, pc.x, pc.z) < 2.6) G.places.setPrompt(`🏢 ${H.name} · office leasing`, () => this.openLeasing(H));
+      if (dist(dx, dz, pc.x, pc.z) < 2.6) G.places.setPrompt(`🏢 ${H.name} · office leasing`, () => this.openLeasing(H), [dx, dz]);
       const [ex, ez] = poiToWorld(fr, 0, H.lobby.elevZ + 0.3);
-      if (dist(ex, ez, pc.x, pc.z) < 3) G.places.setPrompt(mine ? '🛗 Elevator up to your office' : `🛗 ${H.name} elevator · tenants only`, mine ? () => this.rideUp(H) : () => this.openLeasing(H));
+      if (dist(ex, ez, pc.x, pc.z) < 3) G.places.setPrompt(mine ? '🛗 Elevator up to your office' : `🛗 ${H.name} elevator · tenants only`, mine ? () => this.rideUp(H) : () => this.openLeasing(H), [ex, ez]);
     }
   }
 
@@ -649,7 +649,7 @@ export class Offices {
       if (this.follow(C, C.path.pts, 12, dt)) { C.stage = 'wait'; C.t = 0; G.ui.toast('🚘 Your car is here: get in the back', 3200); }
     } else if (C.stage === 'wait') {
       const [dx, dz] = car.doorPos(-1);
-      if (dist(dx, dz, pc.x, pc.z) < 3.2 && !pc.vehicle && P.state === 'alive' && !(G.cutscene && G.cutscene.active)) G.places.setPrompt('🚘 Car Service: get in the back', () => this.pickDestination());
+      if (dist(dx, dz, pc.x, pc.z) < 3.2 && !pc.vehicle && P.state === 'alive' && !(G.cutscene && G.cutscene.active)) G.places.setPrompt('🚘 Car Service: get in the back', () => this.pickDestination(), [dx, dz]);
       if (C.t > 120 || dist(car.x, car.z, pc.x, pc.z) > 150) { C.stage = 'leave'; C.t = 0; C.leave = C.path.leave; }
     } else if (C.stage === 'leave') {
       if (this.follow(C, C.leave, 13, dt, false) || C.t > 12) this.abortCar();
