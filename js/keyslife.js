@@ -21,7 +21,6 @@ class Idler {
   scare(x, z, t = 8) { if (this.s.act === 'keeper') { this.duck = 5; return; } this.run = Math.max(this.run, t); this.from = [x, z]; this.home = false; }
   update(dt) {
     const c = this.c, s = this.s, p = c.pose; if (c.dead) return; this.t += dt;
-    if (p.state === 'ragdoll') { p.activity = null; c.knockT -= dt; c.physics(dt, 0, 0, 3); if (c.knockT <= 0) { p.state = 'stand'; p.fall = 0; this.scare(c.x, c.z, 9); } return; }
     if (this.run > 0) { this.run -= dt; p.activity = null; const f = this.from || [s.x, s.z]; let dx = c.x - f[0], dz = c.z - f[1], l = Math.hypot(dx, dz); if (l < 0.5) { dx = Math.sin(c.yaw); dz = Math.cos(c.yaw); l = 1; } if (!G.map.onLand(c.x + dx / l * 3, c.z + dz / l * 3)) { const t = dx; dx = -dz; dz = t; } c.yaw += angDiff(Math.atan2(dx, dz), c.yaw) * Math.min(1, dt * 8); c.physics(dt, dx / l * 5, dz / l * 5, 10); return; }
     if (!this.home) { c.physics(dt, 0, 0, 10); return; }
     const pc = G.player.char, d = Math.hypot(pc.x - s.x, pc.z - s.z); let yaw = s.yaw;

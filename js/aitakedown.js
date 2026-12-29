@@ -25,7 +25,6 @@ export class IronBrain {
   update(dt) {
     const c = this.char, P = G.player, pc = P.char;
     if (c.dead) return;
-    if (c.pose.state === 'ragdoll') { c.knockT -= dt; c.physics(dt, 0, 0, 3); if (c.knockT <= 0) { c.pose.state = 'stand'; c.pose.fall = 0; } return; }
     if (G.cutscene.active) { c.physics(dt, 0, 0); c.pose.aim = false; return; } // nobody shoots during a cutscene
     const dx = pc.x - c.x, dz = pc.z - c.z, d = Math.hypot(dx, dz) || 1;
     this.seeT -= dt;

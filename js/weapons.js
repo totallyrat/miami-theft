@@ -2,6 +2,7 @@
 import * as THREE from './three.js';
 import { G, clamp, rand, bus } from './game.js';
 import { U } from './render.js';
+import { zoneOf } from './hurt.js';
 
 export const WEAPONS = {
   fist: { id: 'fist', name: 'Fists', icon: '👊', dmg: 14, rate: 2.4, range: 1.8, melee: true },
@@ -71,6 +72,7 @@ export class Weapons {
   sparks(x, y, z, n = 6, col = [1, 0.8, 0.3]) {
     for (let i = 0; i < n; i++) this.emit(x, y, z, rand(-4, 4), rand(1, 5), rand(-4, 4), rand(0.2, 0.45), 0.12, col[0], col[1], col[2], 1, 14);
   }
+  fistPuff(x, y, z) { for (let i = 0; i < 5; i++) this.emit(x, y, z, rand(-1.6, 1.6), rand(-0.4, 1.5), rand(-1.6, 1.6), 0.2, 0.05, 0.95, 0.93, 0.9, 0.42, 3, 0.35); }
   hitPuff(x, y, z) { for (let i = 0; i < 3; i++) this.emit(x, y, z, rand(-0.9, 0.9), rand(0.2, 1.2), rand(-0.9, 0.9), 0.32, 0.2, 0.92, 0.9, 0.86, 0.5, 1.5, 1.2); }
   dust(x, y, z) { for (let i = 0; i < 3; i++) this.emit(x, y, z, rand(-1, 1), rand(0.5, 1.5), rand(-1, 1), 0.6, 0.35, 0.7, 0.66, 0.58, 0.5, 2, 1); }
   muzzle(x, y, z) { this.emit(x, y, z, 0, 0, 0, 0.06, 0.55, 1, 0.85, 0.4, 1); this.emit(x, y, z, 0, 0.3, 0, 0.12, 0.3, 1, 0.6, 0.2, 0.8); }
@@ -103,8 +105,8 @@ export class Weapons {
       const ex = ox + ddx * hit.t, ey = oy + ddy * hit.t, ez = oz + ddz * hit.t;
       if (!w.melee) this.tracer(ox, oy, oz, ex, ey, ez, opts.tracerCol);
       if (hit.char) {
-        const head = hit.glass ? ey > hit.char.y + (hit.char.model_hipY || 0.95) + 0.62 : ey > hit.char.y + 1.55 && !hit.char.vehicle;
-        const dmg = w.dmg * (head ? 2.2 : 1) * (opts.dmgMul || 1);
+        const zone = hit.glass ? (ey > hit.char.y + (hit.char.model_hipY || 0.95) + 0.62 ? 'head' : 'body') : zoneOf(hit.char, ey, hit.off);
+        const dmg = w.dmg * (zone === 'head' ? 2.2 : 1) * (opts.dmgMul || 1); hit.char.zone = zone; // (hurt.js: what it does to them)
         bus.emit('hitChar', hit.char, dmg, shooter, wid, ddx, ddz);
         this.hitPuff(ex, ey, ez); if (!w.melee) bus.emit('impact', 'body', ex, ey, ez);
       } else if (hit.veh) {
@@ -151,7 +153,7 @@ export class Weapons {
       const py = oy + dy * t2;
       const lying = c.pose.state === 'ragdoll';
       if (py < c.y - 0.1 || py > c.y + (lying ? 0.7 : 1.85)) continue;
-      if (t2 < best.t) best = { t: t2, char: c, veh: null };
+      if (t2 < best.t) best = { t: t2, char: c, veh: null, off: Math.hypot(px, pz) };
     }
     for (const tg of this.targets) {
       if (!tg.on) continue;
@@ -229,7 +231,7 @@ export class Weapons {
       const d = Math.hypot(c.x - x, c.y - y, c.z - z);
       if (d < radius) {
         const k = 1 - d / radius;
-        bus.emit('hitChar', c, dmg * k, source, 'explosion', (c.x - x) / (d || 1), (c.z - z) / (d || 1));
+        c.zone = null; bus.emit('hitChar', c, dmg * k, source, 'explosion', (c.x - x) / (d || 1), (c.z - z) / (d || 1));
       }
     }
     for (const tg of this.targets) if (tg.on && Math.hypot(tg.x - x, tg.y - y, tg.z - z) < radius + tg.r) tg.hit(dmg, source, 'explosion');

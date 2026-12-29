@@ -7,7 +7,7 @@ import { ico } from './icons.js';
 
 // [x, y, width, height]: how far each button is from the bottom-right corner, before scaling to the screen
 const WALK = { fire: [2, 2, 90], aim: [102, 10, 66], jump: [12, 104, 62], reload: [84, 88, 54], lookBack: [178, 8, 54] };
-const EMPTY = { jump: [8, 8, 78] }, FISTS = { fire: [2, 2, 86], jump: [98, 8, 66] }, DIVE = { fire: [2, 2, 90], sprint: [104, 6, 62], jump: [8, 104, 66], lookBack: [84, 98, 60] };
+const EMPTY = { jump: [8, 8, 78] }, FISTS = { fire: [2, 2, 86], jump: [98, 8, 66] }, DUEL = { fire: [2, 2, 96], jump: [106, 14, 84] }, DIVE = { fire: [2, 2, 90], sprint: [104, 6, 62], jump: [8, 104, 66], lookBack: [84, 98, 60] };
 const CAR = { gas: [2, 2, 82, 112], brake: [94, 2, 82, 82], hand: [100, 94, 58], horn: [18, 126, 48], fire: [82, 162, 70], aim: [162, 162, 56] };
 const BIKE = { gas: [2, 2, 82, 112], brake: [94, 2, 82, 82], wheelie: [94, 94, 82, 52], stoppie: [94, 156, 82, 52], fire: [186, 84, 66], aim: [186, 160, 56] };
 const HOP = { ...BIKE, enter: [14, 124, 58], hand: [14, 192, 52] };
@@ -143,7 +143,7 @@ export class Touch {
   }
 
   // ------------------------------------------------------------ which buttons, where
-  // c: { v (vehicle), drone, pass, lim (somebody's talking), swim, dive, sneak, gun, vgun, fist, low (time to reload), job, police }
+  // c: { v (vehicle), drone, pass, lim (somebody's talking), swim, dive, sneak, gun, vgun, fist, duel (in a fist fight), warn, low (time to reload), job, police }
   update(c) {
     if (!G.isTouch) return;
     const S = G.save.data.settings, ped = S.pedals !== false, v = c.v;
@@ -153,12 +153,12 @@ export class Touch {
     if (c.gun !== this.gun) { this.gun = c.gun; if (!c.gun && !c.vgun && this.in.aimToggle) { this.in.aimToggle = false; this.btn.aim.classList.remove('lit'); } }
     this.pedals = pedals; this.fly = mode === 'plane'; this.bar = pedals && !this.fly;
     const hat = !!(G.save.data.inv.hats && G.save.data.inv.hats.length), worn = !!G.save.data.look.hat;
-    const key = [mode, pedals, c.gun, c.vgun, c.fist, c.low, c.job, c.sneak, c.cover, c.police, hat, worn, G.phone.open].join();
-    this.btn.lookBack.classList.toggle('lit', !!c.sneak);
+    const key = [mode, pedals, c.gun, c.vgun, c.fist, c.low, c.job, c.sneak, c.cover, c.duel, c.police, hat, worn, G.phone.open].join();
+    this.btn.lookBack.classList.toggle('lit', !!c.sneak); this.btn.jump.classList.toggle('lit', !!(c.duel && c.warn)); // (one is coming: now)
     if (key === this.key) return;
     this.key = key;
     let T;
-    if (mode === 'foot') { T = c.gun ? { fire: WALK.fire, aim: WALK.aim, jump: WALK.jump } : c.fist ? { ...FISTS } : { ...EMPTY }; if (c.gun && c.low) T.reload = WALK.reload; if ((c.gun || c.job || c.sneak) && !c.cover) T.lookBack = c.gun ? WALK.lookBack : c.fist ? [174, 10, 56] : [98, 14, 60]; }
+    if (mode === 'foot') { T = c.gun ? { fire: WALK.fire, aim: WALK.aim, jump: WALK.jump } : c.duel ? { ...DUEL } : c.fist ? { ...FISTS } : { ...EMPTY }; if (c.gun && c.low) T.reload = WALK.reload; if ((c.gun || c.job || c.sneak) && !c.cover && !c.duel) T.lookBack = c.gun ? WALK.lookBack : c.fist ? [174, 10, 56] : [98, 14, 60]; }
     else if (mode === 'dive') T = { ...DIVE };
     else if (mode === 'fall') T = { jump: [28, 60, 104] };
     else if (mode === 'chute') T = { jump: [16, 84, 74], enter: [112, 40, 58] };
@@ -172,6 +172,7 @@ export class Touch {
     const text = { gas: this.fly ? 'Power' : 'Gas', brake: this.fly ? 'Less' : 'Brake', wheelie: mode === 'heli' || mode === 'drone' || mode === 'ship' ? 'Up' : mode === 'hop' ? 'Hop' : 'Wheelie', stoppie: mode === 'heli' || mode === 'drone' || mode === 'ship' ? 'Down' : mode === 'hop' ? 'Rock' : 'Stoppie' };
     if (mode === 'ship') { text.gear = 'Tilt'; text.horn = 'Ramp'; } if (mode === 'turret') text.gear = 'Next';
     if (mode === 'dive') { text.jump = 'Up'; text.lookBack = 'Down'; }
+    if (mode === 'foot' && c.duel) text.jump = 'Dodge';
     if (mode === 'fall') text.jump = 'Chute'; if (mode === 'chute') { text.jump = 'Brake'; text.enter = 'Let go'; }
     const icon = { ...ICON, fire: (mode === 'foot' || mode === 'dive') && !c.gun ? 'fist' : 'fire', enter: v || c.pass || c.drone || c.tur ? 'out' : 'car', horn: c.police ? 'siren' : 'horn' };
     for (const a of ACTS) {

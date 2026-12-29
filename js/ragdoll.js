@@ -18,6 +18,9 @@ const PART = [0, 0, 0, 1, 2, 2, 3, 4, 4, 5, 6, 6, 7, 8, 8];          // the body
 const LIMB = { 1: [SHL, ELL], 2: [ELL, HAL], 3: [SHR, ELR], 4: [ELR, HAR], 5: [HPL, KNL], 6: [KNL, ANL], 7: [HPR, KNR], 8: [KNR, ANR] };
 const UPPER = [0, 1.25, 1.35, 1.2, 1.1, 1.05, 1.2, 1.1, 1.05, 0.9, 0.7, 0.6, 0.9, 0.7, 0.6]; // where a bullet / punch pushes
 const LOWER = [1.0, 0.8, 0.7, 0.85, 0.8, 0.8, 0.85, 0.8, 0.8, 1.15, 1.35, 1.45, 1.15, 1.35, 1.45]; // where a bumper pushes
+const HEADW = [0.35, 1.5, 1.9, 1.1, 0.8, 0.7, 1.1, 0.8, 0.7, 0.3, 0.1, 0, 0.3, 0.1, 0]; // a hit to the head: it goes back, the rest follows
+const LEGW = [0.35, -0.25, -0.3, -0.2, -0.1, 0, -0.2, -0.1, 0, 0.8, 1.7, 1.9, 0.6, 1.3, 1.5]; // the legs go, and the rest of you comes down over them
+const WHERE = { upper: UPPER, lower: LOWER, head: HEADW, legs: LEGW };
 const STEP = 1 / 60, MAX_AWAKE = 10;
 const _v = new THREE.Vector3(), _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3();
 const _m = new THREE.Matrix4(), _r = new THREE.Matrix4(), _col = { x: 0, z: 0, nx: 0, nz: 0, hit: 0 };
@@ -109,7 +112,7 @@ export class Ragdolls {
     if (G.t - (c.kickT || -9) < 0.3) return; // a car rolling over a body only shoves it once
     c.kickT = G.t;
     r.asleep = false; r.sleep = 0; r.snap = null;
-    const W = where === 'lower' ? LOWER : UPPER, twist = rand(-0.6, 0.6);
+    const W = WHERE[where] || UPPER, twist = rand(-0.6, 0.6);
     for (let i = 0; i < N; i++) {
       const k = W[i] * STEP;
       r.pp[i * 3] -= imp[0] * k + (i === HEAD || i === NECK ? imp[2] * twist * 0.15 * STEP : 0);
@@ -117,10 +120,20 @@ export class Ragdolls {
       r.pp[i * 3 + 2] -= imp[2] * k - (i === HEAD || i === NECK ? imp[0] * twist * 0.15 * STEP : 0);
     }
   }
+  // is there a floor here that the body knows about? (not on towers, roofs, boats)
+  fits(c) { return Math.abs(groundAt(c, c.x, c.z) - c.y) < 0.65; }
+  // down but not out: a knee comes up, a hand goes to where it hurts, they roll over a little
+  stir(c) {
+    const r = c.rag; if (!r) return; r.asleep = false; r.sleep = 0; r.snap = null;
+    const push = (i, x, y, z) => { r.pp[i * 3] -= x * STEP; r.pp[i * 3 + 1] -= y * STEP; r.pp[i * 3 + 2] -= z * STEP; }, p = r.p, to = (i, j, v, up) => { const x = p[j * 3] - p[i * 3], z = p[j * 3 + 2] - p[i * 3 + 2], l = Math.hypot(x, z) || 1; push(i, x / l * v, up, z / l * v); };
+    const L = Math.random() < 0.5, q = Math.random();
+    if (q < 0.45) { push(L ? KNL : KNR, 0, rand(1.6, 2.4), 0); to(L ? ANL : ANR, PEL, 1.5, 0.3); } else if (q < 0.8) to(L ? HAL : HAR, PEL, 2.2, 1.5); else { push(L ? SHL : SHR, 0, 1.9, 0); push(L ? HPL : HPR, 0, 1.2, 0); }
+  }
   // knocked-down people get back up: hand the pose back to the animation, lying the way the body landed
   stop(c, getUp = true) {
     const r = c.rag;
     if (!r) return;
+    if (getUp && !c.hidden) c.fromRag = { k: 1, W: this.partWorlds(c).map((m) => m.clone()) }; // (the pose takes over from exactly how they lie: characters.js)
     c.rag = null;
     this.list = this.list.filter((o) => o !== c);
     if (!getUp) return;

@@ -132,6 +132,28 @@ class GarmentRenderer {
 }
 const WHITE3 = [1, 1, 1];
 
+// hands that close: where every corner of the fingers goes when they roll up into the palm, and the thumb over them. The
+// shader moves them there the same way it tucks skin in under clothes (aTuck), for whoever has the FIST bit
+const FIST = 64;
+function closeHands(parts, T) {
+  let o = 0; parts.forEach((p, i) => {
+    const a = p.geo.attributes.position.array, n = a.length / 3;
+    if (i === 2 || i === 4) {
+      const s = i === 2 ? 1 : -1; let y0 = 0; for (let k = 1; k < a.length; k += 3) y0 = Math.min(y0, a[k]); // (s: which way the back of the hand faces)
+      const f = clamp(-y0 / 0.46, 0.8, 1.15), yk = y0 + 0.088 * f, r = 0.0185 * f, mid = (lo, hi, j) => { let q = 0, m = 0; for (let k = 0; k < a.length; k += 3) if (a[k + 1] > lo && a[k + 1] < hi) { q += a[k + j]; m++; } return m ? q / m : 0; };
+      const x0 = mid(yk - 0.012, yk + 0.02, 0), z0 = mid(y0, y0 + 0.06 * f, 2), W = 0.043 * f;
+      for (let k = 0; k < n; k++) {
+        const x = a[k * 3], y = a[k * 3 + 1], z = a[k * 3 + 2]; let X = x, Y = y, Z = z; const thumb = z > z0 + W && y < yk + 0.05 * f;
+        if (thumb) { const q = Math.min(1, (z - z0 - W) / (0.035 * f)); Z = z0 + W - q * 0.034 * f; X = x0 - s * (0.018 + 0.026 * q) * f; Y = yk - (0.004 + 0.02 * q) * f + (y - yk) * 0.25; }
+        else if (y < yk) { const t = Math.min(4.3, (yk - y) / r), e = r + clamp((x - x0) * s, -0.011, 0.013) * 0.8; X = x0 - s * r + s * Math.cos(t) * e; Y = yk - Math.sin(t) * e; Z = z0 + clamp(z - z0, -W, W) * 0.94; }
+        else continue;
+        T[(o + k) * 4] = FIST; T[(o + k) * 4 + 1] = X; T[(o + k) * 4 + 2] = Z; T[(o + k) * 4 + 3] = -Y - 10;
+      }
+    }
+    o += n;
+  });
+}
+
 class Batch {
   constructor(name, scene, plain) {
     const model = MODELS[name];
@@ -175,7 +197,7 @@ class Batch {
     this.skin = new THREE.InstancedBufferAttribute(new Float32Array(this.cap * 3).fill(1), 3);
     this.paint.setUsage(THREE.DynamicDrawUsage); this.paint2.setUsage(THREE.DynamicDrawUsage); this.skin.setUsage(THREE.DynamicDrawUsage);
     geo.setAttribute('aPaint', this.paint); geo.setAttribute('aPaint2', this.paint2); geo.setAttribute('aSkin', this.skin);
-    const tk = tuckOf(name); if (tk) { const T = new Float32Array(n * 4); let o = 0; for (const t of tk) { T.set(t, o); o += t.length; } geo.setAttribute('aTuck', new THREE.BufferAttribute(T, 4)); } this.hide = new THREE.InstancedBufferAttribute(new Float32Array(this.cap), 1); this.hide.setUsage(THREE.DynamicDrawUsage); geo.setAttribute('aHide', this.hide);
+    const tk = tuckOf(name), T = new Float32Array(n * 4); if (tk) { let o = 0; for (const t of tk) { T.set(t, o); o += t.length; } } if (parts.length === 9) closeHands(parts, T); geo.setAttribute('aTuck', new THREE.BufferAttribute(T, 4)); this.hide = new THREE.InstancedBufferAttribute(new Float32Array(this.cap), 1); this.hide.setUsage(THREE.DynamicDrawUsage); geo.setAttribute('aHide', this.hide);
     geo.instanceCount = 0;
     this.W = parts.length * 3;
     this.data = new Float32Array(this.W * this.cap * 4);
@@ -321,7 +343,7 @@ export class CharRenderer {
     const own = c.isPlayer && G.player.firstPerson, wear = c.wear && WEAR[c.wear], hat = wear ? wear.hat : c.hat;
     if (hat && !own) this.hats.push(hat, b);
     if (wear && !own) this.wears.push(c.wear, c.model, b);
-    const dressed = c.fits && !own && !(wear && wear.arms); b.hide.array[i] = dressed ? tuckFor(c.fits, b.name) : 0;
+    const dressed = c.fits && !own && !(wear && wear.arms); b.hide.array[i] = (dressed ? tuckFor(c.fits, b.name) : 0) + (!c._wShown && ((c.pose.guard || 0) > 0.3 || c.pose.pun > 0 && c.pose.punK !== 6) ? FIST : 0);
     if (dressed) this.fits.push(c.fits, b, i, c.skin); // (a whole uniform goes on instead of them)
     const p = c.paint, p2 = c.paint2, sk = c.skin;
     if (p) { b.paint.array[i * 3] = p[0]; b.paint.array[i * 3 + 1] = p[1]; b.paint.array[i * 3 + 2] = p[2]; }
@@ -385,8 +407,9 @@ function writePose(b, c, row) {
     const o = b.offsets[i];
     _r.elements[12] = o.x; _r.elements[13] = o.y; _r.elements[14] = o.z;
     b.world[i].multiplyMatrices(par >= 0 ? b.world[par] : _m, _r);
-    if (row >= 0 && !ik) writeRow(b, row, i);
+    if (row >= 0 && !ik && !c.fromRag) writeRow(b, row, i);
   }
+  if (c.fromRag) { easeOut(b, c.fromRag); if (row >= 0) for (let i = 0; i < b.parents.length; i++) writeRow(b, row, i); return; }
   if (!ik) return;
   if (b.parents.length >= 9) {
     if (ik.fL.w > 0) solveLimb(b, 5, 6, ik.fL, 0, -b.footY, 1, 0.16);
@@ -395,6 +418,16 @@ function writePose(b, c, row) {
     if (ik.hR.w > 0) solveLimb(b, 3, 4, ik.hR, 0, -b.handY, -1, -0.22);
   }
   if (row >= 0) for (let i = 0; i < b.parents.length; i++) writeRow(b, row, i);
+}
+
+// out of the ragdoll and into the pose, part by part, without a jump
+function easeOut(b, F) {
+  const k = F.k * F.k * (3 - 2 * F.k);
+  for (let i = 0; i < b.parents.length && F.W[i]; i++) {
+    const e = b.world[i].elements, o = F.W[i].elements; for (let j = 0; j < 15; j++) e[j] += (o[j] - e[j]) * k;
+    _hx.set(e[0], e[1], e[2]); _k.set(e[4], e[5], e[6]).normalize(); _hx.addScaledVector(_k, -_hx.dot(_k)).normalize(); _hz.crossVectors(_hx, _k);
+    e[0] = _hx.x; e[1] = _hx.y; e[2] = _hx.z; e[4] = _k.x; e[5] = _k.y; e[6] = _k.z; e[8] = _hz.x; e[9] = _hz.y; e[10] = _hz.z;
+  }
 }
 
 // two-bone reach: turn an upper and a lower limb so its end is at t (x, y, z in the world, w = how strongly).
@@ -477,11 +510,11 @@ function computeAngles(c, P) {
     return;
   }
   if (P.getup > 0 && P.state === 'stand') { // climbing back up after a knock-down
-    const g = P.getup, f = g * g * (3 - 2 * g), push = Math.sin(g * Math.PI);
-    P.rootPitch = -1.5 * f * (P.fallDir || 1); P.rootY = 0.15 * f - push * 0.12;
-    set(1, -0.9 * push - 0.3 * f, 0, 0.6 * f); set(3, -0.9 * push - 0.3 * f, 0, -0.6 * f);
-    set(2, -0.8 * push, 0, 0); set(4, -0.8 * push, 0, 0);
-    set(5, -1.2 * push, 0, 0.15 * f); set(7, -0.4 * push, 0, -0.15 * f); set(6, 1.6 * push, 0, 0); set(8, 0.6 * push, 0, 0);
+    const K = (P.fallDir || 1) < 0 ? UP_FRONT : UP_BACK, u = 1 - P.getup, h = c.model_hipY; let i = 1; while (i < K.length - 1 && K[i][0] < u) i++;
+    const A = K[i - 1], B = K[i], q = clamp((u - A[0]) / (B[0] - A[0]), 0, 1), k = q * q * (3 - 2 * q), v = (n) => A[n] + (B[n] - A[n]) * k, p = v(2), H = v(1) * h;
+    // the hips stay over the spot where they landed, the rest moves around them
+    P.rootPitch = p; P.rootY = H - h * Math.cos(p); P.rootX = -h * Math.sin(p) * Math.sin(c.yaw); P.rootZ = -h * Math.sin(p) * Math.cos(c.yaw);
+    set(0, v(3), 0, v(4)); set(1, v(5), 0, v(6)); set(2, v(7), 0, 0); set(3, v(8), 0, -v(9)); set(4, v(10), 0, 0); set(5, v(11), 0, 0.05); set(6, v(12), 0, 0); set(7, v(13), 0, -0.05); set(8, v(14), 0, 0);
     return;
   }
   if (P.state === 'swim') {
@@ -547,12 +580,83 @@ function computeAngles(c, P) {
     const air = P.airT || 0, sq = P.squat || 0;
     if (air > 0.01 && !P.activity) { mixA(5, -0.95, 0, 0.1, air); mixA(6, 1.15, 0, 0, air); mixA(7, 0.1, 0, -0.1, air); mixA(8, 0.85, 0, 0, air); if (!(P.aimT > 0.1)) { mixA(1, -0.35, 0, 0.75, air); mixA(2, -0.55, 0, 0, air); if (!(hold > 0.3)) { mixA(3, 0.25, 0, -0.7, air); mixA(4, -0.6, 0, 0, air); } } POSE[0] += 0.12 * air; }
     if (sq > 0.01 && !P.activity) { POSE[15] -= 0.95 * sq; POSE[18] += 1.5 * sq; POSE[21] -= 0.75 * sq; POSE[24] += 1.4 * sq; POSE[0] += 0.4 * sq; P.rootY -= 0.3 * sq; }
-    if (P.activity) activityPose(P, set, c.yaw);
+    if (!P.activity) fightPose(P, s, w);
+    else activityPose(P, set, c.yaw);
   }
   if (sb > 0) {
     sitAngles(P);
     for (let i = 0; i < 27; i++) POSE[i] += (SITP[i] - POSE[i]) * sb;
   }
+}
+
+// getting up again. How far along, how high the hips are (1: standing), how far the whole body is tipped over, then the
+// joints: back (bend, lean), left arm (swing, out), elbow, right arm (swing, out), elbow, left leg, knee, right leg, knee
+const ONE_KNEE = [0.72, 0.5, 0.02, 0.62, 0, -0.75, 0.1, -0.6, -0.35, 0.1, -0.35, -1.5, 1.6, 0.12, 1.55], HUNCHED = [0.88, 0.84, 0, 0.55, 0.05, -0.5, 0.02, -0.95, -0.25, 0.1, -0.5, -0.6, 0.92, -0.34, 0.82], UPRIGHT = [1, 1, 0, 0, 0, 0, 0.08, 0, 0, 0.08, 0, 0, 0.05, 0, 0.05];
+const UP_BACK = [ // off your back: onto your elbows, sit up, one foot under you
+  [0, 0.15, -1.5, 0, 0, -0.1, 0.5, -0.25, -0.05, 0.6, -0.3, 0.02, 0.05, 0, 0.1],
+  [0.2, 0.16, -1.5, 0.5, 0.04, 0.75, 0.32, -0.9, 0.8, 0.36, -0.95, -0.5, 0.95, 0, 0.15],
+  [0.46, 0.18, -1.45, 1.42, 0, 0.35, 0.42, -0.35, 0.55, 0.35, -0.2, -0.95, 1.62, -0.35, 0.75], ONE_KNEE, HUNCHED, UPRIGHT];
+const UP_FRONT = [ // off your face: push up, hands and knees, one foot under you
+  [0, 0.15, 1.5, 0, 0, -0.35, 1.15, -0.9, -0.3, 1.25, -0.8, 0, 0.05, 0, 0.05],
+  [0.24, 0.17, 1.5, -0.42, 0, -0.95, 0.3, -0.75, -0.95, 0.3, -0.75, -0.05, 0.1, -0.1, 0.3],
+  [0.5, 0.46, 1.32, -0.02, 0, -1.3, 0.08, -0.05, -1.3, 0.08, -0.05, -1.32, 1.5, -1.3, 1.5], ONE_KNEE, HUNCHED, UPRIGHT];
+
+// a fist fight (fists.js), and taking a hit (hurt.js). Everything goes on top of standing or walking
+const ss01 = (x) => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); };
+// one punch: cock it (below 0), out (1 at a, when it lands), hold it there a moment, and back
+function swingK(k, a) { const w = a * 0.62; if (k < w) return -0.4 * ss01(k / w); if (k < a) { const q = (k - w) / (a - w); return -0.4 + 1.4 * q * (2 - q); } return k < a + 0.1 ? 1 : 1 - ss01((k - a - 0.1) / (0.9 - a)); }
+function fightPose(P, s, w) {
+  const g = P.guard || 0, pun = P.pun || 0, t = P.idleT, ga = Math.max(g, pun > 0 ? Math.min(1, pun * 7, (1 - pun) * 4) : 0);
+  if (ga > 0.01) { // hands up, left foot in front, light on your feet
+    const b = Math.sin(t * 6.4), still = 1 - Math.min(1, w) * 0.8;
+    mixA(1, -1.0 + b * 0.04, 0.12, 0.12, ga); mixA(2, -1.92 - b * 0.05, 0, 0, ga); mixA(3, -0.8 - b * 0.04, 0.12, -0.14, ga); mixA(4, -2.1 + b * 0.05, 0, 0, ga);
+    POSE[0] += 0.14 * g; POSE[1] -= 0.18 * g; POSE[15] -= 0.36 * still * g; POSE[18] += 0.4 * g; POSE[21] += 0.2 * still * g; POSE[24] += 0.42 * g; P.rootY -= (0.055 - b * 0.012) * g;
+  }
+  const cw = P.cower || 0;
+  if (cw > 0.01) { const tr = Math.sin(t * 33) * 0.03; mixA(1, -1.4 + tr, -0.2, 0.08, cw); mixA(2, -1.85 - tr, 0, 0, cw); mixA(3, -1.25 - tr, 0.22, -0.08, cw); mixA(4, -2.0 + tr, 0, 0, cw); POSE[0] += (0.16 + tr * 0.4) * cw; POSE[15] -= 0.3 * cw; POSE[18] += 0.55 * cw; POSE[21] -= 0.16 * cw; POSE[24] += 0.5 * cw; P.rootY -= 0.07 * cw; }
+  const so = P.sore || 0;
+  if (so > 0.01) { POSE[0] += 0.3 * so; if (!(P.aimT > 0.2)) { mixA(1, -0.5, -0.65, 0.02, so); mixA(2, -1.5, 0, 0, so); } if (P.lame) { const d = Math.max(0, s) * w * so; P.rootY -= d * 0.08; POSE[2] += d * 0.2; POSE[24] *= 1 - 0.7 * so; } }
+  if (P.dodge > 0) { // out of the way of one: to the side and down, or leaning back
+    const A = Math.sin(Math.min(1, P.dodge) * Math.PI), S = P.dodgeS || 0; if (S) { POSE[2] -= 0.55 * S * A; POSE[1] += 0.25 * S * A; POSE[0] += 0.32 * A; } else POSE[0] -= 0.48 * A;
+    POSE[15] -= 0.55 * A; POSE[18] += 0.95 * A; POSE[21] -= 0.45 * A; POSE[24] += 0.95 * A; P.rootY -= 0.15 * A;
+  }
+  if (pun > 0) {
+    const a = P.punA || 0.35, k = swingK(pun, a), f = Math.max(0, k), c = Math.max(0, -k) * 2.5;
+    switch (P.punK) {
+      case 1: mixA(1, -0.6, 0.2, 0.16, c); mixA(2, -2.15, 0, 0, c); mixA(1, -1.52, 0.4, 0.02, f); mixA(2, -0.05, 0, 0, f); POSE[1] += 0.18 * c - 0.42 * f; POSE[0] += 0.08 * f; break; // jab
+      case 2: mixA(3, -0.2, 0, -0.28, c); mixA(4, -2.2, 0, 0, c); mixA(3, -1.55, -0.36, -0.02, f); mixA(4, -0.04, 0, 0, f); POSE[1] += -0.32 * c + 0.76 * f; POSE[0] += 0.14 * f; POSE[21] += 0.18 * f; break; // straight right
+      case 3: mixA(1, 0, -0.15, 1.15, c); mixA(2, -1.25, 0, 0, c); mixA(1, 0, -1.05, 1.42, f); mixA(2, -1.3, 0, 0, f); POSE[1] += 0.36 * c - 0.62 * f; break; // left hook
+      case 5: mixA(3, 0, 0.15, -1.15, c); mixA(4, -1.25, 0, 0, c); mixA(3, 0, 1.05, -1.42, f); mixA(4, -1.3, 0, 0, f); POSE[1] += -0.36 * c + 0.72 * f; break; // right hook
+      case 4: mixA(3, 0.35, 0, -0.2, c); mixA(4, -1.7, 0, 0, c); mixA(3, -1.5, -0.1, -0.05, f); mixA(4, -1.7, 0, 0, f); POSE[0] += 0.32 * c - 0.16 * f; POSE[1] += -0.2 * c + 0.42 * f; P.rootY += -0.11 * c + 0.05 * f; POSE[15] -= 0.25 * c; POSE[18] += 0.5 * c; POSE[21] -= 0.25 * c; POSE[24] += 0.5 * c; break; // uppercut
+      case 6: { // the gun: both hands on it, turn, and away with it
+        const o = 1 - ss01((pun - 0.8) / 0.2), r = ss01(pun / 0.2) * o, tw = ss01((pun - 0.26) / 0.22) * o, fl = ss01((pun - 0.52) / 0.14) * o;
+        mixA(1, -1.35, 0.05, 0, r); mixA(2, -0.28, 0, 0, r); mixA(3, -1.3, 0.12, 0, r); mixA(4, -0.35, 0, 0, r); POSE[0] += 0.16 * r;
+        mixA(1, -0.75, -0.1, 0.1, tw); mixA(2, -1.35, 0, 0, tw); mixA(3, -0.75, 0.15, 0, tw); mixA(4, -1.25, 0, 0, tw); POSE[1] += 0.75 * tw - 1.25 * fl; P.rootY -= 0.07 * tw;
+        mixA(3, -0.85, 0, -1.5, fl); mixA(4, -0.12, 0, 0, fl); break;
+      }
+    }
+  }
+  if (P.hit > 0) { // it lands: quick in, slowly out again
+    const q = 1 - P.hit, A = q < 0.14 ? q / 0.14 : 1 - ss01((q - 0.14) / 0.86), F = P.hitF || 0, S = P.hitS || 0;
+    POSE[2] -= 0.32 * S * A; POSE[15] -= 0.22 * A; POSE[18] += 0.42 * A; POSE[21] -= 0.1 * A; POSE[24] += 0.38 * A; P.rootY -= 0.05 * A;
+    if (P.hitZ === 1) { POSE[0] -= 0.52 * (F || 0.5) * A; POSE[1] -= 0.55 * S * A; mixA(1, -0.35, 0, 0.6, 0.75 * A); mixA(2, -0.85, 0, 0, 0.75 * A); mixA(3, -0.2, 0, -0.65, 0.75 * A); mixA(4, -0.7, 0, 0, 0.75 * A); }
+    else if (P.hitZ === 2) { POSE[1] += (S > 0 ? 0.6 : -0.6) * A; POSE[0] += 0.18 * A; if (S > 0) { mixA(3, -0.5, 0.9, 0, 0.8 * A); mixA(4, -1.3, 0, 0, 0.8 * A); } else { mixA(1, -0.5, -0.9, 0, 0.8 * A); mixA(2, -1.3, 0, 0, 0.8 * A); } }
+    else if (P.hitZ === 3) { POSE[0] += 0.35 * A; POSE[24] += 0.5 * A; P.rootY -= 0.08 * A; }
+    else if (F > -0.3) { POSE[0] += 0.62 * A; mixA(1, -0.55, -0.55, 0.05, 0.85 * A); mixA(2, -1.55, 0, 0, 0.85 * A); mixA(3, -0.5, 0.55, -0.05, 0.85 * A); mixA(4, -1.6, 0, 0, 0.85 * A); } // in the stomach: they fold round it
+    else { POSE[0] -= 0.42 * A; mixA(1, 0.5, 0, 0.6, 0.8 * A); mixA(2, -0.6, 0, 0, 0.8 * A); mixA(3, 0.5, 0, -0.6, 0.8 * A); mixA(4, -0.6, 0, 0, 0.8 * A); } // in the back
+  }
+}
+// what others online need to know of all that (net.js), and back again
+const n2 = (x) => Math.round((x || 0) * 100) / 100;
+export function fightField(P) {
+  const bits = (P.guardTo ? 1 : 0) | (P.cowerTo ? 2 : 0) | (P.soreTo ? 4 : 0) | (P.lame ? 8 : 0); if (!bits && !P.pun && !P.hit && !P.dodge) return 0;
+  return [bits, P.punK || 0, n2(P.pun), n2(P.punD), n2(P.punA), n2(P.hit), P.hitZ || 0, n2(P.hitF), n2(P.hitS), n2(P.dodge), P.dodgeS || 0];
+}
+export function fightApply(P, f) {
+  if (!Array.isArray(f) || f.length < 11 || !f.every(Number.isFinite)) { P.guardTo = P.cowerTo = P.soreTo = 0; P.lame = false; return; }
+  P.guardTo = f[0] & 1; P.cowerTo = f[0] & 2 ? 1 : 0; P.soreTo = f[0] & 4 ? 1 : 0; P.lame = !!(f[0] & 8);
+  if (f[2] > 0 && !(P.pun > 0) && f[2] < 0.8) { P.punK = f[1]; P.pun = f[2]; P.punD = clamp(f[3], 0.2, 2); P.punA = clamp(f[4], 0.1, 0.8); }
+  if (f[5] > 0.3 && !(P.hit > 0)) { P.hit = f[5]; P.hitZ = f[6]; P.hitF = f[7]; P.hitS = f[8]; } if (f[9] > 0 && !(P.dodge > 0) && f[9] < 0.7) { P.dodge = f[9]; P.dodgeS = f[10]; }
 }
 
 // dancing, workouts, sleeping, drinking, DJing (P.actT = seconds into it)
@@ -779,6 +883,7 @@ export class Character {
   // move with desired horizontal velocity, collide with the world
   physics(dt, wantVx, wantVz, accel = 12) {
     if (this.rag) return; // the ragdoll moves this body
+    if (this.slow < 1) { wantVx *= this.slow; wantVz *= this.slow; } // hurt (hurt.js)
     if (this.deck) { deckStep(this, dt, wantVx, wantVz, accel); return; } // aboard a boat (decks.js)
     const k = 1 - Math.exp(-accel * dt);
     if (this.grounded) { this.vx += (wantVx - this.vx) * k; this.vz += (wantVz - this.vz) * k; }
@@ -815,14 +920,39 @@ export class Character {
     this.x = nx; this.y = ny; this.z = nz;
   }
 
+  // what goes by itself: getting up, taking a hit, throwing one. Other players online only need this part and hands()
+  blend(dt) {
+    const P = this.pose;
+    if (this.freeze > 0) { this.freeze -= dt; dt = 0; } // (a punch that lands stops both of you for a blink)
+    P.idleT += dt;
+    if (P.getup > 0) P.getup = Math.max(0, P.getup - dt * (P.getRate || 1.1));
+    if (this.fromRag && (this.fromRag.k -= dt * 2.6) <= 0) this.fromRag = null;
+    if (P.pun > 0 && (P.pun += dt / (P.punD || 0.4)) >= 1) P.pun = 0;
+    if (P.hit > 0) P.hit = Math.max(0, P.hit - dt * 2);
+    if (P.dodge > 0 && (P.dodge += dt / 0.4) >= 1) P.dodge = 0;
+    if (P.guard || P.guardTo) P.guard = smooth(P.guard || 0, P.guardTo || 0, 9, dt); if (P.cower || P.cowerTo) P.cower = smooth(P.cower || 0, P.cowerTo || 0, 8, dt); if (P.sore || P.soreTo) P.sore = smooth(P.sore || 0, P.soreTo || 0, 5, dt);
+    return dt;
+  }
   animate(dt) {
     const P = this.pose;
-    const sp = Math.hypot(this.vx, this.vz);
-    P.idleT += dt;
-    if (P.getup > 0) P.getup = Math.max(0, P.getup - dt * 1.5);
+    const sp = Math.hypot(this.vx, this.vz); dt = this.blend(dt);
     if (this.dead || P.state === 'ragdoll') { P.fall = Math.min(1, P.fall + dt * 3); return; }
     if (this.swimming && !this.vehicle) { P.state = 'swim'; P.phase += dt * (2 + sp); return; }
     if (P.state === 'swim') P.state = 'stand';
+    this.hands(dt);
+    if (P.activity) P.actT = (P.actT || 0) + dt; else P.actT = 0;
+    if (P.state === 'stand' && P.activity === 'run') { P.walk = 1; P.run = 0.75; P.phase += dt * 10.5; return; }
+    if (P.state === 'stand') {
+      P.walk = smooth(P.walk, clamp(sp / 1.6, 0, 1), 10, dt);
+      P.run = smooth(P.run, clamp((sp - 2.2) / 3, 0, 1), 8, dt);
+      const back = this.isPlayer && sp > 0.4 && (this.vx * Math.sin(this.yaw) + this.vz * Math.cos(this.yaw)) < -0.35 * sp; // (going backwards: so do your feet)
+      P.phase += dt * (sp > 0.1 ? 3.2 + sp * 1.25 : 0) * (back ? -1 : 1);
+      if (P.punch > 0) P.punch = Math.max(0, P.punch - dt * 3.5);
+    }
+  }
+  // the gun: up, down, out of the holster and back
+  hands(dt) {
+    const P = this.pose;
     P.aimT = smooth(P.aimT || 0, P.aim ? 1 : 0, 14, dt);
     P.holdT = smooth(P.holdT || 0, this.weapon && this.weapon !== 'drill' && !P.aim ? 1 : 0, 8, dt);
     if (P.drawT > 0) P.drawT = Math.max(0, P.drawT - dt * 3);
@@ -834,15 +964,6 @@ export class Character {
     if (wantW !== (this._wShown || null)) {
       if (!(P.drawT > 0)) P.drawT = 1;
       if (P.drawT < 0.5 || !this._wShown) this._wShown = wantW;
-    }
-    if (P.activity) P.actT = (P.actT || 0) + dt; else P.actT = 0;
-    if (P.state === 'stand' && P.activity === 'run') { P.walk = 1; P.run = 0.75; P.phase += dt * 10.5; return; }
-    if (P.state === 'stand') {
-      P.walk = smooth(P.walk, clamp(sp / 1.6, 0, 1), 10, dt);
-      P.run = smooth(P.run, clamp((sp - 2.2) / 3, 0, 1), 8, dt);
-      const back = this.isPlayer && sp > 0.4 && (this.vx * Math.sin(this.yaw) + this.vz * Math.cos(this.yaw)) < -0.35 * sp; // (going backwards: so do your feet)
-      P.phase += dt * (sp > 0.1 ? 3.2 + sp * 1.25 : 0) * (back ? -1 : 1);
-      if (P.punch > 0) P.punch = Math.max(0, P.punch - dt * 3.5);
     }
   }
 
@@ -871,7 +992,7 @@ export class Character {
     if (!dx && !dz && from && from.x !== undefined) { const l = Math.hypot(this.x - from.x, this.z - from.z) || 1; dx = (this.x - from.x) / l; dz = (this.z - from.z) / l; }
     if (!dx && !dz) { const a = Math.random() * 6.28; dx = Math.cos(a) * 0.3; dz = Math.sin(a) * 0.3; }
     const k = kind === 'explosion' ? 9 : kind === 'car' ? 8 : kind === 'shotgun' || kind === 'rifle' ? 4.5 : kind === 'fist' ? 2.6 : kind === 'rpg' ? 9 : 3.2;
-    const up = kind === 'explosion' || kind === 'rpg' ? 6.5 : kind === 'car' ? 4 : 0.9;
+    const up = kind === 'explosion' || kind === 'rpg' ? 6.5 : kind === 'car' ? 4 : kind === 'fist' && this.lift ? this.lift : 0.9; this.lift = 0;
     if (wasDown && this.rag) G.ragdolls.kick(this, [dx * k * 0.5, up * 0.5, dz * k * 0.5], 'upper');
     else G.ragdolls.start(this, [dx * k, up, dz * k], kind === 'car' ? 'lower' : 'upper');
   }
@@ -880,7 +1001,7 @@ export class Character {
   knock(vx, vz, t = 1.6) {
     if (this.rag) { G.ragdolls.kick(this, [vx, 3.2, vz], 'lower'); if (!this.dead) this.knockT = Math.max(this.knockT || 0, t); return; }
     if (!this.dead) this.pose.state = 'ragdoll';
-    this.pose.fall = 0; this.pose.fallDir = Math.random() < 0.5 ? 1 : -1; this.pose.activity = null;
+    this.pose.fall = 0; this.pose.getup = 0; this.pose.pun = this.pose.dodge = this.pose.hit = 0; this.pose.getRate = 0; this.pose.fallDir = Math.random() < 0.5 ? 1 : -1; this.pose.activity = null;
     this.vx = vx; this.vz = vz; this.vy = 4; this.grounded = false;
     this.knockT = t;
     if (G.ragdolls) G.ragdolls.start(this, [0, 3 + Math.hypot(vx, vz) * 0.12, 0], 'lower');

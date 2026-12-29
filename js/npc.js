@@ -220,11 +220,6 @@ export class PedBrain {
   update(dt) {
     const c = this.char;
     if (c.dead) return;
-    if (c.pose.state === 'ragdoll') {
-      c.knockT -= dt; c.physics(dt, 0, 0, 3);
-      if (c.knockT <= 0) { c.pose.state = 'stand'; c.pose.fall = 0; this.scare(c.x - c.vx, c.z - c.vz, 8); }
-      return;
-    }
     const far = G.nearestPlayerD2(c.x, c.z) > 75 * 75;
     if (!far && this.flee <= 0) { if ((this.eyeT = (this.eyeT || rand(0, 0.4)) - dt) <= 0) { this.eyeT = 0.35; this.watch(c); } if (this.wary > 0) { this.shy(c, dt); return; } }
     if (this.flee > 0) {
@@ -290,7 +285,7 @@ export class NPCs {
   }
   // nobody's gone for good: people off the street come round after a few seconds and get out of there
   wake(c) {
-    c.dead = false; c.health = 60; c.deadT = 0; c.pose.state = 'stand'; c.pose.fall = 0; c.pose.slump = 0; c.isPed = true; c.wakes = false;
+    c.dead = false; c.health = 60; c.deadT = 0; G.hurt.clear(c); c.pose.getRate = 0.36; G.hurt.of(c).sore = 9; c.pose.state = 'stand'; c.pose.fall = 0; c.pose.slump = 0; c.isPed = true; c.wakes = false;
     if (!c.brain || !c.brain.scare) c.brain = new PedBrain(c, G.map.nearestRoad(c.x, c.z).edge, true, 0);
     if (c.brain.scare) c.brain.scare(G.player.x, G.player.z, 12);
   }
@@ -307,15 +302,18 @@ export class NPCs {
   }
 
   onHit(c, dmg, from, kind, dx, dz) {
+    const zone = c.zone; c.zone = null; // (which part of them: said by whoever hit them, just before)
     if (dx || dz) c.lastDir = [dx, dz];
     c.lastKind = kind;
-    if (c.isPlayer) { if (G.cover.saves(from, kind)) return; G.player.hurt(dmg, from); if (kind === 'explosion' && !c.vehicle && dmg > 15 && !G.save.data.settings.god) c.knock(dx * 8, dz * 8, 1.2); return; }
+    if (c.isPlayer) { if (G.cover.saves(from, kind)) return; if (kind === 'fist' && !G.fists.hurtMe(from, dx, dz)) return; G.player.hurt(dmg, from); if (kind === 'explosion' && !c.vehicle && dmg > 15 && !G.save.data.settings.god) c.knock(dx * 8, dz * 8, 1.2); return; }
     if (c.remote) return; // remote players handle their own damage
     if (c.invulnerable) return;
     const wasAlive = !c.dead;
+    if (wasAlive) { dmg = G.hurt.before(c, dmg, from, kind, zone || 'body'); if (dmg < 0) return; } // (dodged it)
     c.damage(dmg, from);
     if (kind === 'explosion' && !c.dead && !c.vehicle) c.knock(dx * 8, dz * 8, 1.4);
     if (c.brain && c.brain.onHurt) c.brain.onHurt(from);
+    if (wasAlive) G.hurt.after(c, dmg, from, kind, zone || 'body', dx, dz);
     if (c.brain && c.brain.scare && !c.dead) c.brain.scare(from ? from.x : c.x - dx, from ? from.z : c.z - dz, 10);
     if (wasAlive && c.dead) {
       if (c.vehicle) {
@@ -434,7 +432,7 @@ export class NPCs {
     // brains
     for (let i = 0; i < this.chars.length; i++) {
       const c = this.chars[i];
-      if (c.brain) c.brain.update(dt);
+      if (c.brain && !G.hurt.holds(c, dt)) c.brain.update(dt); // (down, staggering, in a fist fight: hurt.js)
       if (c.vehicle) {
         const v = c.vehicle;
         if (v.driver === c || v.corpse === c) v.placeDriver(c);

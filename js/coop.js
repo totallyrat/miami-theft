@@ -5,7 +5,7 @@
 //    timer on their own mission card, see the same enemies, send their hits back, and take half the pay at the end.
 import { G, bus, dist, clamp, escapeHtml } from './game.js';
 import { makeMarker } from './marker.js';
-import { Character } from './characters.js';
+import { Character, fightField, fightApply } from './characters.js';
 import { MISSIONS } from './missions.js';
 
 export const MAX_CREW = 4;
@@ -92,6 +92,7 @@ export class Coop {
       case 'hit': {
         const M = G.missions.active; if (!M || !this.crew.has(from)) break;
         const c = M.spawned.find((x) => x.id === m.id);
+        if (c && !c.dead) c.zone = typeof m.z === 'string' ? m.z : null;
         if (c && !c.dead) bus.emit('hitChar', c, clamp(+m.dmg || 0, 0, 300), r.char, m.w, clamp(+m.dx || 0, -1, 1), clamp(+m.dz || 0, -1, 1));
         break;
       }
@@ -152,7 +153,7 @@ export class Coop {
   onFoes(l) {
     const F = this.lead.foes, seen = new Set();
     for (const e of l.slice(0, 24)) {
-      const [id, model, x, y, z, yaw, st, walk, run, aim, gun, hostile] = e;
+      const [id, model, x, y, z, yaw, st, walk, run, aim, gun, hostile, fg] = e;
       if (![x, y, z, yaw].every(Number.isFinite)) continue;
       seen.add(id);
       let c = F.get(id);
@@ -161,15 +162,15 @@ export class Coop {
         c.npcProxy = true; c.coopFoe = true; c.proxyId = id; c.y = y; F.set(id, c);
       }
       c.hostile = !!hostile; c.dead = st === 5; c.tgt = { x, y, z, yaw };
-      const p = c.pose; p.state = STATES[st] || 'stand'; p.walk = walk; p.run = run; p.aim = !!aim; c.weapon = GUNS[gun] || null;
+      const p = c.pose; p.state = STATES[st] || 'stand'; p.walk = walk; p.run = run; p.aim = !!aim; c.weapon = GUNS[gun] || null; fightApply(p, fg);
       const down = c.dead || p.state === 'ragdoll';
-      if (down && !c.rag && G.ragdolls) { c.vx = (x - c.x) * 6; c.vz = (z - c.z) * 6; G.ragdolls.start(c, [0, 1.2, 0], 'upper'); } else if (!down && c.rag) G.ragdolls.stop(c, false);
+      if (down && !c.rag && G.ragdolls) { c.vx = (x - c.x) * 6; c.vz = (z - c.z) * 6; G.ragdolls.start(c, [0, 1.2, 0], 'upper'); } else if (!down && c.rag) { p.getRate = 0.6; G.ragdolls.stop(c, true); }
     }
     for (const id of [...F.keys()]) if (!seen.has(id)) F.delete(id);
     this.list = [...F.values()];
   }
   // I hit one of the leader's enemies
-  hitFoe(c, dmg, w, dx, dz) { if (this.lead) G.net.send({ t: 'coop', to: this.lead.id, ev: 'hit', id: c.proxyId, dmg: Math.round(dmg), w, dx: f2(dx || 0), dz: f2(dz || 0) }); }
+  hitFoe(c, dmg, w, dx, dz) { if (this.lead) G.net.send({ t: 'coop', to: this.lead.id, ev: 'hit', id: c.proxyId, dmg: Math.round(dmg), w, dx: f2(dx || 0), dz: f2(dz || 0), z: c.zone || undefined }); }
   // mission enemies go for whoever is closest, helpers included
   targetFor(c) {
     const P = G.player; let best = P.state === 'alive' ? P.char : null, bd = best ? dist(best.x, best.z, c.x, c.z) : 1e9;
@@ -218,7 +219,7 @@ export class Coop {
         for (const c of M.spawned) {
           if (c.hidden || !Number.isFinite(c.x) || l.length >= 24 || (c.dead && G.t - (c._deadT = c._deadT || G.t) > 12)) continue;
           const p = c.pose;
-          l.push([c.id, c.model, f2(c.x), f2(c.y), f2(c.z), f2(c.yaw), c.dead ? 5 : Math.max(0, STATES.indexOf(p.state)), f2(p.walk), f2(p.run), p.aim ? 1 : 0, Math.max(0, GUNS.indexOf(c.weapon || null)), c.hostile ? 1 : 0]);
+          l.push([c.id, c.model, f2(c.x), f2(c.y), f2(c.z), f2(c.yaw), c.dead ? 5 : Math.max(0, STATES.indexOf(p.state)), f2(p.walk), f2(p.run), p.aim ? 1 : 0, Math.max(0, GUNS.indexOf(c.weapon || null)), c.hostile ? 1 : 0, fightField(p)]);
         }
         if (l.length || this._hadFoes) for (const to of ids) G.net.send({ t: 'coop', to, ev: 'foes', l });
         this._hadFoes = l.length > 0;

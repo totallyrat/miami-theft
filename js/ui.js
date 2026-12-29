@@ -294,12 +294,13 @@ export class UI {
       <b>F</b> get in or out, <b>E</b> use (hold to drill), <b>Space</b> jump or handbrake<br>
       <b>Space</b> at a rail, wall or fence takes you over it. Keep it held while you run and it happens by itself<br>
       <b>Tab</b> or <b>P</b> phone, <b>M</b> map, <b>H</b> horn or siren, <b>V</b> camera, <b>C</b> sneak, or look back in a car, <b>Z</b> take cover behind what's in front of you, <b>Esc</b> pause</p>
+      <h3>Fist fights</h3><p>Pick your fists and <b>left click</b> at somebody close by. <b>Space</b> dodges, with <b>A</b> or <b>D</b> to the side. Dodge a punch and your next one counts for more. If they have a gun, you take it off them first. Run away with <b>Shift</b></p>
       <h3>Bikes</h3><p><b>Shift</b> wheelie (lean back), <b>Space</b> stoppie (lean forward)</p>
       <h3>Planes</h3><p>Hold <b>W</b> to take off, <b>A</b> and <b>D</b> turn, <b>Shift</b> climb, <b>Space</b> sink or brake, <b>S</b> slow down and land. The wheels come up and down by themselves (<b>G</b> does it by hand)</p>
       <h3>Helicopters</h3><p><b>W</b> and <b>S</b> tilt it forward and back, <b>A</b> and <b>D</b> turn, <b>Shift</b> up, <b>Space</b> down. Let go and it stops in a hover</p>
       <h3>Parachute</h3><p>Always on your back. Climb over the rail of a roof, or press <b>F</b> in a plane or helicopter, then <b>Space</b> opens it. <b>A</b> and <b>D</b> steer, <b>W</b> dives, <b>S</b> brakes before you land, <b>F</b> lets go</p>
       <h3>Boats and diving</h3><p><b>F</b> aboard, at the wheel and up again. Face the water on deck to fish or dive, and jump the rail to get off. Under water: <b>WASD</b> where you look, <b>Space</b> up, <b>C</b> down, <b>Shift</b> kick</p></div>
-      <div><h3>Touch</h3><p>Your left thumb moves, your right thumb looks. Tap <b>Run</b> (») once to keep running until you stop. Buttons for doors, cars and weapons show up when they are useful. Jump at a rail or fence to get over it. In the air the big button opens your parachute, and the stick steers it. In a car the stick steers and the pedals are on the right; in a plane, pull the stick down to climb. The round buttons at the top are your phone, headwear, camera and menu. Tap the toolbar to switch weapons and the small map for the big one. Button size and pedals are in Settings.</p>
+      <div><h3>Touch</h3><p>Your left thumb moves, your right thumb looks. Tap <b>Run</b> (») once to keep running until you stop. Buttons for doors, cars and weapons show up when they are useful. Jump at a rail or fence to get over it. In a fist fight that button says Dodge, and lights up when a punch is coming. In the air the big button opens your parachute, and the stick steers it. In a car the stick steers and the pedals are on the right; in a plane, pull the stick down to climb. The round buttons at the top are your phone, headwear, camera and menu. Tap the toolbar to switch weapons and the small map for the big one. Button size and pedals are in Settings.</p>
       <h3>Making money</h3><p>Aim at a cashier to rob a store. The mansions on the bay islands have safes, art and jewels: sneak in, or don't. Banks have vaults: buy a drill on Zamazama. Wheelies and stoppies pay by the second. Jobs are on your phone, and races start at the flag pins on the map.</p></div></div>${G.pad.on ? '' : `<h3 class="ph-t">Controller</h3>${pad}`}`;
   }
 
@@ -376,7 +377,7 @@ export class UI {
     }
     // prompt (interactions + vehicles)
     let ptxt = null, key = 'E';
-    const mt = G.moves.tip();
+    const mt = G.fists.tip() || G.moves.tip();
     if (mt) { ptxt = mt.text; key = mt.key; } else if (G.places.prompt) { ptxt = G.tap.shows('prompt') ? null : noKeys(G.places.prompt.text); } // (it hangs on the thing itself: worldtap.js)
     else if (!c.vehicle && P.nearVehicle && P.state === 'alive' && !G.tap.shows('car')) { const v = P.nearVehicle; ptxt = (v.driver ? 'Steal ' : 'Enter ') + v.def.name; key = 'F'; }
     const how = key + (G.pad.on ? G.pad.kind : '');
@@ -416,7 +417,7 @@ export class UI {
     const rv = G.ride && G.ride.active ? G.ride.vehicle() : null; // riding along in a friend's car
     const vgun = !dr && !!(v || rv) && !!P.driveByGun(v || rv); // drive-by buttons
     const ws2 = P.isGun() && d.inv.weapons[P.equipped], full = ws2 && WEAPONS[P.equipped].mag;
-    G.input.touch.update({ v, drone: dr, pass: !!rv, lim: !!P.limited, tur: G.emperor.gun >= 0, dive: !!G.sea.dive, swim: !!c.swimming, fall: G.moves.sky, chute: !!G.moves.open, sneak: !!c.sneaking, gun: P.isGun(), vgun, fist: P.equipped === 'fist', low: !!ws2 && ws2.reserve > 0 && ws2.mag < full * 0.67, job: !!(G.heists.job || G.missions.active) || G.police.stars > 0, cover: G.cover.on, police: !!(v && v.police) });
+    G.input.touch.update({ v, drone: dr, pass: !!rv, lim: !!P.limited, tur: G.emperor.gun >= 0, dive: !!G.sea.dive, swim: !!c.swimming, fall: G.moves.sky, chute: !!G.moves.open, sneak: !!c.sneaking, gun: P.isGun(), vgun, fist: P.equipped === 'fist', duel: G.fists.on, warn: G.fists.warn > 0, low: !!ws2 && ws2.reserve > 0 && ws2.mag < full * 0.67, job: !!(G.heists.job || G.missions.active) || G.police.stars > 0, cover: G.cover.on, police: !!(v && v.police) });
     this.updateSpeech(dt);
   }
 

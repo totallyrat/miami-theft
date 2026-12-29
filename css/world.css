@@ -80,3 +80,8 @@ body.racing #turn, body.vcall #turn, body.guide #turn { visibility: hidden; }
 @media (max-width: 900px), (max-height: 500px) { #duo { top: auto; bottom: calc(84px + var(--sab)); width: min(350px, 46vw); padding: 7px 12px 9px; } #duo b, #duo span { width: 30px; height: 30px; font-size: 18px; } #duo span .ico { width: 18px; height: 18px; } #duo b i { width: 17px; height: 17px; top: -7px; right: -7px; } #duo b i .ico { width: 12px; height: 12px; } #duo em { font-size: 21px; } #duo:not(.idle):not(.lost):not(.clip) .du-r { padding-right: 58px; } #duo h4 { font-size: 17px; margin-top: 5px; } #duo p { font-size: 15px; margin-top: 1px; line-height: 1.15; } }
 @media (max-width: 560px) { #duo { bottom: calc(250px + var(--sab)); width: min(360px, 92vw); } }
 @media (min-width: 901px) and (min-height: 501px) { body.duo #notes { left: calc(14px + var(--sal)); top: calc(var(--mm) * 0.72 + 62px + var(--sat)); } } /* (out of the card's way) */
+
+/* a fist fight: how much they have left, over their head. Open: you slipped one, now's your chance (fists.js) */
+#foebar { position: fixed; left: 0; top: 0; z-index: 6; width: 74px; height: 5px; background: rgba(8, 6, 18, 0.62); pointer-events: none; will-change: transform; }
+#foebar i { display: block; height: 100%; background: linear-gradient(90deg, #ff3f9e, #ffd23f); transition: width 0.16s ease-out; }
+#foebar.open { box-shadow: 0 0 0 2px #fff, 0 0 14px rgba(255, 210, 63, 0.9); }

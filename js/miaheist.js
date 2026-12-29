@@ -35,7 +35,6 @@ class MBrain {
   onHurt() { this.mgr.alarm('Somebody got hurt'); }
   update(dt) {
     const c = this.char, M = this.mgr, r = M.run; if (c.dead || !r || r.lvl !== this.lvl) return;
-    if (c.pose.state === 'ragdoll') { c.knockT -= dt; c.physics(dt, 0, 0, 3); if (c.knockT <= 0) { c.pose.state = 'stand'; c.pose.fall = 0; } return; }
     if (G.cutscene.active) { c.physics(dt, 0, 0); c.pose.aim = false; return; }
     if (r.alarm) { if (this.spec.kind === 'ramp') { c.physics(dt, 0, 0); c.weapon = null; c.pose.activity = 'kneel'; } else this.fight(dt); return; }
     c.weapon = null; c.pose.aim = false; M.perceive(this, dt);

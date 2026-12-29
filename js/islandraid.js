@@ -55,7 +55,6 @@ class IsleBrain {
   update(dt) {
     const c = this.char, M = this.mgr, r = M.run;
     if (c.dead || !r) return;
-    if (c.pose.state === 'ragdoll') { c.knockT -= dt; c.physics(dt, 0, 0, 3); if (c.knockT <= 0) { c.pose.state = 'stand'; c.pose.fall = 0; } return; }
     if (G.cutscene.active) { this.move(dt, 0, 0); c.pose.aim = false; return; }
     if (r.alarm) { this.fight(dt); return; }
     c.weapon = c.gun; c.pose.aim = false;

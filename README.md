@@ -46,6 +46,7 @@ Shared between players: positions, vehicles, wheelies, shooting/damage, chat, lo
 | Enter / exit vehicle | F | tap the car's door | △ |
 | Use, interact, drill (hold) | E | tap the thing itself (it glows), or its label | □ (reloads when there's nothing to use) |
 | Jump / handbrake | Space | ⤒ / Ⓟ | ✕ |
+| In a fist fight: punch · dodge | click · Space (with A or D: to the side) | fist · Dodge | R2 · ✕ |
 | Run | Shift (hold) | push the stick past its edge | L3 once, until you let go of the stick |
 | Headwear on / off | B | the menu button at the top right, then the cap | D-pad ↓ (online: interactions) |
 | Camera | V | the menu button at the top right, then the camera | R3 (in a car: D-pad ↓) |
@@ -160,6 +161,8 @@ device? **Ultra (Extra)** adds on top: sharper and wider sun shadows (4K shadow 
 **The Bay update:**
 - **Bigger islands, better bridges:** the four islands between Downtown and Miami Beach (Isla Rivo, Isla Lido, Isla Marino and Star Island) are far larger, with their own streets, gardens and docks. The causeways are now a cable-stayed Julia Tuttle, twin arches on the MacArthur and low stone spans on the Venetian, and boats pass under the raised ones.
 - **32 mansions you can raid, any time:** no job, no lobby. Climb the fence or the trellis, pick a lock, slip past the guards and cameras, cut the alarm, crack the safes and take the art, watches and jewels lying about. Or walk in shooting: then the alarm goes and the police come. What you carry is yours once you're off the property. Richer houses have more guards.
+- **Shots that do something:** a civilian goes down on the first hit, wherever it lands, and gets up again slowly. The people you're up against in a mission flinch and take two to four, but a hit to the head or the legs drops them at once. Down doesn't always mean out: some get up and carry on.
+- **Fist fights:** throw a punch and the camera comes in close. You punch in combinations, step round each other and slip theirs, and after a slipped punch your next one counts for more. They dodge too, and against a few at once they take turns. Somebody holding a gun loses it first: you grab it and throw it away. Civilians usually go down on the second or third punch and are too shocked to run for three seconds. A few hit back.
 - **Sneaking and climbing:** C to sneak (the crouch button on a touch screen), and you get over walls and fences by jumping at them.
 - **Boats you can walk on:** press F to climb aboard, walk the deck, go below, take the wheel, sit down or lie in the sun. Friends online can stand or sit on your deck while you sail.
 - **Luxury yachts:** the **Riptide 32** ($145,000), **Bahía 48** ($420,000), **Azucena 72** ($1,650,000) and **Leviathan 115** ($5,900,000) at **Solana Yachts**, in the hull colour you want. Look around the ones for sale first: they're tied up outside.

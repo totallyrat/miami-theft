@@ -197,25 +197,12 @@ EQX.push(COLD_STORAGE, INSIDER_TRADING); // (hollow2.js): the evidence warehouse
 export const EQX_ICON = '🏛️';
 
 // ---------------------------------------------------------------- Whright in the cabin: a brawler
-class Brawler {
-  constructor(c, run) { this.char = c; this.run = run; this.cd = 1.4; this.back = 0; this.side = Math.random() < 0.5 ? 1 : -1; }
-  onHurt() { if (Math.random() < 0.3) this.back = 0.4; }
+class Brawler { // (fists.js does the fighting)
+  constructor(c, run) { this.char = c; this.run = run; }
   update(dt) {
-    const c = this.char, pc = G.player.char;
-    if (c.dead || this.run.beaten) return;
+    const c = this.char; if (c.dead || this.run.beaten) return;
     if (G.cutscene.active || G.player.state !== 'alive') { c.physics(dt, 0, 0); return; }
-    const dx = pc.x - c.x, dz = pc.z - c.z, d = Math.hypot(dx, dz) || 1;
-    c.yaw += angDiff(Math.atan2(dx, dz), c.yaw) * Math.min(1, dt * 8);
-    this.cd -= dt; this.back -= dt;
-    const sp = this.back > 0 ? -1.8 : d > 1.15 ? 2.6 : 0;
-    c.physics(dt, dx / d * sp + (this.back > 0 ? -dz / d * this.side : 0), dz / d * sp + (this.back > 0 ? dx / d * this.side : 0), 10);
-    if (d < 1.45 && this.cd <= 0) {
-      this.cd = rand(0.85, 1.45);
-      c.pose.punch = 1;
-      bus.emit('hitChar', pc, rand(7, 11), c, 'fist', dx / d, dz / d);
-      bus.emit('sound', 'punch', c.x, c.z);
-      if (Math.random() < 0.35) this.back = 0.45;
-    }
+    c.disarmed = true; G.hurt.of(c).tough = true; G.fists.brawl(c, G.player.char);
   }
 }
 

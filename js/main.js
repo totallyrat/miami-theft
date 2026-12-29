@@ -86,6 +86,8 @@ import { Ryder } from './ryder.js';
 import { Sea } from './sea.js';
 import { Estates } from './estateraid.js';
 import { Moves } from './moves.js';
+import { Hurt } from './hurt.js';
+import { Fists } from './fists.js';
 import { Decks } from './decks.js';
 import { Emperor } from './emperor.js';
 import { Nightclubs } from './nightclubs.js';
@@ -190,7 +192,7 @@ async function boot() {
   G.cutscene = new Cutscenes();
   G.scenes = new Scenes();
   G.crew = new Crew();
-  G.ragdolls = new Ragdolls();
+  G.ragdolls = new Ragdolls(); G.hurt = new Hurt(); G.fists = new Fists();
   G.story = new Story(R.scene);
   G.hollow = new Hollow(R.scene);         // Equalix Part Two: the bunker in the Everglades
   G.p2 = new PartTwo(R.scene);            // Part Two, chapters 12 and 13 (the evidence warehouse, Priya on the train)
@@ -476,7 +478,7 @@ function frame(now) {
     G.heists.update(dt);
     G.milops.update(dt);
     G.npc.update(dt);
-    G.ragdolls.update(dt);
+    G.ragdolls.update(dt); G.fists.update(dt);
     G.police.update(dt);
     G.places.update(dt);
     G.airfields.update(dt); G.terminal.update(dt); // (after places: it starts every frame by clearing the prompt, and these two offer some)

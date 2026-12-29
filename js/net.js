@@ -11,7 +11,7 @@ import { Session, Listing, makeCode } from './session.js';
 import { placePassenger } from './crew.js';
 import { EMOTE_IDS } from './social.js';
 import { ACTS } from './moves.js';
-import { Character, ALL_PEOPLE } from './characters.js';
+import { Character, ALL_PEOPLE, fightField, fightApply } from './characters.js';
 import { Vehicle, VEH, seatsShow } from './vehicles.js';
 import { angDiff } from './game.js';
 import { WEAPONS, rayVehicle } from './weapons.js';
@@ -42,13 +42,13 @@ export class Net {
     bus.on('hitChar', (c, dmg, from, w, dx, dz) => {
       if (c.estFoe) { if (from && from.isPlayer) G.estates.hitFoe(c, dmg, w, dx, dz); return; }
       if (c.coopFoe) { if (from && from.isPlayer) G.coop.hitFoe(c, dmg, w, dx, dz); return; }
-      if (c.npcProxy) { if (from && from.isPlayer) this.send({ t: 'nhit', toAuth: true, id: c.proxyId, dmg, kind: w, dx, dz }); return; }
+      if (c.npcProxy) { if (from && from.isPlayer) this.send({ t: 'nhit', toAuth: true, id: c.proxyId, dmg, kind: w, dx, dz, z: c.zone || undefined }); return; }
       if (!c.remote) return;
-      if (from && from.mission && !from.isPlayer && (G.coop.isHelper(c.remoteId) || from.estate)) { this.send({ t: 'nhitp', to: c.remoteId, dmg }); return; } // my mission's enemies shot a helper
-      if (this.isAuthority && (!from || (!from.isPlayer && !from.remote))) { this.send({ t: 'nhitp', to: c.remoteId, dmg }); return; } // our cops shot them
+      if (from && from.mission && !from.isPlayer && (G.coop.isHelper(c.remoteId) || from.estate)) { this.send({ t: 'nhitp', to: c.remoteId, dmg, ...(w === 'fist' ? { w, dx, dz } : null) }); return; } // my mission's enemies shot a helper
+      if (this.isAuthority && (!from || (!from.isPlayer && !from.remote))) { this.send({ t: 'nhitp', to: c.remoteId, dmg, ...(w === 'fist' ? { w, dx, dz } : null) }); return; } // our cops shot them
       if (!from || !from.isPlayer) return;
       if (this.sameGang(c.remoteId)) return;
-      this.send({ t: 'hit', to: c.remoteId, dmg, w });
+      this.send({ t: 'hit', to: c.remoteId, dmg, w, ...(w === 'fist' ? { dx, dz } : null) });
     });
     bus.on('hitVehicle', (v, from) => {
       if (v.npcProxy) { if (from && from.isPlayer) this.send({ t: 'vhit', toAuth: true, id: v.proxyId, dmg: 20 }); return; }
@@ -220,7 +220,7 @@ export class Net {
       case 'hit': {
         const r = this.remotes.get(m.from);
         if (m.veh) { const v = G.player.vehicle || G.decks.shared(); if (v) v.damage(m.dmg * 4, r && r.char); }
-        else if (!G.cover.saves(r && r.char)) G.player.hurt(m.dmg, r ? r.char : null);
+        else if (m.w === 'fist' ? G.fists.hurtMe(r && r.char, +m.dx || 0, +m.dz || 0) : !G.cover.saves(r && r.char)) G.player.hurt(m.dmg, r ? r.char : null);
         if (G.player.char.health <= 0 && r) this.send({ t: 'chat', to: 'all', text: `${r.name} knocked out ${G.save.data.name}` });
         break;
       }
@@ -247,7 +247,7 @@ export class Net {
         bus.emit('sound', m.w, o[0], o[2]);
         break;
       }
-      case 'nhitp': G.player.hurt(m.dmg, null); break;
+      case 'nhitp': if (m.w === 'fist' && !G.fists.hurtMe(null, +m.dx || 0, +m.dz || 0)) break; G.player.hurt(m.dmg, null); break;
       case 'seen': G.police.notice(m.d === undefined ? 20 : m.d, 0.5); break;
       case 'busted': if (G.player.state === 'alive') G.player.busted(); break;
       case 'killed': if (m.cop) { G.police.copKills++; G.police.crime('killCop'); } else G.police.crime('kill'); break;
@@ -348,6 +348,7 @@ export class Net {
       if (G.sea.fish && !dk) msg.f = 1; if (ps.activity === 'leap') msg.j = [f(ps.leap || 0), f(ps.leapA || 0), f(ps.leapIn || 0)]; // fishing off a pier; going in head first
       const mvF = G.moves.field(); if (mvF) msg.m = mvF; // over a fence, falling, under a parachute
       if (ps.sneak > 0.5) msg.q = ps.cov > 0.5 ? 2 : 1; // crouched, or right down behind something
+      if (c.weapon && WEAP.includes(c.weapon)) msg.g = WEAP.indexOf(c.weapon); const ff = fightField(ps); if (ff) msg.b = ff; // in a fist fight (fists.js)
       const em = G.social && G.social.field(); if (em) msg.e = em;
       if (own) msg.c = (([v]) => [TYPES.indexOf(v.type), v.paint.getHex(), f(v.x), f(v.y), f(v.z), f(v.yaw), f(v.wheelie), f(v.roll), f(v.pitch), v.siren ? 1 : 0, f(v.speed), v.destroyed ? 1 : 0, f(v.turret || 0)])([own]); if (own && own.def.vtol) msg.c.push(G.emperor.pack(own));
       if (G.weather && this.ownsClock() && !((this.clockN = (this.clockN || 0) + 1) % 20)) msg.w = G.weather.clock();
@@ -367,14 +368,14 @@ export class Net {
       const st = STATES[c2.a[0]] || 'stand', down = st === 'dead' || st === 'ragdoll';
       if (down && !ch.rag && !ch.hidden && !c2.c && G.ragdolls) { ch.vx = (c2.p[0] - a.p[0]) * 8; ch.vz = (c2.p[2] - a.p[2]) * 8; G.ragdolls.start(ch, [0, 1.5, 0], 'upper'); }
       if (!ch.rag) { ch.x = lerp(a.p[0], c2.p[0], t); ch.y = lerp(a.p[1], c2.p[1], t); ch.z = lerp(a.p[2], c2.p[2], t); ch.yaw = angLerp(a.p[3], c2.p[3], t); }
-      else if (!down) { G.ragdolls.stop(ch, false); ch.x = c2.p[0]; ch.y = c2.p[1]; ch.z = c2.p[2]; }
+      else if (!down) { ch.pose.getRate = 1.1; G.ragdolls.stop(ch, true); ch.x = c2.p[0]; ch.y = c2.p[1]; ch.z = c2.p[2]; }
       const P = ch.pose, A = c2.a;
       P.state = st; P.walk = A[1]; P.run = A[2]; P.aim = !!A[3]; P.aimPitch = A[4]; P.aimTwist = A[8] || 0; P.handsUp = !!A[5]; P.fall = A[6]; P.phase = lerp(a.a[7], A[7], t);
       const U = c2.u, wasA = r.netAct; P.diveP = U ? lerp(a.u ? a.u[0] : U[0], U[0], t) : null; if (U) { P.kick = U[1]; P.jab = U[2]; }
       const mv = Array.isArray(c2.m) ? c2.m : null; r.netAct = c2.j ? 'leap' : c2.f ? 'fish' : mv ? ACTS[mv[0]] || null : null;
       if (mv) { P.soft = 14; P.actT = +mv[1] || 0; P.mA = (P.mA || 0) + ((+mv[2] || 0) - (P.mA || 0)) * Math.min(1, dt * 8); P.mB = (P.mB || 0) + ((+mv[3] || 0) - (P.mB || 0)) * Math.min(1, dt * 8); r.softT = 0.3; } else if (r.softT > 0 && (r.softT -= dt) <= 0) P.soft = 0;
       if (mv && mv[4]) r.chuteT = Math.max((r.chuteT || 0) + dt, +mv[4] - 0.3); else r.chuteT = undefined; if (c2.j) { P.leap = c2.j[0]; P.leapA = c2.j[1]; P.leapIn = c2.j[2]; } if (r.netAct) P.activity = r.netAct; else if (wasA) P.activity = null;
-      ch.dead = P.state === 'dead'; ch.health = c2.h;
+      fightApply(P, c2.b); ch.dead = P.state === 'dead'; ch.health = c2.h; ch.weapon = c2.g > 0 ? WEAP[c2.g] || null : null; P.twoHand = !!(ch.weapon && WEAPONS[ch.weapon] && WEAPONS[ch.weapon].twoHand); { const bdt = ch.blend(dt); if (!down) ch.hands(bdt); }
       ch.sneaking = !!c2.q; P.sneak = (P.sneak || 0) + ((c2.q ? 1 : 0) - (P.sneak || 0)) * Math.min(1, dt * 10); P.cov = (P.cov || 0) + ((c2.q === 2 ? 1 : 0) - (P.cov || 0)) * Math.min(1, dt * 10);
       ch.hidden = !!c2.i && c2.i !== this.roomKey(); // inside somewhere else: don't draw them (same room: you see each other)
       r.room = c2.i || 0; // (a passenger in their car follows them in and out: ride.js)
@@ -460,7 +461,7 @@ export class Net {
       if (o.hidden || o.cashier || o.mission || o.guard) continue;
       if (G.nearestPlayerD2(o.x, o.z) > 200 * 200) continue;
       const p = o.pose;
-      c.push([o.id, MODELS_N.indexOf(o.model), f(o.x), f(o.y), f(o.z), f(o.yaw), STATES.indexOf(p.state), f(p.walk), f(p.run), p.aim ? 1 : 0, (p.handsUp ? 1 : 0) | (p.cuffed ? 2 : 0), f(p.fall || 0), f(p.phase || 0), WEAP.indexOf(o.weapon || null), hex(o.paint), hex(o.paint2), hex(o.skin), (o.isCop ? 1 : 0) | (o.hostile ? 2 : 0) | (o.dead ? 4 : 0), f(p.rootPitch || 0), f(p.rootRoll || 0), f(p.rootY || 0)]);
+      c.push([o.id, MODELS_N.indexOf(o.model), f(o.x), f(o.y), f(o.z), f(o.yaw), STATES.indexOf(p.state), f(p.walk), f(p.run), p.aim ? 1 : 0, (p.handsUp ? 1 : 0) | (p.cuffed ? 2 : 0), f(p.fall || 0), f(p.phase || 0), WEAP.indexOf(o.weapon || null), hex(o.paint), hex(o.paint2), hex(o.skin), (o.isCop ? 1 : 0) | (o.hostile ? 2 : 0) | (o.dead ? 4 : 0), f(p.rootPitch || 0), f(p.rootRoll || 0), f(p.rootY || 0), fightField(p)]);
     }
     this.send({ t: 'npc', v, c });
   }
@@ -485,7 +486,7 @@ export class Net {
     }
     for (const [id, p] of this.vprox) if (!seenV.has(id)) { G.vehicles.remove(p); this.vprox.delete(id); }
     for (const e of m.c) {
-      const [id, mi, x, y, z, yaw, st, walk, run, aim, bits, fall, phase, wi, sh, pa, sk, flags, rp, rr, ry] = e;
+      const [id, mi, x, y, z, yaw, st, walk, run, aim, bits, fall, phase, wi, sh, pa, sk, flags, rp, rr, ry, fg] = e;
       seenC.add(id);
       let c = this.cprox.get(id);
       const model = MODELS_N[mi] || 'cit01';
@@ -499,11 +500,11 @@ export class Net {
       c.tgt = { x, y, z, yaw };
       const P = c.pose;
       P.state = STATES[st] || 'stand'; P.walk = walk; P.run = run; P.aim = !!aim; P.handsUp = !!(bits & 1); P.cuffed = !!(bits & 2); P.fall = fall; P.phase = phase;
-      P.rootPitch = rp; P.rootRoll = rr; P.rootY = ry; P.sitBlend = 1;
+      P.rootPitch = rp; P.rootRoll = rr; P.rootY = ry; P.sitBlend = 1; fightApply(P, fg);
       c.weapon = WEAP[wi] || null;
       const down = c.dead || P.state === 'ragdoll';
       if (down && !c.rag && G.ragdolls) { c.vx = (x - c.x) * 6; c.vz = (z - c.z) * 6; G.ragdolls.start(c, [0, 1.2, 0], 'upper'); }
-      else if (!down && c.rag) G.ragdolls.stop(c, false);
+      else if (!down && c.rag) { P.getRate = 0.5; G.ragdolls.stop(c, true); }
     }
     for (const id of [...this.cprox.keys()]) if (!seenC.has(id)) this.cprox.delete(id);
     this.npcChars.length = 0;
@@ -555,7 +556,7 @@ export class Net {
     if (!c || c.dead) return;
     const r = this.remotes.get(m.from);
     const shooter = r ? r.char : null;
-    bus.emit('hitChar', c, m.dmg, shooter, m.kind, m.dx || 0, m.dz || 0);
+    c.zone = typeof m.z === 'string' ? m.z : null; bus.emit('hitChar', c, m.dmg, shooter, m.kind, m.dx || 0, m.dz || 0);
     if (m.kind === 'car' && !c.dead) c.knock((m.vx || 0) * 0.7, (m.vz || 0) * 0.7, 1.8);
     if (c.dead) this.send({ t: 'killed', to: m.from, cop: !!c.isCop });
   }

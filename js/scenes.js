@@ -16,7 +16,6 @@ export class ActorBrain {
   update(dt) {
     const c = this.char, P = c.pose;
     if (c.dead) return;
-    if (P.state === 'ragdoll') { c.knockT -= dt; c.physics(dt, 0, 0, 3); if (c.knockT <= 0) { P.state = 'stand'; P.fall = 0; } return; }
     if (this.seated) { c.vx = c.vz = 0; P.activity = this.talking > 0 ? 'sittalk' : 'sit'; P.style = this.style; this.talking -= dt; this.turnTo(dt); return; }
     if (this.goal) {
       const pc = G.player.char;

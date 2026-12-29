@@ -38,7 +38,6 @@ class Loiter {
   scare(x, z, t = 7) { if (this.s.keeper) { this.duck = 5; return; } this.run = Math.max(this.run, t); }
   update(dt) {
     const c = this.c, s = this.s, p = c.pose; if (c.dead) return; this.t += dt;
-    if (p.state === 'ragdoll') { p.activity = null; c.knockT -= dt; c.physics(dt, 0, 0, 3); if (c.knockT <= 0) { p.state = 'stand'; p.fall = 0; this.scare(c.x, c.z, 9); } return; }
     if (this.run > 0) { // off the planks, then away
       this.run -= dt; p.activity = null; this.gone = true; const g = s.gate, out = Math.abs(c.z - g[1]) > 6 && (g[2] > 0 ? c.x > 150 : c.x < 650), tx = out ? c.x + (g[2] > 0 ? -4 : 4) : g[0], tz = g[1], dx = tx - c.x, dz = tz - c.z, l = Math.hypot(dx, dz) || 1; c.yaw += angDiff(Math.atan2(dx, dz), c.yaw) * Math.min(1, dt * 8); c.physics(dt, dx / l * 5.2, dz / l * 5.2, 10); return;
     }

@@ -107,7 +107,6 @@ export class HostileBrain {
   update(dt) {
     const c = this.char, pc = (G.coop && G.coop.targetFor(c)) || G.player.char;
     if (c.dead) return;
-    if (c.pose.state === 'ragdoll') { c.knockT -= dt; c.physics(dt, 0, 0, 3); if (c.knockT <= 0) { c.pose.state = 'stand'; c.pose.fall = 0; } return; }
     const dx = pc.x - c.x, dz = pc.z - c.z, d = Math.hypot(dx, dz);
     if (d < 45) this.alert = true;
     if (!this.alert || (pc.isPlayer && G.player.state !== 'alive')) { c.physics(dt, 0, 0); return; }

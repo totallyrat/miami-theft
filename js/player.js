@@ -166,6 +166,8 @@ export class Player {
       return;
     }
     if (G.emperor.gun >= 0) { c.vx = c.vz = 0; c.weapon = null; P.aim = this.aiming = false; this.nearVehicle = null; if (input.pressed.enter) G.decks.up(); c.animate(dt); return; } // at a turret of the Sky Emperor
+    if (P.getup > 0.12) { c.weapon = null; P.aim = this.aiming = false; c.physics(dt, 0, 0, 10); c.animate(dt); return; } // getting up again
+    if (G.fists.step(dt, input)) return; // in a fist fight (fists.js)
     if (G.moves.step(dt, input)) return; // over a fence, falling from high up, under the parachute (moves.js)
     const mv = input.move;
     const yaw = this.camYaw;
@@ -269,7 +271,9 @@ export class Player {
         const dot = (dx * _d.x + dy * _d.y + dz * _d.z) / dl, s = (1 - dot) * (1 + dl / 60);
         if (dot > 0.975 && s < bestS) { bestS = s; best = tg; }
       }
-      if (best) { tx = best.x; ty = best.isTarget ? best.y : best.y + 1.25; tz = best.z; this.aimTarget = best; }
+      if (best) { // it finds the person, how high is up to you: point at their head or their legs and that's what you hit
+        tx = best.x; tz = best.z; this.aimTarget = best; const h = cam.position.y + _d.y / Math.max(0.05, Math.hypot(_d.x, _d.z)) * Math.hypot(best.x - cam.position.x, best.z - cam.position.z) - best.y; ty = best.isTarget ? best.y : best.y + (h > 0.1 && h < 1.95 && !best.vehicle ? clamp(h, 0.3, 1.68) : 1.25);
+      }
     }
     if (!this.aimTarget) {
       let hit = G.city.raycast(cam.position.x, cam.position.y, cam.position.z, _d.x, _d.y, _d.z, 80);
@@ -286,23 +290,11 @@ export class Player {
     this.aimOrigin = [ox, oy, oz];
   }
 
+  melee() { return WEAPONS.fist; }
   shoot(w) {
     const inv = this.inv();
     const c = this.char;
-    if (w.melee) {
-      this.fireCd = 1 / w.rate;
-      c.pose.punch = 1;
-      // punch whoever is in front
-      const fx = Math.sin(c.yaw), fz = Math.cos(c.yaw);
-      for (const o of G.allChars()) {
-        if (o === c || o.dead) continue;
-        const dx = o.x - c.x, dz = o.z - c.z;
-        const d = Math.hypot(dx, dz);
-        if (d < 1.6 && (dx * fx + dz * fz) / (d || 1) > 0.5 && Math.abs(o.y - c.y) < 1.5) { bus.emit('hitChar', o, w.dmg * (1 + this.fit().str / 100), c, 'fist', fx, fz); bus.emit('sound', 'punch', c.x, c.z); break; }
-      }
-      bus.emit('gunshot', c, c.x, c.z, 'fist');
-      return;
-    }
+    if (w.melee) { G.fists.attack(w); return; } // (fists.js)
     const ws = inv.weapons[w.id];
     if (!ws) return;
     if (this.reloadT > 0) return;
@@ -759,9 +751,13 @@ export class Player {
       height = 1.62 - (c.pose.sneak || 0) * 0.42;
       const P = c.pose;
       const lying = P.state === 'ragdoll' || P.state === 'dead';
-      tx = c.x; ty = c.y + (lying ? 0.6 : height); tz = c.z;
+      tx = c.x; ty = c.y + (lying ? 0.6 : height - (P.getup || 0) * 0.9); tz = c.z;
       if (aim) { // over the right shoulder
         tx += -Math.cos(this.camYaw) * 0.65; tz += Math.sin(this.camYaw) * 0.65;
+      }
+      const fk = G.fists.k, foe = G.fists.foe; if (fk > 0) { // a fist fight: in close, over your shoulder, the other one in the picture
+        dist = lerp(dist, 2.25, fk); ty -= 0.16 * fk; tx += -Math.cos(this.camYaw) * 0.6 * fk; tz += Math.sin(this.camYaw) * 0.6 * fk;
+        if (foe) { const d = Math.hypot(foe.x - c.x, foe.z - c.z), m = Math.min(0.34, 0.34 * d / 1.6) * fk; tx += (foe.x - c.x) / (d || 1) * m; tz += (foe.z - c.z) / (d || 1) * m; if (this.lookIdle > 0.3) { this.camYaw += angDiff(Math.atan2(foe.x - c.x, foe.z - c.z) + 0.4, this.camYaw) * Math.min(1, dt * 3.4); this.camPitch = smooth(this.camPitch, 0.1, 2.2, dt); } }
       }
     }
     const chute = v && G.emperor && G.emperor.drops.find((d) => d.b === v && d.open); if (chute) { dist += 8 * Math.min(1, chute.t / 2.5); ty += 2.6; } // under its parachutes: far enough back to see them
@@ -806,7 +802,7 @@ export class Player {
     cam.position.set(cx, cy, cz);
     this.camLook.set(tx, ty + (v ? 0 : 0.05), tz);
     cam.lookAt(this.camLook);
-    const fovT = RS ? 66 : v ? (this.aiming ? 58 : 66) + clamp(Math.abs(v.speed) * 0.25, 0, 14) : this.aiming ? 52 : mvC ? mvC[2] : 65;
+    const fovT = RS ? 66 : v ? (this.aiming ? 58 : 66) + clamp(Math.abs(v.speed) * 0.25, 0, 14) : this.aiming ? 52 : mvC ? mvC[2] : 65 - 12 * G.fists.k;
     if (RS) { cam.fov = this.fovB = smooth(this.fovB || cam.fov, fovT, 4, dt); cam.fov += RS.f; cam.updateProjectionMatrix(); } else if ((this.fovB = 0, Math.abs(cam.fov - fovT) > 0.2)) { cam.fov = smooth(cam.fov, fovT, 4, dt); cam.updateProjectionMatrix(); }
     cam.updateMatrixWorld();
   }

@@ -223,7 +223,6 @@ class HangBrain {
   update(dt) {
     const c = this.char, pc = G.player.char;
     if (c.dead) return;
-    if (c.pose.state === 'ragdoll') { c.knockT -= dt; c.physics(dt, 0, 0, 3); if (c.knockT <= 0) { c.pose.state = 'stand'; c.pose.fall = 0; } return; }
     if (this.angry > 0 && G.player.state === 'alive') {
       this.angry -= dt;
       c.pose.activity = null; c.hostile = true;

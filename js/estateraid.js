@@ -7,7 +7,7 @@ import * as THREE from './three.js';
 import { G, bus, rand, pick, dist, clamp, angDiff, fmtMoney, escapeHtml, how } from './game.js';
 import { GeoBuilder, F } from './models.js';
 import { MAT } from './render.js';
-import { Character } from './characters.js';
+import { Character, fightField, fightApply } from './characters.js';
 import * as FN from './furniture.js';
 import { ESTATES, ISLES, estateLocal, inEstate } from './bay.js';
 import { plan, navOf, buildInside, buildGarden, inHouse, rn, UF, RF } from './estates.js';
@@ -81,7 +81,6 @@ class EstateGuard {
   update(dt) {
     const c = this.char, r = this.r;
     if (c.dead) return;
-    if (c.pose.state === 'ragdoll') { c.knockT -= dt; c.physics(dt, 0, 0, 3); if (c.knockT <= 0) { c.pose.state = 'stand'; c.pose.fall = 0; } return; }
     this.sense(dt);
     if (r.alarm) { this.fight(dt); return; }
     c.pose.aim = false; c.weapon = c.gun;
@@ -347,7 +346,7 @@ export class Estates {
 
   // ================================================================ online
   send(m) { if (G.net && G.net.connected) G.net.send(Object.assign({ t: 'est' }, m)); }
-  hitFoe(c, dmg, w, dx, dz) { this.send({ ev: 'hit', to: c.estOwner, i: c.estI, id: c.proxyId, dmg: Math.round(dmg), w, dx: f2(dx || 0), dz: f2(dz || 0) }); }
+  hitFoe(c, dmg, w, dx, dz) { this.send({ ev: 'hit', to: c.estOwner, i: c.estI, id: c.proxyId, dmg: Math.round(dmg), w, dx: f2(dx || 0), dz: f2(dz || 0), z: c.zone || undefined }); }
   onNet(m) {
     const from = m.from, q = G.net.remotes.get(from); if (!q) return; const E = ESTATES[m.i | 0]; if (!E) return; const r = this.runs.get(E.i);
     switch (m.ev) {
@@ -357,7 +356,7 @@ export class Estates {
         if (r) { r.owner = from; if (m.a && !r.alarm) this.alarm(r, 'The alarm is going', null, true); if (!m.a && r.alarm) { r.alarm = false; r.sus = 0; } if (!r.alarm && m.s > r.sus) { r.sus = Math.min(0.98, +m.s || 0); r.seenT = 0; r.why = 'A guard is suspicious'; } if (m.p) r.panel = true; }
         this.proxies(E, from, m.l); break;
       }
-      case 'hit': { const g = r && r.mine && r.guards.find((x) => x.char.id === m.id); if (g && !g.char.dead) { if (m.w === 'fist' && m.dmg > 900) { g.char.lastDir = [clamp(+m.dx || 0, -1, 1), clamp(+m.dz || 0, -1, 1)]; g.char.health = 0; g.char.die(q.char, 'fist'); } else bus.emit('hitChar', g.char, clamp(+m.dmg || 0, 0, 300), q.char, m.w, clamp(+m.dx || 0, -1, 1), clamp(+m.dz || 0, -1, 1)); } break; }
+      case 'hit': { const g = r && r.mine && r.guards.find((x) => x.char.id === m.id); if (g && !g.char.dead) { if (m.w === 'fist' && m.dmg > 900) { g.char.lastDir = [clamp(+m.dx || 0, -1, 1), clamp(+m.dz || 0, -1, 1)]; g.char.health = 0; g.char.die(q.char, 'fist'); } else { g.char.zone = typeof m.z === 'string' ? m.z : null; bus.emit('hitChar', g.char, clamp(+m.dmg || 0, 0, 300), q.char, m.w, clamp(+m.dx || 0, -1, 1), clamp(+m.dz || 0, -1, 1)); } } break; }
       case 'loud': if (r) this.alarm(r, String(m.why || 'Alarm').slice(0, 40), null, true); break;
       case 'panel': if (r) { r.panel = true; if (r.police > 0) r.police = -1; r.keys.add('gate'); } break;
       case 'key': if (r) { r.keys.add(String(m.k).slice(0, 8)); if (m.k === 'front') { r.keys.add('back'); r.keys.add('garage'); } } break;
@@ -369,10 +368,10 @@ export class Estates {
   proxies(E, from, l) {
     let p = this.prox.get(E.i); if (!p) this.prox.set(E.i, (p = { m: new Map() })); p.id = from; p.t = this.t; const seen = new Set();
     for (const e of l.slice(0, 14)) {
-      const [id, model, x, y, z, yaw, st, walk, run, aim, gun] = e; if (![x, y, z, yaw].every(Number.isFinite)) continue; seen.add(id); let c = p.m.get(id);
+      const [id, model, x, y, z, yaw, st, walk, run, aim, gun, fg] = e; if (![x, y, z, yaw].every(Number.isFinite)) continue; seen.add(id); let c = p.m.get(id);
       if (!c) { try { c = new Character(String(model).slice(0, 20), x, z, yaw); } catch (er) { continue; } Object.assign(c, { npcProxy: true, estFoe: true, estOwner: from, estI: E.i, proxyId: id, y, hostile: true, paint: [0.1, 0.1, 0.13], paint2: [0.08, 0.08, 0.1] }); p.m.set(id, c); }
-      c.dead = st === 5; c.tgt = { x, y, z, yaw }; const o = c.pose; o.state = STATES[st] || 'stand'; o.walk = walk; o.run = run; o.aim = !!aim; c.weapon = GUNS[gun] || null; const down = c.dead || o.state === 'ragdoll';
-      if (down && !c.rag && G.ragdolls) { c.vx = (x - c.x) * 6; c.vz = (z - c.z) * 6; G.ragdolls.start(c, [0, 1.2, 0], 'upper'); } else if (!down && c.rag) G.ragdolls.stop(c, false);
+      c.dead = st === 5; c.tgt = { x, y, z, yaw }; const o = c.pose; o.state = STATES[st] || 'stand'; o.walk = walk; o.run = run; o.aim = !!aim; c.weapon = GUNS[gun] || null; fightApply(o, fg); const down = c.dead || o.state === 'ragdoll';
+      if (down && !c.rag && G.ragdolls) { c.vx = (x - c.x) * 6; c.vz = (z - c.z) * 6; G.ragdolls.start(c, [0, 1.2, 0], 'upper'); } else if (!down && c.rag) { o.getRate = 0.6; G.ragdolls.stop(c, true); }
     }
     for (const id of [...p.m.keys()]) if (!seen.has(id)) p.m.delete(id);
     this.relist();
@@ -385,7 +384,7 @@ export class Estates {
     if ((this.sendT = (this.sendT || 0) - dt) > 0) return; this.sendT = 0.14;
     for (const r of this.runs.values()) {
       if (!r.mine || !r.guards.length) continue; const to = [...G.net.remotes].filter(([, q]) => !q.char.hidden && dist(q.char.x, q.char.z, r.E.cx, r.E.cz) < 110).map(([id]) => id); if (!to.length) continue;
-      const l = r.guards.filter((g) => !g.char.dead || G.t - (g.char._dt = g.char._dt || G.t) < 40).map((g) => { const c = g.char, p = c.pose; return [c.id, c.model, f2(c.x), f2(c.y), f2(c.z), f2(c.yaw), c.dead ? 5 : Math.max(0, STATES.indexOf(p.state)), f2(p.walk), f2(p.run), p.aim ? 1 : 0, Math.max(0, GUNS.indexOf(c.weapon || null))]; });
+      const l = r.guards.filter((g) => !g.char.dead || G.t - (g.char._dt = g.char._dt || G.t) < 40).map((g) => { const c = g.char, p = c.pose; return [c.id, c.model, f2(c.x), f2(c.y), f2(c.z), f2(c.yaw), c.dead ? 5 : Math.max(0, STATES.indexOf(p.state)), f2(p.walk), f2(p.run), p.aim ? 1 : 0, Math.max(0, GUNS.indexOf(c.weapon || null)), fightField(p)]; });
       for (const id of to) this.send({ ev: 'g', to: id, i: r.E.i, l, a: r.alarm ? 1 : 0, s: f2(r.sus), p: r.panel ? 1 : 0 });
     }
   }
