@@ -84,7 +84,7 @@ export const SCREENS = {
       const LB = { out: 'Outgoing', noanswer: 'No answer', in: 'Incoming', missed: 'Missed' };
       return big('Recents') + (calls.length ? `<div class="ls">${calls.map((c) => li({ lead: face(c.id), t: CONTACTS[c.id].name, s: `${LB[c.dir] || 'Call'} · ${ago(c.t)}`, a: 'pcard', v: c.id, cls: c.dir === 'missed' || c.dir === 'noanswer' ? 'miss' : '', end: callB(c.id) })).join('')}</div>` : none('call', 'No calls yet', 'Calls you make and get show up here.'));
     }
-    const here = G.net.connected ? G.net.remoteList() : [], on = here.length ? sec('On your server') + `<div class="ls">${here.map((p) => li({ lead: face({ name: p.name, color: p.gangColor || '#b13a8e' }), t: p.name, s: p.gang || 'FaceTime them', end: `<button class="rnd" data-a="fcall" data-v="${E(p.id)}" aria-label="FaceTime ${E(p.name)}">${PI.video}</button>` })).join('')}</div>` : '';
+    const here = G.net.connected ? G.net.remoteList() : [], on = here.length ? sec('On your server') + `<div class="ls">${here.map((p) => li({ lead: face({ name: p.name, pic: p.pic || G.net.picOf(p.netId), color: p.gangColor || '#b13a8e' }), t: p.name, s: p.gang || 'FaceTime them', end: `<button class="rnd" data-a="fcall" data-v="${E(p.id)}" aria-label="FaceTime ${E(p.name)}">${PI.video}</button>` })).join('')}</div>` : '';
     if (!ids.length) return big('Contacts') + (on || none('person', 'No contacts yet', 'People land here when they call you, text you, or you meet them.'));
     const key = (id) => CONTACTS[id].name.replace(/^\W+/, ''), sorted = ids.slice().sort((a, b) => key(a).localeCompare(key(b)));
     let h = big('Contacts') + on, letter = '';
@@ -119,7 +119,7 @@ export const SCREENS = {
       return li({ lead: face(t), t: t.name, s: m ? who + m.text.slice(0, 90) : 'Say hi', a: 'thread', v: t.id, cls: 'msgr' + (t.unread ? ' new' : ''), end: `<span class="dim">${m ? ago(m.t) : ''}${t.unread ? `<i class="cnt">${t.unread}</i>` : ''}</span>` });
     }).join('')}</div>` : none('chat', 'No messages yet', 'Sign up for a job and somebody will text you.'));
     const others = on ? G.net.remoteList() : [];
-    if (others.length) h += sec('Players online') + `<div class="ls">${others.map((p) => li({ lead: face({ name: p.name, color: p.gangColor || '#6d5b86' }), t: p.name, s: p.gang || 'No gang', a: 'dm', v: p.id })).join('')}</div>`;
+    if (others.length) h += sec('Players online') + `<div class="ls">${others.map((p) => li({ lead: face({ name: p.name, pic: p.pic || G.net.picOf(p.netId), color: p.gangColor || '#6d5b86' }), t: p.name, s: p.gang || 'No gang', a: 'dm', v: p.id })).join('')}</div>`;
     return h;
   },
   // quick replies in Tony's thread: ask him for a hangar (the nicest one works)
@@ -154,16 +154,16 @@ export const SCREENS = {
     if (!G.net || !G.net.connected) return none('people', 'Group chats are made online', 'Start or join a server in the Online app, then come back.');
     const ppl = G.groups.people(), sel = this.ngSel || (this.ngSel = new Set());
     return `${sec('Group name')}<input id="ngname" type="text" maxlength="24" placeholder="Biscayne Boys">
-      ${sec('Add people')}${ppl.length ? `<div class="ls">${ppl.map((p) => li({ lead: face({ name: p.name, color: '#6d5b86' }), t: p.name, a: 'ngpick', v: p.uid, end: `<i class="chk ${sel.has(p.uid) ? 'on' : ''}">${sel.has(p.uid) ? PI.check : ''}</i>` })).join('')}</div>` : '<p class="note">Nobody else is online right now.</p>'}
+      ${sec('Add people')}${ppl.length ? `<div class="ls">${ppl.map((p) => li({ lead: face({ name: p.name, pic: p.pic || G.net.picOf(p.netId), color: '#6d5b86' }), t: p.name, a: 'ngpick', v: p.uid, end: `<i class="chk ${sel.has(p.uid) ? 'on' : ''}">${sel.has(p.uid) ? PI.check : ''}</i>` })).join('')}</div>` : '<p class="note">Nobody else is online right now.</p>'}
       ${btn(`Create group${sel.size ? ` (${sel.size + 1})` : ''}`, 'ngcreate', null, 'wide', sel.size ? '' : 'disabled')}
       <p class="note">Everyone in it keeps the chat. Messages sent while someone is offline reach them the next time you play together.</p>`;
   },
   groupMembers(g) {
     const own = G.groups.isOwner(g), me = G.groups.myUid();
-    let h = `<div class="ls">${g.members.map((m) => li({ lead: face({ name: m.name, color: g.color }), T: `${E(m.uid === me ? 'You' : m.name)}${m.uid === g.owner ? `<i class="crown">${PI.crown}</i>` : ''}`, S: G.groups.online(m.uid) ? '<span class="on-dot"></span>Online' : 'Offline', end: own && m.uid !== me ? btn('Remove', 'gremove', m.uid, 'q sm bad') : '' })).join('')}</div>`;
+    let h = `<div class="ls">${g.members.map((m) => li({ lead: face({ name: m.name, pic: m.uid === me ? G.cg.pic : G.net && G.net.picOf(G.groups.netOf(m.uid)), color: g.color }), T: `${E(m.uid === me ? 'You' : m.name)}${m.uid === g.owner ? `<i class="crown">${PI.crown}</i>` : ''}`, S: G.groups.online(m.uid) ? '<span class="on-dot"></span>Online' : 'Offline', end: own && m.uid !== me ? btn('Remove', 'gremove', m.uid, 'q sm bad') : '' })).join('')}</div>`;
     if (own) {
       const ppl = G.groups.people(g);
-      h += sec('Add people') + (ppl.length ? `<div class="ls">${ppl.map((p) => li({ lead: face({ name: p.name, color: '#6d5b86' }), t: p.name, end: btn('Add', 'gadd', p.uid, 'sm') })).join('')}</div>` : `<p class="note">${G.net && G.net.connected ? 'Everyone online is already in it.' : 'Go online to add friends.'}</p>`);
+      h += sec('Add people') + (ppl.length ? `<div class="ls">${ppl.map((p) => li({ lead: face({ name: p.name, pic: p.pic || G.net.picOf(p.netId), color: '#6d5b86' }), t: p.name, end: btn('Add', 'gadd', p.uid, 'sm') })).join('')}</div>` : `<p class="note">${G.net && G.net.connected ? 'Everyone online is already in it.' : 'Go online to add friends.'}</p>`);
     }
     return h;
   },
@@ -218,8 +218,8 @@ export const SCREENS = {
     }
     const free = G.net.remoteList().filter((p) => !p.gangId).sort((a, b) => (b.id === this.gfocus) - (a.id === this.gfocus)); // (whoever you came here to invite first)
     return h + `<div class="who sm" style="--c:${g.color}">${face({ name: g.name, color: g.color }, 'xl')}<h1>${E(g.name)}</h1><p>${n1(g.members.length, 'member')}</p></div><div class="acts"><button data-a="thread" data-v="gang">${PI.chat}Gang chat</button><button data-a="gleave">${PI.door}Leave</button></div>
-      ${sec('Members')}<div class="ls">${g.members.map((m) => li({ lead: face({ name: G.net.nameOf(m), color: g.color }), T: `${E(G.net.nameOf(m))}${m === g.leader ? `<i class="crown">${PI.crown}</i>` : ''}` })).join('')}</div>
-      ${sec('Invite players')}${free.length ? `<div class="ls">${free.map((p) => li({ lead: face({ name: p.name, color: '#6d5b86' }), t: p.name, end: btn('Invite', 'ginvite', p.id, 'sm'), cls: p.id === this.gfocus ? 'gf' : '' })).join('')}</div>` : '<p class="note">Everyone online already has a gang.</p>'}`;
+      ${sec('Members')}<div class="ls">${g.members.map((m) => li({ lead: face({ name: G.net.nameOf(m), pic: G.net.picOf(m), color: g.color }), T: `${E(G.net.nameOf(m))}${m === g.leader ? `<i class="crown">${PI.crown}</i>` : ''}` })).join('')}</div>
+      ${sec('Invite players')}${free.length ? `<div class="ls">${free.map((p) => li({ lead: face({ name: p.name, pic: p.pic || G.net.picOf(p.netId), color: '#6d5b86' }), t: p.name, end: btn('Invite', 'ginvite', p.id, 'sm'), cls: p.id === this.gfocus ? 'gf' : '' })).join('')}</div>` : '<p class="note">Everyone online already has a gang.</p>'}`;
   },
 
   // ============================================================ Zamazama: the shop, your cars, tracking
@@ -329,7 +329,7 @@ export const SCREENS = {
     const d = G.save.data, s = d.stats, net = G.net && G.net.connected ? G.net.remoteList() : [], to = this.qbTo;
     const row = (k, v) => `<div class="kv"><span>${k}</span><b>${v}</b></div>`;
     return `<div class="qbc"><div><b class="qblogo">Quick<i>Buck</i></b>${PI.cash}</div><small>Balance</small><strong>${fmtMoney(d.money)}</strong><span>${E(d.name || '')}</span></div>
-      ${sec('Send to a friend')}${net.length ? `<div class="ppl">${net.map((p) => `<button class="${to === p.id ? 'on' : ''}" data-a="qbto" data-v="${p.id}">${face({ name: p.name, color: p.gangColor || '#12805e' })}<small>${E(p.name)}</small></button>`).join('')}</div>${to ? `<div class="amt"><i>$</i><input id="qbamt" type="text" inputmode="numeric" placeholder="0" autocomplete="off">${btn('Send', 'qbsend')}</div>` : ''}` : '<p class="note">Friends on your server show up here.</p>'}
+      ${sec('Send to a friend')}${net.length ? `<div class="ppl">${net.map((p) => `<button class="${to === p.id ? 'on' : ''}" data-a="qbto" data-v="${p.id}">${face({ name: p.name, pic: p.pic || G.net.picOf(p.netId), color: p.gangColor || '#12805e' })}<small>${E(p.name)}</small></button>`).join('')}</div>${to ? `<div class="amt"><i>$</i><input id="qbamt" type="text" inputmode="numeric" placeholder="0" autocomplete="off">${btn('Send', 'qbsend')}</div>` : ''}` : '<p class="note">Friends on your server show up here.</p>'}
       ${G.cg.card(btn)}
       ${sec('Activity')}${Q.feed.length ? `<div class="ls">${Q.feed.slice(0, 20).map((x) => li({ lead: `<span class="sq ${x.d}">${x.d === 'in' ? PI.down : PI.up}</span>`, t: x.w, s: `${x.n} · ${Q.ago(x.t)}`, end: `<b class="pr ${x.d}">${x.d === 'in' ? '+' : '−'}${fmtMoney(x.a)}</b>` })).join('')}</div>` : '<p class="note">Nothing yet. Job payouts land here.</p>'}
       ${sec('Career')}<div class="ls kvs">${row('Total earned', fmtMoney(s.earned))}${row('Stores robbed', s.robberies)}${row('Vaults cracked', s.vaults)}${row('Heists', s.heists || 0)}${row('Jobs done', s.missions)}${row('Cars owned', d.garage.length)}</div>
@@ -370,13 +370,13 @@ export const SCREENS = {
     const tog = (k) => `<label class="sw2"><input type="checkbox" data-k="${k}"${s[k] ? ' checked' : ''}><i></i></label>`;
     const rng = (k, a, b, st) => `<input type="range" data-k="${k}" min="${a}" max="${b}" step="${st}" value="${s[k]}">`;
     const r = (ic, c, t, end) => li({ lead: sq(ic, c), t, end });
-    return `${big('Settings')}<div class="ls"><div class="li me">${face({ name: G.save.data.name || '?', color: '#d6337f' })}${G.cg.name ? `<span class="tx"><b>${E(G.cg.name)}</b><small>Your CrazyGames name</small></span>` : `<span class="tx"><input id="pname" type="text" maxlength="16" value="${E(G.save.data.name)}" aria-label="Your name" autocomplete="off"></span>${btn('Save', 'rename', null, 'sm')}`}</div></div>
+    return `${big('Settings')}<div class="ls"><div class="li me">${face({ name: G.save.data.name || '?', pic: G.cg.pic, color: '#d6337f' })}${G.cg.name ? `<span class="tx"><b>${E(G.cg.name)}</b><small>Your CrazyGames name</small></span>` : `<span class="tx"><input id="pname" type="text" maxlength="16" value="${E(G.save.data.name)}" aria-label="Your name" autocomplete="off"></span>${btn('Save', 'rename', null, 'sm')}`}</div></div>
       ${sec('Graphics')}<div class="ls">${gfxHtml()}${r('gauge', '#2f7bff', 'Frame cap', sel('fpsCap', [[30, '30'], [60, '60']]))}${r('chart', '#18a558', 'Show FPS', tog('showFps'))}${G.R.ultra ? r('map', '#7d42ff', 'Minimap in 3D', tog('mini3d')) : ''}</div>
       ${sec('Sound')}<div class="ls">${r('sound', '#ff4d8f', 'Effects', rng('volume', 0, 1, 0.05))}${r('music', '#a14dff', 'Music', rng('music', 0, 1, 0.05))}${r('music', '#d6337f', 'Dynamic music', tog('score'))}</div>
       ${sec('Online')}<div class="ls">${r('people', '#7d42ff', 'Take over as host', tog('takeover'))}</div><p class="note">When the host leaves, the server can go on with you as the new host.</p>
       ${sec('Controls')}<div class="ls">${r('look', '#2f7bff', 'Look speed', rng('sens', 0.3, 2.5, 0.1))}${r('invert', '#6b6678', 'Invert look', tog('invertY'))}${r('aim', '#e5383b', 'Aim assist', tog('aimAssist'))}${r('plane', '#1fa3d8', 'Flight assist', tog('flightAssist'))}${G.isTouch ? r('gauge', '#18a558', 'Button size', rng('tsize', 0.8, 1.35, 0.05)) + r('car', '#f08a1d', 'Gas and brake pedals', tog('pedals')) : ''}</div>
       <p class="note">Flight assist levels the plane when you let go, holds height in turns and won't let you stall.</p>
-      <div class="ls">${li({ lead: sq('help', '#f08a1d'), t: 'Controls', a: 'help', end: PI.go })}${li({ lead: sq('pause', '#6b6678'), t: 'Pause menu', a: 'pause', end: PI.go })}</div>
+      <div class="ls">${li({ lead: sq('help', '#f08a1d'), t: 'Controls', a: 'help', end: PI.go })}${li({ lead: sq('pause', '#6b6678'), t: 'Pause menu', a: 'pause', end: PI.go })}${li({ lead: sq('lock', '#4b5fd6'), t: 'Privacy', a: 'privacy', end: PI.go })}</div>
       <div class="ls">${li({ lead: sq('trash', '#c81e3a'), t: this.resetArm ? 'Tap again to erase everything' : 'Start over', s: this.resetArm ? '' : 'Erases your save', a: 'reset', cls: 'bad' })}</div>
       <p class="note">Want a new look? Buy an apartment and use the wardrobe.</p>`;
   },
@@ -386,7 +386,7 @@ export const SCREENS = {
     const n = G.save.data.name;
     return `<div class="wel"><svg class="wlogo" viewBox="0 0 555 222" aria-label="Miami Theft"><use href="#logo"/></svg><div class="wbox"><h1>Welcome to Miami</h1><p>New in town? Everybody here needs a name.</p>
       <input id="wname" type="text" maxlength="16" placeholder="Your name" value="${/^Player\d+$/.test(n) ? '' : E(n)}" autocomplete="off">
-      ${btn("Let's go", 'welcome', null, 'wide')}</div></div>`;
+      ${btn("Let's go", 'welcome', null, 'wide')}<small class="wpriv">If you play online, others see this name.</small></div></div>`;
   },
 
   // ============================================================ Estates: apartments, offices, gym memberships, hangars

@@ -111,6 +111,7 @@ import { Blobs } from './blob.js';
 import { Glow } from './glow.js';
 import { askLook, restartInto, takeResume } from './gfx.js';
 import { cg } from './cg.js';
+import { privacyNote } from './privacy.js';
 import { Guides } from './guides.js';
 import { HeistScreen } from './heistscreen.js';
 import { Qubebe } from './qubebe.js';
@@ -361,7 +362,7 @@ function startGame() {
 
 // called by the phone's welcome screen
 G.finishWelcome = () => {
-  const d = G.save.data;
+  const d = G.save.data; setTimeout(privacyNote, 1500);
   d.named = true; d.tutorial = false; G.save.dirty();
   G.phone.toggle(false);
   setTimeout(() => G.tutorial.begin(0), 600); // (its end, or skipping it, sets off Qubebe's call, and his story ends with Tony's)
@@ -369,6 +370,7 @@ G.finishWelcome = () => {
 
 G.netStart = async (opts) => {
   if (G.net.connected) { G.ui.toast('Leave the server you are on first'); return; }
+  privacyNote(); // (whoever hasn't seen it yet)
   const say = (t) => G.ui.toast(t);
   try {
     if (opts.mode === 'host') {

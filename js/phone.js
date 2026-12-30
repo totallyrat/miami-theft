@@ -11,6 +11,7 @@ import { AIRPORT, PORT } from './map.js';
 import { COURSES } from './airrace.js';
 import { PI, face } from './phoneui.js';
 import { SCREENS, RKIND, GANG_COLORS, hhmm } from './phoneapps.js';
+import { openPrivacy } from './privacy.js';
 
 // the small title in the top bar (it fades in once the page's big title has scrolled away)
 const TITLES = { concierge: 'Concierge', phone: 'Phone', pcard: '', missions: 'Jobs', messages: 'Messages', gangs: 'Gangs', zama: 'Zamazama', zcar: 'Your cars', track: 'Orders', cart: 'Cart', ryder: 'Ryder', stats: 'QuickBuck', club: 'After Dark', dark: 'Dark Estates', settings: 'Settings', homes: 'Estates', vinfo: 'Vehicle Info', race: 'Race', racep: 'Plane Races', raceg: 'Race group', newgroup: 'New group', ginfo: 'Group info', weather: '' };
@@ -591,6 +592,7 @@ export class Phone {
       case 'gdecline': G.net.gangDecline(v); this.render(); break;
       case 'gleave': G.net.gangLeave(); break;
       case 'help': this.toggle(false); G.ui.openHelp(); break;
+      case 'privacy': openPrivacy(); break;
       case 'pause': this.toggle(false); G.ui.openPause(); break;
       case 'ftaccept': G.facetime.accept(); break;
       case 'ftdecline': G.facetime.decline(); break;

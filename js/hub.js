@@ -5,6 +5,8 @@ import { MAX_PLAYERS } from './roomcore.js';
 import { VEH } from './vehicles.js';
 import { CONTACTS, MISSIONS } from './missions.js';
 import { JOBS } from './heists.js';
+import { openPrivacy } from './privacy.js';
+import { picture } from './phoneui.js';
 
 const TABS = ['map', 'online', 'progress'], NAMES = { map: 'Map', online: 'Online', progress: 'Progress' };
 const pl = (n, one, many) => `${n} ${n === 1 ? one : many || one + 's'}`;
@@ -100,6 +102,7 @@ export class Hub {
           <button class="cta" data-h="host"${busy ? ' disabled' : ''}>${busy === 'host' ? 'Starting' : 'Start server'}</button></section>
         <section class="hb-box"><h3>Join with a code</h3><div class="hb-in"><input id="hb-code" data-enter="code" type="text" maxlength="4" placeholder="4KX9" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Server code"><button class="cta" data-h="code"${busy ? ' disabled' : ''}>${busy === 'join' ? 'Joining' : 'Join'}</button></div></section>
         ${G.cg.on ? '' : `<details class="hb-box"><summary>Your own server address</summary><div class="hb-in"><input id="hb-url" data-enter="url" type="text" placeholder="wss://example.com" value="${escapeHtml(G.save.data.settings.server || '')}" autocomplete="off" spellcheck="false" aria-label="Server address"><button data-h="url" class="ghost">Connect</button></div></details>`}
+        <button class="hb-priv" data-h="privacy">What others can see</button>
       </div></div>`;
   }
   inServer() {
@@ -108,15 +111,15 @@ export class Hub {
     const mine = C.now(), near = N.openJobs().filter((q) => q.id !== N.myId);
     const myRow = mine.k === 'lobby' || mine.k === 'mission' ? `<div class="hb-row mine"><i>${ico(mine.k === 'lobby' ? 'mask' : 'flag')}</i><span><b>${escapeHtml(mine.n)}</b><small>${this.openLabel(mine)}</small></span><u class="hb-fill" style="--p:${mine.c / mine.m}">${mine.c}/${mine.m}</u></div>` : '';
     const doing = (r) => { const a = r.act; return a && a.n ? escapeHtml(a.n) : r.veh ? 'Driving' : 'Walking around'; };
-    const row = (r) => `<div class="hb-row"><i style="${r.gangColor ? `background:${r.gangColor}` : ''}">${escapeHtml([...r.name][0] || '?').toUpperCase()}</i><span><b>${escapeHtml(r.name)}${r.gangId && N.gangById(r.gangId) ? ` <q>${escapeHtml(N.gangById(r.gangId).name)}</q>` : ''}${r.stars ? ` <s>${'★'.repeat(r.stars)}</s>` : ''}</b><small>${doing(r)}${where(r) ? ', ' + escapeHtml(where(r)) : ''}</small></span>
+    const row = (r) => `<div class="hb-row"><i style="${r.gangColor ? `background:${r.gangColor}` : ''}">${N.picOf(r.id) ? picture(N.picOf(r.id), [...r.name][0] || '?') : escapeHtml([...r.name][0] || '?').toUpperCase()}</i><span><b>${escapeHtml(r.name)}${r.gangId && N.gangById(r.gangId) ? ` <q>${escapeHtml(N.gangById(r.gangId).name)}</q>` : ''}${r.stars ? ` <s>${'★'.repeat(r.stars)}</s>` : ''}</b><small>${doing(r)}${where(r) ? ', ' + escapeHtml(where(r)) : ''}</small></span>
         <button data-h="show" data-v="${r.id}" title="Show on the map" aria-label="Show ${escapeHtml(r.name)} on the map">${ico('pin')}</button><button data-h="msg" data-v="${r.id}" title="Message" aria-label="Message ${escapeHtml(r.name)}">${ico('chat')}</button><button data-h="face" data-v="${r.id}" title="FaceTime" aria-label="FaceTime ${escapeHtml(r.name)}">${ico('video')}</button>${N.isHost ? (this.kickAsk === r.id ? `<button class="bad" data-h="kick" data-v="${r.id}">Remove</button>` : `<button data-h="kickask" data-v="${r.id}" title="Remove from the server" aria-label="Remove ${escapeHtml(r.name)} from the server">${ico('x')}</button>`) : ''}</div>`;
     return `<div class="hbw"><div class="hb-main">${this.quickPlay(near, myRow)}
-        <h2>Players <small>${rem.length + 1} of ${MAX_PLAYERS}</small></h2><div class="hb-list"><div class="hb-row mine"><i>${escapeHtml([...G.save.data.name][0] || '?').toUpperCase()}</i><span><b>${escapeHtml(G.save.data.name)}</b><small>You${N.isHost ? ', hosting this server' : ''}, garage ${N.garageNo() + 1}</small></span></div>${rem.map(row).join('')}</div></div>
+        <h2>Players <small>${rem.length + 1} of ${MAX_PLAYERS}</small></h2><div class="hb-list"><div class="hb-row mine"><i>${G.cg.pic ? picture(G.cg.pic, [...G.save.data.name][0] || '?') : escapeHtml([...G.save.data.name][0] || '?').toUpperCase()}</i><span><b>${escapeHtml(G.save.data.name)}</b><small>You${N.isHost ? ', hosting this server' : ''}, garage ${N.garageNo() + 1}</small></span></div>${rem.map(row).join('')}</div></div>
       <div class="hb-sidebar"><section class="hb-box hot"><h3>${N.isHost ? 'Your server' : 'This server'}</h3>${N.seek ? '<p class="hb-seek">The host is gone. Looking for a new one</p>' : ''}
           ${N.code ? `<div class="hb-code" aria-label="Server code">${[...N.code].map((c) => `<b>${c}</b>`).join('')}</div><p>Friends join with this code, or with the link.</p><div class="hb-two"><button class="ghost" data-h="copy" data-v="code">${ico('copy')} Copy code</button><button class="ghost" data-h="copy" data-v="link">${ico('copy')} Copy link</button></div>` : `<p>${escapeHtml(N.serverUrl || '')}</p>`}
           ${N.isHost ? `<div class="seg wide"><button data-h="live" data-v="0" class="${N.pub ? '' : 'on'}">${ico('lock')} Code only</button><button data-h="live" data-v="1" class="${N.pub ? 'on' : ''}">${ico('online')} Public</button></div><small>${N.pub ? 'Anyone playing can find and join it.' : 'Only people with the code can join.'}</small>` : ''}</section>
         <section class="hb-box"><label class="tog2" data-h="openjobs"><span><b>Let others join my jobs</b><small>Missions and heist lobbies you start show up in Quick Play${N.pub || !N.isHost ? ', on other public servers too' : ''}. Helpers get half a mission's pay on top of yours.</small></span><i class="sw3${C.open ? ' on' : ''}"></i></label></section>
-        <button class="hb-leave" data-h="leave">Leave the server</button>${this.after()}</div></div>`;
+        <button class="hb-leave" data-h="leave">Leave the server</button>${this.after()}<button class="hb-priv" data-h="privacy">What others can see</button></div></div>`;
   }
   // what happens to the server when I go
   after() {
@@ -195,6 +198,7 @@ export class Hub {
         if (navigator.clipboard) navigator.clipboard.writeText(text).then(() => say(true), () => say(false)); else say(false);
         break;
       }
+      case 'privacy': openPrivacy(); break;
       case 'takeover': this.busy = 'take'; this.online(); N.takeOver().then((ok) => { this.busy = null; if (!ok) G.ui.toast('Still can\'t get through. Check your internet connection'); this._k = null; if (this.mm.isOpen && this.tab === 'online') this.online(); }); break;
       case 'leave': N.leave(); this._k = null; N.browse(); this.online(); break;
       case 'openjobs': G.coop.setOpen(!G.coop.open); this.online(); break;

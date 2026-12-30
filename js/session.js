@@ -12,7 +12,7 @@
 // the same code, the same players and the same gangs, under a higher number (the term). Two hosts at once sort themselves out:
 // the higher term wins, then the lower id. If nobody can, the game says so (net.js) and this keeps listening for a while, so
 // that anyone who takes over later gets everybody back.
-import { Relay, BROKERS } from './relay.js';
+import { Relay, BROKERS, roomy } from './relay.js';
 import { RoomCore, PROTOCOL, MAX_PLAYERS } from './roomcore.js';
 import { safeName } from './names.js';
 
@@ -102,7 +102,7 @@ export class Session {
     if (!this.seen.size) return; this.out.push(not ? [m, not] : [m]);
     if (Date.now() - this.outT >= this.gap) this.flush(); else if (!this.outW) this.outW = setTimeout(() => this.flush(), this.gap);
   }
-  get gap() { return this.idx === 0 ? 45 : 95; } // (the spare relays drop what comes faster than about ten a second)
+  get gap() { return roomy(this.idx) ? 45 : 95; }
   flush() { clearTimeout(this.outW); this.outW = 0; this.outT = Date.now(); if (this.out.length) { this.say('/a', { h: this.me, e: this.term, l: this.out }); this.out = []; } }
   // from a player
   onPlayer(w, door) {

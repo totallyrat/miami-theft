@@ -120,7 +120,7 @@ export class Social {
     const say = !t ? 'Nobody else is here yet' : busy ? `Asking for a ${EMOTES[this.sent.k].name.toLowerCase()}…` : t.d < NEAR ? 'Right next to you' : t.d > 9000 ? 'Somewhere inside' : `${Math.round(t.d)} m away. Get closer to high five`;
     const key = [t && t.id, t && t.name, L.length, say, items.map((i) => i.k + i.off + i.name).join()].join('|');
     if (key === this.key) return; this.key = key;
-    this.el.innerHTML = `<div class="so-w">${L.length > 1 ? `<button data-s="prev" aria-label="Previous player">${PI.back}</button>` : ''}${t ? face({ name: t.name, color: t.gangColor || '#b13a8e' }) : ''}<span><b>${t ? E(t.name) : 'Interactions'}</b><small>${E(say)}</small></span>${L.length > 1 ? `<button data-s="next" aria-label="Next player">${PI.go}</button>` : ''}<button class="so-x" data-s="x" aria-label="Close"${G.isTouch ? '' : ' title="Esc"'}>${PI.x}</button></div>
+    this.el.innerHTML = `<div class="so-w">${L.length > 1 ? `<button data-s="prev" aria-label="Previous player">${PI.back}</button>` : ''}${t ? face({ name: t.name, pic: t.pic || G.net.picOf(t.id), color: t.gangColor || '#b13a8e' }) : ''}<span><b>${t ? E(t.name) : 'Interactions'}</b><small>${E(say)}</small></span>${L.length > 1 ? `<button data-s="next" aria-label="Next player">${PI.go}</button>` : ''}<button class="so-x" data-s="x" aria-label="Close"${G.isTouch ? '' : ' title="Esc"'}>${PI.x}</button></div>
       <div class="so-g">${items.map((it, i) => `<button data-s="${it.k}" class="${it.off ? 'off' : ''}${it.gap ? ' gap' : ''}"${it.off ? ' aria-disabled="true"' : ''}><kbd>${(i + 1) % 10}</kbd>${it.art}<span>${it.name}</span></button>`).join('')}</div>`;
   }
   // a number key while it's open

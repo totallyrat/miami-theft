@@ -7,6 +7,7 @@ import { dress } from './garments.js';
 import * as THREE from './three.js';
 import { G, bus, clamp, lerp, angLerp, escapeHtml, dist } from './game.js';
 import { PROTOCOL, MAX_PLAYERS } from './roomcore.js';
+import { safePic } from './names.js';
 import { Session, Listing, makeCode } from './session.js';
 import { placePassenger } from './crew.js';
 import { EMOTE_IDS } from './social.js';
@@ -87,7 +88,7 @@ export class Net {
   // ---- what the session asks us
   // could the server move to this device? 0 no (switched off in Settings), 1 if need be (a phone or tablet, or a tab in the back), 2 yes
   can() { return G.save.data.settings.takeover === false ? 0 : document.hidden || G.isTouch ? 1 : 2; }
-  hello() { const d = G.save.data; return { t: 'hello', name: d.name, look: d.look, ver: PROTOCOL, ultra: !!G.R.ultra, re: this.connected ? { g: this.garageIndex, gid: this.myGangId || null } : this.was || undefined }; }
+  hello() { const d = G.save.data; return { t: 'hello', name: d.name, look: d.look, pic: G.cg.pic || undefined, ver: PROTOCOL, ultra: !!G.R.ultra, re: this.connected ? { g: this.garageIndex, gid: this.myGangId || null } : this.was || undefined }; }
   advert() { const l = this.openJobs(); return { h: G.save.data.name, n: 1 + this.remotes.size, u: G.R.ultra ? 1 : 0, j: l.length, o: l.map((q) => [q.id, q.heist ? 1 : 0, q.title.slice(0, 26), q.c, q.m, [...q.who].slice(0, 12).join('')]) }; }
   // heists and missions on this server with room for somebody: heists first, then the fullest
   openJobs() {
@@ -100,7 +101,7 @@ export class Net {
   // everything a new host needs to carry on: who's here (in the order they came), the gangs, the music
   seed(order) {
     const d = G.save.data, at = (id) => { const i = order.indexOf(id); return i < 0 ? 99 : i; };
-    const all = [{ id: this.myId, name: d.name, look: d.look, garage: this.garageIndex, gangId: this.myGangId, u: G.R.ultra ? 1 : 0 }, ...[...this.remotes.values()].map((r) => ({ id: r.id, name: r.name, look: r.look, garage: r.garage, gangId: r.gangId, u: r.ultra ? 1 : 0 }))];
+    const all = [{ id: this.myId, name: d.name, look: d.look, garage: this.garageIndex, gangId: this.myGangId, u: G.R.ultra ? 1 : 0, a: G.cg.pic || undefined }, ...[...this.remotes.values()].map((r) => ({ id: r.id, name: r.name, look: r.look, garage: r.garage, gangId: r.gangId, u: r.ultra ? 1 : 0, a: r.pic || undefined }))];
     return { players: all.sort((a, b) => at(a.id) - at(b.id)), gangs: this.gangList, invites: this.invites, dj: this.djVid || null, authority: this.authority };
   }
 
@@ -271,7 +272,7 @@ export class Net {
     tag.className = 'nametag';
     tag.textContent = p.name;
     this.tagsEl.appendChild(tag);
-    this.remotes.set(p.id, { id: p.id, name: p.name, look, char: c, buf: [], veh: null, tag, gangId: p.gangId, garage: p.garage, ultra: !!p.u, stars: 0 });
+    this.remotes.set(p.id, { id: p.id, name: p.name, look, char: c, buf: [], veh: null, tag, gangId: p.gangId, garage: p.garage, ultra: !!p.u, pic: safePic(p.a), stars: 0 });
     this.refreshGangColors();
   }
   // somebody left the server
@@ -285,7 +286,9 @@ export class Net {
     this.remotes.delete(id);
   }
   rename(name) { this.send({ t: 'name', name }); }
-  remoteList() { return [...this.remotes.values()].map((r) => ({ id: r.id, name: r.name, char: r.char, gangId: r.gangId, gang: r.gangId && this.gangById(r.gangId) ? this.gangById(r.gangId).name : null, gangColor: r.gangColor })); }
+  remoteList() { return [...this.remotes.values()].map((r) => ({ id: r.id, name: r.name, pic: this.picOf(r.id), char: r.char, gangId: r.gangId, gang: r.gangId && this.gangById(r.gangId) ? this.gangById(r.gangId).name : null, gangColor: r.gangColor })); }
+  // their CrazyGames picture (only shown there: nowhere else does the game load anything from them)
+  picOf(id) { if (!id || !G.cg.on) return null; if (id === this.myId) return G.cg.pic; const r = this.remotes.get(id); return r ? r.pic : null; }
   nameOf(id) { if (id === this.myId) return G.save.data.name + ' (you)'; const r = this.remotes.get(id); return r ? r.name : '???'; }
   // which of the map's garages that is. With more players than garages two people share a building; inside, everybody has their own cars
   garageNo(slot = this.garageIndex) { return slot % ((G.places && G.places.garages.length) || 10); }

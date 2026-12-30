@@ -87,8 +87,11 @@ export const DOCK = ['phone', 'messages', 'missions', 'map']; // (no names down 
 
 // ---- people: contacts get a photo of their real character (facetime.js takes it once), everybody else a coloured initial
 const initials = (n) => String(n).replace(/"[^"]*"/g, ' ').replace(/[^\p{L}\p{N} ]/gu, ' ').trim().split(/\s+/).slice(0, 2).map((w) => w[0] || '').join('').toUpperCase() || '?';
+// somebody's own picture, and their initials when it doesn't load
+export const picture = (url, alt) => `<img src="${escapeHtml(url)}" alt="${escapeHtml(alt)}" referrerpolicy="no-referrer" draggable="false" onerror="this.replaceWith(Object.assign(document.createElement('i'),{textContent:this.alt}))">`;
 export function face(o, cls = '') { // o = a contact id, a message thread or { name, color, icon }
   const id = typeof o === 'string' ? o : o.id, C = CONTACTS[id], c = C || o;
+  const pic = !C && (o.pic || (typeof id === 'string' && id.startsWith('p:') && G.net ? G.net.picOf(id.slice(2)) : null)); if (pic) return `<span class="av ${cls}" style="--c:${c.color || '#6d5b86'}">${picture(pic, initials(c.name || '?'))}</span>`;
   const img = C && G.facetime && G.facetime.portrait ? G.facetime.portrait(id) : null;
   const glyph = o.icon ? PI[o.icon] : id === 'all' ? PI.people : id === 'gang' || (o.group && id) ? PI.people : null;
   return `<span class="av ${cls}" style="--c:${c.color || '#6d5b86'}">${img ? `<img src="${img}" alt="">` : glyph || `<i>${escapeHtml(initials(c.name || '?'))}</i>`}</span>`;

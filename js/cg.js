@@ -4,7 +4,7 @@
 // The Full Launch build also sets window.CG_ADS. A video at a natural break (back from the hospital or the police station, a race's
 // results closed), and two you can ask for (double a race's prize, a bonus in QuickBuck). Nothing in the game needs them.
 import { G, bus, fmtMoney } from './game.js';
-import { safeName } from './names.js';
+import { safeName, safePic } from './names.js';
 import { MAX_PLAYERS } from './roomcore.js';
 
 const late = (p, ms, or = null) => Promise.race([Promise.resolve(p).catch(() => or), new Promise((r) => setTimeout(r, ms, or))]);
@@ -13,7 +13,7 @@ const BONUS = 5000;
 export const VIDEO = '<svg class="vid" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18v14H3z" fill="none" stroke="currentColor" stroke-width="2"/><path d="M10 8.800v6.400l5.600-3.200z" fill="currentColor"/></svg>';
 
 class CrazyGames {
-  constructor() { this.on = typeof window !== 'undefined' && !!window.CG_BUILD; this.S = null; this.noChat = false; this.mute = false; this.name = null; this.device = null; this.playing = false; this.wait = 0; this.room = ''; this.joyT = 0;
+  constructor() { this.on = typeof window !== 'undefined' && !!window.CG_BUILD; this.S = null; this.noChat = false; this.mute = false; this.name = null; this.pic = null; this.device = null; this.playing = false; this.wait = 0; this.room = ''; this.joyT = 0;
     this.ads = this.on && !!window.CG_ADS; this.busy = false; this.adOn = false; this.blocked = false; this.t = 0; this.lastAd = -1e9; }
   // before anything else: the save comes out of here
   async init() {
@@ -23,7 +23,7 @@ class CrazyGames {
     this.S = S; this.call(() => S.game.loadingStart());
     this.call(() => { this.set(S.game.settings || {}); S.game.addSettingsChangeListener((s) => this.set(s)); });
     this.call(() => { const i = S.user.systemInfo; this.device = i && i.device && i.device.type || null; });
-    const nameOf = (u) => { if (u && u.username) this.name = safeName(u.username); return !!(u && u.username); };
+    const nameOf = (u) => { if (u && u.username) { this.name = safeName(u.username); this.pic = safePic(u.profilePictureUrl); } return !!(u && u.username); };
     nameOf(await late(this.call(() => S.user.getUser()), 2500));
     // a guest who logs in half-way: start again with the save of that account (nothing more is written over it from here)
     const guest = !this.name; this.call(() => S.user.addAuthListener((u) => { if (guest && G.started && nameOf(u)) { this.hold0 = true; location.reload(); } }));

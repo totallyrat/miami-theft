@@ -37,6 +37,8 @@ export function checkName(raw) {
   if (isRude(name)) return { ok: false, name, why: "That name isn't allowed here. Try another one." };
   return { ok: true, name, why: '' };
 }
+// a profile picture: only ever one from CrazyGames' own picture server (somebody else's game could send us any address)
+export const safePic = (u) => (typeof u === 'string' && /^https:\/\/images\.crazygames\.com\/[\w\-./%]{1,180}$/.test(u) ? u : null);
 // for names that arrive from other people's games
 export const safeName = (raw, spare = 'Player') => { const r = checkName(raw); return r.ok ? r.name : spare; };
 export const cleanChat = (text) => (isRude(text) ? String(text).split(/(\s+)/).map((w) => (w.trim() && isRude(w) ? '*'.repeat(Math.min(8, w.length)) : w)).join('') : String(text));

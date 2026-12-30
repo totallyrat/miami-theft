@@ -2,7 +2,12 @@
 // WebRTC (PeerJS) needs a free TURN server to cross most home routers and phone networks, and those keep
 // disappearing, so two players on different networks often never connected. A public MQTT broker relays
 // every message instead: it only needs an outgoing wss:// connection, which works everywhere GitHub Pages does.
-export const BROKERS = ['wss://broker.hivemq.com:8884/mqtt', 'wss://test.mosquitto.org:8081/mqtt', 'wss://broker.emqx.io:8084/mqtt'];
+// They are free and promise nothing, so a game with many players wants one of its own: server/relay.py is that (README, "Your own
+// relay"). Put its address here, wss://..., and everybody goes there first. The public ones stay behind it as a spare.
+export const OWN = '';
+const PUBLIC = ['wss://broker.hivemq.com:8884/mqtt', 'wss://test.mosquitto.org:8081/mqtt', 'wss://broker.emqx.io:8084/mqtt'];
+export const BROKERS = OWN ? [OWN, ...PUBLIC] : PUBLIC;
+export const roomy = (i) => BROKERS[i] === OWN || BROKERS[i] === PUBLIC[0]; // (the others drop what comes faster than about ten a second)
 
 const enc = new TextEncoder(), dec = new TextDecoder();
 function varint(n) { const out = []; do { let d = n % 128; n = Math.floor(n / 128); if (n) d |= 128; out.push(d); } while (n); return out; }

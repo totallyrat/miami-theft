@@ -1,6 +1,6 @@
 // Room logic shared by the in-browser host (iPad can host!) and the optional Node server.
 // No DOM: plain JS so `node server/server.js` can use it as-is.
-import { safeName, cleanChat } from './names.js';
+import { safeName, safePic, cleanChat } from './names.js';
 export const MAX_PLAYERS = 20;
 export const PROTOCOL = 2;
 
@@ -42,14 +42,14 @@ export class RoomCore {
 
   // a room that's already going, carried on by another host (session.js): the same players, garages and gangs
   load(s) {
-    for (const p of s.players || []) if (p && p.id && !this.players.has(p.id)) this.players.set(p.id, { id: p.id, name: safeName(p.name, 'Player'), look: p.look || null, garage: p.garage >= 0 ? p.garage : this.freeGarage(), gangId: p.gangId || null, ready: true, ultra: !!p.u });
+    for (const p of s.players || []) if (p && p.id && !this.players.has(p.id)) this.players.set(p.id, { id: p.id, name: safeName(p.name, 'Player'), look: p.look || null, garage: p.garage >= 0 ? p.garage : this.freeGarage(), gangId: p.gangId || null, ready: true, ultra: !!p.u, pic: safePic(p.a) });
     for (const g of s.gangs || []) { this.gangs.set(g.id, { id: g.id, name: g.name, color: g.color, leader: g.leader, members: [...g.members] }); this.nextGang = Math.max(this.nextGang, (parseInt(String(g.id).slice(1), 10) || 0) + 1); }
     for (const id in s.invites || {}) this.invites.set(id, new Set(s.invites[id]));
     this.dj = s.dj || null; this.authority = this.players.has(s.authority) ? s.authority : this.nextUltra();
   }
   sync() { const g = this.gangState(); return { t: 'sync', players: [...this.players.values()].filter((p) => p.ready).map((p) => this.publicPlayer(p)), authority: this.authority, gangs: g.gangs, invites: g.invites }; }
 
-  publicPlayer(p) { return { id: p.id, name: p.name, look: p.look, garage: p.garage, gangId: p.gangId, u: p.ultra ? 1 : 0 }; }
+  publicPlayer(p) { return { id: p.id, name: p.name, look: p.look, garage: p.garage, gangId: p.gangId, u: p.ultra ? 1 : 0, a: p.pic || undefined }; }
 
   gangState() {
     const invites = {};
@@ -67,7 +67,7 @@ export class RoomCore {
         if (!back) {
           const re = msg.re || {}, used = new Set([...this.players.values()].map((x) => x.garage)), want = Number.isInteger(re.g) && re.g >= 0 && re.g < MAX_PLAYERS && !used.has(re.g), garage = want ? re.g : this.freeGarage();
           if (readyCount >= MAX_PLAYERS || garage < 0) { this.send(id, { t: 'full' }); this.players.delete(id); return; }
-          p.name = safeName(msg.name, 'Player ' + (readyCount + 1)); p.look = msg.look || null; p.garage = garage; p.ready = true; p.ultra = !!msg.ultra;
+          p.name = safeName(msg.name, 'Player ' + (readyCount + 1)); p.look = msg.look || null; p.garage = garage; p.ready = true; p.ultra = !!msg.ultra; p.pic = safePic(msg.pic);
           const g = this.gangs.get(re.gid); if (g && g.members.includes(id)) p.gangId = g.id; // (their gang is still here)
           // the first Ultra player (in browser hosting: the host) runs the shared world
           if (p.ultra && !this.authority) { this.authority = id; this.broadcast({ t: 'authority', id }, id); }

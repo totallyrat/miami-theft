@@ -35,6 +35,16 @@ Shared between players: positions, vehicles, wheelies, shooting/damage, chat, lo
 
 **Ultra world sync:** if the host plays on Ultra, the host simulates traffic, pedestrians and police for everybody and streams them to all players. You all see the same cars and cops, cops chase whichever player is wanted, and you can carjack or run over the shared NPCs. Cutscenes and the other Ultra gameplay need this (playing solo counts too). With a dedicated server, the first Ultra player to join runs the shared world.
 
+### Your own relay
+
+Games hosted in the browser send their messages through free public relays (HiveMQ, Eclipse Mosquitto, EMQX). They're fine for playing with friends, but they promise nothing, and with many players at once you want one of your own:
+
+1. Put `server/relay.py` on any host that runs a Python program (3.8 or newer, no packages) and gives it an `https://` address: `python3 relay.py`. It listens on the port in the `PORT` variable, or 8090. Open its address in a browser and it says how many are connected.
+2. In `js/relay.js`, set `OWN` to that address with `wss://` in front, for example `export const OWN = 'wss://relay.example.com';`
+3. Publish, and pack the CrazyGames zips again.
+
+The game goes to your relay first and falls back to the public ones when it's down. It only passes on this game's messages, keeps nothing, and has limits on size, speed and connections (`MAX_CLIENTS`, 600 unless you change it). 200 simulated players on one laptop core went through without a lost message.
+
 ## Controls
 
 | | Keyboard + mouse | Touch | Controller (PlayStation names) |
@@ -480,7 +490,8 @@ js/story.js                   the storyline engine (Tony, San Fuerarara, The Big
 js/tonystory.js               Tony's chapters, his backroom, the ambush, Lenny, Reyes, the grand opening, the chase and the reveal
 js/jewelers.js                jewelry stores: glass cases, the alarm, the back door + alarm panel
 js/storebuy.js                buying over the counter in stores
-js/cg.js                      CrazyGames SDK (only in the packed build): save, mute, chat, name, rooms
+js/cg.js                      CrazyGames SDK (only in the packed build): save, mute, chat, name and picture, rooms
+js/privacy.js                 what the game sends and saves: the page, and the line about it for somebody new
 js/raceshow.js, js/racetrack.js  the race camera, sky lobby, HUD and speed effects / arrows, gates and respawn
 js/notes.js, js/social.js     notifications / interactions with other players
 js/net.js, js/roomcore.js     multiplayer client + shared room logic
@@ -489,6 +500,7 @@ js/crewkeep.js                online heists when a player or the server goes
 js/moves.js                   over rails and fences, falling, the parachute
 js/relay.js                   tiny MQTT-over-WebSocket client (the browser multiplayer relay)
 server/server.js              optional dedicated server (Node, no dependencies)
+server/relay.py               your own relay for games hosted in the browser (Python, no dependencies)
 tools/convert_models.py       rebuilds assets/models.bin from Models/ (Blender 3.x)
 tools/sketchfab_convert.py    rebuilds assets/models_sf.bin from Sketchfab downloads (Python + numpy + Pillow, no Blender)
 ```
