@@ -6,7 +6,7 @@ import { G, clamp, lerp, smooth } from './game.js';
 import { U, MAT, WATER_HOLES, WATER_SHORE } from './render.js';
 
 const toLin = (c) => c.clone().convertSRGBToLinear();
-const _warm = new THREE.Color(1.0, 0.86, 0.68), _warmG = new THREE.Color(0.42, 0.33, 0.25), _mood = new THREE.Color(), _moodG = new THREE.Color();
+const _warm = new THREE.Color(1.0, 0.93, 0.83), _warmG = new THREE.Color(0.6, 0.545, 0.48), _mood = new THREE.Color(), _moodG = new THREE.Color();
 
 // ---------------------------------------------------------------- shared GLSL
 const ULTRA_VERT_PARS = /* glsl */`
@@ -46,11 +46,13 @@ export const SKY_BASE = /* glsl */`
 uniform vec3 uSkyZ; uniform vec3 uSkyH; uniform vec3 uSkyS; uniform vec3 uSunV; uniform float uCloud;
 vec3 skyBase(vec3 d) {
   float h = max(d.y, 0.0);
-  vec3 c = mix(uSkyH, uSkyZ, 1.0 - exp(-h * 3.4));
   float s = max(dot(d, uSunV), 0.0);
   float s2 = s * s, s8 = s2 * s2 * s2 * s2;
-  // the sun side of the horizon glows, more so when it's low
+  // the sun side of the horizon glows, more so when it's low; the other side is already turning blue
   float low = 1.0 - smoothstep(0.0, 0.55, uSunV.y);
+  float side = 0.5 + 0.5 * dot(d.xz, uSunV.xz) / max(length(d.xz) * length(uSunV.xz), 1e-3);
+  vec3 far = mix(uSkyH, uSkyZ * 1.35 + uSkyH * 0.12, 0.72);
+  vec3 c = mix(mix(uSkyH, far, low * (1.0 - smoothstep(0.35, 0.97, side)) * (1.0 - uCloud * 0.8)), uSkyZ, 1.0 - exp(-h * (3.4 + 2.4 * low)));
   c += uSkyS * (s8 * 0.32 + s2 * 0.10 * low) * exp(-h * 2.2 * low) * (1.0 - uCloud * 0.85);
   return c;
 }
@@ -135,14 +137,14 @@ const FACADE = /* glsl */`
         if (cur < 0.34) cloth = clamp(step(q2.x, 0.1 + cur * 0.6) + step(0.9 - cur * 0.6, q2.x), 0.0, 1.0);
         else if (cur < 0.55) cloth = step(1.0 - (cur - 0.3) * 2.6, q2.y);
         vec3 clothC = mix(vec3(0.82, 0.78, 0.7), wallC, 0.4) * (0.75 + 0.25 * (cur < 0.34 ? sin(q2.x * 70.0) : sin(q2.y * 90.0)));
-        float on = step(0.46, fract(r * 9.1));
-        vec3 lamp = fract(r * 3.3) > 0.82 ? vec3(0.62, 0.78, 1.0) : mix(vec3(1.0, 0.66, 0.34), vec3(1.0, 0.82, 0.58), fract(r * 23.0));
+        float on = step(0.5, fract(r * 9.1)) * (0.2 + 0.95 * fract(r * 57.0) * fract(r * 57.0) + 0.2 * fract(r * 57.0)); // (a bright kitchen here, one lamp in a corner there)
+        vec3 lamp = fract(r * 3.3) > 0.82 ? vec3(0.66, 0.8, 1.0) : mix(vec3(1.0, 0.56, 0.24), vec3(1.0, 0.78, 0.5), fract(r * 23.0));
         if (fract(r * 41.0) > 0.93) lamp = vec3(0.4, 0.55, 1.0) * (0.75 + 0.25 * sin(uTime * 9.0 + r * 60.0) * sin(uTime * 5.3)); // somebody's TV
         vec3 inside = mix(room, clothC * 0.7, cloth);
         vec3 alb = inside * 0.12;
         vec3 em = inside * lamp * on * smoothstep(0.15, 0.6, uNight) * 1.9 + inside * (1.0 - uNight) * 0.035;
         // average colour once the panes get smaller than a pixel
-        alb = mix(alb, vec3(0.05), far); em = mix(em, vec3(0.5, 0.36, 0.2) * on * smoothstep(0.15, 0.6, uNight) * 1.2, far);
+        alb = mix(alb, vec3(0.05), far); em = mix(em, lamp * 0.62 * on * smoothstep(0.15, 0.6, uNight), far);
         vec3 frameC = dark > 0.5 ? vec3(0.035, 0.038, 0.045) : vec3(0.72, 0.7, 0.66);
         float reveal = win * (1.0 - glassR);
         vec3 a2 = mix(frameC * mix(0.45, 1.0, lit3), alb, gl);
@@ -204,8 +206,8 @@ const CURTAIN = /* glsl */`
         float inz = max(dot(V, -N), 0.08);
         float ceilT = (1.0 - f.y) / max(V.y / inz, 0.02);
         float ceilG = clamp(1.0 - ceilT * 0.25, 0.0, 1.0);
-        float lit = step(0.5, r) * step(0.12, r2);
-        vec3 office = mix(vec3(1.0, 0.86, 0.66), vec3(0.78, 0.9, 1.0), step(0.8, fract(r * 7.0)));
+        float dimr = fract(r * 37.0), lit = step(0.56, r) * step(0.12, r2) * (0.13 + 0.87 * dimr * dimr); // (cleaners on one floor, a deadline on the next)
+        vec3 office = mix(mix(vec3(1.0, 0.68, 0.36), vec3(1.0, 0.84, 0.6), fract(r * 19.0)), vec3(0.66, 0.84, 1.0), step(0.8, fract(r * 7.0)));
         float strip = 0.55 + 0.45 * step(0.5, fract(uu / 2.4 + (V.x + V.z) * 2.0)) * step(0.55, f.y);
         vec3 gA = tint * 0.55;
         vec3 fc = st > 1.5 && st < 2.5 ? mix(vec3(0.62), tint * 1.4 + 0.12, 0.5) : tint * 0.5 + 0.02;
@@ -214,7 +216,7 @@ const CURTAIN = /* glsl */`
         myMetal = mix(0.78, st > 1.5 && st < 2.5 ? 0.1 : 0.7, solid);
         myRough = mix(0.045 + 0.03 * r2, 0.38, solid);
         myEmis = office * lit * smoothstep(0.15, 0.6, uNight) * (0.55 + 0.75 * f.y) * strip * (1.0 - solid) * 1.15;
-        myEmis = mix(myEmis, office * step(0.5, r) * uNight * 0.6, far);
+        myEmis = mix(myEmis, office * lit * uNight * 0.62, far);
         myTilt = (r2 - 0.5) * 0.035 * (1.0 - solid) * (1.0 - far);
 `;
 
@@ -425,7 +427,8 @@ function patchStandard(mat, { windows = false, ground = false, char = false, key
     // the reflected sky doesn't reach indoors: rooms are lit by their own lamps
     fs = fs.replace('#include <lights_fragment_maps>', `#include <lights_fragment_maps>
   #ifdef USE_ENVMAP
-    iblIrradiance *= mix(vec3(1.0), vec3(0.34, 0.31, 0.27), uIndoor); radiance *= mix(1.0, 0.4, uIndoor);
+    iblIrradiance = mix(vec3(dot(iblIrradiance, vec3(0.2126, 0.7152, 0.0722))), iblIrradiance, 0.45) * mix(vec3(1.02, 1.0, 0.98), vec3(0.34, 0.325, 0.3), uIndoor); // (shade is a neutral grey, not navy)
+    radiance *= mix(1.0, 0.4, uIndoor);
     #ifdef USE_CLEARCOAT
     clearcoatRadiance *= mix(1.0, 0.45, uIndoor);
     #endif
@@ -567,11 +570,12 @@ export function ultraSkyMaterial() {
 export function ultraWaterMaterial() {
   return new THREE.ShaderMaterial({
     uniforms: Object.assign({}, U),
-    vertexShader: `uniform float uFogNear; uniform float uFogFar; varying vec3 vW; varying float vFog;
-      void main(){ vec4 wp = modelMatrix * vec4(position,1.0); vW = wp.xyz; vec4 mv = viewMatrix * wp; gl_Position = projectionMatrix * mv; vFog = smoothstep(uFogNear, uFogFar, -mv.z); }`,
+    vertexShader: `varying vec3 vW; void main(){ vec4 wp = modelMatrix * vec4(position,1.0); vW = wp.xyz; gl_Position = projectionMatrix * viewMatrix * wp; }`,
+    // the haze is worked out per pixel: the sheet of water has corners kilometres apart, and haze worked out at the
+    // corners painted the whole bay in the colour of the horizon
     fragmentShader: /* glsl */`
-      uniform vec3 uFogColor; uniform float uFogOwn; uniform float uNight; uniform float uTime; uniform float uRain; uniform float uFlash;
-      varying vec3 vW; varying float vFog;
+      uniform vec3 uFogColor; uniform float uFogOwn; uniform float uNight; uniform float uTime; uniform float uRain; uniform float uFlash; uniform float uFogNear; uniform float uFogFar; uniform float uHaze;
+      varying vec3 vW;
       ${SKY_BASE}
       vec2 wave(vec2 p, vec2 dir, float fr, float sp, float amp) { float ph = dot(p, dir) * fr + uTime * sp; return dir * cos(ph) * amp * fr; }
       float wh(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
@@ -582,7 +586,7 @@ export function ultraWaterMaterial() {
         holes(vW);
         vec2 p = vW.xz;
         vec2 sh = shore(p);
-        float cd = distance(vW, cameraPosition), near = 1.0 - smoothstep(20.0, 160.0, cd);
+        float cd = distance(vW, cameraPosition), near = 1.0 - smoothstep(20.0, 160.0, cd), vFog = max(smoothstep(uFogNear * 1.15, uFogFar * 1.7, cd), 1.0 - exp(-cd * uHaze));
         vec2 g = wave(p, normalize(vec2(1.0, 0.3)), 0.12, 1.1, 0.35) + wave(p, normalize(vec2(-0.4, 1.0)), 0.21, 1.6, 0.18)
                + wave(p, normalize(vec2(0.7, -0.7)), 0.47, 2.3, 0.07) + wave(p, normalize(vec2(-0.9, -0.2)), 1.3, 3.1, 0.02);
         // small chop, only where you can see it
@@ -592,9 +596,10 @@ export function ultraWaterMaterial() {
         g *= mix(1.0, 0.45, smoothstep(120.0, 420.0, cd));
         vec3 N = normalize(vec3(-g.x, 1.0, -g.y));
         vec3 V = normalize(cameraPosition - vW);
-        vec3 R = reflect(-V, N); R.y = abs(R.y);
-        vec3 sky = skyBase(R) * mix(1.0, 0.8, uCloud);
-        float fres = 0.02 + 0.98 * pow(1.0 - max(dot(N, V), 0.0), 5.0);
+        vec3 R = reflect(-V, N); float lowS = (1.0 - smoothstep(0.0, 0.4, uSunV.y)) * (1.0 - uNight), gust = wn(p * 0.011 + uTime * 0.02) * 0.65 + wn(p * 0.037 - uTime * 0.03) * 0.35;
+        R = normalize(vec3(R.x, abs(R.y) + 0.1 + (0.12 + 0.16 * lowS) * gust * 1.6, R.z)); // (waves lean every way: on the whole they show a higher bit of sky, more so where a gust ruffles the bay)
+        vec3 sky = skyBase(R) * mix(1.0, 0.8, uCloud) * mix(vec3(1.0), vec3(0.62, 0.72, 0.92), lowS); // (a low sun: the bay keeps some blue)
+        float fres = 0.02 + 0.76 * pow(1.0 - max(dot(N, V), 0.0), 5.0);
         vec3 day = uSkyH * 0.55 + uSkyS * 0.3 + uSkyZ * 0.25;
         // clear tropical water: turquoise over the sand, blue-green in the bay, light scattering through the crests
         vec3 body = mix(vec3(0.004, 0.075, 0.115), vec3(0.012, 0.19, 0.22), 0.35 + 0.35 * clamp(g.x + g.y + 0.5, 0.0, 1.0));
@@ -609,7 +614,7 @@ export function ultraWaterMaterial() {
         c = mix(c, vec3(0.8, 0.86, 0.88) * (day + 0.02), sh.y * 0.85); // surf + wakes
         c += vec3(0.6, 0.7, 1.0) * uFlash * fres * 0.6;
         vec3 fd = -V; vec3 fogC = uFogOwn > 0.5 ? pow(uFogColor, vec3(2.2)) : skyBase(vec3(fd.x, 0.015, fd.z));
-        gl_FragColor = vec4(mix(c, fogC, vFog), 1.0 - 0.9 * clamp(fres * 1.15 + 0.05, 0.0, 1.0) * (1.0 - vFog) * (1.0 - sh.y));
+        gl_FragColor = vec4(mix(c, fogC, vFog), 1.0 - 0.9 * clamp(fres * 1.3 + 0.05, 0.0, 1.0) * (1.0 - smoothstep(uFogFar * 0.45, uFogFar * 0.8, cd)) * (1.0 - sh.y));
       }`,
   });
 }
@@ -650,16 +655,24 @@ float vz(vec2 uv) { float d = texture2D(tDepth, uv).r; return (uPinv.z * uPinv.w
 vec3 vpos(vec2 uv, float z) { return vec3((uv * 2.0 - 1.0) * uPinv.xy * -z, z); }
 float ign(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
 `;
-// time-of-day looks: shadow tint, highlight tint, saturation, contrast, exposure
-const LOOKS = {
-  day: { lo: [0.004, 0.002, 0.01], hi: [0.022, 0.012, -0.016], sat: 1.17, con: 1.1, exp: 1.2 },
-  gold: { lo: [0.01, -0.004, 0.034], hi: [0.045, 0.012, -0.036], sat: 1.16, con: 1.09, exp: 1.18 },
-  night: { lo: [0.012, -0.004, 0.036], hi: [0.026, -0.006, 0.016], sat: 1.18, con: 1.1, exp: 1.5 },
-  storm: { lo: [-0.006, 0.004, 0.012], hi: [-0.012, 0.004, 0.004], sat: 0.86, con: 1.03, exp: 1.08 },
-  room: { lo: [0.012, 0.0, 0.012], hi: [0.02, 0.008, -0.012], sat: 1.08, con: 1.04, exp: 1.04 },
+// The looks (colour grading), one per situation; update() blends them by where the sun is, the clouds and whether you're
+// inside. wb: white balance (red, green, blue, on the light itself) · exp: exposure · bp: where black starts · con: how
+// much of the film curve · sat: saturation · vib: extra for dull colours only (neon and skin stay as they are)
+// lo, mid, hi: tints for shadows, middle tones and highlights · bloom: glow · vig: darker corners
+export const LOOKS = {
+  day: { wb: [1.02, 1.0, 0.965], exp: 1.12, bp: 0.045, con: 0.5, sat: 1.04, vib: 0.3, lo: [-0.004, 0.002, 0.01], mid: [0.004, 0.002, -0.004], hi: [0.014, 0.01, -0.006], bloom: 0.28, vig: 0.3 },
+  gold: { wb: [1.07, 1.0, 0.9], exp: 1.2, bp: 0.04, con: 0.48, sat: 1.04, vib: 0.26, lo: [-0.01, 0.002, 0.02], mid: [0.01, 0.003, -0.012], hi: [0.026, 0.012, -0.024], bloom: 0.36, vig: 0.36 },
+  dusk: { wb: [1.0, 1.0, 1.0], exp: 1.3, bp: 0.03, con: 0.42, sat: 1.0, vib: 0.2, lo: [-0.018, 0.0, 0.03], mid: [0.0, -0.002, 0.004], hi: [0.024, 0.008, -0.02], bloom: 0.42, vig: 0.4 },
+  night: { wb: [1.04, 1.0, 0.95], exp: 1.75, bp: 0.024, con: 0.36, sat: 1.02, vib: 0.18, lo: [-0.008, 0.002, 0.018], mid: [0.004, 0.0, 0.0], hi: [0.018, 0.006, -0.006], bloom: 0.5, vig: 0.42 },
+  storm: { wb: [1.01, 1.0, 0.985], exp: 1.42, bp: 0.06, con: 0.55, sat: 1.08, vib: 0.3, lo: [-0.008, 0.0, 0.008], mid: [0.0, 0.001, 0.0], hi: [0.006, 0.004, 0.0], bloom: 0.4, vig: 0.42 },
+  wetnight: { wb: [1.02, 1.0, 0.98], exp: 2.15, bp: 0.026, con: 0.36, sat: 1.04, vib: 0.2, lo: [-0.01, 0.004, 0.02], mid: [0.0, 0.002, 0.002], hi: [0.016, 0.006, -0.002], bloom: 0.58, vig: 0.42 },
+  room: { wb: [1.0, 1.0, 0.985], exp: 1.12, bp: 0.034, con: 0.42, sat: 1.03, vib: 0.22, lo: [0.0, 0.0, 0.006], mid: [0.004, 0.001, -0.004], hi: [0.012, 0.008, -0.006], bloom: 0.34, vig: 0.34 },
 };
-const _bounce = new THREE.Color(0.62, 0.55, 0.47);
-const mixLook = (o, L, k) => { for (let i = 0; i < 3; i++) { o.lo[i] = lerp(o.lo[i], L.lo[i], k); o.hi[i] = lerp(o.hi[i], L.hi[i], k); } o.sat = lerp(o.sat, L.sat, k); o.con = lerp(o.con, L.con, k); o.exp = lerp(o.exp, L.exp, k); };
+const lookCopy = (o, L) => { for (const k in L) o[k] = Array.isArray(L[k]) ? L[k].slice() : L[k]; return o; };
+const mixLook = (o, L, k) => { if (k <= 0) return; for (const q in L) { if (Array.isArray(L[q])) for (let i = 0; i < 3; i++) o[q][i] = lerp(o[q][i], L[q][i], k); else o[q] = lerp(o[q], L[q], k); } };
+// how strong the lights themselves are: the sun and the moon, the light from the sky by day and by night
+export const LIGHT = { sun: 5.1, moon: 0.85, sky: 1.0, skyN: 2.7, bounce: 0.5 };
+const _bounce = new THREE.Color(0.6, 0.555, 0.5), _gray = new THREE.Color();
 
 export class UltraFX {
   constructor(R) {
@@ -805,6 +818,7 @@ export class UltraFX {
         vec3 col = min(texture2D(tScene, uv).rgb, 5.0) * 0.4 + min(texture2D(tScene, uv + vec2(0.0, sp)).rgb, 5.0) * 0.3 + min(texture2D(tScene, uv - vec2(0.0, sp)).rgb, 5.0) * 0.3;
         vec2 e = smoothstep(vec2(0.0), vec2(0.09, 0.12), uv) * smoothstep(vec2(0.0), vec2(0.09, 0.05), 1.0 - uv);
         float k = e.x * e.y;
+        if (W.y < -0.5) { k *= 0.6; col *= vec3(0.78, 0.87, 0.97); } // open water is a rough mirror: its own blue stays in it
         gl_FragColor = vec4(col * k, k);
       }`, Object.assign({ tScene: { value: this.rt.texture }, uProj: { value: new THREE.Matrix4() }, uView: { value: new THREE.Matrix4() }, uInvView: { value: new THREE.Matrix4() }, uTime: U.uTime, uRain: U.uRain }, dep), { STEPS: extra ? 34 : 24, GROW: extra ? '1.2' : '1.3' });
     this.mBright = fsq(`uniform sampler2D tIn; uniform float uThresh; uniform vec2 uPx; varying vec2 vUv;
@@ -826,7 +840,7 @@ export class UltraFX {
     this.rays = perf ? null : half();
     this.mComp = fsq(/* glsl */`
       uniform sampler2D tScene; uniform sampler2D tB0; uniform sampler2D tB1; uniform sampler2D tB2; uniform sampler2D tB3; uniform sampler2D tRays; uniform sampler2D tAO; uniform sampler2D tSSR;
-      uniform float uB3; uniform float uRays; uniform float uFxaa; uniform float uBloom; uniform float uExposure; uniform float uSat; uniform float uCon; uniform vec3 uLo; uniform vec3 uHi;
+      uniform float uB3; uniform float uRays; uniform float uFxaa; uniform float uBloom; uniform vec3 uExposure; uniform float uSat; uniform float uVib; uniform float uCon; uniform float uBp; uniform vec3 uLo; uniform vec3 uMid; uniform vec3 uHi;
       uniform float uGray; uniform float uTime; uniform float uVig; uniform float uAO; uniform vec2 uRes;
       varying vec2 vUv;
       const vec3 LU = vec3(0.2126, 0.7152, 0.0722);
@@ -873,22 +887,24 @@ export class UltraFX {
         c += bloom * uBloom;
         if (uRays > 0.0) c += texture2D(tRays, vUv).rgb * uRays;
         c = agx(c * uExposure);
-        float l = dot(c, LU);
-        c = mix(vec3(l), c, uSat);
-        c = (c - 0.5) * uCon + 0.5;
-        c += uLo * (1.0 - l) * (1.0 - l) + uHi * l;
+        float gn = max(c.g - max(c.r, c.b), 0.0); c += vec3(0.1, -0.2, 0.02) * gn; // grass and palms: a shade less neon
+        c = max(c - uBp, 0.0) / (1.0 - uBp);               // black is black, not grey
+        c = mix(c, c * c * (3.0 - 2.0 * c), uCon);          // the film curve: soft at both ends, steep in the middle
+        float l = dot(c, LU), ch = max(c.r, max(c.g, c.b)) - min(c.r, min(c.g, c.b));
+        c = max(mix(vec3(l), c, uSat + uVib * (1.0 - smoothstep(0.05, 0.6, ch))), 0.0);
+        c += uLo * (1.0 - l) * (1.0 - l) * smoothstep(0.0, 0.16, l) + uMid * 4.0 * l * (1.0 - l) + uHi * l;
         c = mix(c, vec3(l) * vec3(1.0, 0.97, 0.92), uGray);
         vec2 q = vUv - 0.5;
         c *= 1.0 - dot(q, q) * uVig;
         c += (fract(sin(dot(vUv * uRes + uTime, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) * 0.012;
         gl_FragColor = vec4(c, 1.0);
       }`, { tScene: { value: null }, tB0: { value: null }, tB1: { value: null }, tB2: { value: null }, tB3: { value: null }, tRays: { value: null }, tAO: { value: null }, tSSR: { value: null },
-      uBloom: { value: 0.5 }, uExposure: { value: 1 }, uSat: { value: 1.1 }, uCon: { value: 1 }, uLo: { value: new THREE.Vector3() }, uHi: { value: new THREE.Vector3() }, uGray: { value: 0 }, uTime: { value: 0 }, uVig: { value: 0.42 },
+      uBloom: { value: 0.5 }, uExposure: { value: new THREE.Vector3(1, 1, 1) }, uSat: { value: 1 }, uVib: { value: 0 }, uCon: { value: 0.4 }, uBp: { value: 0.03 }, uLo: { value: new THREE.Vector3() }, uMid: { value: new THREE.Vector3() }, uHi: { value: new THREE.Vector3() }, uGray: { value: 0 }, uTime: { value: 0 }, uVig: { value: 0.42 },
       uAO: { value: 1 }, uRes: { value: new THREE.Vector2(1, 1) }, uFxaa: { value: 0 }, uB3: { value: 0 }, uRays: { value: 0 } }, perf ? {} : { SSR: 1 });
     this.mComp.uniforms.uFxaa.value = this.msaa ? 0 : 1;
     if (extra) this.mComp.uniforms.uB3.value = 0.8; // a wide fourth glow: neon and headlights carry further
     this.sunScr = new THREE.Vector3(); this.camDir = new THREE.Vector3();
-    this.look = { lo: [0, 0, 0], hi: [0, 0, 0], sat: 1, con: 1, exp: 1 };
+    this.look = lookCopy({}, LOOKS.day); G.looks = { LOOKS, LIGHT };
     this.gray = 0; this.kick = 0;
     this.size = new THREE.Vector2();
     if (this.msaa) r.properties.get(this.rt).__ignoreDepthValues = false; // resolve the depth too: AO + reflections read it
@@ -934,11 +950,11 @@ export class UltraFX {
     this.sun.position.set(fx + sd.x * 250, sd.y * 250, fz + sd.z * 250);
     this.sun.color.copy(U.uSunL.value);
     // clouds take the hard light away and spread it over the sky
-    this.sun.intensity = lerp(4.6, 0.6, night) * (1 - cloud * 0.88);
-    this.hemi.color.copy(U.uSkyZ.value).lerp(U.uSkyH.value, 0.4);
+    this.sun.intensity = lerp(LIGHT.sun, LIGHT.moon, night) * (1 - cloud * 0.88);
+    this.hemi.color.copy(U.uSkyZ.value).lerp(U.uSkyH.value, 0.3); { const c = this.hemi.color, g = (c.r + c.g + c.b) / 3; c.lerp(_gray.setRGB(g, g, g), 0.3); }
     // the sun bounces off pale sand and concrete: shade in Miami is warm and bright, not blue
-    const bnc = (1 - night) * (1 - cloud * 0.6); this.hemi.color.lerp(_bounce, 0.42 * bnc); this.hemi.groundColor.setRGB(0.16 + 0.34 * bnc, 0.14 + 0.27 * bnc, 0.13 + 0.17 * bnc);
-    this.hemi.intensity = lerp(1.05 + cloud * 0.1, 1.5, night) + flash * 3.5;
+    const bnc = (1 - night) * (1 - cloud * 0.6); this.hemi.color.lerp(_bounce, LIGHT.bounce * bnc); this.hemi.groundColor.setRGB(0.16 + 0.34 * bnc, 0.14 + 0.27 * bnc, 0.13 + 0.17 * bnc);
+    this.hemi.intensity = lerp(LIGHT.sky + cloud * 0.14, LIGHT.skyN, night) + flash * 3.5;
     // indoors: warm, even light from the ceiling no matter the time of day
     const ind = U.uIndoor.value;
     if (ind > 0.001) {
@@ -974,7 +990,7 @@ export class UltraFX {
     }
     // lights that aren't needed are removed from the shaders entirely (programs for both setups get cached)
     for (const l of this.lamps) l.visible = lampsOn;
-    const mood = inside && inside.mood, lampC = mood && mood.lamp !== undefined ? mood.lamp : 0xffb768;
+    const mood = inside && inside.mood, lampC = mood && mood.lamp !== undefined ? mood.lamp : inside ? 0xffdfb8 : 0xffb768;
     if (this.lampC !== lampC) { this.lampC = lampC; for (const l of this.lamps) l.color.set(lampC); }
     for (const l of this.lamps) { l.intensity = lampsOn && l.userData.on ? (inside ? 34 * (mood && mood.pow || 1) : 66 * clamp((night - 0.25) * 2, 0, 1)) : 0; l.distance = inside ? 20 : 27; }
     // headlights of the player's car
@@ -1015,18 +1031,18 @@ export class UltraFX {
       this.mRays.uniforms.uSun.value.set(this.sunScr.x * 0.5 + 0.5, this.sunScr.y * 0.5 + 0.5);
       this.mRays.uniforms.uAspect.value = cam.aspect;
     }
-    // the look: a clean day, violet-and-amber golden hour, neon night, a drained storm, warm rooms
-    const L = this.look, D = LOOKS.day;
-    for (let i = 0; i < 3; i++) { L.lo[i] = D.lo[i]; L.hi[i] = D.hi[i]; } L.sat = D.sat; L.con = D.con; L.exp = D.exp;
-    const sy = U.uSunV.value.y;
-    mixLook(L, LOOKS.gold, clamp(1 - Math.abs(sy - 0.05) / 0.42, 0, 1) * (1 - cloud * 0.7));
-    mixLook(L, LOOKS.night, smoothK(night, 0.35, 0.95));
-    mixLook(L, LOOKS.storm, smoothK(cloud, 0.55, 1) * (1 - night * 0.75) * 0.9);
-    mixLook(L, LOOKS.room, ind);
+    // the look: a hot clear day, gold before sunset, orange against blue at dusk, a dark blue night with warm lights, slate
+    // and silver in the rain, rooms with clean whites. A room can bring changes of its own (zone.look)
+    const L = lookCopy(this.look, LOOKS.day), sy = U.uSunV.value.y, dark = smoothK(night, 0.35, 0.95), grey = smoothK(cloud, 0.55, 0.95);
+    mixLook(L, LOOKS.gold, (1 - smoothK(sy, 0.16, 0.52)) * (1 - cloud * 0.7));
+    mixLook(L, LOOKS.dusk, (1 - smoothK(sy, -0.02, 0.14)) * (1 - cloud * 0.6));
+    mixLook(L, LOOKS.night, dark);
+    mixLook(L, LOOKS.storm, grey * (1 - dark)); mixLook(L, LOOKS.wetnight, grey * dark);
+    mixLook(L, LOOKS.room, ind); if (ind > 0.01 && R.indoorZone && R.indoorZone.look) mixLook(L, R.indoorZone.look, ind);
     u.uTime.value = (u.uTime.value + 1.3) % 100;
-    u.uExposure.value = L.exp * 1.45; u.uSat.value = L.sat; u.uCon.value = L.con;
-    u.uLo.value.set(...L.lo); u.uHi.value.set(...L.hi);
-    u.uBloom.value = lerp(0.3, 0.5, night) + U.uRain.value * 0.1;
+    u.uExposure.value.set(...L.wb).multiplyScalar(L.exp * 1.45); u.uSat.value = L.sat; u.uVib.value = L.vib; u.uCon.value = L.con; u.uBp.value = L.bp;
+    u.uLo.value.set(...L.lo); u.uMid.value.set(...L.mid); u.uHi.value.set(...L.hi);
+    u.uBloom.value = L.bloom; u.uVig.value = L.vig;
     this.gray = smooth(this.gray, G.player && G.player.state === 'wasted' ? 0.85 : 0, 2, dt);
     u.uGray.value = this.gray;
   }

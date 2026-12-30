@@ -57,6 +57,7 @@ export const U = {
   uSunV: { value: new THREE.Vector3(0, 1, 0) },   // where the sun really is (uSunDir never dips under the horizon)
   uCloud: { value: 0.1 }, uWet: { value: 0 }, uRain: { value: 0 }, uFlash: { value: 0 }, uWind: { value: new THREE.Vector2() },
   uHaze: { value: 0.0002 }, uFogOwn: { value: 0 },
+  uWb: { value: new THREE.Vector3(1, 1, 1) }, uLk: { value: new THREE.Vector3(0, 1, 0) }, // colour grading below Ultra (see GRADE)
   uInTint: { value: new THREE.Vector3(1, 1, 1) }, // the colour of the light in the room you're in (heist floors, lobbies)
   uIndoor: { value: 0 },   // 0 outside .. 1 inside a building (steady warm interior light, any time of day)
   // holes in the sea: the base lift shafts go below sea level, and the sea plane under the map showed through them
@@ -109,7 +110,7 @@ vec3 shade(vec3 base, vec3 wn, float emissive) {
   float diff = max(dot(wn, uSunDir), 0.0);
   vec3 light = uAmb * (0.66 + 0.16 * wn.y) + uSunCol * diff * 0.62;
   // indoors: ceiling lights from above + warm bounce off the floor, the same at noon and at 3am
-  vec3 inl = vec3(1.02, 0.95, 0.84) * (0.8 + 0.22 * wn.y) + vec3(0.16, 0.12, 0.09) * (1.0 - abs(wn.y));
+  vec3 inl = vec3(1.03, 0.985, 0.92) * (0.82 + 0.2 * wn.y) + vec3(0.14, 0.12, 0.1) * (1.0 - abs(wn.y));
   light = mix(light, inl * uInTint, uIndoor);
   light += vec3(0.5, 0.52, 0.6) * uFlash * (1.0 - uIndoor);
   vec3 c = base * light;
@@ -118,7 +119,14 @@ vec3 shade(vec3 base, vec3 wn, float emissive) {
 }
 `;
 
-const FRAG_COMMON = /* glsl */`
+export const GRADE = /* glsl */`
+uniform vec3 uWb; uniform vec3 uLk;
+vec3 look(vec3 c) {
+  c = clamp((c * uWb - uLk.z) / (1.0 - uLk.z), 0.0, 1.0); c = mix(c, c * c * (3.0 - 2.0 * c), uLk.x);
+  return mix(vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))), c, uLk.y);
+}
+`;
+const FRAG_COMMON = GRADE + /* glsl */`
 uniform vec3 uFogColor; uniform float uNight;
 varying vec3 vColor; varying float vFog;
 `;
@@ -227,7 +235,7 @@ function makeLite({ windows = false, paint = null, instPaint = false, side = THR
           if (vWN.y > 0.6 && k > 0.5 && k < 9.5 && (k < 4.5 || k > 8.5)) c = mix(c, c * 0.55 + uFogColor * 0.16, uWet);
         }
         #endif
-        gl_FragColor = vec4(mix(c, uFogColor, vFog), 1.0);
+        gl_FragColor = vec4(look(mix(c, uFogColor, vFog)), 1.0);
       }`,
   });
 }
@@ -257,7 +265,7 @@ function makeGlass() {
         sky = mix(sky, vec3(0.4, 0.37, 0.33), uIndoor);
         float k = 0.12 + 0.6 * f, tint = 0.3 + 0.5 * (1.0 - clamp(dot(vColor, vec3(1.7)), 0.0, 1.0));
         vec3 c = sky * k + uSunCol * pow(max(dot(r, uSunDir), 0.0), 220.0) * 1.4 * (1.0 - uIndoor);
-        gl_FragColor = vec4(mix(c, uFogColor, vFog), max(max(tint, k), vFog));
+        gl_FragColor = vec4(look(mix(c, uFogColor, vFog)), max(max(tint, k), vFog));
       }`,
   }, GLASS_BLEND));
 }
@@ -304,7 +312,7 @@ function makeCharMat(boneTex, w, h) {
       void main(){
         vec3 c = vColor;
         if (uUseMap > 0.5) c = texture2D(uMap, vUv).rgb * vLight; // real textures on the new people
-        gl_FragColor = vec4(mix(c, uFogColor, vFog), 1.0);
+        gl_FragColor = vec4(look(mix(c, uFogColor, vFog)), 1.0);
       }`,
   });
   m.userData.setMap = (t) => { m.uniforms.uMap.value = t; m.uniforms.uUseMap.value = 1; };
@@ -315,24 +323,19 @@ function makeWater() {
   return new THREE.ShaderMaterial({
     uniforms: Object.assign({}, U),
     vertexShader: /* glsl */`
-      uniform float uFogNear; uniform float uFogFar;
-      varying vec3 vW; varying float vFog;
-      void main() {
-        vec4 wp = modelMatrix * vec4(position, 1.0);
-        vW = wp.xyz;
-        vec4 mv = viewMatrix * wp;
-        gl_Position = projectionMatrix * mv;
-        vFog = smoothstep(uFogNear, uFogFar, -mv.z);
-      }`,
+      varying vec3 vW;
+      void main() { vec4 wp = modelMatrix * vec4(position, 1.0); vW = wp.xyz; gl_Position = projectionMatrix * viewMatrix * wp; }`,
     fragmentShader: /* glsl */`
-      uniform vec3 uFogColor; uniform float uNight; uniform float uTime; uniform vec3 uSunCol; uniform vec3 uAmb; uniform float uCloud;
-      varying vec3 vW; varying float vFog;
+      ${GRADE}
+      uniform vec3 uFogColor; uniform float uNight; uniform float uTime; uniform vec3 uSunCol; uniform vec3 uAmb; uniform float uCloud; uniform float uFogNear; uniform float uFogFar;
+      varying vec3 vW;
       ${WATER_HOLES}
       ${WATER_SHORE}
       void main() {
         holes(vW);
+        float vFog = smoothstep(uFogNear, uFogFar, distance(vW, cameraPosition)); // (per pixel: the sheet's corners are kilometres apart)
         float w = sin(vW.x * 0.11 + uTime * 0.9) + sin(vW.z * 0.13 - uTime * 0.7) + sin((vW.x + vW.z) * 0.05 + uTime * 0.4);
-        vec3 deep = vec3(0.02, 0.32, 0.45); vec3 shallow = vec3(0.1, 0.62, 0.68);
+        vec3 deep = vec3(0.02, 0.3, 0.44); vec3 shallow = vec3(0.08, 0.56, 0.64);
         vec3 c = mix(deep, shallow, 0.5 + 0.12 * w);
         vec2 sh = shore(vW.xz);
         c = mix(c, vec3(0.2, 0.78, 0.74), sh.x * 0.6);
@@ -340,7 +343,7 @@ function makeWater() {
         c = mix(c, uFogColor * 0.7, uCloud * 0.45);
         c += vec3(0.9, 0.85, 0.7) * smoothstep(2.4, 2.9, w) * 0.25 * (1.0 - uNight) * (1.0 - uCloud);
         c = mix(c, vec3(0.95, 0.97, 1.0) * (uAmb + uSunCol * 0.7), sh.y * 0.8);
-        gl_FragColor = vec4(mix(c, uFogColor, vFog), 1.0);
+        gl_FragColor = vec4(look(mix(c, uFogColor, vFog)), 1.0);
       }`,
   });
 }
@@ -350,37 +353,45 @@ export const MAT = {};
 // ---------------------------------------------------------------- sky + time of day
 const SKY_KEYS = [
   // hour, zenith, horizon, sun colour, ambient, night amount
-  [0, 0x0e1334, 0x38245c, 0x33457a, 0x363c62, 1],
-  [5, 0x131a4a, 0x44306a, 0x40396c, 0x393d64, 1],
-  [6.3, 0x3b4c9a, 0xff8a6a, 0xff9a70, 0x5a5070, 0.5],
-  [8, 0x4f8fdc, 0xffd2a8, 0xffe2c0, 0x7a8098, 0],
-  [12, 0x3d8be8, 0xbfe4ff, 0xfff4e0, 0x8e98ac, 0],
-  [17, 0x4a86d8, 0xffd8b0, 0xffe0b8, 0x8a8aa0, 0],
-  [19, 0x5a3f9a, 0xff7462, 0xff8a58, 0x86648e, 0.35],
-  [20.3, 0x24226a, 0xc24a8c, 0x8a5488, 0x5c5084, 0.85],
-  [22, 0x11173f, 0x44296c, 0x3a4680, 0x3d4168, 1],
-  [24, 0x0e1334, 0x38245c, 0x33457a, 0x363c62, 1],
+  [0, 0x0a1430, 0x263058, 0x3c5086, 0x3e4666, 1],
+  [5, 0x0e1a3c, 0x343862, 0x46507c, 0x424868, 1],
+  [6.3, 0x34549e, 0xf29a70, 0xffa070, 0x62606e, 0.5],
+  [8, 0x3f86dc, 0xf6d4ac, 0xffe4c0, 0x7e8494, 0],
+  [12, 0x2a7ae0, 0xa8d8f6, 0xfff6e4, 0x929aa8, 0],
+  [16.5, 0x3a80d6, 0xcfe0ea, 0xfff0d0, 0x8e92a0, 0],
+  [18, 0x4470bc, 0xffc080, 0xffc078, 0x86849a, 0],
+  [19, 0x3c4c94, 0xff8a5c, 0xff9058, 0x746c8c, 0.35],
+  [20.3, 0x1c2a60, 0x6a4a7c, 0x6a5a86, 0x545074, 0.85],
+  [22, 0x0c1634, 0x283260, 0x3c5088, 0x42496a, 1],
+  [24, 0x0a1430, 0x263058, 0x3c5086, 0x3e4666, 1],
 ];
+// Low, Medium and High have no pass over the finished picture, so every material does its own bit of grading (GRADE):
+// white balance, then [film curve, saturation, where black starts]. Ultra leaves these alone (ultra.js LOOKS)
+const LITE_LOOKS = { day: [1.13, 1.1, 1.07, 0.32, 1.1, 0.015], gold: [1.24, 1.16, 1.1, 0.3, 1.1, 0.015], night: [1.38, 1.34, 1.3, 0.16, 1.06, 0.004], storm: [1.24, 1.24, 1.22, 0.34, 1.04, 0.03], room: [1.0, 1.0, 0.985, 0.2, 1.06, 0.015] };
+const _lk = [0, 0, 0, 0, 0, 0], lkMix = (L, k) => { for (let i = 0; i < 6; i++) _lk[i] = lerp(_lk[i], L[i], k); };
 // Ultra's sky, in linear light: hour, zenith, horizon, sun glow, sun light, brightness of the sky, of the glow
 const SKY_HDR = [
-  [0, 0x14204e, 0x432a68, 0x000000, 0x8fa8e8, 0.7, 0],
-  [5, 0x16204e, 0x46306a, 0x000000, 0x8fa0e0, 0.6, 0],
-  [6.2, 0x3e4c9c, 0xe8806c, 0xff7a4a, 0xff9a68, 0.75, 1.5],
-  [7.2, 0x4a78cc, 0xffb48a, 0xffa868, 0xffb884, 0.95, 1.7],
-  [9, 0x3f86dc, 0xbfd8f2, 0xffdcae, 0xffe6c8, 1.05, 1.1],
-  [13, 0x2f7ade, 0xa8d2f4, 0xfff0d8, 0xfff2e0, 1.1, 1.0],
-  [16.5, 0x3a7ad4, 0xe6cdb0, 0xffd6a0, 0xffdfb4, 1.05, 1.3],
-  [18, 0x4a6cc0, 0xffae78, 0xff9c50, 0xffa65c, 1.0, 1.9],
-  [19, 0x4a4aa2, 0xff8066, 0xff7038, 0xff8044, 0.88, 2.1],
-  [19.7, 0x32347e, 0xe0587a, 0xff4a50, 0xb06a80, 0.7, 1.0],
-  [20.6, 0x1a1e5c, 0x84347c, 0x601838, 0x7a80c8, 0.6, 0.2],
-  [22, 0x142050, 0x4a2c6c, 0x000000, 0x8fa8e8, 0.7, 0],
-  [24, 0x14204e, 0x432a68, 0x000000, 0x8fa8e8, 0.7, 0],
+  [0, 0x0d1a3c, 0x2a3260, 0x000000, 0x9db4e8, 0.62, 0],
+  [5, 0x101c42, 0x333564, 0x000000, 0x9db0e0, 0.6, 0],
+  [5.8, 0x26387c, 0xa8627c, 0xff6a40, 0xe08a70, 0.68, 0.9],
+  [6.4, 0x3a5cb0, 0xf09a72, 0xff8a48, 0xffa066, 0.8, 1.6],
+  [7.4, 0x3f7ad0, 0xf8c79a, 0xffb270, 0xffc48c, 0.98, 1.6],
+  [9, 0x2f78d8, 0xb4d6f2, 0xffe2b8, 0xffecd2, 1.05, 1.1],
+  [13, 0x1f68d4, 0x9ccdf2, 0xfff2dc, 0xfff6e6, 1.1, 1.0],
+  [16, 0x2a70d0, 0xb9d2e6, 0xffe4b8, 0xffe9c4, 1.06, 1.2],
+  [17.4, 0x3a72c4, 0xf2c890, 0xffbe6c, 0xffc47c, 1.04, 1.6],
+  [18.3, 0x3f66b4, 0xffb06a, 0xff9238, 0xffa04c, 1.0, 1.9],
+  [18.9, 0x3a5098, 0xff8c5a, 0xff6c28, 0xff7e3a, 0.9, 2.0],
+  [19.5, 0x283c82, 0xc4687a, 0xff5238, 0xb0707c, 0.72, 1.1],
+  [20.4, 0x14245a, 0x54407a, 0x50203c, 0x8090cc, 0.62, 0.2],
+  [21.6, 0x0d1a3e, 0x2c3464, 0x000000, 0x9db4e8, 0.62, 0],
+  [24, 0x0d1a3c, 0x2a3260, 0x000000, 0x9db4e8, 0.62, 0],
 ];
 const _gray = new THREE.Color(), _tmpC = new THREE.Color();
 const ca = new THREE.Color(), cb = new THREE.Color();
 function lerpHex(out, h1, h2, t) { ca.setHex(h1); cb.setHex(h2); out.copy(ca).lerp(cb, t); return out; }
 
+G.skyKeys = SKY_HDR;
 export class Renderer {
   constructor(canvas, qualityKey) {
     this.canvas = canvas;
@@ -477,9 +488,9 @@ export class Renderer {
   buildSky() {
     const geo = new THREE.SphereGeometry(1, this.ultra ? 32 : 16, this.ultra ? 20 : 10);
     this.skyMat = this.ultra ? ultraSkyMaterial() : new THREE.ShaderMaterial({
-      uniforms: { uZen: { value: new THREE.Color() }, uHor: { value: new THREE.Color() }, uSun: { value: new THREE.Vector3() }, uSunC: { value: new THREE.Color() }, uCloud: U.uCloud, uNight: U.uNight, uFlash: U.uFlash, uWind: U.uWind },
+      uniforms: { uZen: { value: new THREE.Color() }, uHor: { value: new THREE.Color() }, uSun: { value: new THREE.Vector3() }, uSunC: { value: new THREE.Color() }, uCloud: U.uCloud, uNight: U.uNight, uFlash: U.uFlash, uWind: U.uWind, uWb: U.uWb, uLk: U.uLk },
       vertexShader: `varying vec3 vD; void main(){ vD = position; vec4 p = projectionMatrix * modelViewMatrix * vec4(position,1.0); gl_Position = p.xyww; }`,
-      fragmentShader: `uniform vec3 uZen; uniform vec3 uHor; uniform vec3 uSun; uniform vec3 uSunC; uniform float uCloud; uniform float uNight; uniform float uFlash; uniform vec2 uWind; varying vec3 vD;
+      fragmentShader: `${GRADE} uniform vec3 uZen; uniform vec3 uHor; uniform vec3 uSun; uniform vec3 uSunC; uniform float uCloud; uniform float uNight; uniform float uFlash; uniform vec2 uWind; varying vec3 vD;
         float hh(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
         float n(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hh(i), hh(i + vec2(1.0, 0.0)), f.x), mix(hh(i + vec2(0.0, 1.0)), hh(i + vec2(1.0, 1.0)), f.x), f.y); }
         void main(){ vec3 d = normalize(vD); float h = max(d.y, 0.0);
@@ -491,7 +502,7 @@ export class Renderer {
             c = mix(c, mix(uHor, vec3(1.0), 0.45 * (1.0 - uNight) * (1.0 - uCloud * 0.7)) * mix(1.0, 0.8, uCloud), cl * 0.75); }
           c += vec3(0.5, 0.55, 0.7) * uFlash;
           if (d.y < 0.0) c = uHor * 0.9;
-          gl_FragColor = vec4(c, 1.0); }`,
+          gl_FragColor = vec4(look(c), 1.0); }`,
       side: THREE.BackSide, depthWrite: false,
     });
     this.sky = new THREE.Mesh(geo, this.skyMat);
@@ -534,6 +545,11 @@ export class Renderer {
       U.uSunCol.value.multiplyScalar(1 - cloud * 0.72);
       U.uAmb.value.lerp(_gray.setRGB(0.16 + 0.36 * day, 0.17 + 0.38 * day, 0.25 + 0.38 * day), k * 0.7);
     }
+    if (!this.ultra) {
+      const ind = U.uIndoor.value, sun = Math.sin(((h - 6) / 12.9) * Math.PI); _lk.splice(0, 6, ...LITE_LOOKS.day);
+      lkMix(LITE_LOOKS.gold, clamp((0.45 - sun) * 3, 0, 1) * (1 - cloud)); lkMix(LITE_LOOKS.storm, clamp((cloud - 0.55) * 2.5, 0, 1)); lkMix(LITE_LOOKS.night, U.uNight.value); lkMix(LITE_LOOKS.room, ind);
+      U.uWb.value.set(_lk[0], _lk[1], _lk[2]); U.uLk.value.set(_lk[3], _lk[4], _lk[5]);
+    }
     U.uFogColor.value.copy(su.uHor.value).lerp(su.uZen.value, 0.25);
     U.uFogOwn.value = this.fogOverride ? 1 : 0;
     if (this.fogOverride) U.uFogColor.value.copy(this.fogOverride); // e.g. 40 m under the bay
@@ -562,8 +578,8 @@ export class Renderer {
     U.uSunL.value.multiplyScalar(clamp(gap / 0.5, 0, 1));
     if (cloud > 0.01) {
       const k = cloud * 0.85, l = 0.012 + 0.34 * day;
-      Z.lerp(_gray.setRGB(l * 0.8, l * 0.9, l * 1.08), k);
-      H.lerp(_gray.setRGB(l * 1.18 + 0.01 * (1 - day), l * 1.22, l * 1.3 + 0.012 * (1 - day)), k);
+      Z.lerp(_gray.setRGB(l * 0.84, l * 0.9, l * 1.0), k);
+      H.lerp(_gray.setRGB(l * 1.24 + 0.006 * (1 - day), l * 1.24, l * 1.27 + 0.01 * (1 - day)), k);
       U.uSunL.value.lerp(_gray.setRGB(0.75, 0.8, 0.9), k * 0.7);
     }
   }

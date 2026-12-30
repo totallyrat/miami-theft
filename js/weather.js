@@ -11,9 +11,9 @@ export const WX = {
   fair: { name: 'Partly cloudy', cloud: 0.3, rain: 0, haze: 0.0002, wind: 0.8, dt: 0 },
   cloudy: { name: 'Cloudy', cloud: 0.6, rain: 0, haze: 0.00035, wind: 1.1, dt: -1 },
   overcast: { name: 'Overcast', cloud: 0.88, rain: 0, haze: 0.0007, wind: 1.2, dt: -2 },
-  drizzle: { name: 'Light rain', cloud: 0.86, rain: 0.28, haze: 0.0012, wind: 1.3, dt: -3 },
-  rain: { name: 'Rain', cloud: 0.95, rain: 0.68, haze: 0.0022, wind: 2.0, dt: -4 },
-  storm: { name: 'Thunderstorm', cloud: 1, rain: 1, haze: 0.003, wind: 3.4, dt: -5 },
+  drizzle: { name: 'Light rain', cloud: 0.86, rain: 0.28, haze: 0.0009, wind: 1.3, dt: -3 },
+  rain: { name: 'Rain', cloud: 0.95, rain: 0.68, haze: 0.0015, wind: 2.0, dt: -4 },
+  storm: { name: 'Thunderstorm', cloud: 1, rain: 1, haze: 0.0021, wind: 3.4, dt: -5 },
   fog: { name: 'Fog', cloud: 0.7, rain: 0, haze: 0.009, wind: 0.2, dt: -3 },
 };
 export const BLOCK = 3; // hours
