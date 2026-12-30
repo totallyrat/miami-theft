@@ -16,7 +16,7 @@ export const QUALITY = {
   // maxMP: pixel budget (megapixels). A Retina iPad at full DPR is ~4 MP of PBR + shadows + bloom per frame,
   // which is what made Ultra crawl there; 2.2 MP is about 1080p and still looks sharp on a tablet. Desktop GPUs get
   // more room (4.6 MP covers 1440p).
-  ultra: { name: 'Ultra', res: 1, maxDpr: 2, maxMP: 2.2, maxMPDesktop: 4.6, minDyn: 0.6, draw: 680, traffic: 26, peds: 32, palms: 1, aa: false, lodDist: 150, carNear: 26, charDist: 220, ultra: true, details: true },
+  ultra: { name: 'Ultra', res: 1, maxDpr: 2, maxMP: 2.2, maxMPDesktop: 4.6, minDyn: 0.6, minDynDesktop: 0.75, draw: 680, traffic: 26, peds: 32, palms: 1, aa: false, lodDist: 150, carNear: 26, charDist: 220, ultra: true, details: true },
   // Ultra (Extra): for strong GPUs. Full device resolution (no 1080p budget), resolution only drops a little when
   // it has to, 4x MSAA everywhere, sharper and wider sun shadows, more street lamps lighting the scene, a richer
   // bloom with a light-shaft pass, the city drawn ~40% further with the fog pushed back, and busier streets.
@@ -573,7 +573,14 @@ export class Renderer {
   // (it used to read them as "slow" and sank to half resolution). Decides about once a second, drops faster the
   // further behind it is, and only climbs back after a run of comfortable windows, so it doesn't bounce (every
   // change reallocates the render targets, which is a hitch of its own).
+  // It only looks at ordinary frames: a hidden window (one frame a second), a single stall (something loading), the
+  // moments after a jump across town and the first seconds say nothing about what the graphics chip can do, and used to
+  // leave the picture blurry for half a minute. It takes two slow seconds in a row, and sharpness comes back quickly.
   adapt(frameMs) {
+    const calm = this.calmT = (this.calmT || 0) + frameMs, S = G.city && G.city.stream;
+    if (document.hidden || frameMs >= 240 || (S && S.hurry > 0) || calm < 4000) { if (frameMs >= 240 || document.hidden) this.calmT = 2500; this.frameTimes.length = 0; this.adaptT = 0; this.slow = 0; this.dropCheck = null; return; }
+    if (frameMs > 90 && (this.lastMs || 0) < 60) { this.lastMs = frameMs; return; }
+    this.lastMs = frameMs;
     this.frameTimes.push(frameMs);
     this.adaptT = (this.adaptT || 0) + frameMs;
     if (this.adaptT < 1000 || this.frameTimes.length < 20) return;
@@ -584,7 +591,7 @@ export class Renderer {
     this.fps = 1000 / avg;
     const cap = (G.save && G.save.data.settings.fpsCap) || 60;
     const budget = 1000 / Math.min(cap, 60);
-    const minDyn = this.q.minDyn || 0.5;
+    const minDyn = (!this.mobile && this.q.minDynDesktop) || this.q.minDyn || 0.5;
     let nd = this.dyn;
     // did the last drop help? If not, the GPU isn't the bottleneck (iOS Low Power Mode caps Safari at 30 FPS, or
     // the CPU is busy): put the sharpness back and leave it alone for a while
@@ -594,11 +601,12 @@ export class Renderer {
     }
     if (this.holdOff > 0) { this.holdOff--; return; }
     if (avg > budget * 1.3) {
+      if (++this.slow < 2 && avg < budget * 2.2) { this.goodRuns = 0; return; }
       nd = Math.max(minDyn, this.dyn * clamp(Math.sqrt(budget / avg), 0.8, 0.95)); this.goodRuns = 0;
       if (nd < this.dyn - 0.01) this.dropCheck = { avg, dyn: this.dyn };
     }
-    else if (p80 < budget * 1.08) { this.goodRuns = (this.goodRuns || 0) + 1; if (this.goodRuns >= 3) { nd = Math.min(1, this.dyn + 0.05); this.goodRuns = 0; } }
-    else this.goodRuns = 0;
+    else if (p80 < budget * 1.08) { this.goodRuns = (this.goodRuns || 0) + 1; this.slow = 0; if (this.goodRuns >= 2) { nd = Math.min(1, this.dyn + 0.1); this.goodRuns = 0; } }
+    else { this.goodRuns = 0; this.slow = 0; }
     if (Math.abs(nd - this.dyn) > 0.01) { this.dyn = nd; this.r.setPixelRatio(this.pixelRatio()); }
   }
 

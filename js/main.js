@@ -453,6 +453,11 @@ function indoorZone() {
   return null;
 }
 
+// every part of the game has its turn on its own: if one of them trips over a mistake, the rest of the city carries on
+// (it used to stop the whole picture). Each mistake is written to the console once
+const tripped = new Set();
+function up(o, fn, ...a) { try { return o[fn](...a); } catch (e) { const k = fn + String(e && e.stack || e).slice(0, 160); if (!tripped.has(k)) { tripped.add(k); console.error(e); } } }
+
 // debug: advance the game manually (works even when the tab is in the background)
 G.step = (n = 1, ms = 1000 / 60) => { for (let i = 0; i < n; i++) frame(last + ms); last = performance.now(); }; // re-sync so the next real frame isn't "in the past"
 
@@ -479,7 +484,7 @@ function frame(now) {
   }
   if (input.pressed.phone && !G.ui.dialogOpen && !G.player.limited) G.phone.toggle();
   if (input.pressed.map && !G.ui.dialogOpen) G.minimap.toggleFull();
-  if (input.pressed.use) G.places.interact();
+  if (input.pressed.use) up(G.places, 'interact');
   const paused = cg.hold || G.ui.dialogOpen && !G.net.connected || (G.minimap.isOpen && !G.net.connected);
   G.paused = paused;
   if (!paused) G.frame++;
@@ -491,66 +496,66 @@ function frame(now) {
   for (const c of G.npc.chars) all.push(c);
   if (G.net.connected) for (const c of G.net.chars()) all.push(c);
   if (!paused) {
-    G.player.update(dt, input);
-    G.vehicles.update(dt);
-    G.emperor.move(dt); G.margin.move(dt); G.express.move(dt); G.decks.carry(dt); G.moves.update(dt);
-    G.metro.update(dt);
-    G.airport.update(dt); G.skies.update(dt);
-    G.races.update(dt);
-    G.raceShow.update(dt);
-    G.groups.update(dt);
-    G.airRaces.update(dt);
-    G.bases.update(dt);
-    G.doors.update(dt);
-    G.autoland.update();
-    G.elevator.update(dt);
-    G.heists.update(dt);
-    G.milops.update(dt);
-    G.npc.update(dt);
-    G.ragdolls.update(dt); G.fists.update(dt);
-    G.police.update(dt);
-    G.places.update(dt);
-    G.airfields.update(dt); G.terminal.update(dt); // (after places: it starts every frame by clearing the prompt, and these two offer some)
-    G.homes.update(dt); G.clubs.update(dt); G.hangar.update(dt); G.ironveil.update(dt);
-    G.offices.update(dt);
-    G.fuera.update(dt);
-    G.casino.update(dt);
-    G.drones.update(dt);
-    G.missions.update(dt);
-    G.billboards.update(dt);
-    G.aitakedown.update(dt);
-    G.port.update(dt);
-    G.marina.update(dt);
-    G.keysLife.update(dt); G.wildLife.update(dt); G.dolls.update(dt);
-    G.sea.update(dt);
-    G.estates.update(dt);
-    G.loot.update(dt);
-    G.islandRaid.update(dt);
-    G.secVan.update(dt);
-    G.equalix.update(dt);
-    G.moray.update(dt);
-    G.skyride.update(dt);
-    G.ryder.update(dt);
-    G.wake.update(dt);
-    G.bunker.update(dt); G.miaplan.update(dt); G.miaheist.update(dt);
-    G.tonyTower.update(dt);
-    G.tonyStory.update(dt);
-    G.hollow.update(dt);
-    G.margin.update(dt);
-    G.cold.update(dt); G.express.update(dt); G.auction.update(dt); G.meeting.update(dt); G.eqshop.update(dt); G.p2.update(dt);
-    G.endRoad.update(dt);
-    G.story.update(dt);
-    G.guides.update(dt); G.heistScreen.update(dt); G.qubebe.update(dt); G.cutscene.update(dt);
-    G.scenes.update(dt);
-    G.weapons.update(dt);
-    G.net.update(dt);
-    G.coop.update(dt); G.social.update(dt);
-    G.tutorial.update(dt); G.nit.update(dt); G.cover.update(dt);
-    G.weather.update(dt);
+    up(G.player, 'update', dt, input);
+    up(G.vehicles, 'update', dt);
+    up(G.emperor, 'move', dt); up(G.margin, 'move', dt); up(G.express, 'move', dt); up(G.decks, 'carry', dt); up(G.moves, 'update', dt);
+    up(G.metro, 'update', dt);
+    up(G.airport, 'update', dt); up(G.skies, 'update', dt);
+    up(G.races, 'update', dt);
+    up(G.raceShow, 'update', dt);
+    up(G.groups, 'update', dt);
+    up(G.airRaces, 'update', dt);
+    up(G.bases, 'update', dt);
+    up(G.doors, 'update', dt);
+    up(G.autoland, 'update');
+    up(G.elevator, 'update', dt);
+    up(G.heists, 'update', dt);
+    up(G.milops, 'update', dt);
+    up(G.npc, 'update', dt);
+    up(G.ragdolls, 'update', dt); up(G.fists, 'update', dt);
+    up(G.police, 'update', dt);
+    up(G.places, 'update', dt);
+    up(G.airfields, 'update', dt); up(G.terminal, 'update', dt); // (after places: it starts every frame by clearing the prompt, and these two offer some)
+    up(G.homes, 'update', dt); up(G.clubs, 'update', dt); up(G.hangar, 'update', dt); up(G.ironveil, 'update', dt);
+    up(G.offices, 'update', dt);
+    up(G.fuera, 'update', dt);
+    up(G.casino, 'update', dt);
+    up(G.drones, 'update', dt);
+    up(G.missions, 'update', dt);
+    up(G.billboards, 'update', dt);
+    up(G.aitakedown, 'update', dt);
+    up(G.port, 'update', dt);
+    up(G.marina, 'update', dt);
+    up(G.keysLife, 'update', dt); up(G.wildLife, 'update', dt); up(G.dolls, 'update', dt);
+    up(G.sea, 'update', dt);
+    up(G.estates, 'update', dt);
+    up(G.loot, 'update', dt);
+    up(G.islandRaid, 'update', dt);
+    up(G.secVan, 'update', dt);
+    up(G.equalix, 'update', dt);
+    up(G.moray, 'update', dt);
+    up(G.skyride, 'update', dt);
+    up(G.ryder, 'update', dt);
+    up(G.wake, 'update', dt);
+    up(G.bunker, 'update', dt); up(G.miaplan, 'update', dt); up(G.miaheist, 'update', dt);
+    up(G.tonyTower, 'update', dt);
+    up(G.tonyStory, 'update', dt);
+    up(G.hollow, 'update', dt);
+    up(G.margin, 'update', dt);
+    up(G.cold, 'update', dt); up(G.express, 'update', dt); up(G.auction, 'update', dt); up(G.meeting, 'update', dt); up(G.eqshop, 'update', dt); up(G.p2, 'update', dt);
+    up(G.endRoad, 'update', dt);
+    up(G.story, 'update', dt);
+    up(G.guides, 'update', dt); up(G.heistScreen, 'update', dt); up(G.qubebe, 'update', dt); up(G.cutscene, 'update', dt);
+    up(G.scenes, 'update', dt);
+    up(G.weapons, 'update', dt);
+    up(G.net, 'update', dt);
+    up(G.coop, 'update', dt); up(G.social, 'update', dt);
+    up(G.tutorial, 'update', dt); up(G.nit, 'update', dt); up(G.cover, 'update', dt);
+    up(G.weather, 'update', dt);
     R.updateTime(dt);
     if (G._lastHour !== undefined && R.hour < G._lastHour) { G.save.data.day = (G.save.data.day || 0) + 1; G.save.dirty(); } // a new day
     G._lastHour = R.hour;
-    G.choke.world();
+    up(G.choke, 'world');
   } else input.consumeLook();
   G.player.lateUpdate(paused ? 0 : dt, input);
   if (G.raceShow.on) G.raceShow.camera(paused ? 0 : dt);

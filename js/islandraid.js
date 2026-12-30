@@ -791,7 +791,7 @@ export class IslandRaid {
   insideUpdate(dt) {
     const r = this.run, pc = G.player.char;
     const near = (p, rad) => { const [x, z] = ML(p[0], p[1]); return dist(pc.x, pc.z, x, z) < rad; };
-    if (near(MSPOTS.frontExit, 1.6)) { G.places.setPrompt('🚪 Out the front door', () => this.leaveHouse('front'), [x, z]); return; }
+    if (near(MSPOTS.frontExit, 1.6)) { G.places.setPrompt('🚪 Out the front door', () => this.leaveHouse('front'), ML(MSPOTS.frontExit[0], MSPOTS.frontExit[1])); return; }
     if (near(MSPOTS.backExit, 1.6)) { G.places.setPrompt('🚪 Out the kitchen door', () => this.leaveHouse('back')); return; }
     if (!r.code && !r.vault && !r.loud && near(MSPOTS.laptop, 1.5)) { this.hold(dt, 'laptop', 3, "Hacking Andresk's laptop", () => { r.code = true; this.send('code', { code: r.codeStr }); G.ui.toast(`💻 Vault code: ${r.codeStr}. Andresk's dog's birthday.`, 5000); bus.emit('sound', 'ping'); }); return; }
     if (!r.vault && near(MSPOTS.keypad, 1.5)) {
