@@ -13,7 +13,7 @@
 // the higher term wins, then the lower id. If nobody can, the game says so (net.js) and this keeps listening for a while, so
 // that anyone who takes over later gets everybody back.
 import { Relay, BROKERS } from './relay.js';
-import { RoomCore, PROTOCOL } from './roomcore.js';
+import { RoomCore, PROTOCOL, MAX_PLAYERS } from './roomcore.js';
 import { safeName } from './names.js';
 
 export const TOPIC = 'miamitheft/v3/', LISTING = TOPIC + 'pub';
@@ -109,7 +109,7 @@ export class Session {
     const id = w.f; if (!this.isHost || !isId(id) || id === this.me) return;
     if (this.banned.has(id)) { this.tell(id, { t: 'kicked' }); return; }
     const t = w.m && w.m.t; if (t === 'bye') { this.drop(id); return; }
-    if (!this.seen.has(id)) { if (t !== 'hello') { if (!door) this.tell(id, { t: 'again' }); return; } if (this.seen.size > 24) return; this.room.addClient(id); }
+    if (!this.seen.has(id)) { if (t !== 'hello') { if (!door) this.tell(id, { t: 'again' }); return; } if (this.seen.size > MAX_PLAYERS + 4) return; this.room.addClient(id); }
     this.seen.set(id, Date.now()); if (w.c !== undefined) this.cans.set(id, +w.c || 0);
     if (w.m) this.room.handle(id, w.m); if (t === 'hello') this.beat(); if (this.out.length && Date.now() - this.outT >= this.gap) this.flush();
   }
@@ -121,7 +121,7 @@ export class Session {
     const out = (t) => { this.relay.publish(LISTING, t); for (const r of this.side.values()) if (r) r.publish(LISTING, t); };
     if (gone) { out(JSON.stringify({ v: PROTOCOL, c: this.code, x: 1 })); return; }
     // with as many of the open jobs as fit: a longer advert isn't read by anybody (hear, below)
-    const { o, ...a } = this.net.advert(), m = Object.assign({ v: PROTOCOL, c: this.code, m: 10 }, a); let text = JSON.stringify(m);
+    const { o, ...a } = this.net.advert(), m = Object.assign({ v: PROTOCOL, c: this.code, m: MAX_PLAYERS }, a); let text = JSON.stringify(m);
     for (let i = 0; i < o.length; i++) { m.o = o.slice(0, i + 1); const t = JSON.stringify(m); if (t.length > 395) break; text = t; }
     out(text);
   }
@@ -168,7 +168,7 @@ export class Session {
     if (!quiet && !this.limbo) this.net.newHost(w.h, from, was);
   }
   onBeat(w) {
-    if (Array.isArray(w.p)) this.roster = w.p.filter((q) => Array.isArray(q) && isId(q[0])).slice(0, 12).map((q) => [q[0], +q[1] || 0]);
+    if (Array.isArray(w.p)) this.roster = w.p.filter((q) => Array.isArray(q) && isId(q[0])).slice(0, MAX_PLAYERS + 4).map((q) => [q[0], +q[1] || 0]);
     this.banned = new Set(Array.isArray(w.x) ? w.x.filter(isId).slice(0, 40) : []); this.pub = !!w.u;
     if (this.limbo || !this.roster.some((q) => q[0] === this.me)) this.again(); // (they don't have me: say hello again)
   }
@@ -284,7 +284,7 @@ export class Listing {
     if (text.length > 400) return; const m = parse(text); if (!m || m.v !== PROTOCOL || !/^[A-Z2-9]{4}$/.test(m.c)) return;
     if (m.x) { if (this.found.delete(m.c)) this.changed(); return; }
     if (!this.found.has(m.c) && this.found.size >= 60) return;
-    const num = (v, a, b) => Math.max(a, Math.min(b, Math.floor(+v) || 0)); this.found.set(m.c, { code: m.c, host: safeName(m.h), n: num(m.n, 1, 10), max: 10, ultra: !!m.u, jobs: num(m.j, 0, 10), open: jobsOf(m.o), t: Date.now() }); this.ready = true; this.changed();
+    const num = (v, a, b) => Math.max(a, Math.min(b, Math.floor(+v) || 0)); this.found.set(m.c, { code: m.c, host: safeName(m.h), n: num(m.n, 1, MAX_PLAYERS), max: m.m ? num(m.m, 2, MAX_PLAYERS) : 10, ultra: !!m.u, jobs: num(m.j, 0, MAX_PLAYERS), open: jobsOf(m.o), t: Date.now() }); this.ready = true; this.changed();
   }
   tick() {
     const now = Date.now(); let gone = false; if (now - this.t0 > 5000) this.settle(); for (const [c, s] of this.found) if (now - s.t > 20000) { this.found.delete(c); gone = true; } if (gone) this.changed();

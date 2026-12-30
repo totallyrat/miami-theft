@@ -6,7 +6,7 @@
 import { dress } from './garments.js';
 import * as THREE from './three.js';
 import { G, bus, clamp, lerp, angLerp, escapeHtml, dist } from './game.js';
-import { PROTOCOL } from './roomcore.js';
+import { PROTOCOL, MAX_PLAYERS } from './roomcore.js';
 import { Session, Listing, makeCode } from './session.js';
 import { placePassenger } from './crew.js';
 import { EMOTE_IDS } from './social.js';
@@ -22,8 +22,8 @@ const MODELS_N = ['male', 'female', 'cop', 'swat', 'pedA', 'pedB', 'pedC', 'pedD
 const WEAP = [null, 'pistol', 'smg', 'shotgun', 'rifle', 'rpg', 'drill'];
 const hex = (c) => (c ? ((Math.round(c[0] * 255) << 16) | (Math.round(c[1] * 255) << 8) | Math.round(c[2] * 255)) : 0xffffff);
 const unhex = (h) => [((h >> 16) & 255) / 255, ((h >> 8) & 255) / 255, (h & 255) / 255];
-const SEND_HZ = 10;
-const DELAY = 0.12; // interpolation delay (s)
+const SEND_HZ = 10, FEW = 10, LOW_HZ = 6; // (up to FEW players: 10 updates a second. More: fewer each, so the relay carries about as much as before)
+const DELAY = 0.12; // interpolation delay (s), a little longer when the updates come slower
 
 export class Net {
   constructor() {
@@ -60,6 +60,7 @@ export class Net {
 
   // ------------------------------------------------------------ connect
   get isHost() { return !!(this.S && this.S.isHost); }
+  get hz() { const n = this.remotes.size + 1; return n <= FEW ? SEND_HZ : Math.max(LOW_HZ, SEND_HZ * FEW / n); }
   get pub() { return !!(this.S && this.S.pub); }
   get code() { return this.S && !this.S.limbo && !this.S.dead ? this.S.code : null; }
   // the server we were on is without a host, and we're still listening for one (its code)
@@ -174,7 +175,7 @@ export class Net {
         if (G.groups) for (const p of m.players) G.groups.hello(p.id, true); // who's who (for group chats + Race groups)
         if (m.dj && G.homes) G.homes.setDJ(m.dj, false);
         if (this.S && this.S.limbo) { this.S.limbo = null; if (G.ui.lostOpen) G.ui.closeDialog(); }
-        G.ui.toast(back ? '🌐 You\'re back on the server' : `🌐 Connected! Your garage is #${m.garage + 1}`, 0, 'mp'); this.was = null;
+        G.ui.toast(back ? '🌐 You\'re back on the server' : `🌐 Connected! Your garage is #${this.garageNo() + 1}`, 0, 'mp'); this.was = null;
         bus.emit('netChanged');
         break;
       }
@@ -183,7 +184,7 @@ export class Net {
       case 'again': if (this.S) this.S.again(); break;
       case 'kicked': this.leave('The host removed you from the server'); break;
       case 'act': case 'coop': if (G.coop) G.coop.onNet(m); break;
-      case 'full': G.ui.toast('🌐 That game is full (10/10)', 0, 'mp'); this.leave(); break;
+      case 'full': G.ui.toast(`🌐 That server is full (${MAX_PLAYERS}/${MAX_PLAYERS})`, 0, 'mp'); this.leave(); break;
       case 'join': this.addRemote(m.p); G.ui.toast(`🌐 ${m.p.name} joined`, 0, 'mp'); bus.emit('netChanged'); break;
       case 'leave': this.gone(m.id); bus.emit('netChanged'); break;
       case 'whoami': case 'grp': if (G.groups) G.groups.onNet(m); break;
@@ -286,7 +287,9 @@ export class Net {
   rename(name) { this.send({ t: 'name', name }); }
   remoteList() { return [...this.remotes.values()].map((r) => ({ id: r.id, name: r.name, char: r.char, gangId: r.gangId, gang: r.gangId && this.gangById(r.gangId) ? this.gangById(r.gangId).name : null, gangColor: r.gangColor })); }
   nameOf(id) { if (id === this.myId) return G.save.data.name + ' (you)'; const r = this.remotes.get(id); return r ? r.name : '???'; }
-  garageOwner(idx) { if (idx === this.garageIndex) return 'you'; for (const r of this.remotes.values()) if (r.garage === idx) return r.name; return null; }
+  // which of the map's garages that is. With more players than garages two people share a building; inside, everybody has their own cars
+  garageNo(slot = this.garageIndex) { return slot % ((G.places && G.places.garages.length) || 10); }
+  garageOwner(idx) { if (idx === this.garageNo()) return 'you'; const l = []; for (const r of this.remotes.values()) if (r.garage >= 0 && this.garageNo(r.garage) === idx) l.push(r.name); return l.join(' and ') || null; }
 
   // which interior I'm in (heist levels, bases, garages, the club) so players in the same one can see each other
   roomKey() { const I = G.player.interior; return I ? String(I.netKey || I.name || 'room').slice(0, 48) : 0; }
@@ -338,7 +341,7 @@ export class Net {
     // send my state at 10 Hz
     this.sendT -= dt;
     if (this.sendT <= 0) {
-      this.sendT = 1 / SEND_HZ;
+      this.sendT = 1 / this.hz;
       const P = G.player, c = P.char, ps = c.pose, v = c.vehicle;
       const f = (n, k = 100) => Math.round(n * k) / k;
       const msg = { t: 'st', p: [f(c.x), f(c.y), f(c.z), f(c.yaw)], a: [STATES.indexOf(ps.state), f(ps.walk), f(ps.run), ps.aim ? 1 : 0, f(ps.aimPitch || 0), ps.handsUp ? 1 : 0, f(ps.fall || 0), f(ps.phase, 10), f(ps.aim ? ps.aimTwist || 0 : 0)], h: Math.round(c.health), s: G.police.stars, i: this.roomKey() };
@@ -355,7 +358,7 @@ export class Net {
       this.send(msg);
     }
     // interpolate remotes
-    const now = performance.now() / 1000 - DELAY;
+    const now = performance.now() / 1000 - DELAY - (1 / this.hz - 1 / SEND_HZ);
     for (const r of this.remotes.values()) {
       const b = r.buf;
       if (!b.length) continue;

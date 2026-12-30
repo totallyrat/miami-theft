@@ -104,7 +104,7 @@ export class Places {
   }
 
   // ---------------------------------------------------------------- helpers
-  myGarageIndex() { return G.net && G.net.connected ? G.net.garageIndex : (G.save.data.garageIndex || 0); }
+  myGarageIndex() { return G.net && G.net.connected ? G.net.garageNo() : (G.save.data.garageIndex || 0); }
   myGarage() { return this.garages[this.myGarageIndex()] || this.garages[0]; }
   enterGarage(g) { G.garage.enter(g, null); }
 

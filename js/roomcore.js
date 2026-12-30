@@ -1,7 +1,7 @@
 // Room logic shared by the in-browser host (iPad can host!) and the optional Node server.
 // No DOM: plain JS so `node server/server.js` can use it as-is.
 import { safeName, cleanChat } from './names.js';
-export const MAX_PLAYERS = 10;
+export const MAX_PLAYERS = 20;
 export const PROTOCOL = 2;
 
 export class RoomCore {
@@ -9,7 +9,7 @@ export class RoomCore {
   constructor(send, log = () => {}) {
     this.send = send;
     this.log = log;
-    this.players = new Map(); // id -> { id, name, look, garage, gangId, ready }
+    this.players = new Map(); // id -> { id, name, look, garage (a slot; the map has ten garages, so slot 11 shares the first one: net.js garageNo), gangId, ready }
     this.gangs = new Map();   // gangId -> { id, name, color, leader, members: [] }
     this.invites = new Map(); // playerId -> Set(gangId)
     this.nextGang = 1;

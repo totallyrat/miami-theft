@@ -5,6 +5,7 @@
 // results closed), and two you can ask for (double a race's prize, a bonus in QuickBuck). Nothing in the game needs them.
 import { G, bus, fmtMoney } from './game.js';
 import { safeName } from './names.js';
+import { MAX_PLAYERS } from './roomcore.js';
 
 const late = (p, ms, or = null) => Promise.race([Promise.resolve(p).catch(() => or), new Promise((r) => setTimeout(r, ms, or))]);
 
@@ -22,7 +23,7 @@ class CrazyGames {
     this.S = S; this.call(() => S.game.loadingStart());
     this.call(() => { this.set(S.game.settings || {}); S.game.addSettingsChangeListener((s) => this.set(s)); });
     this.call(() => { const i = S.user.systemInfo; this.device = i && i.device && i.device.type || null; });
-    const nameOf = (u) => { if (u && u.username) this.name = safeName(String(u.username).slice(0, 16)); return !!(u && u.username); };
+    const nameOf = (u) => { if (u && u.username) this.name = safeName(u.username); return !!(u && u.username); };
     nameOf(await late(this.call(() => S.user.getUser()), 2500));
     // a guest who logs in half-way: start again with the save of that account (nothing more is written over it from here)
     const guest = !this.name; this.call(() => S.user.addAuthListener((u) => { if (guest && G.started && nameOf(u)) { this.hold0 = true; location.reload(); } }));
@@ -30,7 +31,7 @@ class CrazyGames {
     bus.on('sound', (n) => { if (n === 'passed' && performance.now() > this.joyT) { this.joyT = performance.now() + 60000; this.call(() => S.game.happytime()); } });
   }
   call(f) { try { return f(); } catch (e) { console.warn('CrazyGames SDK', e); return undefined; } }
-  set(s) { this.noChat = !!s.disableChat; this.mute = !!s.muteAudio; document.body.classList.toggle('nochat', this.noChat); if (G.audio) G.audio.setVolume(); }
+  set(s) { this.noChat = !!s.disableChat; this.mute = !!s.muteAudio; document.body.classList.toggle('nochat', this.noChat); if (this.mute && G.voice) G.voice.stop(); if (G.audio) G.audio.setVolume(); }
   // ---- the save: theirs when it's there (it follows you to other devices), this browser's when it isn't
   store() { const D = this.S && this.S.data; return D && D.getItem ? D : localStorage; }
   getItem(k) { let v = null; try { v = this.store().getItem(k); } catch (e) { /* off */ } if (v === null || v === undefined) try { v = localStorage.getItem(k); } catch (e) { v = null; } return v; }
@@ -45,10 +46,15 @@ class CrazyGames {
     const c = this.call(() => code(S.game.inviteParams)) || this.call(() => (S.game.getInviteParam ? code(S.game.getInviteParam('join')) : null));
     if (c) setTimeout(join, 800, c); else if (this.call(() => S.game.isInstantMultiplayer)) setTimeout(() => this.quick(), 800);
   }
-  // "play with others" pressed on their page: into a public server with room, or open one
+  // "play with others" pressed on their page: into a public server with room for your friends too, or open one. (Their rule: a room of
+  // your own, or for games with 20 players a public one. Either way friends can join you from the first moment)
   async quick() {
-    const N = G.net; if (N.connected) return; N.browse(); await new Promise((r) => setTimeout(r, 3500));
-    const s = N.servers().filter((q) => q.n < q.max).sort((a, b) => b.n - a.n)[0]; await G.netStart(s ? { mode: 'join', code: s.code } : { mode: 'host', pub: true });
+    const N = G.net, wait = (ms) => new Promise((r) => setTimeout(r, ms)); if (N.connected) return; N.browse();
+    for (let i = 0; i < 14 && !(N.browsing && N.browsing.ready); i++) await wait(200); await wait(700);
+    const s = N.servers().filter((q) => q.max - q.n >= 4).sort((a, b) => b.n - a.n)[0];
+    if (s && !N.connected) await G.netStart({ mode: 'join', code: s.code });
+    if (!N.connected) await G.netStart({ mode: 'host', pub: true }); // (nobody there, or it filled up just now)
+    if (!G.minimap.isOpen) N.stopBrowsing();
   }
   link(code) { const own = `${location.origin}${location.pathname}?join=${code}`; return (this.S && this.call(() => this.S.game.inviteLink({ join: code }))) || own; }
   // ---- videos
@@ -88,8 +94,8 @@ class CrazyGames {
     if (this.playing) this.t += dt;
     const now = !this.busy && !paused && !document.hidden && !G.ui.dialogOpen && !G.minimap.isOpen && G.save.data.named; this.wait = now === this.playing ? 0 : this.wait + dt;
     if (this.wait > 0.35) { this.playing = now; this.wait = 0; this.call(() => (now ? S.game.gameplayStart() : S.game.gameplayStop())); }
-    const N = G.net, room = N.connected && N.code ? `${N.code}:${N.remotes.size < 9}` : ''; if (room === this.room) return; this.room = room;
-    this.call(() => (room ? S.game.updateRoom({ roomId: N.code, isJoinable: N.remotes.size < 9, inviteParams: { join: N.code } }) : S.game.leftRoom()));
+    const N = G.net, room = N.connected && N.code ? `${N.code}:${N.remotes.size < MAX_PLAYERS - 1}` : ''; if (room === this.room) return; this.room = room;
+    this.call(() => (room ? S.game.updateRoom({ roomId: N.code, isJoinable: N.remotes.size < MAX_PLAYERS - 1, inviteParams: { join: N.code } }) : S.game.leftRoom()));
   }
 }
 export const cg = new CrazyGames();

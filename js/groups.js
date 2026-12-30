@@ -7,6 +7,7 @@
 // and the announcement and the results go in the group chat in the owner's name.
 import { G, bus } from './game.js';
 import { ALL_ROUTES, routeLen, fmtTime, HOST_WINDOW } from './races.js';
+import { isRude, cleanChat, safeName } from './names.js';
 
 export const RACE_GROUP_PRICE = 50000;
 const MSG_CAP = 60;        // messages kept per group
@@ -14,6 +15,7 @@ const SYNC_MSGS = 40;      // messages sent when catching someone up
 const RESULT_WAIT = 600;   // seconds the host waits for everyone's result before posting what it has
 const COLORS = ['#34c759', '#0a84ff', '#ff9f0a', '#bf5af2', '#ff375f', '#64d2ff'];
 const rid = () => Math.random().toString(36).slice(2, 10);
+const who = (s, spare = 'Player') => safeName(s, spare);   // names from other people's games
 const clip = (s, n) => String(s == null ? '' : s).replace(/[<>]/g, '').slice(0, n);
 
 export class Groups {
@@ -46,12 +48,12 @@ export class Groups {
   }
   meta(g) { return { id: g.id, name: g.name, owner: g.owner, ownerName: g.ownerName, members: g.members, race: !!g.race, color: g.color, ver: g.ver, created: g.created }; }
   cleanMeta(x) {
-    return { id: clip(x.id, 24), name: clip(x.name, 24) || 'Group', owner: clip(x.owner, 40), ownerName: clip(x.ownerName, 20), race: !!x.race, color: /^#[0-9a-f]{6}$/i.test(x.color) ? x.color : COLORS[0], ver: x.ver | 0, created: +x.created || Date.now(),
-      members: (Array.isArray(x.members) ? x.members : []).slice(0, 24).map((m) => ({ uid: clip(m && m.uid, 40), name: clip(m && m.name, 20) || '?' })).filter((m) => m.uid) };
+    return { id: clip(x.id, 24), name: isRude(x.name) ? 'Group' : clip(x.name, 24) || 'Group', owner: clip(x.owner, 40), ownerName: who(x.ownerName), race: !!x.race, color: /^#[0-9a-f]{6}$/i.test(x.color) ? x.color : COLORS[0], ver: x.ver | 0, created: +x.created || Date.now(),
+      members: (Array.isArray(x.members) ? x.members : []).slice(0, 24).map((m) => ({ uid: clip(m && m.uid, 40), name: who(m && m.name) })).filter((m) => m.uid) };
   }
   cleanMsg(m) {
-    const L = m.link && typeof m.link === 'object' && isFinite(m.link.x) && isFinite(m.link.z) ? { x: Math.round(m.link.x), z: Math.round(m.link.z), label: clip(m.link.label, 48) } : null;
-    return { id: clip(m.id, 24), uid: clip(m.uid, 40), name: clip(m.name, 20), text: clip(m.text, 300), link: L, t: +m.t || Date.now() };
+    const L = m.link && typeof m.link === 'object' && isFinite(m.link.x) && isFinite(m.link.z) ? { x: Math.round(m.link.x), z: Math.round(m.link.z), label: cleanChat(clip(m.link.label, 48)) } : null;
+    return { id: clip(m.id, 24), uid: clip(m.uid, 40), name: m.name ? who(m.name) : '', text: cleanChat(clip(m.text, 300)), link: L, t: +m.t || Date.now() };
   }
 
   // ---------------------------------------------- the phone thread ('g:<id>') mirrors the saved messages
@@ -85,7 +87,7 @@ export class Groups {
   say(gid, text, link) {
     const g = this.get(gid);
     if (!g || !this.isMember(gid)) return null;
-    const m = { id: rid(), uid: this.myUid(), name: this.myName(), text: clip(text, 300), link: link || null, t: Date.now() };
+    const m = { id: rid(), uid: this.myUid(), name: this.myName(), text: cleanChat(clip(text, 300)), link: link || null, t: Date.now() };
     this.addMsgs(g, [m], false);
     this.toMembers(g, 'msg', { m });
     return m;
@@ -133,7 +135,7 @@ export class Groups {
   }
   // introductions: who's behind that net id, then catch each other up on every group we share
   onWho(from, m) {
-    const uid = clip(m.uid, 40), name = clip(m.name, 20);
+    const uid = clip(m.uid, 40), name = m.name ? who(m.name) : '';
     if (!uid || uid === this.myUid()) return; // (a second tab on the same save isn't somebody else)
     this.peers.set(from, { uid, name });
     if (this.list.some((g) => this.has(g, uid))) { const d = G.save.data; d.gangBases = d.gangBases || {}; d.gangBases[uid] = Array.isArray(m.bs) ? m.bs.slice(0, 4).map((x) => clip(x, 12)) : []; } // (whose bunker gates open for us)
@@ -215,6 +217,7 @@ export class Groups {
   create(name, uids, race = false) {
     name = clip(name, 24).trim();
     if (!name) { G.ui.toast('Give the group a name'); return null; }
+    if (isRude(name)) { G.ui.toast("That name isn't allowed. Try another one"); return null; }
     if (!race && !uids.length) { G.ui.toast('Pick at least one person'); return null; }
     if (race && !G.save.spend(RACE_GROUP_PRICE)) { G.ui.toast('A Race group costs $50,000'); return null; }
     const me = { uid: this.myUid(), name: this.myName() };

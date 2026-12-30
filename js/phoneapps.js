@@ -370,7 +370,7 @@ export const SCREENS = {
     const tog = (k) => `<label class="sw2"><input type="checkbox" data-k="${k}"${s[k] ? ' checked' : ''}><i></i></label>`;
     const rng = (k, a, b, st) => `<input type="range" data-k="${k}" min="${a}" max="${b}" step="${st}" value="${s[k]}">`;
     const r = (ic, c, t, end) => li({ lead: sq(ic, c), t, end });
-    return `${big('Settings')}<div class="ls"><div class="li me">${face({ name: G.save.data.name || '?', color: '#d6337f' })}<span class="tx"><input id="pname" type="text" maxlength="16" value="${E(G.save.data.name)}" aria-label="Your name" autocomplete="off"></span>${btn('Save', 'rename', null, 'sm')}</div></div>
+    return `${big('Settings')}<div class="ls"><div class="li me">${face({ name: G.save.data.name || '?', color: '#d6337f' })}${G.cg.name ? `<span class="tx"><b>${E(G.cg.name)}</b><small>Your CrazyGames name</small></span>` : `<span class="tx"><input id="pname" type="text" maxlength="16" value="${E(G.save.data.name)}" aria-label="Your name" autocomplete="off"></span>${btn('Save', 'rename', null, 'sm')}`}</div></div>
       ${sec('Graphics')}<div class="ls">${gfxHtml()}${r('gauge', '#2f7bff', 'Frame cap', sel('fpsCap', [[30, '30'], [60, '60']]))}${r('chart', '#18a558', 'Show FPS', tog('showFps'))}${G.R.ultra ? r('map', '#7d42ff', 'Minimap in 3D', tog('mini3d')) : ''}</div>
       ${sec('Sound')}<div class="ls">${r('sound', '#ff4d8f', 'Effects', rng('volume', 0, 1, 0.05))}${r('music', '#a14dff', 'Music', rng('music', 0, 1, 0.05))}${r('music', '#d6337f', 'Dynamic music', tog('score'))}</div>
       ${sec('Online')}<div class="ls">${r('people', '#7d42ff', 'Take over as host', tog('takeover'))}</div><p class="note">When the host leaves, the server can go on with you as the new host.</p>

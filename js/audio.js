@@ -122,7 +122,7 @@ export class Audio {
   nextTrack() { if (this.director) this.director.nextTrack(); }
   setVolume() {
     if (!this.ctx) return; const s = G.save ? G.save.data.settings : { volume: 0.7, music: 0.45 };
-    this.master.gain.value = this.level(); this.sfx.gain.value = s.volume; this.musicVol = s.music; this.musicBus.gain.value = s.music * 1.15;
+    this.master.gain.cancelScheduledValues(this.ctx.currentTime); this.master.gain.value = this.level(); this.sfx.gain.value = s.volume; this.musicVol = s.music; this.musicBus.gain.value = s.music * 1.15;
   }
   few(k, sec, f) { if (this.T - (this.last[k] === undefined ? -99 : this.last[k]) < sec) return; this.last[k] = this.T; f(); }
   duckMusic(to, back) { if (!this.ready) return; const g = this.musicDuck.gain, t = this.ctx.currentTime; if (this.duckTo !== undefined && this.duckUntil > t && this.duckTo < to) return; this.duckTo = to; this.duckUntil = t + back * 0.5; g.cancelScheduledValues(t); g.setTargetAtTime(to, t, 0.03); g.setTargetAtTime(1, t + 0.12, back / 3); }

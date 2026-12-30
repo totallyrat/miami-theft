@@ -29,7 +29,7 @@ export function isRude(text) {
   return false;
 }
 
-export const NAME_MAX = 16;
+export const NAME_MAX = 20; // (what you can type is 16; CrazyGames names are longer)
 // what somebody typed -> { ok, name, why }
 export function checkName(raw) {
   const name = String(raw || '').normalize('NFC').replace(/[^\p{L}\p{N} _\-.]/gu, '').replace(/\s+/g, ' ').trim().slice(0, NAME_MAX).trim();
