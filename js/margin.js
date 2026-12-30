@@ -97,7 +97,8 @@ export class Margin {
   props() {
     const H = tower(); if (this.safe) return; this.safe = safeProp(this.scene, H, this.PY); const [x, z] = T(...this.safe.at); this.safe.col = G.city.collider(x - 0.8, z - 0.55, x + 0.8, z + 0.55, this.PY + 1.6, 'wall', this.PY - 0.5); this.safe.col.on = false; this.pool = flood(this.scene, H, this.PY);
     this.tick_ = ticker(this.scene); const [tx, tz] = T(...RING); this.tick_.g.position.set(tx, this.FY + 2.86, tz); this.lm = liftMesh(this.scene);
-    this.L = new Rig({ plan: liftPlan(), len: LIFT.len, wid: LIFT.wid, mesh: this.lm.g, name: 'the window lift' }); this.L.freeCam = true; const W = LIFT.wid / 2 - 0.16, Z = LIFT.len / 2 - 0.16; this.L.fence = [-W, W, -Z, Z];
+    this.L = new Rig({ plan: liftPlan(), len: LIFT.len, wid: LIFT.wid, mesh: this.lm.g, name: 'the window lift' }); this.L.freeCam = true; const W = LIFT.wid / 2 - 0.16, Z = LIFT.len / 2 - 0.16; this.L.fence = [-W, W - 0.5, -Z, Z];
+    this.L.keepIn = (K, cx, cy, cz, tx, ty, tz) => { const lim = this.L.x + 1.3, d = Math.hypot(cx - tx, cy - ty, cz - tz) || 1; if (cx > lim) { const k = clamp((lim - tx) / (cx - tx), Math.min(1, 1.45 / d), 1); cx = tx + (cx - tx) * k; cy = ty + (cy - ty) * k; cz = tz + (cz - tz) * k; } const o = Math.max(0, cx - lim); return [cx - o, Math.max(cy, this.L.y + 0.45), cz, tx - o, ty, tz]; }; // (the camera stays out here with you, never behind the glass: it moves over, it doesn't turn)
   }
   penthouse() { this.props(); const H = tower(); if (!(G.homes.at && G.homes.at.H === H && G.homes.at.dest.k === 'eqx')) G.homes.travel(H, { k: 'eqx' }); this.safe.g.visible = true; this.safe.col.on = true; return G.homes.at.fl; }
   trading() { this.props(); const H = tower(); if (!(G.homes.at && G.homes.at.dest.k === 'eqxtrade')) G.homes.travel(H, { k: 'eqxtrade', make: () => buildTrade(H, this.FY) }); return G.homes.at.fl; }
@@ -199,11 +200,12 @@ export class Margin {
   // agents on ropes. dz: where along the lift, land: this one wants to come aboard
   roper(dz, land, x = 0.55) {
     const r = this.run, L = this.L, c = this.agent(L.x + x, L.z + dz, -Math.PI / 2, { swat: land || r.n % 3 === 0, hp: land ? 66 : 9999, gun: 'pistol' }); const q = { c, dz, x, y: 24 + Math.random() * 4, st: 'in', hits: 0, cd: rand(1.6, 2.8), land, m: rope(this.scene), v: 0, t: 0 }; q.m.visible = true; r.rides.push(q); c.y = L.y + q.y; c.grounded = false;
-    c.brain = { onHurt: (from) => { if (land && q.st === 'on') return; if (from && from !== G.player.char || q.st === 'out') return; if (++q.hits >= (land ? 3 : 2)) { q.st = 'out'; q.v = 0; r.out++; G.ui.speech(c, pick(['Up! Up! Pull me up!', 'I want to go up now!', 'Winch! WINCH!'])); bus.emit('sound', 'rattle', c.x, c.z); if (c.dead || land) c.health = 9999; } }, update: () => {} }; return q;
+    c.brain = { onHurt: (from) => { if (land && q.st === 'on') return; if (from && from !== G.player.char || q.st === 'out') return; if (++q.hits >= (land ? 3 : 2) || c.dead) { q.st = 'out'; q.v = 0; r.out++; G.ui.speech(c, pick(['Up! Up! Pull me up!', 'I want to go up now!', 'Winch! WINCH!'])); bus.emit('sound', 'rattle', c.x, c.z); if (c.dead || land) c.health = 9999; } }, update: () => {} }; return q;
   }
   ropes(dt) {
     const r = this.run, L = this.L, pc = G.player.char; for (const q of r.rides) {
       const c = q.c; if (!q.m) continue; if (c.removed) { this.scene.remove(q.m); q.m = null; continue; } q.t += dt;
+      if (c.dead && (q.st === 'in' || q.st === 'hang')) { q.st = 'out'; q.v = 0; r.out++; c.health = 9999; } // (one clean hit is enough: up they go)
       if (q.st === 'on') { // standing on the deck with you. Knocked out: they pull him back up
         if (c.dead && (q.dt = (q.dt || 0) + dt) > 0.7) { L.leave(c); c.deck = null; q.st = 'out'; q.v = 0; q.y = c.y - L.y; r.out++; } q.m.visible = !c.deck || q.st === 'out'; if (q.st === 'on') continue;
       }

@@ -433,6 +433,9 @@ export class NPCs {
     for (let i = 0; i < this.chars.length; i++) {
       const c = this.chars[i];
       if (c.brain && !G.hurt.holds(c, dt)) c.brain.update(dt); // (down, staggering, in a fist fight: hurt.js)
+      if (!c.remote && c.pose) { // crouching behind something looks like it (squad.js, op.js: low = right down)
+        const S = c.pose, up = c.dead || c.vehicle || S.state !== 'stand', a = !up && (c.low || c.sneaking) ? 1 : 0, b = !up && c.low && !S.aim ? 0.6 : 0, k = 1 - Math.exp(-dt * 11); if (a || S.sneak > 0) S.sneak = up ? 0 : S.sneak > 0.004 || a ? (S.sneak || 0) + (a - (S.sneak || 0)) * k : 0; if (b || S.cov > 0) S.cov = up ? 0 : S.cov > 0.004 || b ? (S.cov || 0) + (b - (S.cov || 0)) * k : 0;
+      }
       if (c.vehicle) {
         const v = c.vehicle;
         if (v.driver === c || v.corpse === c) v.placeDriver(c);

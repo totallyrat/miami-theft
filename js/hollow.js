@@ -282,7 +282,7 @@ function rr(c, x, y, w, h, r) { c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w
 function ticker(c, t, items, col = '#ffd77a') {
   c.fillStyle = '#07080a'; c.fillRect(0, SH - 30, SW, 30);
   c.fillStyle = col; c.fillRect(0, SH - 30, SW, 2);
-  c.font = 'bold 17px Helvetica, Arial, sans-serif'; c.fillStyle = '#e9e4d6'; c.textBaseline = 'middle';
+  c.font = '600 20px "Barlow Condensed", "Arial Narrow", sans-serif'; c.fillStyle = '#e9e4d6'; c.textBaseline = 'middle';
   const s = items.join('   ◆   ') + '   ◆   ', w = c.measureText(s).width, off = (t * 70) % w;
   c.fillText(s, -off, SH - 14); c.fillText(s, w - off, SH - 14);
 }

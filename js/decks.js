@@ -121,7 +121,7 @@ export class Decks {
     const H = this.hop, P = G.player, c = P.char; H.t += dt; const u = Math.min(1, H.t / H.T), s = u * u * (3 - 2 * u);
     if (H.v && (H.v.removed || H.v.destroyed)) { this.hop = null; c.pose.activity = null; return; }
     const [x, y, z] = H.v ? world(H.v, H.to[0], H.to[1], H.to[2]) : H.at; if (H.jump) return this.jumpStep(dt, H, u);
-    c.x = lerp(H.from[0], x, s); c.z = lerp(H.from[2], z, s); c.y = lerp(H.from[1], y, H.up > 0 ? Math.min(1, s * 1.35) : s * s) + Math.sin(u * PI) * (H.link ? 0 : 0.22); c.yaw += angDiff(Math.atan2(x - H.from[0], z - H.from[2]), c.yaw) * Math.min(1, dt * 12); c.vx = c.vz = c.vy = 0; c.grounded = true; c.swimming = false; c.weapon = null; P.lastVy = 0; if (c.pose.state === 'swim') c.pose.state = 'stand';
+    c.x = lerp(H.from[0], x, s); c.z = lerp(H.from[2], z, s); c.y = lerp(H.from[1], y, H.up > 0 ? Math.min(1, s * 1.35) : s * s) + Math.sin(u * PI) * (H.link ? 0 : H.arc || 0.22); c.yaw += angDiff(Math.atan2(x - H.from[0], z - H.from[2]), c.yaw) * Math.min(1, dt * 12); c.vx = c.vz = c.vy = 0; c.grounded = true; c.swimming = false; c.weapon = null; P.lastVy = 0; if (c.pose.state === 'swim') c.pose.state = 'stand';
     c.animate(dt); if (!H.link) { c.pose.activity = H.up > 1.1 ? 'climb' : 'vault'; c.pose.actT = H.up > 1.1 ? H.t * 1.6 : u; } else if (H.link === 'ladder') { c.pose.activity = 'climb'; c.pose.actT = H.t; } else { c.pose.walk = 1; }
     if (u >= 1) { c.pose.activity = null; this.hop = null; if (H.v) this.put(c, H.v, H.to[0], H.to[1], H.to[2]); else { c.y = H.at[1]; } }
   }

@@ -37,6 +37,7 @@ export class Director {
     if (G.aitakedown && G.aitakedown.run) { const r = G.aitakedown.run, M = G.missions.active, s = M && M.def === r.def && M.def.steps ? M.def.steps[M.step] : null, tx = (s && s.text) || ''; return ['ai', /^Get out/.test(tx) ? 'escape' : /^Destroy/.test(tx) || r.chasers.length ? 'loud' : r.group.alert && /Ironveil/.test(tx) ? 'loud' : /^Find a way/.test(tx) ? 'talk' : /^Get to LUMEN/.test(tx) ? 'vault' : r.sus > 0.3 ? 'sus' : G.aitakedown.inside ? 'stealth' : /bunker/.test(tx) ? 'stealth' : 'drive']; }
     if (G.endRoad && G.endRoad.run) { const r = G.endRoad.run; return ['road', r.stage === 'brief' ? 'plan' : r.stage === 'chase' || (r.stage === 'casino' && st) ? 'escape' : r.stage === 'visit' ? 'sad' : st || r.alarm || r.loud === true && r.stage === 'casino' ? 'loud' : r.stage === 'wh' ? 'stealth' : 'vault']; }
     if (G.margin && G.margin.run && G.margin.run.stage !== 'call') return ['margin', G.margin.music()]; if (G.margin && G.margin.run && G.margin.run.mood) return ['margin', G.margin.run.mood];
+    if (G.cold && G.cold.run) return ['cold', G.cold.music()]; if (G.express && G.express.run) return ['express', G.express.music()];
     const iv = G.ironveil, R = iv && iv.run; if (R) return ['ironveil', this.iron(iv, R)]; if (iv && iv.guest && G.emperor.on) return ['ironveil', iv.foes.some((f) => !f.dead) ? 'loud' : 'fly'];
     if (J) {
       const id = J.kind === 'gov' ? 'gov' : J.kind === 'casino' ? 'casino' : 'job', s = J.stage, hot = J.loud || J.exposed || J.vault === 'late', ok = id !== 'job';

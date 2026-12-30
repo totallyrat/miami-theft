@@ -792,7 +792,7 @@ export class Player {
     if (cy < g + 0.4) cy = g + 0.4;
     if (roofed && cy > fl.y + 2.75) cy = fl.y + 2.75; // under the ceiling
     if (!v && c.deck && c.deck.v.def.vtol) [cx, cy, cz] = G.emperor.keepIn(c.deck, cx, cy, cz, tx, ty, tz);
-    else if (!v && c.deck && c.deck.v.keepIn) [cx, cy, cz] = c.deck.v.keepIn(c.deck, cx, cy, cz, tx, ty, tz); // (a rig with walls of its own)
+    else if (!v && c.deck && c.deck.v.keepIn) { const k = c.deck.v.keepIn(c.deck, cx, cy, cz, tx, ty, tz); [cx, cy, cz] = k; if (k.length > 3) [tx, ty, tz] = [k[3], k[4], k[5]]; } // (a rig with walls of its own)
     else if (!v && c.deck) { cy = Math.max(cy, -0.75, c.y + 0.25); if (dkF && dkF[7]) cy = Math.min(cy, c.y + dkF[7] - 0.2); }
     const iz = this.interior;
     if (iz && iz.ceil && !lh) { const top = iz.ceil(cx, cz) - 0.25; if (cy > top) cy = Math.max(top, g + 0.4); } // under the room's own ceiling

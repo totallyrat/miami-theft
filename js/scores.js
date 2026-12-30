@@ -268,6 +268,62 @@ SCORES.margin = {
   },
 };
 
+// ================================================================ Cold Storage: an ice cream truck, a freezer. The tune on the truck is in all of it, somewhere
+SCORES.cold = {
+  bpm: 138, g: 0.9, swing: 0, prog: { a: 'Am F C G', b: 'Am Am F E7', h: 'C Am F G', f: 'Am Bbmaj7 Am E7', s: 'Fmaj9 G6 Am9 Cmaj7', d: 'Am Fmaj7 Dm E7', w: 'F G C C' },
+  layers: {
+    // the truck
+    box: { i: 'bells', m: 'G5/2 E5/2 G5/2 C6/2 A5/4 G5/4 | E5/2 D5/2 E5/2 G5/2 A5/8 | A5/2 F5/2 A5/2 C6/2 A5/4 F5/4 | D5/2 E5/2 D5/2 B4/2 G4/8', g: 0.42, rev: 0.35 }, boxA: { i: 'bells', m: 'E5/2 C5/2 E5/2 A5/2 G5/4 E5/4 | F5/2 C5/2 F5/2 A5/2 G5/4 F5/4 | G5/2 E5/2 G5/2 C6/2 A5/4 G5/4 | D5/2 B4/2 D5/2 G5/2 F5/4 D5/4', g: 0.36, pan: 0.25, rev: 0.3 }, boxS: { i: 'bells', m: 'E5/4 C5/4 E5/4 A5/4 | G5/8 E5/8 | C5/4 A4/4 C5/4 F5/4 | E5/16', g: 0.34, rev: 0.7, del: 0.3 },
+    oom: { i: 'upright', a: 'b...f...b...f.a.', g: 0.66 }, pah: { i: 'nylon', c: '..x...x...x...x.', g: 0.36, pan: -0.25 }, brush: [{ i: 'brush', d: '5.4.7.4.5.4.7.44', g: 0.32 }, { i: 'rim', d: '......5.......5.', g: 0.24 }], glo: { i: 'marimba', a: '4.3.2.3.4.3.2.1.', g: 0.32, pan: 0.3 },
+    // the hall
+    kick: { i: 'kick', d: 'X..x..X...X..x..', g: 0.9 }, kick4: { i: 'kick', d: 'X...X...X...X.x.', g: 0.92 }, sn: { i: 'snare', d: '....X..4....X..5', g: 0.55 }, clap: { i: 'clapd', d: '....X.......X...', g: 0.36 }, hat: { i: 'hat', d: '8.5.8.538.5.8.55', g: 0.24 }, hatF: { i: 'hat', d: '8353835383538355', g: 0.22 }, march: { i: 'march', d: 'x.55x.5.x.55x555', g: 0.34 }, taiko: { i: 'taiko', d: 'X..x..X...x.X...', g: 0.55 }, anv: { i: 'anvil', d: '....5.......x...', g: 0.2, rev: 0.5 },
+    bass: { i: 'ebass', a: 'b.bB.b.bb.bB.ba.', g: 0.78 }, bassS: { i: 'synbass', a: 'bbBbbbBbbbBbbbBa', g: 0.7 }, ost: { i: 'spic', a: '0.1.2.1.0.1.2.4.', v: '9.6.7.6.9.6.7.8.', g: 0.5 }, ostF: { i: 'spic', a: '0121012101210243', v: '9647964796479678', g: 0.5, pan: 0.15 }, piz: { i: 'pizz', a: '0..2..1.0..3..2.', o: 1, g: 0.42, pan: -0.3 }, stab: { i: 'stab', c: 'X.....X.......x.', g: 0.42 }, chop: { i: 'muted', c: '..x..x....x..x..', g: 0.36, pan: 0.3 },
+    theme: { i: 'brass', m: 'A4/2 C5/2 E5/4 D5/2 C5/2 A4/4 | A4/2 C5/2 F5/4 E5/2 C5/2 A4/4 | G4/2 C5/2 E5/4 G5/4 E5/4 | D5/6 B4/2 G4/8', g: 0.6 }, horn: { i: 'horn', m: 'A4/8 E4/8 | C5/12 A4/4 | G4/8 E4/8 | B4/8 D5/8', g: 0.66 }, hornB: { i: 'horn', m: 'A3/6 C4/2 E4/8 | D4/6 C4/2 A3/8 | A3/6 C4/2 F4/8 | E4/8 G#4/8', g: 0.72 }, lead: { i: 'lead', m: 'E5/6 D5/2 C5/8 | F5/6 E5/2 C5/8 | G5/6 E5/2 C5/8 | D5/12 B4/4', g: 0.36, del: 0.3 },
+    hornH: { i: 'horn', m: 'G4/8 E4/8 | A4/8 E4/8 | A4/8 C5/8 | B4/8 D5/8', g: 0.66 },
+    // minus forty
+    ice: { i: 'glassy', m: 'E6/2 -/6 C6/2 -/6 | D6/2 -/14 | E6/2 -/6 A5/2 -/6 | B5/2 -/14', g: 0.36, rev: 0.8, del: 0.5 }, cold: { i: 'strings', m: 'E6/16 | F6/16 | E6/16 | D6/16', g: 0.26 }, low: { i: 'reese', a: B(16), g: 0.42 }, sub: { i: 'sub', a: B(16), g: 0.5 }, heart: { i: 'heart', d: 'X..7....X..7....', g: 0.85 }, tick: { i: 'tick', d: '7...5...7...5...', g: 0.3, pan: 0.3 }, shiv: { i: 'spic', a: '0000000000000000', o: 1, v: '4343434343434343', g: 0.32, pan: -0.2 },
+    // Holt, who has all day
+    walk: { i: 'upright', a: 'b...1...2...a...', g: 0.72 }, vib: { i: 'vibes', m: 'A4/8 C5/8 | E5/16 | F4/8 A4/8 | G#4/16', g: 0.4, rev: 0.6 }, rho: { i: 'rhodes', c: 'x-------........', g: 0.32 }, toll: { i: 'toll', m: 'A3/64', g: 0.5, rev: 0.8 },
+    // off the road, and home
+    rotor: { i: 'tom', d: 'x.4.x.4.x.4.x.4.', g: 0.3 }, str: { i: 'strings', c: H(16), g: 0.44 }, pad: { i: 'pad', c: H(16), g: 0.42 }, choir: { i: 'choir', c: H(16), o: 1, g: 0.3, rev: 0.8 }, air: { i: 'horn', m: 'A4/12 C5/4 | A4/16 | C5/12 E5/4 | D5/16', g: 0.56, rev: 0.5 }, run: { i: 'arp', a: '0123432101234321', g: 0.3, del: 0.3 }, cel: { i: 'nylon', a: 'b.1.2.3.2.1.2.1.', g: 0.36, rev: 0.5 }, piano: { i: 'piano', m: 'A4/6 C5/2 G4/8 | B4/6 D5/2 G4/8 | C5/6 B4/2 E4/8 | G4/16', g: 0.54, rev: 0.6 },
+    winb: [{ i: 'bells', m: 'A5/2 F5/2 A5/2 C6/2 A5/4 F5/4 | B5/2 G5/2 B5/2 D6/2 B5/8 | C6/4 G5/4 E5/4 G5/4 | C6/16', g: 0.42 }, { i: 'horn', m: 'C4/16 | D4/16 | E4/32', g: 0.6 }, { i: 'strings', c: H(16), g: 0.5 }], failb: [{ i: 'bells', m: 'G5/4 E5/4 G5/4 C6/4 | A5/6 G#5/6 G5/4 | F5/8 E5/8 | A4/16', g: 0.42 }, { i: 'toll', m: 'A3/64', g: 0.6 }],
+  },
+  vars: {
+    plan: { on: 'oom pah brush glo:.7 boxS:.5', prog: 'h' }, van: { on: 'oom pah brush box kick:.7 bass:.6', prog: 'h', hit: 'impact' }, crash: { on: 'kick sn hatF bass ostF theme taiko', prog: 'a', hit: 'impact' },
+    hall: { on: 'kick sn hat bass ost piz anv hornB:.8', prog: 'b' }, hall2: { on: 'kick4 sn hatF bassS ostF hornB stab march:.7 taiko:.7', prog: 'b', rise: 1 }, frost: { on: 'low sub heart ice cold shiv tick', prog: 'f' },
+    holt: { on: 'walk vib rho tick:.6', prog: 'd' }, count: { on: 'low heart tick toll', prog: 'f' }, run: { on: 'kick4 sn hatF bassS ostF theme chop taiko:.6', prog: 'a', hit: 'impact' },
+    serve: { on: 'kick sn hatF bass ost chop box:.8 hornH:.8', prog: 'h', hit: 'impact' }, serve2: { on: 'kick4 sn clap hatF bassS ostF theme boxA lead:.8 taiko:.7', prog: 'a', rise: 1 }, lift: { on: 'rotor kick taiko low ostF horn', prog: 'a', rise: 1 }, air: { on: 'rotor:.7 str pad air run:.7 boxA:.6', prog: 'a' },
+    drives: { on: 'cel pad tick:.6 oom:.5 glo:.5', prog: 's' }, open: { on: 'run cel str pad air', prog: 'a', rise: 1 }, name: { on: 'sub piano choir:.7 str:.5', prog: 's' }, end: { on: 'piano str cel boxS:.7 oom:.4', prog: 's' },
+    win: { on: 'winb', prog: 'w', bars: 4, next: 'end' }, fail: { on: 'failb', prog: 'd', bars: 4, next: 'end' },
+  },
+};
+// ================================================================ Insider Trading: a train that doesn't stop, and somebody who has thought of everything
+SCORES.express = {
+  bpm: 144, g: 0.9, swing: 0, prog: { a: 'Em C D Em', b: 'Em G Am B7', c: 'Em C G D', g: 'Em Fmaj7 Em B7', p: 'Em9 Cmaj7 Am9 B7', t: 'Cmaj9 D6 Em9 Bm7', m: 'Em F#dim G Fmaj7', w: 'C D E E' },
+  layers: {
+    // wheels
+    wheel: [{ i: 'shaker', d: '8.558.558.558.55', g: 0.3, pan: -0.2 }, { i: 'brush', d: 'x..5x..5x..5x..5', g: 0.3 }], rail: { i: 'anvil', d: '5.5.........4.4.', g: 0.13, pan: 0.4, rev: 0.4 }, chug: { i: 'muted', a: '0.000.000.000.00', g: 0.4, pan: 0.25 }, chugB: { i: 'ebass', a: 'b.bbb.bbb.bbb.ba', g: 0.78 }, chugS: { i: 'synbass', a: 'bBbbbBbbbBbbbBba', g: 0.7 },
+    kick: { i: 'kick', d: 'X.....X.X.....x.', g: 0.9 }, kick4: { i: 'kick', d: 'X...X...X...X..x', g: 0.92 }, sn: { i: 'snare', d: '....X.......X..4', g: 0.56 }, snT: { i: 'snare', d: '5.55x.555.55X.5x', g: 0.42 }, clap: { i: 'clapd', d: '....X.......X...', g: 0.34 }, hat: { i: 'hat', d: '8353835383538353', g: 0.2 }, taiko: { i: 'taiko', d: 'X..x..x.X..x..xx', g: 0.52 }, tom: { i: 'tom', d: '............x.xX', g: 0.4 },
+    ost: { i: 'spic', a: '0102010301020104', v: '9576957695769578', g: 0.5 }, ostH: { i: 'spic', a: '4.3.2.4.3.2.4.3.', o: 1, v: '9.6.7.6.9.6.7.6.', g: 0.3, pan: 0.3 }, stab: { i: 'stab', c: 'X..X..X.........', g: 0.44 }, chop: { i: 'brass', c: 'X.......X..X....', g: 0.36 },
+    theme: { i: 'horn', m: 'B4/6 E5/2 G5/8 | E5/6 C5/2 G4/8 | A4/6 D5/2 F#5/8 | E5/12 B4/4', g: 0.78 }, themeC: { i: 'horn', m: 'B4/6 E5/2 G5/8 | E5/6 C5/2 G4/8 | B4/6 D5/2 G5/8 | F#5/12 D5/4', g: 0.76 }, brass: { i: 'brass', m: 'E3/3 E3/3 E3/2 -/8 | C3/3 C3/3 C3/2 -/8 | D3/3 D3/3 D3/2 -/8 | E3/3 E3/3 E3/2 B2/8', o: 1, g: 0.54 }, lead: { i: 'lead', m: 'E5/3 G5/3 B5/2 A5/4 G5/4 | E5/3 G5/3 C6/2 B5/4 G5/4 | D5/3 G5/3 B5/2 A5/4 G5/4 | F#5/8 A5/8', g: 0.34, del: 0.3 },
+    // Priya: she already knows
+    up: { i: 'upright', a: 'b..f..b.f..b..a.', g: 0.72 }, vib: { i: 'vibes', m: 'B4/3 G4/3 F#4/2 E4/8 | -/4 E4/2 G4/2 B4/8 | C5/3 B4/3 A4/2 E4/8 | D#4/8 F#4/8', g: 0.46, rev: 0.4 }, mute: { i: 'mute', m: '-/16 | -/8 B4/2 A4/2 G4/4 | -/16 | -/8 A4/2 B4/6', g: 0.42, pan: 0.2 }, rim: [{ i: 'rim', d: '....x..5....x.5.', g: 0.28 }, { i: 'ride', d: '6..46.4.6..46.4.', g: 0.18 }], rho: { i: 'rhodes', c: '..x-....x-......', g: 0.34, pan: -0.2 },
+    // the gap, the brakes, the thing at the window
+    low: { i: 'reese', a: B(16), g: 0.42 }, sub: { i: 'sub', a: B(16), g: 0.5 }, heart: { i: 'heart', d: 'X..7....X..7....', g: 0.85 }, tick: { i: 'tick', d: '7.5.7.5.7.5.7.5.', g: 0.28, pan: 0.35 }, high: { i: 'strings', m: 'B5/32 C6/32', g: 0.3 }, climb: { i: 'strings', m: 'E4/2 F#4/2 G4/2 A4/2 B4/2 C5/2 D5/2 E5/2 | F5/4 E5/4 C5/4 A4/4 | E5/2 F#5/2 G5/2 A5/2 B5/2 C6/2 D6/2 E6/2 | D#6/8 B5/8', g: 0.5 }, rotor: { i: 'tom', d: 'x.4.x.4.x.4.x.4.', g: 0.3 }, siren: { i: 'brass', m: 'E4/8 F4/8 | E4/8 F4/8 | E4/8 F4/8 | D#4/16', g: 0.4 }, braam: { i: 'braam', c: 'X'.padEnd(64, '.'), g: 0.46 }, fall: { i: 'taiko', d: 'X.x.x.x.X.x.x.x.X.xxX.xxXxxxXXXX', g: 0.58 },
+    // the table
+    pad: { i: 'pad', c: H(16), g: 0.42 }, str: { i: 'strings', c: H(16), g: 0.42 }, choir: { i: 'choir', c: H(16), o: 1, g: 0.32, rev: 0.8 }, cel: { i: 'nylon', a: 'b.1.2.3.2.1.2.1.', g: 0.36, rev: 0.5 }, piano: { i: 'piano', m: 'B4/6 G4/2 E4/8 | A4/6 F#4/2 D4/8 | G4/6 B4/2 D5/8 | F#4/16', g: 0.54, rev: 0.6 }, toll: { i: 'toll', m: 'E3/64', g: 0.5, rev: 0.8 }, bell: { i: 'glassy', m: 'B5/4 -/12 | -/16 | D6/4 -/12 | -/8 F#5/8', g: 0.32, rev: 0.8, del: 0.4 }, air: { i: 'horn', m: 'G4/12 B4/4 | C5/16 | D5/12 B4/4 | A4/16', g: 0.56, rev: 0.5 },
+    winb: [{ i: 'vibes', m: 'G4/3 B4/3 E5/2 G5/8 | A4/3 D5/3 F#5/2 A5/8 | B4/4 E5/4 G#5/4 B5/4 | E6/16', g: 0.44 }, { i: 'horn', m: 'E4/16 | F#4/16 | G#4/32', g: 0.62 }, { i: 'strings', c: H(16), g: 0.5 }], failb: [{ i: 'mute', m: 'B4/4 Bb4/4 A4/4 G#4/4 | G4/16 | F#4/8 F4/8 | E4/16', g: 0.5 }, { i: 'toll', m: 'E3/64', g: 0.6 }],
+  },
+  vars: {
+    plan: { on: 'up vib rim rho tick:.5', prog: 'p' }, air: { on: 'rotor wheel str air ost:.7 kick:.6', prog: 'c', rise: 1 },
+    roof: { on: 'wheel kick sn chugB ost theme brass:.8 hat rail', prog: 'a', hit: 'impact' }, aisle: { on: 'wheel kick sn chugB chug ost:.8 vib:.7 stab:.7 rail', prog: 'b', hit: 'impact' }, aisle2: { on: 'wheel kick4 snT chugS ost ostH chop lead:.7 taiko:.6', prog: 'c', rise: 1 },
+    split: { on: 'low tick heart high rail', prog: 'g' }, gap: { on: 'kick4 snT chugS climb fall:.8 tick', prog: 'g', hit: 'braam' }, priya: { on: 'up vib mute rim rho', prog: 'p' }, heli: { on: 'rotor low heart high siren:.6', prog: 'g', hit: 'braam' },
+    first: { on: 'kick4 sn clap hat chugS ost themeC brass:.5 taiko lead:.7 rotor:.6', prog: 'c', hit: 'impact' }, cab: { on: 'up:.8 rim vib:.7 tick wheel:.6', prog: 'p' }, brakes: { on: 'kick4 snT hat chugS climb fall siren ost', prog: 'g', rise: 1 }, chute: { on: 'str air rotor:.5 braam taiko', prog: 'c', hit: 'impact' }, brake: { on: 'fall climb low braam tom', prog: 'g' }, phew: { on: 'up:.8 rim:.7 vib' , prog: 'p' },
+    table: { on: 'piano pad cel:.8', prog: 't' }, chairs: { on: 'sub tick cel:.6 bell low:.5', prog: 'm' }, six: { on: 'low toll bell choir', prog: 'm', hit: 'toll' }, end: { on: 'piano str cel choir:.7 bell:.5', prog: 't' },
+    win: { on: 'winb', prog: 'w', bars: 4, next: 'end' }, fail: { on: 'failb', prog: 'p', bars: 4, next: 'end' },
+  },
+};
+
 // ================================================================ Vice FM, and the house set down in UNDR
 const FORM = [['in', 4], ['v', 8], ['c', 8], ['v', 8], ['c', 8], ['br', 4], ['c', 8], ['in', 4]];
 export const SONGS = {
@@ -312,6 +368,8 @@ const TRIM = {
   ai: { plan: 1.2, drive: 0.55, talk: 0.8, stealth: 1.27, sus: 0.77, vault: 0.72, loud: 0.48, escape: 0.51, win: 0.85, fail: 1.2 },
   road: { plan: 0.66, drive: 0.74, stealth: 0.66, sus: 0.8, vault: 0.64, sad: 0.77, loud: 0.48, escape: 0.5, win: 1.19, fail: 0.93 },
   margin: { office: 0.62, empty: 0.8, raid: 0.52, raid2: 0.48, floor: 0.5, floor2: 0.47, lift: 0.7, lift2: 0.5, stuck: 0.8, fall: 0.6, chase: 0.5, chase2: 0.44, beach: 0.75, fly: 0.6, sign: 0.7, dark: 0.9, hollow: 0.68, news: 0.8, sum: 0.8, end: 0.66, win: 0.66, fail: 0.92 },
+  cold: { plan: 0.62, van: 0.56, crash: 0.48, hall: 0.52, hall2: 0.46, frost: 0.7, holt: 0.72, count: 0.8, run: 0.46, serve: 0.5, serve2: 0.43, lift: 0.52, air: 0.6, drives: 0.68, open: 0.6, name: 0.74, end: 0.68, win: 0.66, fail: 0.92 },
+  express: { plan: 0.66, air: 0.56, roof: 0.5, aisle: 0.5, aisle2: 0.44, split: 0.78, gap: 0.48, priya: 0.66, heli: 0.62, first: 0.44, cab: 0.68, brakes: 0.44, chute: 0.56, brake: 0.52, phew: 0.72, table: 0.72, chairs: 0.74, six: 0.72, end: 0.68, win: 0.66, fail: 0.92 },
   ironveil: { plan: 0.72, fly: 0.56, hunt: 0.74, sus: 0.76, vault: 0.62, loud: 0.49, escape: 0.45, win: 0.66, fail: 0.92 },
   afterdark: { in: 0.36, v: 0.5, v2: 0.52, c: 0.52, br: 0.8 },
   sunsetstrip: { in: 0.87, v: 0.64, c: 0.72, br: 0.76 },

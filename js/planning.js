@@ -13,6 +13,7 @@ import { MAT } from './render.js';
 import { box, wall } from './casinobh.js';
 import * as FN from './furniture.js';
 import * as K from './inkit.js';
+import { glowMat } from './vossbunker.js';
 
 const PI = Math.PI, PIH = PI / 2, GOLD = 0xd4af37, BRASS = 0xc9a24a, GREEN = 0x23483d, CREAM = 0xe9e0cc, WAL = 0x6a4028, BLK = 0x17161a, WARM = 0xffdca4;
 export const SCR = { w: 17, h: 4.85, y: 3.95, z: -13.8 };  // the screen on the north wall
@@ -136,14 +137,19 @@ export class PlanningRoom {
     // under the dome: two sandwiches and a card. In the tube: a brass capsule and a note
     { const b = new GeoBuilder(); b.sphere(0, 0, 0, 0.3, 0.27, 0.3, 28, 12, 0xe6e9ee, F.METAL, 0, 0.5); b.cyl(0, 0.26, 0, 0.03, 0.05, 12, BRASS, F.METAL); this.lid = own(new THREE.Mesh(b.build(), MAT.city), DOME[0], 0.86, DOME[1]); const s = new GeoBuilder(); s.cyl(0, 0, 0, 0.31, 0.02, 32, 0xe6e9ee, F.METAL); for (const x of [-0.12, 0.12]) { const c = [0xe8c890, 0x5fae5a, 0xf2a08a, 0xe8c890]; c.forEach((q, i) => s.boxMM(x - 0.09, 0.02 + i * 0.026, -0.09, x + 0.09, 0.044 + i * 0.026, 0.09, q)); } s.push(new THREE.Matrix4().makeTranslation(0, 0.02, 0.2).multiply(new THREE.Matrix4().makeRotationX(-0.5))); s.boxMM(-0.09, 0, 0, 0.09, 0.11, 0.006, 0xfffdf2); s.boxMM(-0.06, 0.05, 0.006, 0.06, 0.056, 0.008, 0x3a3440); s.boxMM(-0.06, 0.075, 0.006, 0.04, 0.081, 0.008, 0x3a3440); s.pop(); this.food = own(new THREE.Mesh(s.build(), MAT.city), DOME[0], 0.84, DOME[1]); }
     { const b = new GeoBuilder(); b.cyl(-0.16, 0, 0, 0.075, 0.32, 18, GOLD, F.METAL, 'x'); for (const x of [-0.18, 0.13]) b.cyl(x, 0, 0, 0.09, 0.04, 18, 0x7a2f2a, 255, 'x'); b.push(new THREE.Matrix4().makeTranslation(0.02, 0.0, -0.14).multiply(new THREE.Matrix4().makeRotationX(0.35))); b.boxMM(-0.14, -0.05, -0.006, 0.14, 0.15, 0, 0xfffdf2); b.pop(); this.post = own(new THREE.Mesh(b.build(), MAT.city), TUBE[0], 1.06, TUBE[1] - 0.5); this.post.visible = false; }
-    this.dome(true); this.rise(1); this.refresh();
+    // a chair in the corner. Gustavo sent it in 1996. Black, high, and there's a mark on the back of it
+    this.CH = [-11.4, -4.2]; { const b = new GeoBuilder(), q = 0x16161a; b.box(0, 0, 0, 0.62, 0.07, 0.62, q, F.WOOD); FN.rbox(b, -0.31, 0.07, -0.31, 0.31, 0.44, 0.31, 0.03, q, F.WOOD); FN.rbox(b, -0.29, 0.42, -0.29, 0.29, 0.53, 0.29, 0.05, 0x3a1a22, F.CLOTH); FN.rbox(b, -0.33, 0.07, -0.36, 0.33, 1.95, -0.24, 0.03, q, F.WOOD); FN.rbox(b, -0.24, 0.62, -0.25, 0.24, 1.28, -0.21, 0.04, 0x3a1a22, F.CLOTH); for (const s of [-1, 1]) { FN.rbox(b, s * 0.31 - 0.05, 0.44, -0.3, s * 0.31 + 0.05, 0.8, 0.3, 0.03, q, F.WOOD); b.sphere(s * 0.31, 1.99, -0.3, 0.06, 0.06, 0.06, 14, 10, 0xd8dce4, F.METAL); }
+      for (let k = 0; k < 28; k++) { const a = k / 28 * PI * 2; b.box(Math.cos(a) * 0.15, 1.6 + Math.sin(a) * 0.15 - 0.018, -0.235, 0.036, 0.036, 0.012, 0xd8dce4, F.METAL); } b.boxMM(-0.012, 1.38, -0.24, 0.012, 1.82, -0.228, 0xd8dce4, F.METAL); const m = own(new THREE.Mesh(b.build(), MAT.city), this.CH[0], 0.02, this.CH[1]); m.rotation.y = PIH; m.castShadow = true; G.city.collider(L.ox + this.CH[0] - 0.36, L.oz + this.CH[1] - 0.36, L.ox + this.CH[0] + 0.36, L.oz + this.CH[1] + 0.36, 1.9, 'wall', -1);
+      const gm = glowMat(0xfff0cc, { transparent: true, additive: true }); gm.uniforms.uAlpha.value = 0.13; const cg = new THREE.CylinderGeometry(0.12, 1.25, 6.4, 28, 1, true); cg.translate(0, 3.2, 0); const cone = new THREE.Mesh(cg, gm), dm = glowMat(0xfff0cc, { transparent: true, additive: true }); dm.uniforms.uAlpha.value = 0.3; const disc = new THREE.Mesh(new THREE.CircleGeometry(1.25, 36), dm); disc.rotation.x = -PIH; disc.position.y = 0.04; this.spotl = new THREE.Group(); this.spotl.add(cone, disc); own(this.spotl, this.CH[0], 0, this.CH[1]); }
+    this.dome(true); this.rise(1); this.chair((G.save.data.eqxStory || 0) >= 13); this.refresh();
   }
+  chair(on) { this.spotl.visible = !!on; }
   lamps(n) { this.hl.lightsOn(this.b2, n); }
   rise(k) { this.k = k; this.up.scale.y = Math.max(0.004, k); for (const p of this.pins) p.visible = k > 0.95; }
   dome(open) { this.lid.position.set(this.L.ox + DOME[0] + (open ? 0.38 : 0), 0.86, this.L.oz + DOME[1] + (open ? 0.08 : 0)); }
   mail(on) { this.post.visible = !!on; }
   // a lit pin in the city: where the next job is ('docks', 'mia', or a place [x, z])
-  pin(k) { for (const p of this.pins) this.city.remove(p); this.pins = []; const at = Array.isArray(k) ? k : { docks: [-560, -620], mia: [-900, -900], tower: null }[k]; if (!at) return; const [x, z] = onTable(...at), g = new THREE.Group(), a = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.62, 8), this.glow), b = new THREE.Mesh(new THREE.SphereGeometry(0.05, 14, 10), this.glow); a.position.y = 0.31; b.position.y = 0.64; g.add(a, b); g.position.set(x, 0, z); g.visible = this.k > 0.95; this.city.add(g); this.pins.push(g); }
+  pin(k) { for (const p of this.pins) this.city.remove(p); this.pins = []; const at = Array.isArray(k) ? k : { docks: [-1178, -799], mia: [-900, -900], tower: null }[k]; if (!at) return; const [x, z] = onTable(...at), g = new THREE.Group(), a = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.62, 8), this.glow), b = new THREE.Mesh(new THREE.SphereGeometry(0.05, 14, 10), this.glow); a.position.y = 0.31; b.position.y = 0.64; g.add(a, b); g.position.set(x, 0, z); g.visible = this.k > 0.95; this.city.add(g); this.pins.push(g); }
   // what's new since last time (the board, the pin)
   refresh() { const s = G.save.data.eqxStory || 0; if (s === this.story) return; this.story = s; const draw = () => { dossier(this.doc.x, s); this.doc.t.needsUpdate = true; }; draw(); if (document.fonts && document.fonts.load) Promise.all([document.fonts.load('600 30px Oswald'), document.fonts.load('600 26px "Barlow Condensed"')]).then(draw, () => {}); const nx = G.p2 && G.p2.nextChapter && G.p2.nextChapter(); this.pin(nx && nx.pinAt ? nx.pinAt() : null); }
   tick(dt) {
