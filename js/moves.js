@@ -29,6 +29,7 @@ export class Moves {
   }
   get air() { return this.sky || !!this.open; }
   get busy() { return !!this.v || this.air; }
+  get indoors() { const I = G.player.interior; return !!I && !I.climb; } // (rooms are too small for it, unless the room says so: the freezer hall)
   reset() {
     const P = G.player; if (this.open) this.let();
     if (P && this.busy) P.char.pose.activity = null;
@@ -67,7 +68,7 @@ export class Moves {
   // is there something to go over right here? held: running with the jump button down
   tryVault(input, held) {
     const P = G.player, c = P.char;
-    if (P.limited || P.interior || c.vehicle || c.deck || c.swimming && held || this.v || this.open) return false;
+    if (P.limited || this.indoors || c.vehicle || c.deck || c.swimming && held || this.v || this.open) return false;
     const roof = c.floorRef && G.homes.at && G.homes.at.dest.k === 'roof'; if (c.floorRef && !roof) return false;
     const mv = input.move, m = Math.hypot(mv.x, mv.y); let a = G.cover.on ? G.cover.inYaw : c.yaw; // (behind cover: over it)
     if (m > 0.2) { const Y = P.camYaw; a = Math.atan2(Math.sin(Y) * mv.y - Math.cos(Y) * mv.x, Math.cos(Y) * mv.y + Math.sin(Y) * mv.x); } else if (held || !c.grounded) return false;
@@ -75,6 +76,8 @@ export class Moves {
     const o = this.look(c.x, c.y, c.z, dx, dz, !c.grounded ? 0.8 : held ? 0.7 + sp * 0.15 : 0.95 + sp * 0.16); if (!o) return false;
     this.start(o, sp); return true;
   }
+  // from a prompt: up what's in that direction. False: there's no way up there
+  up(dx, dz, reach = 1.7) { const c = G.player.char; if (this.v || this.open) return false; const o = this.look(c.x, c.y, c.z, dx, dz, reach); if (o) this.start(o, 0); return !!o; }
   start(o, sp) {
     G.cover.leave(); const P = G.player, c = P.char, run = sp > 5.2, kind = o.h > REACH ? 'scale' : o.thin && o.h <= HOP ? 'over' : 'haul', V = this.v = { ...o, kind, run, sp, t: 0, x: c.x, y: c.y, z: c.z, near: Math.max(0, o.t0 - 0.36), side: 1 };
     if (kind === 'over') { V.dc = (o.t0 + o.t1) / 2; V.pk = Math.max(c.y + 0.22, o.top - 0.44); V.T = Math.max(o.end / Math.max(sp, 3.2), run ? 0.26 : 0.56 + o.h * 0.08); V.s = o.end / V.T; }
@@ -128,9 +131,9 @@ export class Moves {
     if (this.softT > 0) { this.softT -= dt; if (this.softT <= 0) S.soft = 0; }
     if (this.open) { this.glide(dt, input); return true; }
     if (c.swimming && !P.limited && input.pressed.jump && this.tryVault(input, false)) { this.vaultStep(dt); return true; } // up out of the water
-    if (P.limited || c.swimming || c.deck || P.interior) { this.sky = false; return false; }
+    if (P.limited || c.swimming || c.deck || this.indoors) { this.sky = false; return false; }
     if ((input.pressed.jump || input.held.jump && (!c.grounded || input.held.sprint && Math.hypot(c.vx, c.vz) > 4.5)) && this.tryVault(input, !input.pressed.jump)) { this.vaultStep(dt); return true; }
-    if (c.grounded) { this.sky = false; return false; }
+    if (c.grounded || P.interior) { this.sky = false; return false; }
     G.homes.landRoof(c); const h = c.floorRef ? c.y - c.floorRef.y : this.height(c); this.h = h;
     if (input.pressed.jump && h > 6) { this.pull(); this.glide(dt, input); return true; }
     if (this.sky ? h > 0.4 : c.vy < -8.5 && h > 7) { this.fall(dt, input, h); return true; }

@@ -22,13 +22,14 @@ export const BAY = [-14, 6];                          // where the truck stops (
 export const DOORS = { N: [4, -17.8, 0], S: [14, 17.8, PI] };   // where the agents come from
 export const RAIL = { x: 0, y: 3.35, z0: -15.6, brake: -7.4, end: 13.2 }, VALVE = [-12.4, 1.75, -6.85], ICE = [-12.6, -1.4, 6.6], BELT = { x: 21, z0: 14, z1: -8.2 }, VAULT = { x0: -26, x1: -18, z0: -19, z1: -8, door: [-18, -11] };
 // where the drives are: x, y, z
+export const BOX = [12.4, -0.6, 15.6, 5.8, 2.46]; // the shipping container: x0, z0, x1, z1, its roof
 export const DRIVES = [
   { k: 'stop', at: [5.35, 0.02, -18.2] }, { k: 'dog', at: [16.6, 0.3, -17.4] }, { k: 'belt', at: [BELT.x, 1.02, BELT.z0 - 1] }, { k: 'frost', at: [-24.6, 0.98, -17.6] }, { k: 'top', at: [14.0, 2.5, 2.6] },
 ];
 const ROWS = [5, -2, -9], SEG = [[-8.6, -1.9], [1.9, 8.6]];
 
 export function buildHall(scene) {
-  const lv = { L: HALL, id: HALL.id, name: HALL.label, b: K.begin(new GeoBuilder()), pts: {}, lights: [], camMax: 5.2, mood: { sky: 0xcfe6ff, amb: 0.95, lamp: 0xe6f2ff, pow: 1.2, tint: [0.9, 0.97, 1.08] }, spots: [] };
+  const lv = { L: HALL, id: HALL.id, name: HALL.label, b: K.begin(new GeoBuilder()), pts: {}, lights: [], camMax: 5.2, climb: true, mood: { sky: 0xcfe6ff, amb: 0.95, lamp: 0xe6f2ff, pow: 1.2, tint: [0.9, 0.97, 1.08] }, spots: [] };
   const hw = HALL.W / 2, hd = HALL.D / 2, HH = HALL.H, dx0 = BAY[0] - 3.2, dx1 = BAY[0] + 3.2, V = VAULT;
   const col = (x0, z0, x1, z1, h, y0 = -1) => G.city.collider(HALL.ox + Math.min(x0, x1), HALL.oz + Math.min(z0, z1), HALL.ox + Math.max(x0, x1), HALL.oz + Math.max(z0, z1), h, 'wall', y0);
   // something waist-high to fight from: four places round it to crouch at
@@ -41,7 +42,7 @@ export function buildHall(scene) {
   const PAL = [[-5.2, 1.7, 1], [5.4, 1.4, 0], [-4.4, -5.6, 0], [4.8, -5.3, 1], [-9.8, 9.6, 1], [-4.6, 11.4, 0], [4.2, 11.8, 1], [9.4, 8.6, 0], [-14.6, -4.2, 1], [-11.6, -12.6, 0], [10.6, -7.2, 1], [17.6, -4.4, 0], [17.4, 9.4, 1], [-3.4, -13.4, 1], [8.8, -12.6, 0]];
   for (const [x, z] of PAL) cover(x - 0.62, z - 0.52, x + 0.62, z + 0.52, 1.5);
   // the container and its step, the belt and the shredder, the cage, the freezer in the freezer, lunch
-  col(12.4, -0.6, 15.6, 5.8, 2.46); cover(10.6, 1.6, 12.3, 3.4, 1.16); cover(BELT.x - 0.62, BELT.z1, BELT.x + 0.62, BELT.z0 + 0.6, 0.96); col(BELT.x - 1.25, BELT.z1 - 3.0, BELT.x + 1.25, BELT.z1, 2.7);
+  col(...BOX); cover(10.6, 1.6, 12.3, 3.4, 1.16); cover(BELT.x - 0.62, BELT.z1, BELT.x + 0.62, BELT.z0 + 0.6, 0.96); col(BELT.x - 1.25, BELT.z1 - 3.0, BELT.x + 1.25, BELT.z1, 2.7);
   col(12, -13.55, 13.8, -13.45, 3); col(15.2, -13.55, 19, -13.45, 3); col(11.95, -hd, 12.05, -13.5, 3); col(18.95, -hd, 19.05, -13.5, 3); lv.gateCol = col(13.8, -13.55, 15.2, -13.45, 3);
   col(V.x1 - 0.15, V.z0, V.x1 + 0.15, V.door[1] - 0.95, 4.2); col(V.x1 - 0.15, V.door[1] + 0.95, V.x1 + 0.15, V.z1, 4.2); col(V.x0, V.z1 - 0.15, V.x1, V.z1 + 0.15, 4.2); col(-25.6, -18.9, -22.8, -17.0, 0.92); cover(-22.4, -13.2, -20.9, -11.9, 1.3);
   col(-10.8, -17.2, -7.6, -15.8, 0.8); col(-13.2, -hd, -5.2, -18.1, 1.0); col(-12.75, -7.15, -12.05, -6.75, 3.6); col(-26, 0.4, -23.2, 6.8, 2.6); col(-25.6, 9.4, -22.4, 12.8, 2.2);

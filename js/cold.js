@@ -14,7 +14,7 @@ import { placePassenger } from './crew.js';
 import { Squad } from './squad.js';
 import { P2 } from './hollow.js';
 import { Op, Grid, Route } from './op.js';
-import { buildHall, HALL, w2, w3, BAY, DOORS, RAIL, VALVE, ICE, BELT, VAULT, scoopMesh, puddleMesh, holeMesh, driveGeo } from './coldhall.js';
+import { buildHall, HALL, w2, w3, BAY, DOORS, RAIL, VALVE, ICE, BELT, BOX, VAULT, scoopMesh, puddleMesh, holeMesh, driveGeo } from './coldhall.js';
 import { coldBrief, crashScene, holtScene, leaveScene, liftScene, drivesScene } from './coldscenes.js';
 import { MAT } from './render.js';
 
@@ -117,10 +117,17 @@ export class Cold extends Op {
     const r = this.run, b = r.belt, lv = this.lv, d = lv.drives.find((q) => q.k === 'belt'); for (const [i, t] of lv.teeth.entries()) t.rotation.x += dt * (b.on && !b.jam ? 4.5 : 0) * (i ? 1 : -1); if (!b.on || b.jam) return; lv.beltTex.offset.y -= dt * 0.62 / 1.63; if (d.has) { b.z = -99; if ((b.off = (b.off || 0) + dt) > 3) b.on = false; return; }
     b.z -= dt * 0.62; d.g.position.z = HALL.oz + b.z; if (b.z < BELT.z1 + 0.35) { b.jam = true; const [x, z] = w2(BELT.x, BELT.z1); bus.emit('sound', 'crash2', x, z); G.weapons.sparks(x, 1.2, z, 50); for (let i = 0; i < 6; i++) G.weapons.smoke(x + rand(-1, 1), 1.6, z - 1, 1.2, true); G.weapons.shake = Math.max(G.weapons.shake, 0.3); this.wave(3, 'N', { swat: 1 }); this.say(['j', 'It ate it! It ATE it! ...Did it eat it?', 0.3], ['you', "It's jammed. It broke a tooth."], ['j', "It's gold, you ANIMAL!"]); }
   }
+  // the drive on the container: up from any side, or by way of the crate
+  boxTick() {
+    const P = G.player, pc = P.char, d = this.lv.drives.find((q) => q.k === 'top'); if (d.has || P.activity || G.moves.busy || !pc.grounded || pc.y > BOX[4] - 0.4) return;
+    const x = pc.x - HALL.ox, z = pc.z - HALL.oz, dx = clamp(x, BOX[0], BOX[2]) - x, dz = clamp(z, BOX[1], BOX[3]) - z, l = Math.hypot(dx, dz); if (l < 0.01 || l > 2.6) return;
+    const o = G.moves.look(pc.x, pc.y, pc.z, dx / l, dz / l, 1.7); if (o) G.places.setPrompt('Climb up', () => { G.moves.up(dx / l, dz / l); }, [pc.x + dx, pc.z + dz]);
+  }
   hallTick(dt) {
     const r = this.run, lv = this.lv, pc = G.player.char, j = r.j, left = r.sq.left; r.t += dt; placePassenger(j, r.truck, 0); this.fishTick(dt); this.iceTick(dt); this.beltTick(dt); this.frostTick(dt); lv.alarm.visible = Math.floor(G.t * 1.7) % 2 === 0; if (r.t > 22) this.beltGo();
     let best = null, bd = 1e9; for (const d of lv.drives) { if (d.has) continue; d.m.rotation.y += dt * 1.6; const D = dist(pc.x, pc.z, d.g.position.x, d.g.position.z); if (D < bd) { bd = D; best = d; } if (D < 1.75 && Math.abs(pc.y - d.g.position.y) < 1.7 && (d.k !== 'dog' || !lv.gateCol.on) && (d.k !== 'top' || pc.y > 1.6)) { this.take(d); break; } }
     if (lv.gateCol.on && !G.player.activity) { const [gx, gz] = w2(14.5, -13.2); if (dist(pc.x, pc.z, gx, gz) < 1.8) G.places.setPrompt('Kick the cage open', () => { pc.yaw = Math.PI; G.player.activity = { type: 'kneel', t: 0, dur: 0.8, progress: true, label: 'The lock', onDone: () => { lv.gateCol.on = false; r.nav.scan(); r.swing = 0.001; bus.emit('sound', 'crash1', gx, gz); bus.emit('sound', 'rattle', gx, gz); } }; }, [gx, gz]); } if (r.swing && r.swing < 1) { r.swing = Math.min(1, r.swing + dt * 3); lv.gate.rotation.y = 1.9 * (1 - (1 - r.swing) ** 3); }
+    this.boxTick();
     if ((r.quip -= dt) < 0) { r.quip = rand(5, 9); const c = pick(r.chars.filter((q) => q.foe && !q.dead && dist(q.x, q.z, pc.x, pc.z) < 20)); if (c) G.ui.speech(c, pick(FEDSAY)); }
     const b = r.belt, dive = b.on && !b.jam && !lv.drives.find((d) => d.k === 'belt').has; if (r.got < 5) { G.ui.objective(dive ? `The drive on the belt: ${Math.max(0, Math.ceil((b.z - BELT.z1) / 0.62))} seconds` : best ? `Drive ${r.got + 1} of 6: ${Math.round(bd)} m${best.k === 'top' && bd < 9 ? ', on top of the container' : best.k === 'frost' && bd < 12 ? ', in the cold room' : ''}` : ''); r.endT = 0; return false; }
     G.ui.objective(left ? `The last agents: ${left}` : 'One more'); return (r.endT += dt) > 3 && (left <= 1 || r.endT > 16);
