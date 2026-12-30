@@ -4,7 +4,7 @@
 // Nothing depends on it: skip it and his Q stays on the map, for when you change your mind.
 import * as THREE from './three.js';
 import { G, bus, dist, clamp, fmtMoney, pick, how } from './game.js';
-import { Steps, touch, key, PHONE } from './steps.js';
+import { Steps, touch, key, bar, PHONE } from './steps.js';
 import { GeoBuilder, F } from './models.js';
 import { MAT } from './render.js';
 import { WEAPONS } from './weapons.js';
@@ -33,9 +33,9 @@ export class NewInTown extends Steps {
         foot: () => (touch() || open() ? '' : key('Tab')), start: () => { const gap = WEAPONS[GUN].price - d().money; if (gap > 0 && !this.armed()) G.save.addMoney(gap); },
         hint: () => (!open() ? [PHONE()] : G.phone.app !== 'zama' ? [app('zama')] : G.phone.zshop !== 'ammo' ? ['#phone [data-a=zshop][data-v=ammo]'] : [`#phone [data-a=buy][data-v=${GUN}]`]), done: () => this.armed() || this.coming() },
       { id: 'drone', text: () => 'A drone brings it. They find you wherever you are', done: () => this.armed(), back: () => (!this.coming() && !this.armed() ? 'shop' : null) },
-      { id: 'aim', text: () => (!this.onFloor() ? 'Go stand on the yellow line' : !G.player.isGun() ? how('Pick your new gun: tap the picture of it at the bottom', 'Take out your new gun', 'Take out your new gun') : `${how('Aim, then fire', 'Hold the right mouse button to aim, click to shoot')}. ${this.down} of ${SPOTS.length} targets`),
+      { id: 'aim', text: () => (!this.onFloor() ? 'Go stand on the yellow line' : !G.player.isGun() ? (touch() ? bar.text('your new gun') : 'Take out your new gun') : `${how('Aim, then fire', 'Hold the right mouse button to aim, click to shoot')}. ${this.down} of ${SPOTS.length} targets`),
         foot: () => (touch() ? '' : !this.onFloor() ? '' : !G.player.isGun() ? key(String(Math.max(1, G.ui.slots.findIndex((s) => s.id === GUN) + 1))) : G.pad.on ? key('L2', 'R2') + key('R') : key('Hold right click') + key('Click') + key('R')),
-        hint: () => (touch() && G.player.isGun() ? (G.player.aiming ? ['.tbtn[data-act=fire]'] : ['.tbtn[data-act=aim]']) : []), at: () => (this.onFloor() ? null : this.spot(LINE[0], LINE[1], 1.2)),
+        hint: () => (!touch() ? [] : G.player.isGun() ? (G.player.aiming ? ['.tbtn[data-act=fire]'] : ['.tbtn[data-act=aim]']) : !this.onFloor() ? [] : [bar.open() ? bar.slot(GUN) : '#invbar .sel']), tip: () => (touch() && this.onFloor() && !G.player.isGun() ? bar.tip(GUN) : null), at: () => (this.onFloor() ? null : this.spot(LINE[0], LINE[1], 1.2)),
         start: () => { if (G.phone.open) G.phone.toggle(false); this.load(); this.raise(5); this.tell('aim', 'There! Now the noise. Stand on the yellow line. Those boards never did anything to you, but still.'); }, done: () => this.down >= SPOTS.length, back: () => this.far() },
       { id: 'cover', text: () => how('Walk up to the crate and tap it to take cover', 'Walk up to the crate and press Z to take cover', 'Walk up to the crate and press {o} to take cover'), foot: () => (touch() ? '' : key('Z')), at: () => this.spot((CRATE[0] + CRATE[1]) / 2, CRATE[3] + 0.75, 0.9),
         start: () => { this.load(); this.tell('cover', 'Very good! But boards do not shoot back. My machine does. Quick, behind the crate!'); }, done: () => G.cover.on, back: () => this.far() },

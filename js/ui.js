@@ -15,6 +15,7 @@ import { openPrivacy } from './privacy.js';
 
 const $ = (id) => document.getElementById(id);
 const _v = new THREE.Vector3();
+const RAIDBOX = ['heisthud', 'isleHud', 'vanHud', 'bunkerHud', 'eotrHud', 'estHud'];
 
 export class UI {
   constructor() {
@@ -76,7 +77,7 @@ export class UI {
   // on a touch screen the bar is folded down to what you're holding: the first tap opens it, a pick closes it again
   tapSlot(i) {
     const bar = this.el.inv, s = this.slots[i];
-    if (G.isTouch && s && !bar.classList.contains('open') && s.id !== 'medkit') { bar.classList.add('open'); this.foldIn(4200); bus.emit('sound', 'ui'); return; }
+    if (G.isTouch && s && !bar.classList.contains('open') && s.id !== 'medkit') { bar.classList.add('open'); this.foldIn(G.tutorial.on || G.nit.on ? 15000 : 4200); bus.emit('sound', 'ui'); return; } // (learning it: no hurry)
     this.useSlot(i);
     if (G.isTouch) this.foldIn(s && s.count !== undefined ? 2500 : 260);
   }
@@ -137,19 +138,35 @@ export class UI {
     const c = own || (M ? { kick: this.jobOf(M.def), title: M.def.title, text: this._obj, step: Math.max(0, M.step), of: M.def.steps.length } : { text: this._obj });
     const on = !!(c.text || E.mtimer.textContent);
     // (a raid's own box sits right below this card, however tall it is)
-    if (!this._cardRO) { const fit = () => { const h = this._cardOn ? E.mission.offsetHeight : 0; if (h !== this._cardH) { this._cardH = h; document.documentElement.style.setProperty('--msh', h ? `${h + 8}px` : '0px'); } }; this._fitCard = fit; this._cardRO = typeof ResizeObserver === 'function' ? new ResizeObserver(fit) : { observe() { } }; this._cardRO.observe(E.mission); }
+    if (!this._cardRO) { const fit = () => { const h = this._cardOn && !(this.tucked && !E.mtimer.textContent) ? E.mission.offsetHeight : 0; if (h !== this._cardH) { this._cardH = h; document.documentElement.style.setProperty('--msh', h ? `${h + 8}px` : '0px'); } }; this._fitCard = fit; this._cardRO = typeof ResizeObserver === 'function' ? new ResizeObserver(fit) : { observe() { } }; this._cardRO.observe(E.mission); }
     if (on !== this._cardOn) { this._cardOn = on; E.mission.classList.toggle('on', on); this._fitCard(); }
     if (!on) { this._cardKey = null; return; }
     const say = c.text || '', key = (c.title || '') + '|' + (c.step || 0) + '|' + say.replace(/[\d.,:%$❤]+/g, '#');
     if (E.obj.textContent !== say) E.obj.textContent = say;
     if (key === this._cardKey) return;
-    this._cardKey = key;
+    this._cardKey = key; this.fresh = 2;
     E.kick.textContent = c.kick || ''; E.title.textContent = c.title || '';
     E.steps.innerHTML = c.of > 1 ? Array.from({ length: c.of }, (_, i) => `<i class="${i < c.step ? 'done' : i === c.step ? 'cur' : ''}"></i>`).join('') : '';
     E.foot.innerHTML = c.foot || '';
     const b = E.foot.querySelector('button');
     if (b && c.onFoot) { b.onclick = c.onFoot; b.addEventListener('touchstart', (e) => { e.preventDefault(); e.stopPropagation(); c.onFoot(); }, { passive: false }); }
     E.mission.classList.remove('new'); void E.mission.offsetWidth; E.mission.classList.add('new');
+  }
+  // driving on a phone or a tablet, the card would sit right in your view: there it shows what's new for 2 seconds and
+  // slides away (a clock that's running stays). The boxes the raids have keep only what counts down or fills up
+  tuck(dt) {
+    const c = G.player.char, ride = G.isTouch && !!(c.vehicle || c.pass || c.drone), E = this.el;
+    if (ride !== this._ride) { this._ride = ride; this.fresh = 2; }
+    if (!(this._boxT > G.t)) { // (they rewrite themselves all the time: look a few times a second)
+      this._boxT = G.t + 0.2; this._box = RAIDBOX.map((id) => $(id)).find((e) => e && e.style.display !== 'none' && e.firstElementChild) || null;
+      const o = this._box && ((this._box.querySelector('.hh-o') || {}).textContent || '') + (this._box.querySelector('.hh-t') || {}).textContent, k = o ? o.replace(/[\d.,:%$]+/g, '#') : '';
+      if (k !== this._boxKey) { this._boxKey = k; if (k) this.fresh = 2; }
+      if (this._box) this._box.classList.toggle('bare', !this._box.querySelector('.hh-v, .hh-s, .hh-c, .keep'));
+    }
+    if (this.fresh > 0) this.fresh -= dt;
+    const t = ride && !(this.fresh > 0);
+    if (t !== this.tucked) { this.tucked = t; document.body.classList.toggle('tucked', t); if (this._fitCard) this._fitCard(); }
+    const timed = !!E.mtimer.textContent; if (timed !== this._timed) { this._timed = timed; E.mission.classList.toggle('timed', timed); if (this._fitCard) this._fitCard(); }
   }
   jobOf(def) {
     if (def.story && G.story && G.story.by[def.line]) { const L = G.story.by[def.line], i = L.chapters.findIndex((x) => x.id === def.id); return L.name + (i >= 0 ? `, chapter ${i + 1}` : ''); }
@@ -335,7 +352,7 @@ export class UI {
   }
 
   update(dt) {
-    this.updateWarnings(); this.notes.update(dt);
+    this.updateWarnings(); this.notes.update(dt); this.tuck(dt);
     const P = G.player, c = P.char, d = G.save.data;
     if (d.money !== this.lastMoney) { this.el.money.textContent = fmtMoney(d.money); this.lastMoney = d.money; }
     const pol = G.police;

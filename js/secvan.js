@@ -405,7 +405,7 @@ export class SecVan {
     this.hud.innerHTML = `<div class="hh-t">🚚 Security Van Takedown${r.spooked && !r.down ? ' · They know' : ''}</div>
       ${r.phase === 'loading' ? `<div class="hh-v${r.departT < 30 ? ' hot' : ''}">Leaves in ${fmtT(r.departT)}</div>` : ''}
       ${left ? `<div class="hh-b">📍 ${left} m from ${escapeHtml(r.B.name)}</div>` : ''}
-      ${!r.got ? `<div class="hh-b">🚚 ${d} m away${r.rams > 0 && !r.down ? ` · 💥 ${Math.min(99, Math.round(r.rams / RAM_NEED * 100))}%` : ''}</div>` : ''}
+      ${!r.got ? `<div class="hh-b keep">🚚 ${d} m away${r.rams > 0 && !r.down ? ` · 💥 ${Math.min(99, Math.round(r.rams / RAM_NEED * 100))}%` : ''}</div>` : ''}
       <div class="hh-b">💰 ${fmtMoney(Math.round(r.take * (r.burnt ? 0.7 : 1)))}${r.got ? ' · in the bag' : ''}</div>
       <div class="hh-l">${'❤️'.repeat(Math.max(0, r.lives))}${'🖤'.repeat(Math.max(0, 3 - r.lives))} <small>team lives</small></div>
       ${r.mates.length ? `<div class="hh-m">Crew: ${r.mates.length + 1} on the job</div>` : ''}`;

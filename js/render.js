@@ -620,6 +620,7 @@ export class Renderer {
     }
     if (this.fx) { this.fx.update(dt); this.fx.render(this.scene, cam); }
     else this.r.render(this.scene, cam);
+    if (G.city) G.city.stream.shown();
     if (this.overlay) this.overlay(this.r); // phone FaceTime etc. drawn straight onto the canvas
   }
 }

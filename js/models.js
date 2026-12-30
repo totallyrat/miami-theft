@@ -16,6 +16,7 @@ export class GeoBuilder {
   // city is millions of triangles, so this keeps the build from eating gigabytes)
   constructor() { this.n = 0; this.cap = 0; this.P = null; this.N = null; this.C = null; this.mat = null; this.stack = []; }
   get count() { return this.n; }
+  note() { return false; } // (stream.js: a whole palm can go down as one line)
   _grow(need) {
     if (this.n + need <= this.cap) return;
     const cap = Math.max(768, this.cap * 2, this.n + need);
@@ -563,6 +564,7 @@ export function buildPedModels() {
 // how much geometry trees, palms and lamps get (city.js sets it from the graphics level): 0 low, 1 high, 2 Ultra
 export const NATURE = { lod: 1 };
 export function palm(b, x, z, h, lean, rot) {
+  if (b.note(0, [x, z, h, lean, rot], x + Math.cos(rot) * lean * h, h / 2, z + Math.sin(rot) * lean * h, 5.5, h / 2 + 3.5, 5.5)) return;
   const L = NATURE.lod, segs = L > 1 ? 6 : 3, sd = L > 1 ? 7 : L ? 5 : 4;
   const dx = Math.cos(rot) * lean, dz = Math.sin(rot) * lean, rnd = (n) => { const q = Math.sin(x * 12.9 + z * 78.2 + n * 37.7) * 43758.5; return q - Math.floor(q); };
   const at = (t) => [x + dx * t * t * h, t * h, z + dz * t * t * h], rad = (t) => 0.17 + 0.05 * (1 - t) + 0.16 * Math.pow(1 - t, 6);

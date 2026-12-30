@@ -1291,7 +1291,7 @@ export class Heists {
       <div class="hh-o">${escapeHtml(noKeys(o.t))}</div>
       ${J.vault === 'open' && !this.panels.on ? `<div class="hh-v${J.vaultT < 30 ? ' hot' : ''}">DOOR OPEN ${fmtT(J.vaultT)}</div>` : ''}
       ${this.isHeist(J) && (J.bag || J.vault === 'open') ? `<div class="hh-b">${ico('cash')} ${fmtMoney(J.bag)} / ${fmtMoney(this.bagCap())}${J.bots.length ? ` · crew ${fmtMoney(J.bots.reduce((a, b) => a + b.bag, 0))}` : ''}</div>` : ''}
-      ${J.kind === 'spree' && J.stage === 'rob' ? `<div class="hh-b">${ico('clock')} ${fmtT(SPREE_TIME - (J.spreeT || 0))}</div>` : ''}
+      ${J.kind === 'spree' && J.stage === 'rob' ? `<div class="hh-b keep">${ico('clock')} ${fmtT(SPREE_TIME - (J.spreeT || 0))}</div>` : ''}
       ${sus ? `<div class="hh-s"><span>${ico('eye')}</span><i><b style="width:${Math.round(J.sus * 100)}%"></b></i>${J.sus > 0.05 && J.susWhy ? `<small>${escapeHtml(J.susWhy)}</small>` : ''}</div>` : ''}
       ${near ? `<div class="hh-c bad">${ico('x')} Your ID does not open this check. Go around it</div>` : ''}
       <div class="hh-l">${Array.from({ length: TEAM_LIVES }, (_, i) => `<u${i < J.lives ? ' class="on"' : ''}></u>`).join('')} <small>team lives</small></div>

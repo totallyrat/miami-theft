@@ -71,8 +71,8 @@ export function bindGfx(root) {
 
 // ---------------------------------------------------------------- restart and carry on
 const KEY = 'mt-resume';
-export function restartInto(key) {
-  const P = G.player, c = P && P.char, v = c && c.vehicle, r = { name: QUALITY[key].name };
+export function restartInto(key, say) {
+  const P = G.player, c = P && P.char, v = c && c.vehicle, r = { name: QUALITY[key].name, say };
   if (v && (v.kind === 'car' || v.kind === 'bike') && !P.interior && !v.mission && !v.heist) {
     const id = v.ownedRec ? v.ownedRec.id : null;
     r.veh = { type: v.type, paint: v.paint.getHex(), x: v.x, z: v.z, yaw: v.yaw, id };
@@ -81,7 +81,7 @@ export function restartInto(key) {
   G.save.write();
   try { sessionStorage.setItem(KEY, JSON.stringify(r)); } catch (e) { /* private mode: a plain restart */ }
   const L = document.getElementById('loading'), t = document.getElementById('loadtxt'), b = document.getElementById('loadbar');
-  t.textContent = `Switching to ${r.name}...`; b.style.width = '0%'; L.classList.remove('done');
+  t.textContent = say || `Switching to ${r.name}...`; b.style.width = '0%'; L.classList.remove('done');
   setTimeout(() => location.reload(), 420);
 }
 export function takeResume() {

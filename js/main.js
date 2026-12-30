@@ -127,7 +127,7 @@ async function boot() {
   const s = G.save.data.settings;
   G.autoQ = autoQuality();
   const resume = G.resume = takeResume();
-  if (resume) $('loadtxt').textContent = `Switching to ${resume.name}...`;
+  if (resume) $('loadtxt').textContent = resume.say || `Switching to ${resume.name}...`;
   // a new player picks the look before anything is built, so there is nothing to restart
   if (!cg.on && !G.save.data.named && s.quality === 'auto') {
     let gl2 = false; try { gl2 = !!document.createElement('canvas').getContext('webgl2'); } catch (e) { /* none */ }
@@ -281,6 +281,21 @@ async function boot() {
     if ((qualityTier(k) === 'classic') !== (qualityTier(R.qKey) === 'classic')) { restartInto(k); return; }
     R.setQuality(k); G.city.setDistances(R.q); G.weather.rebuild();
   };
+  // a phone takes the graphics away from a game that's in the background for long: without this you'd come back to a
+  // black screen. Start again where you were, as soon as you're looking
+  $('game').addEventListener('webglcontextlost', (e) => {
+    e.preventDefault(); if (G.lost) return; G.lost = true; G.save.write();
+    // (twice within a minute and a half: this phone can't take it, so lighter graphics; and at the lightest, wait for a tap)
+    const set = G.save.data.settings, soon = resume && resume.say && performance.now() < 90000, k = soon ? { extra: 'ultra', ultra: 'ultraperf', ultraperf: 'medium', high: 'medium', medium: 'low' }[R.qKey] : R.qKey;
+    if (k && soon) set.quality = k;
+    const go = () => {
+      if (document.hidden) return; document.removeEventListener('visibilitychange', go);
+      if (k) { restartInto(k, soon ? 'Picking up where you were, with lighter graphics...' : 'Picking up where you were...'); return; }
+      $('loadtxt').textContent = 'Your device ran out of memory. Tap to start again'; $('loadbar').style.width = '0%'; $('loading').classList.remove('done');
+      $('loading').addEventListener('click', () => restartInto(R.qKey, 'Picking up where you were...'), { once: true });
+    };
+    document.addEventListener('visibilitychange', go); go();
+  });
   if (R.ultraUnsupported) setTimeout(() => G.ui.toast('Ultra needs WebGL2, which this browser lacks — using High'), 2000);
   wireEvents();
   // no menu: straight into Miami
@@ -289,6 +304,7 @@ async function boot() {
   // seconds in-game were a frozen frame, and Ultra compiled ~10 more the first time the street lamps came on)
   setLoad(0.9, R.ultra ? 'Compiling shaders...' : 'Almost there...');
   await nextFrame();
+  G.city.update(G.player.char, true);    // the streets around you, before there's anything to see
   if (R.fx) { R.fx.update(0); R.fx.warmup(R.scene, R.camera); } // update first: the sky reflection map is part of every shader
   else R.r.compile(R.scene, R.camera);
   // the first real frame (shader links, geometry uploads) still runs behind the loading bar, not as a frozen picture
@@ -450,7 +466,7 @@ function frame(now) {
   const dt = Math.min(0.05, frameMs / 1000) * (G.timeScale || 1);
   G.dt = dt; G.t += dt;
   const R = G.R;
-  if (!G.started) return;
+  if (!G.started || G.lost) return;
   const input = G.input;
   input.update(dt); G.raceShow.filter(input); cg.filter(input);
   // global hotkeys

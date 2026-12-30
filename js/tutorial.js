@@ -2,7 +2,7 @@
 // Everything happens in the real game (no separate level): steps.js runs it. Skipped or done, Qubebe calls next
 // (newintown.js), who shows you the rest, and after that Tony.
 import { G, bus, dist } from './game.js';
-import { Steps, touch, key, PHONE } from './steps.js';
+import { Steps, touch, key, bar, PHONE } from './steps.js';
 import { VEH } from './vehicles.js';
 
 const SHOP = 'sunny', HOME = 'mango';
@@ -24,7 +24,7 @@ export class Tutorial extends Steps {
         at: () => { const v = this.carV(); return v && !v.carried ? { x: v.x, z: v.z, r: 2.6 } : null; }, start: () => { if (G.phone.open) G.phone.toggle(false); }, done: () => this.driving(), back: () => (!this.carOut() && !this.driving() ? 'order' : null) },
       { id: 'drive', text: () => (this.driving() ? `Drive to ${this.shop().name}. Follow the purple line` : 'Get back in a car'), foot: () => (touch() || !this.driving() ? '' : (G.pad.on ? key('R2', 'L2', 'x') : key('W', 'S') + key('Space'))),
         at: () => this.door(this.shop().poi, 5), route: () => this.shop().name, done: () => this.near(this.shop().poi, 17) },
-      { id: 'rob', text: () => this.robText(), foot: () => this.robFoot(), hint: () => this.robHint(), at: () => (this.inShop() ? null : this.door(this.shop().poi, 1.6)),
+      { id: 'rob', text: () => this.robText(), foot: () => this.robFoot(), hint: () => this.robHint(), tip: () => (this.needGun() && touch() ? bar.tip('pistol') : null), at: () => (this.inShop() ? null : this.door(this.shop().poi, 1.6)),
         start: () => { this.robbed = false; const w = G.save.data.inv.weapons; if (!w.pistol) { w.pistol = { mag: 12, reserve: 36 }; G.ui.buildInv(); } else if (!w.pistol.mag && !w.pistol.reserve) w.pistol.reserve = 24; }, done: () => this.robbed },
       { id: 'lose', text: () => (this.t > 60 ? 'Nearly there. Stay out of their sight' : 'The police are coming. Get in a car, drive off and stay out of sight until the stars are gone'), hint: () => ['#stars'],
         done: () => { if (this.t > 90 && G.police.stars > 0) { G.police.clear(); G.ui.toast('They gave up looking for you'); } return G.police.stars === 0 && this.t > 2; } },
@@ -50,12 +50,13 @@ export class Tutorial extends Steps {
     if (s.cooldown > 0 && !this.robbed) { this._shop = G.places.shops.filter((q) => !q.bank && q.cooldown <= 0).sort((a, b) => dist(a.poi.doorX, a.poi.doorZ, P.char.x, P.char.z) - dist(b.poi.doorX, b.poi.doorZ, P.char.x, P.char.z))[0] || s; }
     if (P.char.vehicle) return `Park outside ${s.name} and get out`;
     if (!this.inShop()) return `Walk into ${s.name}`;
-    if (!P.isGun()) return 'Take out your pistol';
+    if (!P.isGun()) return touch() ? bar.text('the pistol') : 'Take out your pistol';
     if (s.robbing) return P.aiming ? 'Keep aiming at the cashier until the bar is full' : 'Aim again, or the cashier stops';
     return 'Aim at the cashier';
   }
   robFoot() { const P = G.player; if (touch()) return ''; if (P.char.vehicle) return key('F'); if (!this.inShop()) return ''; if (!P.isGun()) return key(String(Math.max(1, G.ui.slots.findIndex((s) => s.id === 'pistol') + 1))); return key('Hold right click'); }
-  robHint() { const P = G.player; if (P.char.vehicle || !this.inShop()) return []; return P.isGun() ? (P.aiming ? [] : ['.tbtn[data-act=aim]']) : [`#invbar${touch() && !G.ui.el.inv.classList.contains('open') ? ' .sel' : ` .slot[data-i="${G.ui.slots.findIndex((s) => s.id === 'pistol')}"]`}`]; }
+  needGun() { const P = G.player; return !P.char.vehicle && this.inShop() && !P.isGun(); }
+  robHint() { const P = G.player; if (P.char.vehicle || !this.inShop()) return []; return P.isGun() ? (P.aiming ? [] : ['.tbtn[data-act=aim]']) : [touch() && !bar.open() ? '#invbar .sel' : bar.slot('pistol')]; }
 
   ended(done) {
     if (done) { G.ui.bigText('Clean getaway', '#ff3f9e', 'Nobody saw a thing'); bus.emit('sound', 'passed'); } else G.ui.toast('Tutorial skipped. The controls are in the pause menu');

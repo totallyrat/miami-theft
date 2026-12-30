@@ -211,7 +211,7 @@ export class Places {
     if (!s || s.bank || !canBuy(s.sub) || s.robbing || s.alarm || s.cooldown > 0 || !s.cashiers || s.cashiers[0].dead) return;
     const fr = frame(s.poi), pc = G.player.char, c = Math.cos(fr.yaw), sn = Math.sin(fr.yaw), dx = pc.x - fr.cx, dz = pc.z - fr.cz;
     const lx = c * dx - sn * dz, lz = sn * dx + c * dz;
-    if (lx > -6.3 && lx < 0.8 && lz > -1.9 && lz < 0.4) this.setPrompt(`Shop at ${s.name}`, () => openStore(s), s.cashiers[0]);
+    if (lx > -6.3 && lx < 0.8 && lz > -1.9 && lz < 0.4 && !(G.tutorial.on && G.tutorial.id === 'rob')) this.setPrompt(`Shop at ${s.name}`, () => openStore(s), s.cashiers[0]);
   }
 
   // ---------------------------------------------------------------- robbing a store / teller

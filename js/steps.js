@@ -3,6 +3,7 @@
 // skipped at any time, steps aside while something else is going on, and picks up where you left it. The first ten
 // minutes (tutorial.js) and Qubebe's story after it (newintown.js) are both one of these.
 //  * a step: { id, text(), foot(), hint() -> selectors that glow, press() -> a thing in the world that glows (worldtap.js),
+//    tip() -> [selector, text]: a label with an arrow, right above the thing to press,
 //    at() -> { x, z, r, y } the marker, route: a name or true, start(), done(), back() -> an id to go back to }
 import { G, bus } from './game.js';
 import { makeMarker } from './marker.js';
@@ -10,6 +11,15 @@ import { makeMarker } from './marker.js';
 export const touch = () => G.isTouch && !G.pad.on;
 const PADKEY = { W: 'ls', A: 'ls', S: 'ls', D: 'ls', 'Hold right click': 'L2', Click: 'R2', Z: 'o' }; // (what isn't in here pad.js knows)
 export const key = (...k) => (G.pad.on ? `<span class="keys">${[...new Set(k.map((x) => (/^\d$/.test(x) ? 'R1' : PADKEY[x] || x)))].map((x) => `<kbd>${G.pad.key(x)}</kbd>`).join('')}</span>` : `<span class="keys">${k.map((x) => `<kbd>${x}</kbd>`).join('')}</span>`);
+// on a touch screen the toolbar is folded up to what you're holding (ui.js): you have to tap that to see the rest. What to say
+// about it, and what to point at, when a step wants you to take something out
+export const bar = {
+  open: () => G.ui.el.inv.classList.contains('open'),
+  held: () => (G.ui.slots.find((s) => s.id === G.player.equipped) || G.ui.slots[0]).label,
+  slot: (id) => `#invbar .slot[data-i="${G.ui.slots.findIndex((s) => s.id === id)}"]`,
+  text: (what) => (bar.open() ? `Now tap ${what}` : `Tap “${bar.held()}” at the bottom. That opens your toolbar`),
+  tip: (id) => (bar.open() ? [bar.slot(id), 'Tap to take it out'] : ['#invbar .sel', 'Tap here to open your toolbar']),
+};
 export const PHONE = () => (touch() ? '.qbar [data-q=phone]' : '#phone');
 
 export class Steps {
@@ -29,7 +39,16 @@ export class Steps {
     if (i >= this.steps.length) { this.finish(true); return; }
     this.i = i; G.save.data[this.saveAs] = i; G.save.dirty(); bus.emit('sound', 'ping'); this.enter();
   }
-  release() { this.mark.visible = false; for (const e of this.hints) e.classList.remove('tut-hint'); this.hints = []; if (this._key !== null) { G.ui.card(null); this._key = null; } }
+  // the label with the arrow
+  point(p) {
+    let e = this.tipEl; const to = p && document.querySelector(p[0]), r = to && to.getBoundingClientRect();
+    if (!r || !r.width) { if (e) e.style.display = 'none'; return; }
+    if (!e) { e = this.tipEl = document.createElement('div'); e.className = 'tut-tip'; e.innerHTML = '<b></b><i></i>'; document.getElementById('hud').appendChild(e); }
+    if (e.firstChild.textContent !== p[1]) e.firstChild.textContent = p[1];
+    e.style.display = 'block'; const w = e.offsetWidth, mid = r.left + r.width / 2, x = Math.max(8, Math.min(innerWidth - w - 8, mid - w / 2));
+    e.style.left = x + 'px'; e.style.top = r.top + 'px'; e.style.setProperty('--ax', mid - x + 'px');
+  }
+  release() { this.point(null); this.mark.visible = false; for (const e of this.hints) e.classList.remove('tut-hint'); this.hints = []; if (this._key !== null) { G.ui.card(null); this._key = null; } }
   finish(done) {
     if (!this.on) return;
     if (this.steps[this.i].route) G.minimap.clearRoute();
@@ -63,7 +82,7 @@ export class Steps {
       const want = s.hint ? s.hint().map((q) => document.querySelector(q)).filter(Boolean) : [];
       for (const e of this.hints) if (!want.includes(e)) e.classList.remove('tut-hint');
       for (const e of want) e.classList.add('tut-hint');
-      this.hints = want;
+      this.hints = want; this.point(s.tip && s.tip());
     }
   }
 }

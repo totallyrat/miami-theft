@@ -4,7 +4,8 @@ import { raisedBridge, buildIsles } from './bridges.js';
 import { buildEstates, estateGround } from './estates.js';
 import { buildMarinas } from './piers.js';
 import * as THREE from './three.js';
-import { GeoBuilder, F, palm, tree, lamp, NATURE } from './models.js';
+import { F, palm, tree, lamp, NATURE } from './models.js';
+import { Recorder, Stream } from './stream.js';
 import { MAT } from './render.js';
 import { street, pavement, nameSigns, overheads } from './roads.js';
 import { Rng, G } from './game.js';
@@ -46,20 +47,18 @@ export class City {
     this.chunkB = new Map(); this.signB = new Map(); this.signs = [];
     this.colliders = [];
     this.grid = new Map();
-    this.meshes = [];
-    this.details = [];
     this.lampPos = []; // street-lamp heads (Ultra lights the nearest ones at night)
     this.ultra = !!(G.R && G.R.ultra);
     this.plain = !this.ultra && quality.draw < 300; // Low: the streets without the small print
     this.extra = this.ultra && !!(G.R && G.R.q.details); // Ultra (Performance) skips the extra clutter
     NATURE.lod = this.extra ? 2 : quality.draw > 300 || this.ultra ? 1 : 0;
-    this.interiors = [];
     this.setDistances(quality);
     this.build();
   }
   // how far away the small props and the shop interiors are still drawn. Ultra's draw distance is huge, but
   // bike racks and café tables 450 m away are sub-pixel: they only cost triangles (and shadow-map time)
   setDistances(q) {
+    this.q = q;
     this.detailDist = q.ultra && !q.perf ? q.draw * 0.3 + CHUNK * 0.7 : q.draw * 0.45 + CHUNK * 0.7;
     this.interiorDist = Math.min(this.detailDist, 200);
   }
@@ -68,7 +67,7 @@ export class City {
   B(x, z) {
     const k = Math.floor(x / CHUNK) + ',' + Math.floor(z / CHUNK);
     let b = this.chunkB.get(k);
-    if (!b) { b = new GeoBuilder(); b.sg = this.S(k); this.chunkB.set(k, b); }
+    if (!b) { b = new Recorder(); b.sg = this.S(k); this.chunkB.set(k, b); }
     return b;
   }
   // lettering: one mesh per chunk (signs.js)
@@ -77,7 +76,7 @@ export class City {
   D(x, z) {
     const k = 'd' + Math.floor(x / CHUNK) + ',' + Math.floor(z / CHUNK);
     let b = this.chunkB.get(k);
-    if (!b) { b = new GeoBuilder(); b.sg = this.S(k.slice(1)); this.chunkB.set(k, b); }
+    if (!b) { b = new Recorder(); b.sg = this.S(k.slice(1)); this.chunkB.set(k, b); }
     return b;
   }
   // shop interiors seen through the windows (Ultra): their own mesh per chunk that is drawn only up close and
@@ -85,30 +84,20 @@ export class City {
   I(x, z) {
     const k = 'i' + Math.floor(x / CHUNK) + ',' + Math.floor(z / CHUNK);
     let b = this.chunkB.get(k);
-    if (!b) { b = new GeoBuilder(); this.chunkB.set(k, b); }
+    if (!b) { b = new Recorder(); this.chunkB.set(k, b); }
     return b;
   }
   // see-through glass (storefronts, lobbies, balcony rails) - Ultra only, one transparent mesh per chunk
   Gl(x, z) {
     const k = 'g' + Math.floor(x / CHUNK) + ',' + Math.floor(z / CHUNK);
     let b = this.chunkB.get(k);
-    if (!b) { b = new GeoBuilder(); this.chunkB.set(k, b); }
+    if (!b) { b = new Recorder(); this.chunkB.set(k, b); }
     return b;
   }
-  update(cam) {
-    const d2 = this.detailDist * this.detailDist;
-    for (let i = 0; i < this.details.length; i++) {
-      const m = this.details[i];
-      const dx = m.userData.cx - cam.x, dz = m.userData.cz - cam.z;
-      m.visible = dx * dx + dz * dz < d2;
-    }
+  // all: have everything there now instead of a bit every frame (behind the loading screen)
+  update(cam, all) {
+    this.stream.update(cam, all);
     for (const m of this.signs) { const dx = m.userData.cx - cam.x, dz = m.userData.cz - cam.z; m.visible = dx * dx + dz * dz < 360000; }
-    const i2 = this.interiorDist * this.interiorDist;
-    for (let i = 0; i < this.interiors.length; i++) {
-      const m = this.interiors[i];
-      const dx = m.userData.cx - cam.x, dz = m.userData.cz - cam.z;
-      m.visible = dx * dx + dz * dz < i2;
-    }
   }
   collider(x0, z0, x1, z1, h, kind = 'wall', y0 = -5) {
     const c = { x0: Math.min(x0, x1), z0: Math.min(z0, z1), x1: Math.max(x0, x1), z1: Math.max(z0, z1), h, y0, kind, on: true, id: this.colliders.length };
@@ -299,35 +288,18 @@ export class City {
     // meshes
     let tris = 0;
     const glassMat = new THREE.MeshStandardMaterial({ color: 0xcfe6f5, roughness: 0.05, metalness: 0.5, transparent: true, opacity: 0.22, depthWrite: false, side: THREE.DoubleSide });
-    // Nothing reads city vertex data back on the CPU (collisions + raycasts use the collider grid), so each array is
-    // dropped once it's on the GPU. On Ultra that's ~200 MB of JS memory: a big deal for Safari's tab limit on iPads.
-    const freeOnUpload = function () { this.array = null; };
+    // Nothing reads the city's triangles back (collisions + raycasts use the collider grid), so they only exist around
+    // you: stream.js keeps what each piece was built from and makes it again when you come near
+    const T = this.stream = new Stream(this, !!(G.R && G.R.mobile)); T.view = G.camera;
     for (const [k, b] of this.chunkB) {
       if (!b.count) continue;
-      const geo = b.build();
-      for (const n in geo.attributes) geo.attributes[n].onUpload(freeOnUpload);
       tris += b.count / 3;
-      b.P = b.N = b.C = null; // free the build buffers as we go
-      if (k[0] === 'g') {
-        const gm = new THREE.Mesh(geo, glassMat);
-        gm.matrixAutoUpdate = false; gm.updateMatrix(); gm.renderOrder = 3;
-        const [cx, cz] = k.slice(1).split(',').map(Number);
-        gm.userData.cx = (cx + 0.5) * CHUNK; gm.userData.cz = (cz + 0.5) * CHUNK;
-        this.scene.add(gm); this.meshes.push(gm); this.details.push(gm);
-        continue;
-      }
-      const mesh = new THREE.Mesh(geo, MAT.city);
-      mesh.matrixAutoUpdate = false;
-      mesh.updateMatrix();
-      mesh.receiveShadow = this.ultra;
-      mesh.castShadow = this.ultra && k[0] !== 'i' && !(G.R.q.perf && k[0] === 'd'); // perf: props don't cast
-      this.scene.add(mesh);
-      this.meshes.push(mesh);
-      if (k[0] === 'd' || k[0] === 'i') {
-        const [cx, cz] = k.slice(1).split(',').map(Number);
-        mesh.userData.cx = (cx + 0.5) * CHUNK; mesh.userData.cz = (cz + 0.5) * CHUNK;
-        (k[0] === 'i' ? this.interiors : this.details).push(mesh);
-      }
+      const kind = /[dig]/.test(k[0]) ? k[0] : 'b', [cx, cz] = (kind === 'b' ? k : k.slice(1)).split(',').map((n) => (Number(n) + 0.5) * CHUNK);
+      const mesh = new THREE.Mesh(undefined, kind === 'g' ? glassMat : MAT.city);
+      mesh.matrixAutoUpdate = false; mesh.updateMatrix();
+      if (kind === 'g') mesh.renderOrder = 3;
+      else { mesh.receiveShadow = this.ultra; mesh.castShadow = this.ultra && kind !== 'i' && !(G.R.q.perf && kind === 'd'); } // perf: props don't cast
+      this.scene.add(mesh); T.add(mesh, b.close(), kind, cx, cz);
     }
     this.chunkB.clear();
     for (const [k, s] of this.signB) {
@@ -337,7 +309,7 @@ export class City {
     }
     this.signB.clear();
     this.tris = tris;
-    console.log('city: chunks', this.meshes.length, 'tris', tris | 0, 'colliders', this.colliders.length);
+    console.log('city: pieces', T.items.length, 'tris', tris | 0, 'notes', (T.notes / 1e6).toFixed(1), 'MB, colliders', this.colliders.length);
   }
 
   seawall(x0, z0, x1, z1, nx, nz) {

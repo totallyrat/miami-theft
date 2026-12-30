@@ -3,8 +3,8 @@
 import { COUNT, ROOTS, SR } from './synth.js';
 
 export class Bank {
-  constructor(ctx, lite) {
-    this.ctx = ctx; this.lite = lite; this.map = new Map(); this.queue = []; this.busy = 0; this.bytes = 0; this.cap = (lite ? 26 : 80) * 1e6; this.id = 0; this.jobs = new Map(); this.workers = []; this.T = 0;
+  constructor(ctx, lite, phone) {
+    this.ctx = ctx; this.lite = lite; this.map = new Map(); this.queue = []; this.busy = 0; this.bytes = 0; this.cap = (lite ? 26 : phone ? 42 : 80) * 1e6; this.id = 0; this.jobs = new Map(); this.workers = []; this.T = 0;
     const n = lite || (navigator.hardwareConcurrency || 2) < 6 ? 1 : 2;
     try { for (let i = 0; i < n; i++) { const w = new Worker(new URL('./synthworker.js', import.meta.url), { type: 'module' }); w.onmessage = (e) => { w.ok = true; w.job = 0; this.done(e.data[0], e.data[1]); }; w.onerror = () => this.noWorker(); this.workers.push(w); } } catch (e) { this.workers = []; }
   }

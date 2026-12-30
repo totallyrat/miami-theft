@@ -48,6 +48,11 @@ body.ingame #hud { display: block; }
 /* ---- the mission card: what you're doing, for whom, and how far along */
 #mission { position: absolute; right: calc(16px + var(--sar)); top: calc(96px + var(--sat)); width: min(310px, 38vw); padding: 11px 14px 12px 17px; background: linear-gradient(100deg, rgba(70, 18, 84, 0.72), rgba(14, 7, 22, 0.9) 62%); box-shadow: 0 8px 26px rgba(6, 0, 12, 0.4); visibility: hidden; opacity: 0; transform: translateX(18px); transition: opacity 0.28s, transform 0.4s var(--ease), visibility 0s 0.3s; }
 #mission.on { visibility: visible; opacity: 1; transform: none; transition: opacity 0.28s, transform 0.4s var(--ease); }
+/* driving on a touch screen: out of the way again after a moment (ui.js, tuck) */
+body.tucked #mission.on:not(.timed) { visibility: hidden; opacity: 0; transform: translateY(-14px); transition: opacity 0.28s, transform 0.4s var(--ease), visibility 0s 0.3s; }
+body.tucked #mission.timed { width: auto; min-width: 0; right: auto; } body.tucked #mission.timed > :not(.ms-k), body.tucked #mission.timed #ms-kick { display: none; }
+body.tucked #hud .hh-t, body.tucked #hud .hh-o, body.tucked #hud .hh-b:not(.keep), body.tucked #hud .hh-l, body.tucked #hud .hh-m { display: none; }
+body.tucked #hud > .bare { visibility: hidden; }
 #mission::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--duskv); }
 .ms-k { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; font-size: 13px; font-weight: 600; color: #ff9ccb; }
 .ms-k:has(#ms-kick:empty):has(#mtimer:empty) { display: none; }
@@ -458,6 +463,11 @@ input[type=range]::-moz-range-thumb { width: 14px; height: 24px; background: #ff
 
 /* ---- the tutorial points at things */
 .tut-hint { animation: tuthint 1.1s ease-in-out infinite; }
+/* a label right above the thing to press, with an arrow down to it */
+.tut-tip { position: fixed; z-index: 4; transform: translateY(calc(-100% - 15px)); animation: tuttip 0.9s ease-in-out infinite; pointer-events: none; filter: drop-shadow(0 6px 16px rgba(6, 0, 12, 0.6)); }
+.tut-tip b { display: block; padding: 9px 15px 10px; background: var(--dusk); color: #fff; font-size: 18px; font-weight: 600; line-height: 1.15; white-space: nowrap; text-shadow: 0 1px 2px rgba(40, 0, 50, 0.55); }
+.tut-tip i { position: absolute; left: var(--ax, 50%); top: 100%; margin: -1px 0 0 -9px; border: 9px solid transparent; border-top-color: #b93bea; border-bottom: 0; }
+@keyframes tuttip { 50% { transform: translateY(calc(-100% - 22px)); } }
 @keyframes tuthint { 0%, 100% { box-shadow: 0 0 0 0 rgba(255, 63, 158, 0.9); } 50% { box-shadow: 0 0 0 6px rgba(255, 63, 158, 0.55), 0 0 22px 6px rgba(139, 69, 255, 0.55); } }
 #ms-foot .keys { margin-right: auto; }
 

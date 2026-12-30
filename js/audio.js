@@ -107,7 +107,7 @@ export class Audio {
     this.scoreOut = gn(1, this.musicDuck); this.radioOut = gn(0, this.musicDuck);
     // one hall for all the music, made up on the spot
     if (!this.lite) { const n = Math.floor(c.sampleRate * 2.1), ir = c.createBuffer(2, n, c.sampleRate); for (let k = 0; k < 2; k++) { const d = ir.getChannelData(k); let y = 0; for (let i = 0; i < n; i++) { const t = i / c.sampleRate, a = 0.55 * Math.exp(-t * 2.2) + 0.05; y += (Math.random() * 2 - 1 - y) * a; d[i] = y * Math.exp(-t * 2.9) * (t < 0.012 ? 0 : 1); } } const cv = c.createConvolver(); cv.buffer = ir; this.hall = gn(1); this.hall.connect(cv); cv.connect(this.scoreOut); }
-    this.bank = new Bank(c, this.lite); this.setVolume();
+    this.bank = new Bank(c, this.lite, G.R && G.R.mobile); this.setVolume();
     this.bank.prime(['ui', 'click', 'ping', 'door', 'cardoor', 'cash', 'f_stone', 'punch'], 1); this.bank.prime(['pistol', 'tailcity', 'magout', 'magin', 'slide', 'hitmetal', 'hitstone', 'hitbody', 'smg', 'rifle', 'crash1', 'crash2', 'scream', 'wanted', 'glass', 'starter', 'jump', 'land', 'swing', 'shell'], 4); this.bank.prime(['shotgun', 'pump', 'tailroom', 'gunfar', 'explosion', 'heal', 'passed', 'failed', 'busted', 'wasted', 'splash', 'elevator', 'thud', 'hop'], 7);
     // engines + the rest that never stops
     this.mine = new Motor(this, true); this.near = Array.from({ length: this.lite ? 1 : 3 }, () => new Motor(this, false)); this.sirens = Array.from({ length: this.lite ? 1 : 2 }, () => { const p = this.panner(); if (p) p.connect(this.world); return { p, v: null, a: new Loop(this, 'wail', 0, p), b: new Loop(this, 'yelp', 0, p) }; });

@@ -2,6 +2,7 @@
 // their heights): a cable-stayed Julia Tuttle, arches on the MacArthur, low stone deco spans on the Venetian, a plain
 // lit one to the port. Then the round-cornered islands: seawall, streets, pavements, lawns, and Star Island's park.
 import { F } from './models.js';
+import { shape } from './stream.js';
 import { shade } from './archi.js';
 import { ISLES, isleHalf, isleOutline, deckAt, DECK, BAY_ROADS } from './bay.js';
 import * as N from './nature.js';
@@ -9,7 +10,9 @@ import * as N from './nature.js';
 const ASPH = 0x444340, CONC = 0xcfcac0, WHITE = 0xf3f1ea, STONE = 0xe9dcc2, STEEL = 0x9aa3ad, WALKC = 0xc9c3b8, GRASS = 0x5f9e4c;
 const PINK = 0xff4fb4, CYAN = 0x35e4ff, WARM = 0xffd9a0;
 // a straight bar between two points (cables, railings, arch ribs): t = thickness, u = how tall (default the same)
+shape(1, 9, (b, N, i, col) => rod(b, [N[i], N[i + 1], N[i + 2]], [N[i + 3], N[i + 4], N[i + 5]], N[i + 6], [col & 255, col >> 8 & 255, col >> 16 & 255], col >>> 24, N[i + 7])); // (how stream.js makes one again)
 export function rod(b, a, c, t, col, flag = F.METAL, u = t) {
+  if (b.note(1, [a[0], a[1], a[2], c[0], c[1], c[2], t, u], (a[0] + c[0]) / 2, (a[1] + c[1]) / 2, (a[2] + c[2]) / 2, Math.abs(a[0] - c[0]) / 2 + t + u, Math.abs(a[1] - c[1]) / 2 + t + u, Math.abs(a[2] - c[2]) / 2 + t + u, col, flag)) return;
   const dx = c[0] - a[0], dy = c[1] - a[1], dz = c[2] - a[2], L = Math.hypot(dx, dy, dz) || 1, hx = Math.hypot(dx, dz);
   const s = hx < 1e-4 ? [t / 2, 0, 0] : [dz / hx * t / 2, 0, -dx / hx * t / 2], up = hx < 1e-4 ? [0, 0, u / 2] : [-dx * dy / (L * hx) * u / 2, hx / L * u / 2, -dz * dy / (L * hx) * u / 2];
   const P = (q, i, j) => [q[0] + s[0] * i + up[0] * j, q[1] + s[1] * i + up[1] * j, q[2] + s[2] * i + up[2] * j];
