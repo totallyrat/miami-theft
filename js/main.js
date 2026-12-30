@@ -73,6 +73,7 @@ import { AutoLand } from './autoland.js';
 import { Elevator } from './elevator.js';
 import { Equalix } from './equalix.js';
 import { Hollow } from './hollow.js';
+import { Margin } from './margin.js';
 import { PartTwo } from './hollow2.js';
 import { Moray } from './moray.js';
 import { BunkerRaid } from './bunkerraid.js';
@@ -195,6 +196,7 @@ async function boot() {
   G.ragdolls = new Ragdolls(); G.hurt = new Hurt(); G.fists = new Fists();
   G.story = new Story(R.scene);
   G.hollow = new Hollow(R.scene);         // Equalix Part Two: the bunker in the Everglades
+  G.margin = new Margin(R.scene);         // Part Two, chapter 11: out of the tower, down the outside
   G.p2 = new PartTwo(R.scene);            // Part Two, chapters 12 and 13 (the evidence warehouse, Priya on the train)
   G.tonyStory = new TonyStory(R.scene); // Tony's backroom + the reworked chapters' scenes
   if (R.ultra) G.lights = new TrafficLights();
@@ -464,7 +466,7 @@ function frame(now) {
   if (!paused) {
     G.player.update(dt, input);
     G.vehicles.update(dt);
-    G.emperor.move(dt); G.decks.carry(dt); G.moves.update(dt);
+    G.emperor.move(dt); G.margin.move(dt); G.decks.carry(dt); G.moves.update(dt);
     G.metro.update(dt);
     G.airport.update(dt); G.skies.update(dt);
     G.races.update(dt);
@@ -507,6 +509,7 @@ function frame(now) {
     G.tonyTower.update(dt);
     G.tonyStory.update(dt);
     G.hollow.update(dt);
+    G.margin.update(dt);
     G.p2.update(dt);
     G.endRoad.update(dt);
     G.story.update(dt);

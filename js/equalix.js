@@ -20,7 +20,7 @@ import { text, textPx } from './archi.js';
 import { initPlane } from './flight.js';
 import { IronBrain } from './aitakedown.js';
 import { box, wall, solid, shell } from './casinobh.js';
-import { MARGIN_CALL } from './hollow.js';
+import { MARGIN_CALL } from './margin.js';
 import { COLD_STORAGE, INSIDER_TRADING } from './hollow2.js';
 import * as FN from './furniture.js';
 import * as K from './inkit.js';
@@ -192,7 +192,7 @@ export const EQX = [
     payout: () => G.equalix.finalPayout(),
     outro: '' },
 ];
-EQX.push(MARGIN_CALL);   // Part Two (hollow.js): the FBI raid, the escape, the Hollow
+EQX.push(MARGIN_CALL);   // Part Two (margin.js): the FBI, the way down, the Hollow
 EQX.push(COLD_STORAGE, INSIDER_TRADING); // (hollow2.js): the evidence warehouse, then Priya on the Metrorail
 export const EQX_ICON = '🏛️';
 
@@ -260,7 +260,7 @@ export class Equalix {
     const x = cv.getContext('2d');
     x.shadowColor = '#ffcf5a'; x.shadowBlur = 28; x.fillStyle = '#ffd77a'; x.font = '900 128px Georgia, serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
     x.fillText('EQUALIX', 512, 100);
-    const tex = new THREE.CanvasTexture(cv), mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false });
+    const tex = new THREE.CanvasTexture(cv), mat = this.signMat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false }); this.signCv = { cv, x, tex }; // (they switch it off in margin.js)
     for (let k = 0; k < 4; k++) {
       const yaw = H.yaw + k * Math.PI / 2, depth = (k % 2 ? hw : hd) + 0.7, w = Math.min(H.W, H.D) * 0.8;
       const s = new THREE.Mesh(new THREE.PlaneGeometry(w, w * 0.19), mat);

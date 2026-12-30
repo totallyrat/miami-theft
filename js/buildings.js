@@ -288,6 +288,7 @@ export class Homes {
     else if (dest.k === 'gym') fl = this.floor(H, 'gym', () => buildGym(H, this.gymY()));
     else if (dest.k === 'office') fl = this.floor(H, 'office', () => G.offices.buildFloor(H, this.unitY(H, { floor: 'top' })));
     else if (dest.k === 'tsuite') fl = this.floor(H, 'tsuite', () => G.tonyTower.buildSuite(H, this.unitY(H, dest.u)));
+    else if (dest.make) fl = this.floor(H, dest.k, dest.make); // (a floor that belongs to a job)
     else if (dest.k === 'eqx') fl = this.floor(H, 'eqx', () => G.equalix.buildFloor(H, this.unitY(H, { floor: 'top' }) - 2.2)); // double height
     else fl = this.floor(H, 'roof', () => roofFloor(H));
     fl.colliders.forEach((c) => (c.on = true));

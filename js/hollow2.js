@@ -259,8 +259,8 @@ export class PartTwo {
     const L = G.story.by.eqx, ch = L.current;
     if (!ch) return;
     const inside = G.player.interior && G.player.interior.hollow;
-    G.ui.toast(`🏛️ Equalix · Part Two: "${ch.title}" is ready. Talk to Jeffery in the war room.`, 4200, 'missions');
-    G.phone.message('jeffery', inside ? "Come up to the war room whenever you're ready. I've got something on the big screen you need to see."
+    G.ui.toast(`🏛️ Equalix · Part Two: "${ch.title}" is ready. Talk to Jeffery in the Planning Room.`, 4200, 'missions');
+    G.phone.message('jeffery', inside ? "Come up to the Planning Room whenever you're ready. I've got something on the big screen you need to see."
       : "I've got our next move. Come back to the Hollow, or just call me and Gustavo will come and pick you up in the chopper.", hollowWhere());
   }
   // FaceTiming Jeffery: from the city, he sends Gustavo with the chopper (to brief you, or to bring the drives home)
@@ -268,7 +268,7 @@ export class PartTwo {
     const P = G.player, a = G.missions.active, hollow = P.interior && P.interior.hollow;
     const bringing = a && a.def.id === 'eqx12' && this.run && this.run.stage === 'bring';
     if (!bringing && (a || !ch || !ch.hollowMeet || this.nextChapter() !== ch)) return null;
-    if (hollow) return bringing ? null : "I'm downstairs in the war room! Take the elevator to B2, I'll put the kettle on.";
+    if (hollow) return bringing ? null : "I'm downstairs in the Planning Room! Take the elevator to B2, I'll put the kettle on.";
     if (G.police.stars) return "Lose the police first. Gustavo is a wonderful pilot, but he won't land in the middle of a shootout.";
     if (P.char.vehicle && P.char.vehicle.def.fly && !P.char.vehicle.grounded) return 'Land first! Then call me back, and Gustavo will come and get you.';
     this.pickup = { t: 0, bring: bringing };
@@ -465,7 +465,7 @@ export class PartTwo {
     if (pc.vehicle) P.exitVehicle(false);
     if (G.metro) G.metro.leave();
     hl.toFloor('b2');
-    const lv = hl.ensure(), b2 = lv.b2, B2 = Hh.B2, A3 = (x, y, z) => [B2.ox + x, y, B2.oz + z], at = (x, z) => [B2.ox + x, B2.oz + z];
+    const lv = hl.ensure(), b2 = lv.b2, B2 = { ox: Hh.B2.ox - 5.6, oz: Hh.B2.oz }, A3 = (x, y, z) => [B2.ox + x + (z < -11 ? 5.6 : 0), y, B2.oz + z], at = (x, z) => [B2.ox + x, B2.oz + z];
     const face = (c, x, z) => { c.yaw = Math.atan2(B2.ox + x - c.x, B2.oz + z - c.z); };
     const { cut, glide, dolly, talk, go, tw8, until, ease, easeOut } = Hh;
     hl.dropJeff();
@@ -723,7 +723,7 @@ export class PartTwo {
     if (pc.vehicle) P.exitVehicle(false);
     G.crew.remove('priya', true);
     hl.toFloor('b2');
-    const lv = hl.ensure(), b2 = lv.b2, B2 = Hh.B2, A3 = (x, y, z) => [B2.ox + x, y, B2.oz + z], at = (x, z) => [B2.ox + x, B2.oz + z];
+    const lv = hl.ensure(), b2 = lv.b2, B2 = { ox: Hh.B2.ox - 5.6, oz: Hh.B2.oz }, A3 = (x, y, z) => [B2.ox + x + (z < -11 ? 5.6 : 0), y, B2.oz + z], at = (x, z) => [B2.ox + x, B2.oz + z];
     const face = (c, x, z) => { c.yaw = Math.atan2(B2.ox + x - c.x, B2.oz + z - c.z); };
     const { cut, glide, dolly, talk, go, until, ease, easeOut } = Hh;
     hl.dropJeff(); hl.lightsOn(b2, 4); hl.show('insider');
@@ -731,7 +731,7 @@ export class PartTwo {
     G.cutscene.play('eqxtable', function* () {
       const CS = this;
       const pr = r.priya && !r.priya.removed ? r.priya : CS.spawnChar(PRIYA.model, 0, 0, 0, PRIYA);
-      Object.assign(pr, { x: B2.ox + 0, z: B2.oz + 1.6, y: 0, yaw: Math.PI, hidden: false }); pr.brain = null; pr.pose.state = 'stand'; pr.pose.activity = 'sit';
+      Object.assign(pr, { x: B2.ox + 0, z: B2.oz + 1.6, y: 0, yaw: Math.PI, hidden: false }); pr.brain = null; pr.pose.state = 'stand'; pr.pose.activity = 'listen';
       const j = CS.spawnChar(Hh.JEFF.model, ...at(0.2, -4.4), 0, Hh.JEFF); j.y = 0; j.voice = 'jeffery';
       Object.assign(pc, { x: B2.ox + 2.6, z: B2.oz + 2.4, y: 0, hidden: false }); pc.pose.state = 'stand'; pc.pose.activity = null; face(pc, 0, 1.6);
       // 1. Jeffery walks round the table to her
@@ -810,7 +810,7 @@ PartTwo.prototype.brief = function (ch, done) {
   const P = G.player, pc = P.char, Hh = this.bind(), hl = G.hollow;
   if (pc.vehicle) P.exitVehicle(false);
   if (!(P.interior && P.interior === (hl.lv && hl.lv.b2))) hl.toFloor('b2');
-  const lv = hl.ensure(), b2 = lv.b2, B2 = Hh.B2, A3 = (x, y, z) => [B2.ox + x, y, B2.oz + z], at = (x, z) => [B2.ox + x, B2.oz + z];
+  const lv = hl.ensure(), b2 = lv.b2, B2 = { ox: Hh.B2.ox - 5.6, oz: Hh.B2.oz }, A3 = (x, y, z) => [B2.ox + x + (z < -11 ? 5.6 : 0), y, B2.oz + z], at = (x, z) => [B2.ox + x, B2.oz + z];
   const face = (c, x, z) => { c.yaw = Math.atan2(B2.ox + x - c.x, B2.oz + z - c.z); };
   const { cut, glide, dolly, talk, ease, easeOut } = Hh;
   hl.dropJeff(); hl.lightsOn(b2, 4);

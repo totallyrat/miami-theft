@@ -234,6 +234,40 @@ SCORES.ironveil = {
 };
 SCORES.ironveil.vars.vault.prog = 't';
 
+// ================================================================ Margin Call: a tune that keeps losing value. Six notes, each a little cheaper than the last (F E D C# C B): the
+// stock ticker. The office plays it on a marimba, the raid on strings, and when the lift lets go it simply falls. Jeffery's own tune (A F E D) is the one on the piano
+SCORES.margin = {
+  bpm: 126, g: 0.9, swing: 0, prog: { a: 'Dm9 Bbmaj7 Gm9 A7', b: 'Dm Bb Gm A', c: 'Dm Dm/C Bb A', d: 'Dm C#dim Cm B', n: 'Dm Ebmaj7 Dm Bdim', f: 'Dm9 Fmaj9 Bbmaj9 C6', w: 'Bbmaj9 C6 D D' },
+  layers: {
+    // the office: everything is fine
+    mar: { i: 'marimba', a: '0.2.1.3.0.2.4.1.', g: 0.46, pan: -0.25 }, upr: { i: 'upright', a: 'b.....b.f...a...', g: 0.66 }, brush: [{ i: 'brush', d: '4.5.x.5.4.5.x.54', g: 0.32 }, { i: 'ride', d: '5...4.5.5...4.5.', g: 0.18 }], vib: { i: 'vibes', m: 'A4/6 F4/2 E4/8 | D4/12 F4/4 | G4/6 F4/2 D4/8 | E4/16', g: 0.42, rev: 0.4 }, rho: { i: 'rhodes', c: 'x-----..5---....', g: 0.36, pan: 0.2 },
+    // the ticker, all the way through
+    tick: { i: 'tick', d: '7.5.7.557.5.7.55', g: 0.26, pan: 0.35 }, fallM: { i: 'marimba', m: 'F5/2 E5/2 D5/2 C#5/2 C5/2 B4/6', o: 0, g: 0.36, every: 2, on: 1, del: 0.35 }, fallS: { i: 'pizz', m: 'F5/2 E5/2 D5/2 C#5/2 C5/2 B4/2 A#4/2 A4/2', g: 0.5, every: 2, on: 1 },
+    drone: [{ i: 'sub', a: B(16), g: 0.52 }, { i: 'reese', a: B(16), g: 0.2 }], heart: { i: 'heart', d: 'X..7....X..7....', g: 0.85 }, high: { i: 'strings', m: 'A6/32 Bb6/32', o: -1, g: 0.3 }, low: { i: 'reese', a: B(16), g: 0.42 }, pad: { i: 'pad', c: H(16), g: 0.42 }, str: { i: 'strings', c: H(16), g: 0.44 }, choir: { i: 'choir', c: H(16), o: 1, g: 0.34, rev: 0.7 },
+    // the raid, the floor, the lift, the road
+    kickL: { i: 'kick', d: 'X..x..X...X..x..', g: 0.9 }, kick4: { i: 'kick', d: 'X...X...X...X..x', g: 0.92 }, sn: { i: 'snare', d: '....X..3....X.35', g: 0.55 }, clap: { i: 'clapd', d: '....X.......X...', g: 0.36 }, hatL: { i: 'hat', d: '8353835383538355', g: 0.22 }, ride: { i: 'ride', d: 'x...5.x.x...5.x.', g: 0.2 }, taiko: { i: 'taiko', d: 'X..x..X..x..X.x.', g: 0.55 }, march: { i: 'march', d: '..5.x.5...5.x.55', g: 0.34 }, tom: { i: 'tom', d: 'x..x..x.........', every: 2, on: 1, g: 0.42 },
+    bassL: { i: 'synbass', a: 'b.bB.bb.b.bB.ba.', g: 0.78 }, bassR: { i: 'ebass', a: 'bbBbb.bBbbBbb.ab', g: 0.76 }, bassU: { i: 'upright', a: 'b..b..b.b..b..a.', g: 0.74 }, ost: { i: 'spic', a: '0120312043120321', v: '9647964796479647', g: 0.5 }, ostH: { i: 'spic', a: '4.3.2.3.4.3.2.1.', o: 1, v: '9.6.7.6.9.6.7.6.', g: 0.32, pan: 0.3 }, chop: { i: 'stab', c: 'X..X..X...X.....', g: 0.44 }, muted: { i: 'muted', a: '0.0.2.0.3.0.2.1.', o: 1, g: 0.4, pan: -0.35 },
+    theme: { i: 'horn', m: 'A4/6 F4/2 E4/8 | D4/6 F4/2 A4/8 | Bb4/6 G4/2 F4/8 | E4/8 C#4/8', g: 0.8 }, brass: { i: 'brass', m: 'D3/3 D3/3 D3/2 -/8 | Bb2/3 Bb2/3 Bb2/2 -/8 | G2/3 G2/3 G2/2 -/8 | A2/3 A2/3 A2/2 C#3/8', o: 1, g: 0.56 }, fallB: { i: 'brass', m: '-/16 | -/16 | -/16 | F4/2 E4/2 D4/2 C#4/2 C4/2 B3/2 Bb3/2 A3/2', g: 0.6 }, stab: { i: 'braam', c: 'X'.padEnd(64, '.'), g: 0.48 }, lead: { i: 'lead', m: 'D5/3 F5/3 A5/2 G5/4 F5/4 | D5/3 F5/3 Bb5/2 A5/8 | G5/3 Bb5/3 D6/2 C6/4 Bb5/4 | A5/8 C#6/8', g: 0.36, del: 0.3 },
+    // down the outside: wide, high up, wind
+    wind: { i: 'choir', c: H(32), o: 1, g: 0.32, rev: 0.9 }, rotor: { i: 'tom', d: 'x.4.x.4.x.4.x.4.', g: 0.3 }, themeD: { i: 'horn', m: 'A4/6 F4/2 D4/8 | G4/6 E4/2 C#5/8 | G4/6 Eb4/2 C5/8 | F#4/8 D#4/8', g: 0.78 }, creak: { i: 'glassy', m: 'D6/2 -/14 | -/16 | C#6/2 -/14 | -/16', g: 0.3, del: 0.5, rev: 0.7 },
+    // the fall: down the whole scale and out of the bottom of it
+    dive: [{ i: 'strings', m: 'D6/2 C#6/2 C6/2 B5/2 Bb5/2 A5/2 G#5/2 G5/2 | F#5/2 F5/2 E5/2 Eb5/2 D5/2 C#5/2 C5/2 B4/2 | Bb4/2 A4/2 G#4/2 G4/2 F#4/2 F4/2 E4/2 Eb4/2 | Eb4/16', g: 0.62 }, { i: 'horn', m: 'D5/4 C5/4 Bb4/4 G#4/4 | F#4/4 E4/4 D4/4 C4/4 | Bb3/4 G#3/4 F#3/4 E3/4 | B2/16', g: 0.7 }], roll: { i: 'taiko', d: 'X.x.x.x.X.x.x.x.X.x.xxx.X.xxxxxxXxxxxxxxXxxxxxxxXXXXXXXXXXXXXXXX', g: 0.6 },
+    // his tune, the way it is when nobody's chasing him; the beach; the swamp; the room
+    piano: { i: 'piano', m: 'A4/6 F4/2 E4/8 | F4/4 G4/4 A4/8 | D5/6 C5/2 A4/8 | G4/12 E4/4', g: 0.54, rev: 0.6 }, cel: { i: 'nylon', a: 'b.1.2.3.2.1.2.1.', g: 0.36, rev: 0.5 }, air: { i: 'horn', m: 'D4/12 F4/4 | A4/16 | Bb4/12 A4/4 | G4/16', g: 0.52, rev: 0.6 }, fly: { i: 'spic', a: '0.2.1.2.0.2.1.3.', v: '9.6.7.6.9.6.7.6.', g: 0.36 }, low2: { i: 'toll', m: 'D3/64', g: 0.5, rev: 0.8 }, bell: { i: 'glassy', m: 'A5/6 F5/2 E5/8 | -/16 | D5/6 F5/2 A5/8 | -/16', g: 0.34, rev: 0.8 }, half: { i: 'strings', m: 'A4/32 | G#4/32', g: 0.34 },
+    winb: [{ i: 'piano', m: 'A4/6 F4/2 D5/8 | E5/8 C5/8 | F#5/6 D5/2 A5/8 | F#5/16', g: 0.56 }, { i: 'horn', m: 'D4/16 | E4/16 | F#4/32', g: 0.6 }, { i: 'strings', c: H(16), g: 0.5 }, { i: 'marimba', m: '-/16 | -/16 | -/16 | D5/2 F#5/2 A5/2 D6/10', g: 0.4 }], failb: [{ i: 'marimba', m: 'F5/4 E5/4 D5/4 C#5/4 | C5/4 B4/4 Bb4/4 A4/4 | G#4/32', g: 0.5 }, { i: 'toll', m: 'D3/64', g: 0.6 }, { i: 'strings', m: 'D4/16 | Bb3/16 | A3/32', g: 0.45 }],
+  },
+  vars: {
+    office: { on: 'mar upr brush vib rho:.8 tick:.5' }, empty: { on: 'drone tick heart:.5 half fallM', prog: 'n' },
+    raid: { on: 'kickL sn hatL bassU ost brass tick fallS:.7', prog: 'b', hit: 'impact' }, raid2: { on: 'kickL sn hatL bassL ost brass ostH taiko:.7 fallS:.7', prog: 'b' },
+    floor: { on: 'kick4 clap hatL bassL ost muted tick fallS chop:.7', prog: 'c', hit: 'impact' }, floor2: { on: 'kick4 sn hatL bassL ost theme chop tom ride fallB', prog: 'c', rise: 1 },
+    lift: { on: 'rotor wind low ost:.7 creak tick heart:.6', prog: 'd', hit: 'braam' }, lift2: { on: 'rotor kickL taiko wind:.7 ost ostH bassL:.8 themeD:.9 creak:.6', prog: 'd', rise: 1 }, stuck: { on: 'low heart high tick creak', prog: 'n' }, fall: { on: 'dive roll wind stab', prog: 'd', bars: 4, next: 'stuck' },
+    chase: { on: 'kickL sn hatL bassR ost muted theme:.85 brass:.7', prog: 'b', hit: 'impact' }, chase2: { on: 'kick4 sn hatL bassR ost theme brass lead taiko fallB march:.6', prog: 'b', rise: 1 },
+    beach: { on: 'pad drone:.7 cel tick:.5 half:.6', prog: 'n' }, fly: { on: 'fly air str cel wind:.6 rotor:.5 upr:.5', prog: 'f' }, sign: { on: 'piano str:.8 choir:.6', prog: 'f' },
+    dark: { on: 'drone tick:.8 creak:.8', prog: 'n' }, hollow: { on: 'cel pad piano bell:.7 upr:.5', prog: 'f' }, news: { on: 'low tick high fallM pad:.6', prog: 'n' }, sum: { on: 'low heart half tick low2', prog: 'n', hit: 'toll' }, end: { on: 'piano str cel choir:.7 bell:.6', prog: 'f' },
+    win: { on: 'winb', prog: 'w', bars: 4, next: 'end' }, fail: { on: 'failb', bars: 4, next: 'end' },
+  },
+};
+
 // ================================================================ Vice FM, and the house set down in UNDR
 const FORM = [['in', 4], ['v', 8], ['c', 8], ['v', 8], ['c', 8], ['br', 4], ['c', 8], ['in', 4]];
 export const SONGS = {
@@ -277,6 +311,7 @@ const TRIM = {
   bunker: { plan: 0.47, drive: 0.5, stealth: 0.88, sus: 0.64, vault: 0.49, loud: 0.53, escape: 0.42, win: 0.57, fail: 0.86 },
   ai: { plan: 1.2, drive: 0.55, talk: 0.8, stealth: 1.27, sus: 0.77, vault: 0.72, loud: 0.48, escape: 0.51, win: 0.85, fail: 1.2 },
   road: { plan: 0.66, drive: 0.74, stealth: 0.66, sus: 0.8, vault: 0.64, sad: 0.77, loud: 0.48, escape: 0.5, win: 1.19, fail: 0.93 },
+  margin: { office: 0.62, empty: 0.8, raid: 0.52, raid2: 0.48, floor: 0.5, floor2: 0.47, lift: 0.7, lift2: 0.5, stuck: 0.8, fall: 0.6, chase: 0.5, chase2: 0.44, beach: 0.75, fly: 0.6, sign: 0.7, dark: 0.9, hollow: 0.68, news: 0.8, sum: 0.8, end: 0.66, win: 0.66, fail: 0.92 },
   ironveil: { plan: 0.72, fly: 0.56, hunt: 0.74, sus: 0.76, vault: 0.62, loud: 0.49, escape: 0.45, win: 0.66, fail: 0.92 },
   afterdark: { in: 0.36, v: 0.5, v2: 0.52, c: 0.52, br: 0.8 },
   sunsetstrip: { in: 0.87, v: 0.64, c: 0.72, br: 0.76 },

@@ -152,7 +152,7 @@ export class Weapons {
       if (px * px + pz * pz > r * r) continue;
       const py = oy + dy * t2;
       const lying = c.pose.state === 'ragdoll';
-      if (py < c.y - 0.1 || py > c.y + (lying ? 0.7 : 1.85)) continue;
+      if (py < c.y - 0.1 || py > c.y + (lying ? 0.7 : c.low ? 1.2 : 1.85)) continue; // (low: down behind something, squad.js)
       if (t2 < best.t) best = { t: t2, char: c, veh: null, off: Math.hypot(px, pz) };
     }
     for (const tg of this.targets) {

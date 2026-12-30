@@ -68,10 +68,11 @@ export function deckStep(c, dt, wx, wz, accel) {
   const cs = Math.cos(v.yaw), sn = Math.sin(v.yaw), dx = (c.vx * cs - c.vz * sn) * dt, dz = (c.vx * sn + c.vz * cs) * dt;
   let x = K.x, z = K.z, y = K.y + c.vy * dt;
   [x, z] = walls(D, x + dx, z + dz, K.y);
+  if (v.fence) { x = clamp(x, v.fence[0], v.fence[1]); z = clamp(z, v.fence[2], v.fence[3]); } // (rails you can't get over)
   const up = c.grounded ? 0.5 : 0.3; let f = floorAt(D, x, z, K.y, up);
   if (c.grounded && (!f || f.y < K.y - 0.62)) { // the rail: slide along it, or step across onto a dock at the same height
     if (v.def.vtol && Math.hypot(wx, wz) > 0.5 && K.z < -10 && G.emperor.stepOff(c, K, wx, wz)) return;
-    if (c.isPlayer && !v.def.vtol && Math.hypot(wx, wz) > 0.5 && G.decks.ashore(c, K, Math.sin(Math.atan2(wx, wz)), Math.cos(Math.atan2(wx, wz)))) return;
+    if (c.isPlayer && !v.def.vtol && !v.rig && Math.hypot(wx, wz) > 0.5 && G.decks.ashore(c, K, Math.sin(Math.atan2(wx, wz)), Math.cos(Math.atan2(wx, wz)))) return;
     const ok = (q) => q && q.y >= K.y - 0.62; let [ax, az] = walls(D, K.x + dx, K.z, K.y);
     if (ok(floorAt(D, ax, az, K.y, up))) { x = ax; z = az; } else { [ax, az] = walls(D, K.x, K.z + dz, K.y); if (ok(floorAt(D, ax, az, K.y, up))) { x = ax; z = az; } else { x = K.x; z = K.z; } }
     f = floorAt(D, x, z, K.y, up);
@@ -79,7 +80,7 @@ export function deckStep(c, dt, wx, wz, accel) {
   if (f) { if (y <= f.y || c.grounded && y - f.y < 0.62 && c.vy <= 0) { y = f.y; c.vy = 0; c.grounded = true; } else c.grounded = false; K.f = f.f; }
   else { // over the side
     c.grounded = false; K.f = null;
-    if (y < K.y - 0.02 && !floorAt(D, x, z, 99)) { const [X, Y, Z] = world(v, x, y, z); c.x = X; c.y = Y; c.z = Z; c.vx += v.vx; c.vz += v.vz; c.deck = null; if (c.isPlayer) G.decks.off = v; return; }
+    if (y < K.y - 0.02 && !floorAt(D, x, z, 99)) { const [X, Y, Z] = world(v, x, y, z); c.x = X; c.y = Y; c.z = Z; c.vx += v.vx; c.vz += v.vz; c.deck = null; if (c.isPlayer && !v.rig) G.decks.off = v; return; }
   }
   K.x = x; K.y = y; K.z = z; [c.x, c.y, c.z] = world(v, x, y, z); K.px = c.x; K.pz = c.z;
 }
@@ -158,6 +159,7 @@ export class Decks {
   // F: at the wheel, on a boat, or standing near one. Returns true when it used the key
   key() {
     const P = G.player, c = P.char, K = c.deck;
+    if (K && K.v.rig) return true;
     if (K) { if (K.seat) { this.up(); return true; } const D = planOf(K.v); if (this.near(K, D.helm, 1.5)) { this.drive(K.v); return true; } if (K.v.def.vtol) return G.emperor.key(K.v); G.ui.toast(D.helmTop ? 'The wheel is up on the bridge' : 'The wheel is further along'); return true; }
     const v = this.boatNear(); return v ? (v.def.vtol ? G.emperor.knock(v) : this.climb(v)) : false;
   }
@@ -180,14 +182,15 @@ export class Decks {
   carry(dt) {
     const c = G.player.char, K = c.deck;
     if ((this.tick -= dt) <= 0) { this.tick = 0.4; this.boats = G.vehicles.list.filter((v) => (v.kind === 'boat' || v.def.vtol) && planOf(v) && Math.abs(v.x - c.x) < 90 && Math.abs(v.z - c.z) < 90); if (this.mine && this.mine.removed) this.mine = null; if (this.off && !c.swimming) this.off = null; }
-    if (!K) return; let v = K.v; if (v.removed && v.def.vtol && !c.vehicle && !c.dead) { const n = G.emperor.twin(v, dt); if (n === 0) { K.px = c.x; K.pz = c.z; return; } if (n) { v = K.v = n; K.yaw = n.yaw; K.px = undefined; } } // (somebody else flies her now)
+    if (!K) return; if (K.v.rig) { if (c.dead || c.vehicle || c.pose.state === 'ragdoll') K.v.leave(c); return; } // (rig.js carries its own)
+    let v = K.v; if (v.removed && v.def.vtol && !c.vehicle && !c.dead) { const n = G.emperor.twin(v, dt); if (n === 0) { K.px = c.x; K.pz = c.z; return; } if (n) { v = K.v = n; K.yaw = n.yaw; K.px = undefined; } } // (somebody else flies her now)
     if (v.removed || v.destroyed || c.vehicle || c.dead || c.pose.state === 'ragdoll' || G.player.interior && !(v.def.vtol && G.player.interior.decks) || K.px !== undefined && Math.hypot(c.x - K.px, c.z - K.pz) > 3) { if (K.seat) c.pose.activity = null; c.deck = null; if (c.pose.state === 'ragdoll') { c.vx += v.vx; c.vz += v.vz; } return; }
     const dy = angDiff(v.yaw, K.yaw); K.yaw = v.yaw; c.yaw += dy; if (!(G.emperor && G.emperor.gun >= 0)) G.player.camYaw += dy; [c.x, c.y, c.z] = world(v, K.x, K.y, K.z); K.px = c.x; K.pz = c.z;
     if (K.seat) { c.pose.activity = K.seat[4] === 'lie' ? 'sleep' : 'sit'; c.pose.style = 1; }
   }
   // the edge of the deck in front of me, with water behind it: [x, z, yaw] in the world, or null
   edge(reach = 1.15) {
-    const c = G.player.char, K = c.deck; if (!K || K.seat) return null; const D = planOf(K.v), ry = c.yaw - K.v.yaw, dx = Math.sin(ry), dz = Math.cos(ry); let d = 0.2;
+    const c = G.player.char, K = c.deck; if (!K || K.seat || K.v.rig) return null; const D = planOf(K.v), ry = c.yaw - K.v.yaw, dx = Math.sin(ry), dz = Math.cos(ry); let d = 0.2;
     for (; d <= reach; d += 0.15) { const f = floorAt(D, K.x + dx * d, K.z + dz * d, K.y, 0.7); if (!f || f.y < K.y - 1) break; } if (d > reach) return null;
     for (const w of D.walls || []) { const x = K.x + dx * (d + 0.3), z = K.z + dz * (d + 0.3); if (x > w[0] && x < w[1] && z > w[2] && z < w[3] && w[5] > K.y + 0.5 && w[4] < K.y + 1) return null; }
     for (const q of [2.4, 3.4]) { const X = c.x + Math.sin(c.yaw) * (d + q), Z = c.z + Math.cos(c.yaw) * (d + q); if (G.map.groundY(X, Z, -1) > -1 || floorAt(D, K.x + dx * (d + q), K.z + dz * (d + q), K.y + 0.5, 0)) return null; }
@@ -196,7 +199,7 @@ export class Decks {
   prompt() {
     const P = G.player, c = P.char, K = c.deck; if (P.state !== 'alive' || c.vehicle || this.hop || P.activity || G.sea && (G.sea.fish || G.sea.dive)) return;
     if (!K) { if (P.nearVehicle && !deckOf(P.nearVehicle)) return; const v = this.boatNear(); if (v && v.def.vtol) { G.emperor.doorPrompt(v); return; } if (v && !G.places.prompt) { const o = this.owner(v); G.places.setPrompt(`Climb aboard ${o ? o.name + "'s " : v.owned ? 'your ' : ''}${v.def.name} (F)`, () => this.climb(v)); } return; }
-    const D = planOf(K.v); if (K.v.def.vtol && G.emperor.deckPrompt(K.v, K)) return; if (K.seat) { G.places.setPrompt('Get up', () => this.up()); return; }
+    if (K.v.rig) return; const D = planOf(K.v); if (K.v.def.vtol && G.emperor.deckPrompt(K.v, K)) return; if (K.seat) { G.places.setPrompt('Get up', () => this.up()); return; }
     if (this.near(K, D.helm, 1.25) && !this.owner(K.v)) { G.places.setPrompt(K.v.forSale ? `She's for sale: ask about the ${K.v.def.name}` : 'Take the wheel (F)', () => this.drive(K.v)); return; }
     for (const l of D.ladders || []) for (const [x, z, y0, tx, tz, y1] of [[l[0], l[1], l[2], l[4], l[5], l[3]], [l[4], l[5], l[3], l[0], l[1], l[2]]]) if (Math.hypot(K.x - x, K.z - z) < 0.8 && Math.abs(K.y - y0) < 0.5) { G.places.setPrompt(y1 > y0 ? 'Climb up' : 'Climb down', () => this.go([tx, y1, tz], 'ladder', 0.5 + Math.abs(y1 - y0) * 0.42)); return; }
     for (const [a, b, t, l4] of D.links || []) for (const [p, q] of [[a, b], [b, a]]) if (this.near(K, p, 0.8)) { G.places.setPrompt(p === a ? t : 'Go back', () => this.go(q, l4 ? null : 'walk', 0.4 + Math.hypot(p[0] - q[0], p[2] - q[2]) * 0.24)); return; }
@@ -208,7 +211,7 @@ export class Decks {
   go(p, link, T) { const c = G.player.char, v = c.deck.v; this.hop = { v, to: p, from: [c.x, c.y, c.z], t: 0, T, up: 0, link }; c.deck = null; }
 
   // ------------------------------------------------------------ online
-  field() { const c = G.player.char, K = c.deck; if (!K) return null; const f = (n) => Math.round(n * 100) / 100, own = K.v.remote ? K.v.remoteId : G.net.myId; return [own, f(K.x), f(K.y), f(K.z), f(angDiff(c.yaw, K.v.yaw)), K.seat ? (K.seat[4] === 'lie' ? 3 : 1) : G.sea && G.sea.fish ? 2 : 0]; }
+  field() { const c = G.player.char, K = c.deck; if (!K || K.v.rig) return null; const f = (n) => Math.round(n * 100) / 100, own = K.v.remote ? K.v.remoteId : G.net.myId; return [own, f(K.x), f(K.y), f(K.z), f(angDiff(c.yaw, K.v.yaw)), K.seat ? (K.seat[4] === 'lie' ? 3 : 1) : G.sea && G.sea.fish ? 2 : 0]; }
   place(r, k) { // another player on a boat (theirs, mine or anybody's)
     const ch = r.char, v = k[0] === G.net.myId ? this.shared() || G.player.char.vehicle : (G.net.remotes.get(k[0]) || {}).veh; if (!v || !deckOf(v) || v.removed) return;
     const K = r.dkS || (r.dkS = k.slice()); for (let i = 1; i < 4; i++) K[i] = Math.abs(k[i] - K[i]) > 3 || K[0] !== k[0] ? k[i] : smooth(K[i], k[i], 12, 1 / 60); K[0] = k[0];

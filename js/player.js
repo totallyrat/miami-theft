@@ -276,7 +276,7 @@ export class Player {
       }
     }
     if (!this.aimTarget) {
-      let hit = G.city.raycast(cam.position.x, cam.position.y, cam.position.z, _d.x, _d.y, _d.z, 80);
+      const sk = c.deck && c.deck.v.freeCam ? this.camDist : 0; let hit = G.city.raycast(cam.position.x + _d.x * sk, cam.position.y + _d.y * sk, cam.position.z + _d.z * sk, _d.x, _d.y, _d.z, 80 - sk) + sk; // (freeCam: the camera may be inside the wall behind you)
       for (const tg of G.weapons.targets) { // converge on a prop under the crosshair, not the wall behind it
         if (!tg.on) continue;
         const ex = tg.x - cam.position.x, ey = tg.y - cam.position.y, ez = tg.z - cam.position.z, t = ex * _d.x + ey * _d.y + ez * _d.z;
@@ -781,7 +781,7 @@ export class Player {
     // collide camera with buildings
     const RS = v && G.raceShow ? G.raceShow.chase(v, dt) : null; // racing: further back and wider with speed, and the bounce at GO (raceshow.js)
     let d = this.camDist; if (RS) { d = Math.max(2.4, d + RS.d); tx += RS.x; ty += RS.y; }
-    const hit = G.city.raycast(tx, ty, tz, dx, dy, dz, d + 0.4);
+    const hit = !v && c.deck && c.deck.v.freeCam ? 99 : G.city.raycast(tx, ty, tz, dx, dy, dz, d + 0.4);
     if (hit < d + 0.4) d = Math.max(0.6, hit - 0.4);
     let cx = tx + dx * d, cy = ty + dy * d, cz = tz + dz * d;
     if (lh) {
@@ -792,6 +792,7 @@ export class Player {
     if (cy < g + 0.4) cy = g + 0.4;
     if (roofed && cy > fl.y + 2.75) cy = fl.y + 2.75; // under the ceiling
     if (!v && c.deck && c.deck.v.def.vtol) [cx, cy, cz] = G.emperor.keepIn(c.deck, cx, cy, cz, tx, ty, tz);
+    else if (!v && c.deck && c.deck.v.keepIn) [cx, cy, cz] = c.deck.v.keepIn(c.deck, cx, cy, cz, tx, ty, tz); // (a rig with walls of its own)
     else if (!v && c.deck) { cy = Math.max(cy, -0.75, c.y + 0.25); if (dkF && dkF[7]) cy = Math.min(cy, c.y + dkF[7] - 0.2); }
     const iz = this.interior;
     if (iz && iz.ceil && !lh) { const top = iz.ceil(cx, cz) - 0.25; if (cy > top) cy = Math.max(top, g + 0.4); } // under the room's own ceiling

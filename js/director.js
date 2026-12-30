@@ -9,7 +9,7 @@ import { U } from './render.js';
 
 const FM = ['sunsetstrip', 'goldcoast', 'callecho', 'lastferry', 'overdrive'];
 const JOBS = { casino: 'casino', gov: 'gov', mia: 'mia', island: 'island', bunker: 'bunker', ai: 'ai', eotr: 'road' };
-const STRONG = { loud: 3, fight: 3, chase1: 3, chase2: 3, chase3: 3, escape: 3, plane: 3, sus: 2, watch: 2, a: 0 };
+const STRONG = { raid: 3, raid2: 3, floor: 3, floor2: 3, lift: 2, lift2: 3, fall: 4, chase: 3, sum: 2, loud: 3, fight: 3, chase1: 3, chase2: 3, chase3: 3, escape: 3, plane: 3, sus: 2, watch: 2, a: 0 };
 
 export class Director {
   constructor(A) {
@@ -36,6 +36,7 @@ export class Director {
     if (G.bunker && G.bunker.run) { const r = G.bunker.run; return ['bunker', r.stage === 'brief' ? 'plan' : r.stage === 'pen' && !r.alarm ? 'drive' : r.stage === 'escape' ? 'escape' : r.stage === 'vault' && !r.waveLeft ? 'vault' : r.alarm || (r.loud && r.stage !== 'pen') ? 'loud' : r.sus > 0.35 ? 'sus' : r.stage === 'hack' ? 'vault' : 'stealth']; }
     if (G.aitakedown && G.aitakedown.run) { const r = G.aitakedown.run, M = G.missions.active, s = M && M.def === r.def && M.def.steps ? M.def.steps[M.step] : null, tx = (s && s.text) || ''; return ['ai', /^Get out/.test(tx) ? 'escape' : /^Destroy/.test(tx) || r.chasers.length ? 'loud' : r.group.alert && /Ironveil/.test(tx) ? 'loud' : /^Find a way/.test(tx) ? 'talk' : /^Get to LUMEN/.test(tx) ? 'vault' : r.sus > 0.3 ? 'sus' : G.aitakedown.inside ? 'stealth' : /bunker/.test(tx) ? 'stealth' : 'drive']; }
     if (G.endRoad && G.endRoad.run) { const r = G.endRoad.run; return ['road', r.stage === 'brief' ? 'plan' : r.stage === 'chase' || (r.stage === 'casino' && st) ? 'escape' : r.stage === 'visit' ? 'sad' : st || r.alarm || r.loud === true && r.stage === 'casino' ? 'loud' : r.stage === 'wh' ? 'stealth' : 'vault']; }
+    if (G.margin && G.margin.run && G.margin.run.stage !== 'call') return ['margin', G.margin.music()]; if (G.margin && G.margin.run && G.margin.run.mood) return ['margin', G.margin.run.mood];
     const iv = G.ironveil, R = iv && iv.run; if (R) return ['ironveil', this.iron(iv, R)]; if (iv && iv.guest && G.emperor.on) return ['ironveil', iv.foes.some((f) => !f.dead) ? 'loud' : 'fly'];
     if (J) {
       const id = J.kind === 'gov' ? 'gov' : J.kind === 'casino' ? 'casino' : 'job', s = J.stage, hot = J.loud || J.exposed || J.vault === 'late', ok = id !== 'job';
