@@ -298,6 +298,34 @@ SCORES.cold = {
   },
 };
 // ================================================================ Insider Trading: a train that doesn't stop, and somebody who has thought of everything
+// Going Once: a tango. Two steps forward, one step back, and somebody always has a rose in their teeth
+SCORES.auction = {
+  bpm: 126, g: 0.9, swing: 0, prog: { a: 'Gm Cm D7 Gm', b: 'Gm Eb F D7', c: 'Gm Eb Bb F', p: 'Gm9 Cm9 D7 Gm9', t: 'Gm Gm Cm D7', e: 'Ebmaj9 F6 Gm9 Bbmaj9', w: 'Eb F G G' },
+  layers: {
+    // the floor: bass, brush, a guitar that's seen some things
+    ha: { i: 'upright', a: 'b..b..f.b..b..f.', g: 0.78 }, ny: { i: 'nylon', c: 'x..x..x.x..x..x.', g: 0.4, pan: 0.25 }, cl: { i: 'rim', d: 'x..5..x.x..5..x.', g: 0.28, pan: -0.2 }, br: { i: 'brush', d: '5.4.6.4.5.4.6.43', g: 0.26 },
+    mel: { i: 'mute', m: 'D5/3 C5/1 Bb4/4 A4/4 G4/4 | -/2 G4/2 A4/2 Bb4/2 C5/6 Bb4/2 | A4/3 Bb4/1 C5/4 F#4/8 | G4/12 -/4', g: 0.44, rev: 0.35 }, mel2: { i: 'strings', m: 'G5/6 F5/2 D5/8 | Eb5/6 D5/2 C5/8 | F#5/6 Eb5/2 C5/4 A4/4 | G4/16', g: 0.34 }, pn: { i: 'piano', m: '-/12 D4/2 F#4/2 | G4/8 -/8 | -/12 A4/2 C5/2 | Bb4/8 -/8', g: 0.4, rev: 0.4 },
+    // going twice
+    heart: { i: 'heart', d: 'X..7....X..7....', g: 0.85 }, tick: { i: 'tick', d: '7.5.7.5.7.5.7.5.', g: 0.3, pan: 0.35 }, high: { i: 'strings', m: 'D6/32 Eb6/32', g: 0.28 }, low: { i: 'reese', a: B(16), g: 0.4 },
+    // seven letters, and what they cost
+    pad: { i: 'pad', c: H(16), g: 0.42 }, str: { i: 'strings', c: H(16), g: 0.44 }, choir: { i: 'choir', c: H(16), o: 1, g: 0.34, rev: 0.8 }, horn: { i: 'horn', m: 'G4/8 D5/8 | Eb5/12 D5/4 | C5/8 F5/8 | D5/16', g: 0.62, rev: 0.4 }, cel: { i: 'glassy', a: '3.....2.....1...', g: 0.2, rev: 0.7 },
+    // no refunds
+    kick: { i: 'kick', d: 'X..x..X.X..x..X.', g: 0.9 }, kick4: { i: 'kick', d: 'X...X...X...X..x', g: 0.92 }, sn: { i: 'snare', d: '....X..4....X.44', g: 0.52 }, snT: { i: 'snare', d: '5.55x.555.55X.5x', g: 0.4 }, hat: { i: 'hat', d: '8353835383538353', g: 0.2 }, clap: { i: 'clapd', d: '....X.......X...', g: 0.34 }, taiko: { i: 'taiko', d: 'X..x..x.X..x..xx', g: 0.5 }, tam: { i: 'shaker', d: '8.538.538.538.53', g: 0.28, pan: -0.3 },
+    bs: { i: 'ebass', a: 'b..b..b.b..b..f.', g: 0.8 }, bsS: { i: 'synbass', a: 'bBbbbBbbbBbbbBba', g: 0.66 }, spic: { i: 'spic', a: '0.12.1200.12.120', v: '9.67.6769.67.676', g: 0.5 }, spicH: { i: 'spic', a: '4.3.2.4.3.2.4.3.', o: 1, v: '9.6.7.6.9.6.7.6.', g: 0.3, pan: 0.3 }, stab: { i: 'stab', c: 'X..X..X.........', g: 0.42 }, brass: { i: 'brass', m: 'G3/3 G3/3 D4/2 -/8 | Eb3/3 Eb3/3 Bb3/2 -/8 | F3/3 F3/3 C4/2 -/8 | D3/3 D3/3 F#3/2 A3/8', o: 1, g: 0.5 }, brassA: { i: 'brass', m: 'G3/3 G3/3 D4/2 -/8 | C3/3 C3/3 G3/2 -/8 | D3/3 D3/3 A3/2 -/8 | G3/3 G3/3 D4/2 -/8', o: 1, g: 0.5 },
+    lead: { i: 'lead', m: 'D5/3 C5/1 Bb4/4 A4/4 G4/4 | Eb5/3 D5/1 C5/4 Bb4/4 G4/4 | F5/3 Eb5/1 D5/4 C5/4 A4/4 | D5/6 C5/2 A4/4 F#4/4', g: 0.36, del: 0.2 },
+    // air freight
+    fly: { i: 'horn', m: 'G4/4 Bb4/4 D5/8 | G5/6 F5/2 Eb5/8 | F5/4 D5/4 Bb4/8 | C5/8 A4/8', g: 0.78 }, flyS: { i: 'strings', m: 'D5/8 G5/8 | Bb5/8 G5/8 | F5/8 D5/8 | A5/12 C6/4', g: 0.42 }, rotor: { i: 'taiko', d: '6.4.6.4.6.4.6.4.', g: 0.2 }, braam: { i: 'braam', m: 'G2/32 F2/32', g: 0.5 },
+    pno: { i: 'piano', m: 'Bb4/6 G4/2 D5/8 | A4/6 F4/2 C5/8 | G4/6 Bb4/2 D5/8 | F5/8 D5/8', g: 0.54, rev: 0.6 }, toll: { i: 'toll', m: 'G3/64', g: 0.45, rev: 0.8 }, sub: { i: 'sub', a: B(16), g: 0.5 },
+    winb: [{ i: 'nylon', m: 'Bb4/3 Eb5/3 G5/2 Bb5/8 | A4/3 C5/3 F5/2 A5/8 | B4/4 D5/4 G5/4 B5/4 | G5/16', g: 0.5 }, { i: 'horn', m: 'Eb4/16 | F4/16 | G4/32', g: 0.62 }, { i: 'strings', c: H(16), g: 0.5 }], failb: [{ i: 'mute', m: 'D5/4 Db5/4 C5/4 B4/4 | Bb4/16 | A4/8 Ab4/8 | G4/16', g: 0.5 }, { i: 'toll', m: 'G3/64', g: 0.6 }],
+  },
+  vars: {
+    plan: { on: 'ha ny cl:.8 mel', prog: 'p' }, floor: { on: 'ha ny cl br mel pn:.8', prog: 'a' }, tense: { on: 'ha:.8 heart tick high cl', prog: 't' }, sign: { on: 'pad str cel choir:.8 horn:.8', prog: 'c', hit: 'toll' }, stand: { on: 'heart tick high str low braam:.6', prog: 't', rise: 1 }, hush: { on: 'tick:.7 sub:.5', prog: 't' },
+    fight: { on: 'kick sn bs ny spic mel2 tam clap brassA:.7', prog: 'a', hit: 'impact' }, fight2: { on: 'kick4 snT hat bsS spic spicH lead taiko:.7 stab:.8 brass:.7', prog: 'b', rise: 1 }, roof: { on: 'ha ny tick spic:.7 mel:.7 str:.6', prog: 'a' },
+    sling: { on: 'kick sn hat bs spic fly flyS:.8 rotor tam', prog: 'c', hit: 'impact' }, sling2: { on: 'kick4 snT hat bsS spic spicH fly brass:.7 taiko:.7 clap flyS', prog: 'c', rise: 1 },
+    equal: { on: 'pno pad str:.7 cel', prog: 'e' }, table: { on: 'pno:.8 sub tick:.6 cel toll:.7', prog: 'e' }, end: { on: 'pno str cel choir:.7', prog: 'e', hit: 'toll' },
+    win: { on: 'winb', prog: 'w', bars: 4, next: 'end' }, fail: { on: 'failb', prog: 'p', bars: 4, next: 'end' },
+  },
+};
 SCORES.express = {
   bpm: 144, g: 0.9, swing: 0, prog: { a: 'Em C D Em', b: 'Em G Am B7', c: 'Em C G D', g: 'Em Fmaj7 Em B7', p: 'Em9 Cmaj7 Am9 B7', t: 'Cmaj9 D6 Em9 Bm7', m: 'Em F#dim G Fmaj7', w: 'C D E E' },
   layers: {
@@ -350,6 +378,36 @@ export const SONGS = {
     vars: { in: { on: 'kick hat pad' }, v: { on: 'kick clap hat bass org' }, v2: { on: 'kick clap hat bass org arp', prog: 'b' }, c: { on: 'kick clap hat bass keys pad vox arp:.7', rise: 1 }, br: { on: 'pad vox arp hat:.5' } } },
 };
 // how loud each version comes out, measured the way ears weigh it: quiet ones under, chases over (a new version without a number plays as written)
+// The Annual Meeting: a tune for carrying plates to, a lift that goes up in the world, and at the end the five letters again
+SCORES.meeting = {
+  bpm: 122, g: 0.9, swing: 0, prog: { p: 'Bbmaj9 Gm9 Cm9 F7', a: 'Gm Eb Bb F', b: 'Gm Cm Eb D7', h: 'Gm Gm Eb D7', d: 'Gm Gm Cm Cm', l: 'Ebmaj9 F6 Gm9 Bbmaj9', c: 'Eb F Gm Bb', s: 'Bbmaj9 Ebmaj9 Cm9 F6', w: 'Eb F Bb Bb' },
+  layers: {
+    // lunch
+    ny: { i: 'nylon', c: 'x..x..x...x..x..', g: 0.42, pan: 0.25 }, up: { i: 'upright', a: 'b.....f.b.....f.', g: 0.74 }, sh: { i: 'shaker', d: '5.3.6.3.5.3.6.34', g: 0.22, pan: -0.3 }, rim: { i: 'rim', d: 'x..x..x...x..x..', g: 0.24, pan: -0.15 }, br: { i: 'brush', d: '5.4.6.4.5.4.6.43', g: 0.24 },
+    vib: { i: 'vibes', m: 'D5/3 F5/1 D5/4 C5/4 A4/4 | Bb4/3 D5/1 Bb4/4 A4/8 | G4/3 C5/1 Eb5/4 D5/4 C5/4 | A4/4 C5/4 Eb5/8', g: 0.4, rev: 0.4 }, mar: { i: 'marimba', a: '0..2..1...2..1..', o: 1, g: 0.24, pan: 0.35 }, cel: { i: 'glassy', a: '3.....2.....1...', g: 0.2, rev: 0.7 },
+    // the letter, and what it's about: the tune the five letters had
+    pno: { i: 'piano', m: 'Bb4/6 G4/2 D5/8 | A4/6 F4/2 C5/8 | G4/6 Bb4/2 D5/8 | F5/8 D5/8', g: 0.54, rev: 0.6 }, pad: { i: 'pad', c: H(16), g: 0.42 }, str: { i: 'strings', c: H(16), g: 0.42 }, choir: { i: 'choir', c: H(16), o: 1, g: 0.34, rev: 0.8 }, cho: { i: 'horn', m: 'G4/16 | A4/8 F4/8 | Bb4/16 | D5/8 Bb4/8', g: 0.5, rev: 0.5 }, sub: { i: 'sub', a: B(16), g: 0.5 }, toll: { i: 'toll', m: 'G3/64', g: 0.45, rev: 0.8 },
+    // going up
+    heart: { i: 'heart', d: 'X..7....X..7....', g: 0.8 }, tick: { i: 'tick', d: '7.5.7.5.7.5.7.5.', g: 0.3, pan: 0.35 }, high: { i: 'strings', m: 'G5/32 G5/32', g: 0.3 }, braam: { i: 'braam', m: 'G2/32 C2/32', g: 0.5 },
+    kick: { i: 'kick', d: 'X..x..X.X..x..X.', g: 0.9 }, kick4: { i: 'kick', d: 'X...X...X...X..x', g: 0.92 }, kickH: { i: 'kick', d: 'X.......X..x....', g: 1 }, sn: { i: 'snare', d: '....X..4....X.44', g: 0.5 }, snT: { i: 'snare', d: '5.55x.555.55X.5x', g: 0.4 }, hat: { i: 'hat', d: '8353835383538353', g: 0.2 }, clap: { i: 'clapd', d: '....X.......X...', g: 0.34 }, taiko: { i: 'taiko', d: 'X..x..x.X..x..xx', g: 0.5 }, anv: { i: 'anvil', d: '....X.......X..5', g: 0.3, rev: 0.4 }, march: { i: 'march', d: 'X.5.X.55X.5.X555', g: 0.34 },
+    eb: { i: 'ebass', a: 'b..b..b.b..b..f.', g: 0.78 }, bsS: { i: 'synbass', a: 'bBbbbBbbbBbbbBba', g: 0.64 }, spic: { i: 'spic', a: '0.12.1200.12.120', v: '9.67.6769.67.676', g: 0.5 }, spicH: { i: 'spic', a: '4.3.2.4.3.2.4.3.', o: 1, v: '9.6.7.6.9.6.7.6.', g: 0.3, pan: 0.3 }, stab: { i: 'stab', c: 'X..X..X.........', g: 0.42 },
+    brass: { i: 'brass', m: 'G3/3 G3/3 D4/2 -/8 | Eb3/3 Eb3/3 Bb3/2 -/8 | Bb3/3 Bb3/3 F4/2 -/8 | F3/3 F3/3 C4/2 -/8', o: 1, g: 0.5 }, brassB: { i: 'brass', m: 'G3/3 G3/3 D4/2 -/8 | C3/3 C3/3 G3/2 -/8 | Eb3/3 Eb3/3 Bb3/2 -/8 | D3/3 D3/3 A3/2 -/8', o: 1, g: 0.5 }, low: { i: 'brass', m: 'G2/6 -/2 G2/2 -/2 D3/4 | G2/6 -/2 G2/2 -/2 D3/4 | Eb3/6 -/2 Eb3/2 -/2 Bb2/4 | D3/6 -/2 D3/2 -/2 A2/4', o: 1, g: 0.62 },
+    lead: { i: 'lead', m: 'D5/3 C5/1 Bb4/4 G4/8 | G5/3 F5/1 Eb5/4 Bb4/8 | F5/3 D5/1 Bb4/4 D5/8 | C5/3 A4/1 F4/4 A4/8', g: 0.36, del: 0.2 },
+    // eleven sandwiches
+    arp: { i: 'arp', a: '0213021302130213', o: 1, g: 0.26, del: 0.3, pan: -0.25 }, sea: { i: 'horn', m: 'G4/4 Bb4/4 Eb5/8 | F5/6 Eb5/2 C5/8 | D5/4 G5/4 Bb5/8 | F5/4 D5/4 Bb4/8', g: 0.76 }, seaS: { i: 'strings', m: 'Eb5/8 G5/8 | A5/8 F5/8 | Bb5/8 G5/8 | F5/12 D5/4', g: 0.42 }, con: { i: 'conga', d: 'x..5x.5.x..5x.55', g: 0.34, pan: 0.3 },
+    // a shop
+    fl: { i: 'flute', m: 'F5/6 D5/2 Bb4/8 | G5/6 F5/2 D5/8 | Eb5/6 D5/2 C5/4 G4/4 | A4/8 C5/8', g: 0.42, rev: 0.4 }, uk: { i: 'nylon', c: 'x...x.x.x...x.xx', o: 1, g: 0.26, pan: -0.3 },
+    winb: [{ i: 'nylon', m: 'Bb4/3 Eb5/3 G5/2 Bb5/8 | A4/3 C5/3 F5/2 A5/8 | Bb4/4 D5/4 F5/4 Bb5/4 | D5/16', g: 0.5 }, { i: 'horn', m: 'Eb4/16 | F4/16 | Bb4/32', g: 0.62 }, { i: 'strings', c: H(16), g: 0.5 }], failb: [{ i: 'mute', m: 'D5/4 Db5/4 C5/4 B4/4 | Bb4/16 | A4/8 Ab4/8 | G4/16', g: 0.5 }, { i: 'toll', m: 'G3/64', g: 0.6 }],
+  },
+  vars: {
+    plan: { on: 'ny up rim:.8 vib:.7', prog: 'p' }, bench: { on: 'ny:.8 fl:.7 pad:.7', prog: 's' }, down: { on: 'up:.8 tick heart:.8 high:.6', prog: 'd', hit: 'toll' }, lunch: { on: 'ny up sh rim br vib mar', prog: 'p' },
+    chair: { on: 'up:.7 tick cel pad:.6', prog: 'd' }, letter: { on: 'pno pad str:.7 cho:.7 choir:.6', prog: 'l' }, vote: { on: 'tick up:.8 pad:.7 cel', prog: 'd' },
+    rise: { on: 'kick sn hat:.7 eb spic brassB:.8 taiko:.7', prog: 'b', hit: 'impact' }, rise2: { on: 'kick4 snT hat bsS spic spicH brass:.8 lead taiko:.7 stab:.7', prog: 'a', hit: 'impact' }, shaft: { on: 'kick:.8 eb spic:.8 tick hat heart:.7', prog: 'b' }, drop: { on: 'snT:.8 heart high taiko braam:.8', prog: 'd', rise: 1 }, heavy: { on: 'kickH anv march low spic:.7 str:.7 taiko:.5', prog: 'h', hit: 'braam' },
+    roof: { on: 'pad str:.7 ny fl:.6', prog: 's' }, jump: { on: 'taiko:.8 snT:.7 high spic heart', prog: 'd', rise: 1 }, bay: { on: 'kick4 sn hat bsS arp sea con clap', prog: 'c', hit: 'impact' }, bay2: { on: 'kick4 snT hat bsS arp sea seaS spic:.8 con clap taiko:.7', prog: 'c', rise: 1 },
+    beach: { on: 'snT:.7 taiko high spic', prog: 'd', rise: 1 }, count: { on: 'up:.8 rim:.7 tick', prog: 'd' }, dog: { on: 'ny uk sh fl up:.8', prog: 's' }, end: { on: 'pno:.8 pad str:.6', prog: 'l' }, shop: { on: 'ny uk up sh br fl', prog: 's' }, window: { on: 'ny up:.7 cel pad:.7', prog: 's' }, last: { on: 'pno:.8 pad:.8 cel:.8', prog: 'l' }, equal: { on: 'pno str cho choir cel sub:.7 toll:.6', prog: 'l' },
+    win: { on: 'winb', prog: 'w', bars: 4, next: 'end' }, fail: { on: 'failb', prog: 'd', bars: 4, next: 'end' },
+  },
+};
 const TRIM = {
   heat: { shock: 0.94, guilt: 0.53, watch: 0.65, chase1: 0.57, chase2: 0.49, chase3: 0.42, search: 0.6, lost: 0.64 },
   coast: { a: 0.67, b: 0.49, b2: 0.49, c: 0.51 },
@@ -370,6 +428,8 @@ const TRIM = {
   margin: { office: 0.62, empty: 0.8, raid: 0.52, raid2: 0.48, floor: 0.5, floor2: 0.47, lift: 0.7, lift2: 0.5, stuck: 0.8, fall: 0.6, chase: 0.5, chase2: 0.44, beach: 0.75, fly: 0.6, sign: 0.7, dark: 0.9, hollow: 0.68, news: 0.8, sum: 0.8, end: 0.66, win: 0.66, fail: 0.92 },
   cold: { plan: 0.62, van: 0.56, crash: 0.48, hall: 0.52, hall2: 0.46, frost: 0.7, holt: 0.72, count: 0.8, run: 0.46, serve: 0.5, serve2: 0.43, lift: 0.52, air: 0.6, drives: 0.68, open: 0.6, name: 0.74, end: 0.68, win: 0.66, fail: 0.92 },
   express: { plan: 0.66, air: 0.56, roof: 0.5, aisle: 0.5, aisle2: 0.44, split: 0.78, gap: 0.48, priya: 0.66, heli: 0.62, first: 0.44, cab: 0.68, brakes: 0.44, chute: 0.56, brake: 0.52, phew: 0.72, table: 0.72, chairs: 0.74, six: 0.72, end: 0.68, win: 0.66, fail: 0.92 },
+  auction: { plan: 0.66, floor: 0.6, tense: 0.66, sign: 0.66, stand: 0.6, hush: 0.9, fight: 0.5, fight2: 0.45, roof: 0.62, sling: 0.5, sling2: 0.45, equal: 0.74, table: 0.74, end: 0.68, win: 0.66, fail: 0.92 },
+  meeting: { plan: 0.66, bench: 0.74, down: 0.8, lunch: 0.56, chair: 0.8, letter: 0.72, vote: 0.8, rise: 0.5, rise2: 0.44, shaft: 0.56, drop: 0.56, heavy: 0.5, roof: 0.7, jump: 0.56, bay: 0.48, bay2: 0.43, beach: 0.56, count: 0.8, dog: 0.64, end: 0.74, shop: 0.6, window: 0.72, last: 0.76, equal: 0.66, win: 0.66, fail: 0.92 },
   ironveil: { plan: 0.72, fly: 0.56, hunt: 0.74, sus: 0.76, vault: 0.62, loud: 0.49, escape: 0.45, win: 0.66, fail: 0.92 },
   afterdark: { in: 0.36, v: 0.5, v2: 0.52, c: 0.52, br: 0.8 },
   sunsetstrip: { in: 0.87, v: 0.64, c: 0.72, br: 0.76 },

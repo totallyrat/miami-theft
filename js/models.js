@@ -46,6 +46,7 @@ export class GeoBuilder {
       x = cx; y = cy; z = cz; w = 1 / (e[3] * x + e[7] * y + e[11] * z + e[15]);
       cx = (e[0] * x + e[4] * y + e[8] * z + e[12]) * w; cy = (e[1] * x + e[5] * y + e[9] * z + e[13]) * w; cz = (e[2] * x + e[6] * y + e[10] * z + e[14]) * w;
     }
+    if (!(Math.abs(ax + ay + az + bx + by + bz + cx + cy + cz) < 1e9)) return; // (a corner that isn't anywhere would spoil the whole mesh)
     const e1x = bx - ax, e1y = by - ay, e1z = bz - az, e2x = cx - ax, e2y = cy - ay, e2z = cz - az;
     let nx = e1y * e2z - e1z * e2y, ny = e1z * e2x - e1x * e2z, nz = e1x * e2y - e1y * e2x;
     const l2 = nx * nx + ny * ny + nz * nz;

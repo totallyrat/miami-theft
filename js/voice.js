@@ -22,6 +22,10 @@ const PROFILES = {
   jeffery: ['m', ['en-GB'], 1.0, 1.0, ['daniel']],
   whright: ['m', ['en-GB'], 0.84, 0.94, ['arthur']],
   holt: ['m', ['en-US'], 0.84, 0.88, ['aaron']],
+  castellane: ['f', ['fr-FR', 'en-GB', 'en-US'], 0.86, 0.9, ['amelie', 'serena', 'kate']],
+  brandvold: ['m', ['en-GB', 'en-US'], 1.08, 1.04, ['daniel', 'arthur']],
+  bellweather: ['f', ['en-GB', 'en-AU', 'en-US'], 0.92, 1.02, ['serena', 'martha', 'karen']],
+  stone: ['m', ['en-IE', 'en-US'], 0.72, 0.9, ['aaron']],
   priya: ['f', ['en-GB', 'en-IN', 'en-US'], 0.98, 1.02, ['martha', 'serena', 'samantha']],
   reception: ['f', ['en-US'], 1.14, 1.0, ['nicky', 'samantha']],
   tores: ['m', ['en-GB', 'en-US'], 0.78, 0.94, ['daniel']],
@@ -53,7 +57,7 @@ const PROFILES = {
   vance: ['m', ['en-US'], 0.72, 0.98, ['aaron']],
 };
 // names as they appear on screen -> profile
-const ALIAS = { 'agent holt': 'holt', 'priya nair': 'priya', 'airport express': 'reception', 'dez okafor': 'dez', 'nina volt': 'nina', 'isolde krane': 'krane', 'colonel vance': 'vance', 'ironveil officer': 'guard', 'tony': 'tony', 'flamingo': 'tony', 'captain reyes': 'reyes', 'captain ruiz': 'ruiz', 'el santo': 'santo', 'big mike': 'mike', 'dj neon': 'neon', 'zamazama flex': 'zz', 'jeffery equalix': 'jeffery', 'whilliam whright': 'whright', 'rian tores': 'tores', 'tores security': 'guard', 'reba mcreba': 'reba', 'colonel hayes': 'colonel', 'adrian voss': 'voss', 'mr. whitmore': 'manager', 'the moray': 'moray', 'hammerhead': 'hammer', 'mrs. vanderbilt-ruiz': 'vanderbilt' };
+const ALIAS = { 'agent holt': 'holt', 'priya nair': 'priya', 'madame castellane': 'castellane', 'mr. brandvold': 'brandvold', 'mrs. bellweather': 'bellweather', 'mr. stone': 'stone', 'airport express': 'reception', 'dez okafor': 'dez', 'nina volt': 'nina', 'isolde krane': 'krane', 'colonel vance': 'vance', 'ironveil officer': 'guard', 'tony': 'tony', 'flamingo': 'tony', 'captain reyes': 'reyes', 'captain ruiz': 'ruiz', 'el santo': 'santo', 'big mike': 'mike', 'dj neon': 'neon', 'zamazama flex': 'zz', 'jeffery equalix': 'jeffery', 'whilliam whright': 'whright', 'rian tores': 'tores', 'tores security': 'guard', 'reba mcreba': 'reba', 'colonel hayes': 'colonel', 'adrian voss': 'voss', 'mr. whitmore': 'manager', 'the moray': 'moray', 'hammerhead': 'hammer', 'mrs. vanderbilt-ruiz': 'vanderbilt' };
 const FEMALE_MODELS = new Set(['female', 'reba', 'cit02', 'cit05', 'cit09', 'cit13']);
 const NOVELTY = /albert|bad news|bahh|bells|boing|bubbles|cellos|wobble|good news|jester|organ|superstar|trinoids|whisper|zarvox|deranged|hysterical|fred|junior|kathy|ralph|eddy|flo\b|grandma|grandpa|reed|rocko|sandy|shelley|eloquence/i;
 const MALE = /\b(male|aaron|fred|daniel|arthur|gordon|rishi|jorge|juan|diego|carlos|luca|thomas|alex|tom|oliver|lee|reed|rocko|eddy|grandpa|ralph|junior|david|mark|guy|james|ryan|brian|eric|roger|christopher|andrew|william|george|matthew|steffan|liam|thomas|nathan|evan|martin|xander|aaron|tony|davis|jason|brandon|tim)\b/i;

@@ -690,7 +690,7 @@ function activityPose(P, set, yaw = 0) {
     case 'listen': {
       const st = P.style || 0, nod = s(t * 1.3) * 0.04;
       set(0, 0.02 + nod, 0, 0);
-      if (st % 2) { set(1, -0.55, 0.5, 0.25); set(2, -2.0, 0, 0); set(3, -0.55, -0.5, -0.25); set(4, -2.0, 0, 0); } // arms crossed
+      if (st % 2) { set(1, -0.2, 0, 0.15); set(2, -1.6, 0, -0.8); set(3, -0.14, 0, -0.15); set(4, -1.72, 0, 0.8); } // arms crossed
       else { set(1, 0.15, 0, 0.45); set(2, -1.4, 0, 0); set(3, 0.15, 0, -0.45); set(4, -1.4, 0, 0); } // hands on hips
       set(5, -0.05, 0, 0.12); set(7, 0.05, 0, -0.12);
       break;
@@ -707,9 +707,9 @@ function activityPose(P, set, yaw = 0) {
       P.rootY = -0.5;
       set(5, -1.45, 0, 0.12); set(7, -1.45, 0, -0.12); set(6, 1.45, 0, 0); set(8, 1.45, 0, 0);
       set(0, -0.08, 0, 0);
-      if (P.activity === 'sittalk') { const k = 0.5 + 0.5 * s(t * 4); set(1, -0.6 - k * 0.4, 0, 0.25); set(2, -1.0, 0, 0); set(3, -0.9, 0, -0.1); set(4, -0.9, 0, 0); set(0, 0.05 + k * 0.04, s(t * 1.5) * 0.1, 0); }
+      if (P.activity === 'sittalk') { const k = 0.5 + 0.5 * s(t * 4); set(1, -0.6 - k * 0.4, 0, 0.2); set(2, -1.0, 0, -0.35); set(3, -0.62, 0, -0.08); set(4, -0.8, 0, 0.55); set(0, 0.05 + k * 0.04, s(t * 1.5) * 0.1, 0); }
       else if ((P.style || 0) % 2) { set(1, -0.6, 0, 0.6); set(2, -0.2, 0, 0); set(3, -0.6, 0, -0.6); set(4, -0.2, 0, 0); } // arms along the backrest
-      else { set(1, -0.7, 0, 0.1); set(2, -0.9, 0, 0); set(3, -0.7, 0, -0.1); set(4, -0.9, 0, 0); }
+      else { set(1, -0.6, 0, 0.08); set(2, -0.8, 0, -0.55); set(3, -0.6, 0, -0.08); set(4, -0.8, 0, 0.55); }
       break;
     }
     case 'celebrate': { const k = Math.abs(s(t * 6)); P.rootY = k * 0.08; set(1, -2.8 + k * 0.3, 0, 0.3); set(3, -2.8 + k * 0.3, 0, -0.3); set(2, -0.4, 0, 0); set(4, -0.4, 0, 0); break; }
@@ -793,7 +793,7 @@ function activityPose(P, set, yaw = 0) {
       set(5, -0.35 * f - 1.0 * l + w * 0.28, 0, 0.1); set(6, 0.55 * f + 1.35 * l - w * 0.2, 0, 0); set(7, -0.1 * f - 0.9 * l - w * 0.28, 0, -0.1); set(8, 0.45 * f + 1.4 * l + w2 * 0.2, 0, 0); P.rootY = -0.05 - l * 0.4; P.rootPitch = -0.1 * f + l * 0.06;
       break;
     }
-    case 'carry': set(1, -0.9, 0, 0.25); set(2, -0.9, 0, 0); set(3, -0.9, 0, -0.25); set(4, -0.9, 0, 0); set(0, -0.05, 0, 0); break;
+    case 'carry': set(1, -0.72, 0, 0.1); set(2, -0.9, 0, -0.4); set(3, -0.72, 0, -0.1); set(4, -0.9, 0, 0.4); set(0, -0.05, 0, 0); break;
     case 'dressup': { // a shirt or a jacket goes on: up over the head, then pulled down straight
       const k = clamp(t / 1.15, 0, 1), up = s(clamp(k / 0.62, 0, 1) * Math.PI), dn = clamp((k - 0.5) / 0.3, 0, 1) * (1 - clamp((k - 0.86) / 0.14, 0, 1)); set(0, 0.12 * up - 0.04 * dn, 0, 0); set(1, -2.75 * up - 0.45 * dn, 0.2 * up, 0.35 * up + 0.12); set(3, -2.75 * up - 0.45 * dn, -0.2 * up, -0.35 * up - 0.12); set(2, -1.5 * up - 0.75 * dn, 0, 0); set(4, -1.5 * up - 0.75 * dn, 0, 0);
       break;
@@ -805,7 +805,7 @@ function activityPose(P, set, yaw = 0) {
     case 'admire': { const q = s(clamp(t / 0.9, 0, 1) * Math.PI); set(0, 0.03, 0.5 * s(t * 3.2) * q, 0); set(1, 0.12, 0, 0.42 * q + 0.08); set(2, -0.4 - 0.9 * q, 0, 0); set(3, 0.12, 0, -0.42 * q - 0.08); set(4, -0.4 - 0.9 * q, 0, 0); break; }
     case 'pose': { const q = (P.style || 0) % 3; if (q === 0) { set(1, 0.12, 0, 0.42); set(2, -1.3, 0, 0); set(3, 0.05, 0, -0.12); set(4, -0.12, 0, 0); set(5, -0.12, 0, 0.06); set(7, 0.1, 0, -0.08); } else if (q === 1) { set(1, 0.1, 0, 0.16); set(2, -0.2, 0, 0); set(3, -0.1, 0, -0.16); set(4, -0.35, 0, 0); set(7, 0.12, 0, -0.1); set(0, 0, 0.12, 0); } else { set(1, 0.12, 0, 0.42); set(2, -1.35, 0, 0); set(3, 0.12, 0, -0.42); set(4, -1.35, 0, 0); set(5, 0, 0, 0.1); set(7, 0, 0, -0.1); } break; } // a mannequin
     case 'think': set(3, -1.0, 0, -0.3); set(4, -2.2, 0, 0); set(1, -0.5, 0.5, 0.25); set(2, -1.6, 0, 0); set(0, 0.06, s(t * 0.7) * 0.15, 0); break;
-    case 'guard': set(1, -0.2, 0.4, 0.15); set(2, -1.3, 0, 0); set(3, -0.2, -0.4, -0.15); set(4, -1.3, 0, 0); set(5, 0, 0, 0.15); set(7, 0, 0, -0.15); break;
+    case 'guard': set(1, -0.32, 0, 0.12); set(2, -0.62, 0, -0.75); set(3, -0.3, 0, -0.12); set(4, -0.7, 0, 0.75); set(5, 0, 0, 0.15); set(7, 0, 0, -0.15); break;
     case 'bench': {
       const k = 0.5 + 0.5 * s(t * 2.4);
       P.rootPitch = -1.5; P.rootY = 0.12;

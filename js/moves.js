@@ -290,7 +290,7 @@ export function cargoRig(low) {
   return b.build();
 }
 // the lines, gathered at the straps over your shoulders, the two handles you steer with, and the pack on your back
-function lines(low) {
+export function lines(low) {
   const b = new GeoBuilder(), cells = 9, X = new THREE.Vector3(), Y = new THREE.Vector3(), Z = new THREE.Vector3(), M = new THREE.Matrix4();
   const rod = (p, q, r, col, n = 3) => { Y.set(q[0] - p[0], q[1] - p[1], q[2] - p[2]); const L = Y.length(); Y.normalize(); X.set(0, 0, 1).cross(Y); if (X.lengthSq() < 1e-4) X.set(1, 0, 0); X.normalize(); Z.crossVectors(X, Y); M.makeBasis(X, Y, Z); M.setPosition(p[0], p[1], p[2]); b.push(M); b.cyl(0, 0, 0, r, L, n, col); b.pop(); };
   const LN = 0xe9e2f2, WEB = 0x2a2036;

@@ -76,6 +76,9 @@ import { Hollow } from './hollow.js';
 import { Margin } from './margin.js';
 import { Cold } from './cold.js';
 import { Express } from './express.js';
+import { Auction } from './auction.js';
+import { Meeting } from './meeting.js';
+import { EqShop } from './eqshop.js';
 import { PartTwo } from './hollow2.js';
 import { Moray } from './moray.js';
 import { BunkerRaid } from './bunkerraid.js';
@@ -201,6 +204,8 @@ async function boot() {
   G.margin = new Margin(R.scene);         // Part Two, chapter 11: out of the tower, down the outside
   G.cold = new Cold(R.scene);            // chapter 12: an ice cream truck, a freezer, six gold drives
   G.express = new Express(R.scene);      // chapter 13: Priya on the 6:40
+  G.meeting = new Meeting(R.scene); G.eqshop = new EqShop(R.scene); // chapter 15: lunch for six, and the shop it ends in
+  G.auction = new Auction(R.scene);      // chapter 14: paddle fourteen, a dinosaur, and seven letters on a rope
   G.p2 = new PartTwo();                  // what those chapters share: the big screen, Jeffery between jobs, Gustavo's taxi
   G.tonyStory = new TonyStory(R.scene); // Tony's backroom + the reworked chapters' scenes
   if (R.ultra) G.lights = new TrafficLights();
@@ -514,7 +519,7 @@ function frame(now) {
     G.tonyStory.update(dt);
     G.hollow.update(dt);
     G.margin.update(dt);
-    G.cold.update(dt); G.express.update(dt); G.p2.update(dt);
+    G.cold.update(dt); G.express.update(dt); G.auction.update(dt); G.meeting.update(dt); G.eqshop.update(dt); G.p2.update(dt);
     G.endRoad.update(dt);
     G.story.update(dt);
     G.guides.update(dt); G.heistScreen.update(dt); G.qubebe.update(dt); G.cutscene.update(dt);

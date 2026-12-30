@@ -1,7 +1,8 @@
-// Equalix Part Two, chapters 12 and 13: "Cold Storage" (cold.js) and "Insider Trading" (express.js). This file is what they
+// Equalix Part Two, chapters 12 to 15: "Cold Storage" (cold.js), "Insider Trading" (express.js), "Going Once" (auction.js) and
+// "The Annual Meeting" (meeting.js). This file is what they
 // share: the chapters as the story sees them, how a job starts in the Planning Room, what Jeffery says between jobs, Gustavo
 // coming to fetch you, and what's on the big screen (hollow.js draws it, SLIDES has the pictures).
-import { G } from './game.js';
+import { clamp, G } from './game.js';
 import { P2, SLIDES } from './hollow.js';
 
 const hollowWhere = () => ({ x: P2.LIFTC[0], z: P2.LIFTC[1] + 6, label: 'The Hollow' });
@@ -56,16 +57,45 @@ function slideBoard(c, t) {
   P2.ticker(c, t, ['Annual meeting: all six chairs, one room, one hour', 'No phones. No police. No windows.', 'You have a chair, or you do not'], RED);
 }
 
+// everything must go
+const LOTB = [['1', 'Front door, revolving', '$4,000'], ['14', 'Telescope, solid gold', '$12,000'], ['31', 'Dog bed. No dog', '$900'], ['57', 'Fish tank, 9,000 litres', '$20,000'], ['72', 'Bust of the owner', '$3,000'], ['88', 'Sign. Seven letters', '$1,000,000'], ['95', 'Bunk bed, engraved', '$150']];
+function slideAuction(c, t) {
+  bg(c, '#2a0f18', '#0c0508'); c.fillStyle = 'rgba(212,175,55,0.10)'; for (let i = 0; i < 9; i++) c.fillRect(40 + i * 108, 0, 1, SH); txt(c, 'CASTELLANE & DAUGHTERS', 40, 44, 42, '#f4e9d0'); txt(c, 'Tonight, eight o\'clock. Everything must go.', 40, 84, 25, '#d9b7a8', BAR, 'left', 500);
+  c.save(); c.beginPath(); c.rect(40, 104, 600, 146); c.clip(); const o = (t * 16) % (LOTB.length * 38); for (let i = 0; i < LOTB.length * 2; i++) { const L = LOTB[i % LOTB.length], y = 124 + i * 38 - o; if (y < 90 || y > 268) continue; const s = L[0] === '88'; if (s) { c.fillStyle = 'rgba(212,175,55,0.22)'; c.fillRect(40, y - 18, 600, 36); } txt(c, L[0], 84, y, 25, GOLDS, OSW, 'right'); txt(c, L[1], 104, y, 27, s ? '#fff' : INK, BAR); txt(c, L[2], 628, y, 25, s ? GOLDS : '#b79a8e', OSW, 'right'); } c.restore();
+  const k = Math.floor(t * 0.7) % 4; c.fillStyle = '#12070b'; c.fillRect(680, 104, 304, 146); c.fillStyle = GOLDS; c.fillRect(680, 104, 304, 4); txt(c, 'Lot 96', 832, 146, 44, '#fff', OSW, 'center'); txt(c, 'Not in the catalogue', 832, 186, 26, '#e8a08c', BAR, 'center'); txt(c, ['Do not ask', 'Do not ask', 'We said do not ask', ''][k], 832, 222, 23, DIM, BAR, 'center', 500); P2.ticker(c, t, ['Paddles must be raised, not thrown', 'All sales are final', 'The aquarium comes without the fish', 'Canapes: one each'], '#8a1c30');
+}
+// six chairs, one of them free
+function slideMeeting(c, t) {
+  bg(c, '#0d1512', '#050706'); grid(c, 'rgba(255,255,255,0.03)'); txt(c, 'THE ANNUAL MEETING', 40, 44, 42, GOLDS); txt(c, 'Today, noon. Equalix Tower, room B7.', 40, 86, 27, '#cfe0d4', BAR, 'left', 500);
+  const X = 800, Y = 138, R = 62; c.fillStyle = '#1d4034'; c.beginPath(); c.arc(X, Y, R, 0, 7); c.fill(); c.strokeStyle = GOLDS; c.lineWidth = 3; c.stroke(); c.lineWidth = 4; c.beginPath(); c.arc(X, Y, 20, 0, 7); c.moveTo(X, Y - 30); c.lineTo(X, Y + 30); c.stroke();
+  const L = [['Construction', 'STONE'], ['Newspapers', 'BELLWEATHER'], ['Nobody', ''], ['Auctions', 'CASTELLANE'], ['Insurance', 'BRANDVOLD'], ['Property', 'WHRIGHT']]; L.forEach(([a, n], i) => { const q = -Math.PI / 2 + i * Math.PI / 3, x = X + Math.cos(q) * (R + 28), y = Y + Math.sin(q) * (R + 26), e = !n, on = !e || Math.sin(t * 4) > -0.2; c.fillStyle = on ? (e ? RED : '#3a4a42') : '#4a1a14'; c.beginPath(); c.arc(x, y, 14, 0, 7); c.fill(); if (i % 3) { const r = Math.cos(q) > 0; txt(c, a, x + (r ? 24 : -24), y, 19, e ? '#ff9a86' : INK, BAR, r ? 'left' : 'right'); } void n; });
+  ['No windows', 'No telephones', 'No minutes since 1871', 'One waiter'].forEach((s, i) => { const k = clamp(t * 1.4 - i * 0.6, 0, 1); c.globalAlpha = k; c.fillStyle = i === 3 ? GOLDS : '#3a4a42'; c.fillRect(40, 122 + i * 34, 6, 24); txt(c, s, 60, 135 + i * 34, 27, i === 3 ? GOLDS : INK, BAR); c.globalAlpha = 1; }); P2.ticker(c, t, ['Lunch for six. Room B7. Noon. G.', 'Moving the meeting takes six votes', 'Umbrella: still down there', 'Please do not feed the board'], '#1d4034');
+}
+// what there is to show for it
+function slideEqual(c, t) {
+  bg(c, '#ffd9b0', '#f39a7a'); c.fillStyle = '#fff3d6'; c.beginPath(); c.arc(770, 150, 66 + Math.sin(t) * 2, 0, 7); c.fill(); c.fillStyle = '#3f9c98'; c.fillRect(0, 176, SW, 80); for (let i = 0; i < 16; i++) { c.fillStyle = 'rgba(255,255,255,0.35)'; c.fillRect((i * 97 + t * 14) % SW, 184 + (i % 5) * 14, 46, 3); } txt(c, 'EQUAL', 40, 70, 92, '#9a5a10'); txt(c, 'Miami Beach. We open at eleven.', 40, 138, 34, '#5a2a1a', BAR);
+  c.fillStyle = '#c8965a'; for (const s of [-1, 1]) { const g = 14 + 6 * Math.sin(t * 1.2), x = 560 + s * g; c.beginPath(); c.moveTo(x, 60); c.lineTo(x, 150); c.lineTo(x + s * 58, 105); c.closePath(); c.fill(); } P2.ticker(c, t, ['Today: ham', 'Yesterday: ham', 'Sold: forty-one. Halves', 'Biscuit is not for petting. Biscuit is lying. Pet Biscuit', 'The X: closed on Mondays'], '#c0563a');
+}
+
+// the tower from the side, all the way down
+function slideLot96(c, t) {
+  bg(c, '#0c0f16', '#050407'); grid(c, 'rgba(255,255,255,0.03)'); txt(c, 'EQUALIX TOWER', 40, 44, 42, GOLDS); txt(c, 'What it says on the plans: six basements.', 40, 88, 26, DIM, BAR, 'left', 500); txt(c, 'What the lift says: seven.', 40, 124, 30, '#fff', BAR);
+  const x = 640, w = 200; c.fillStyle = '#23262f'; c.fillRect(x, 0, w, 74); c.fillStyle = '#ffd77a'; for (let i = 0; i < 3; i++) for (let q = 0; q < 8; q++) if ((i * 7 + q * 3 + Math.floor(t * 0.3)) % 4) c.fillRect(x + 14 + q * 23, 8 + i * 22, 13, 11); c.fillStyle = '#3a5a3a'; c.fillRect(560, 74, 424, 5); for (let i = 0; i < 6; i++) { c.fillStyle = '#1b1e26'; c.fillRect(x, 82 + i * 21, w, 18); txt(c, 'B' + (i + 1), x + 12, 92 + i * 21, 15, DIM, OSW); } const on = Math.sin(t * 3) > -0.4; c.fillStyle = on ? RED : '#5a2018'; c.fillRect(x - 40, 214, w + 80, 34); txt(c, 'B7', x - 26, 232, 24, '#fff'); for (let i = 0; i < 6; i++) { c.fillStyle = '#fff'; c.fillRect(x + 52 + i * 26, 224, 11, 16); c.fillRect(x + 52 + i * 26, 220, 3, 22); }
+  const a = (t * 0.16) % 1, y = 10 + 222 * (a < 0.5 ? ez(a * 2) : 1 - ez(a * 2 - 1)); c.fillStyle = '#0a0b10'; c.fillRect(x + 152, 0, 20, 246); c.fillStyle = GOLDS; c.fillRect(x + 154, y - 8, 16, 18); txt(c, 'One key. One hour. Six chairs.', 40, 176, 30, INK, BAR); txt(c, 'And whoever brings the sandwiches.', 40, 212, 30, GOLDS, BAR); P2.ticker(c, t, ['Annual meeting: tomorrow, noon', 'Electricity bill for B7: paid, by you, since 1996', 'Umbrella found'], RED);
+}
+
 // ================================================================ between the jobs
 export class PartTwo {
-  constructor() { this.pickup = null; Object.assign(SLIDES, { freezer: slideFreezer, decrypt: slideDecrypt, meridian: slideMeridian, insider: slideInsider, board: slideBoard }); }
+  constructor() { this.pickup = null; Object.assign(SLIDES, { freezer: slideFreezer, decrypt: slideDecrypt, meridian: slideMeridian, insider: slideInsider, board: slideBoard, auction: slideAuction, lot96: slideLot96, meeting: slideMeeting, equal: slideEqual }); }
   get chapter() { return G.save.data.eqxStory || 0; }
   bind() { return P2; }
   // what the giant screen shows when nobody's using it
-  slide() { const k = this.chapter; return k >= 13 ? 'board' : k >= 12 ? 'insider' : k >= 11 ? 'freezer' : null; }
+  slide() { const k = this.chapter; return k >= 15 ? 'equal' : k >= 14 ? 'lot96' : k >= 13 ? 'auction' : k >= 12 ? 'insider' : k >= 11 ? 'freezer' : null; }
   jeffLines() {
     const k = this.chapter; if (k === 11) return ["It's been two days and I miss my drives. Is that normal? They're very good listeners.", 'Gustavo found us a truck! He says to dress warm. He says it on a napkin.', "I've put a second sweater on. I'm ready. I've never been to a crime before."];
     if (k === 12) return ["I looked at the transfer again. It still says Priya. I keep thinking it'll say somebody else.", 'I picked that view for her. You could see the whole bay. She had to move the plant to see it, but you could see it.', "Ask her nicely. And then ask her why. In that order, please. I've practised it."];
+    if (k >= 15) return ["I still come down here on Sundays. It's quiet. The big table's very good for cutting bread.", 'We open at eleven! Half past eleven! We open when Biscuit wakes up!', "Gustavo hasn't sent a napkin in weeks. I think that means he's all right.", 'Have you eaten? You look like you have only eaten half.'];
+    if (k === 14) return ["I've been paying for their ELECTRICITY. For thirty years. I looked it up. They leave the lights on.", "We put the letters by the pad. I say good morning to them. Two of them are at the bottom of the bay. I say good morning to those a bit louder.", "Priya's been to look at the plans. My tower has seven basements. I only ever paid for six."];
     if (k >= 13) return ["Priya reorganised the fridge. By date. By DATE! I've been eating at random for thirty years.", "She says nobody's allowed to sit in my thinking chair any more. Not even me. She's put a rope round it.", 'Six old families in one room for one hour. I went to a party like that once. There was a very small quiche.'];
     return null;
   }
@@ -74,7 +104,7 @@ export class PartTwo {
   start(ch) { const L = G.story.by.eqx; L.armed = false; L.begin(ch); }
   announce() {
     const L = G.story.by.eqx, ch = L.current, P = G.player; if (!ch) return; const inside = P.interior && P.interior.hollow, cp = G.save.data.p2cp; G.ui.toast(`Equalix, Part Two: "${ch.title}" is ready. Talk to Jeffery in the Planning Room.`, 4200, 'missions');
-    if (cp) return; G.phone.message('jeffery', inside ? "I'm at the big table! There's something on the screen. Bring a sweater." : ch.id === 'eqx13' ? "The 6:40 leaves in a bit. Come to the Hollow, or call me and Gustavo will fetch you." : "I've got a plan! Come to the Hollow, or just call me and Gustavo will fetch you.", hollowWhere());
+    if (cp) return; G.phone.message('jeffery', inside && ch.id !== 'eqx15' ? "I'm at the big table! There's something on the screen. Bring a sweater." : ch.id === 'eqx15' ? "It's today! The meeting! Priya's got a plan and I've had an idea, and they're not the same thing. Come to the Hollow, or call me and Gustavo will fetch you." : ch.id === 'eqx14' ? "They're selling my SIGN! Tonight! Come to the Hollow, or call me and Gustavo will fetch you. I've bought a disguise." : ch.id === 'eqx13' ? "The 6:40 leaves in a bit. Come to the Hollow, or call me and Gustavo will fetch you." : "I've got a plan! Come to the Hollow, or just call me and Gustavo will fetch you.", hollowWhere());
   }
   // call him from the city and Gustavo comes to get you
   callLine(ch) {
@@ -97,3 +127,11 @@ export const INSIDER_TRADING = Object.defineProperty(chapter({
   id: 'eqx13', title: 'Insider Trading', pay: 140000, pinAt: () => 'mia', meetFn: (ch, done) => G.express.meet(ch, done),
   desc: 'Equalix, Part Two. Priya Nair is on the 6:40 Airport Express, and Meridian bought all the other tickets. Take a parachute.',
 }), 'steps', { get() { const s = G.express ? G.express.steps : [], cp = G.save.data.p2cp; return cp === 'inside' ? s.slice(1) : cp === 'front' ? s.slice(3) : s; }, enumerable: true });
+export const GOING_ONCE = Object.defineProperty(chapter({
+  id: 'eqx14', title: 'Going Once', pay: 160000, pinAt: () => [750, 55], meetFn: (ch, done) => G.auction.meet(ch, done),
+  desc: 'Equalix, Part Two. Everything from the tower is being auctioned, down to the sign. One lot is not in the catalogue. Bid on everything, buy nothing.',
+}), 'steps', { get() { const s = G.auction ? G.auction.steps : [], cp = G.save.data.p2cp; return cp === 'fight' ? s.slice(1) : cp === 'sling' ? s.slice(2) : s; }, enumerable: true });
+export const ANNUAL_MEETING = Object.defineProperty(chapter({
+  id: 'eqx15', title: 'The Annual Meeting', pay: 300000, pinAt: () => [-22, 184], meetFn: (ch, done) => G.meeting.meet(ch, done),
+  desc: "Equalix, Part Two. The last one. Meridian meets once a year, seven floors under Jeffery's own tower. Six chairs, no windows, and somebody has to bring lunch.",
+}), 'steps', { get() { const s = G.meeting ? G.meeting.steps : [], cp = G.save.data.p2cp; return cp === 'rise' ? s.slice(1) : cp === 'bay' ? s.slice(2) : s; }, enumerable: true });

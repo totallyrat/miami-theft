@@ -735,12 +735,12 @@ export class Player {
       if (this.lookIdle > 1.2 && (sp > 3 || this.lookIdle > 3) && !this.aiming) {
         const behind = v.speed < -2 ? v.yaw + Math.PI : v.yaw;
         const pl = v.kind === 'plane'; this.camYaw += angDiff(behind, this.camYaw) * Math.min(1, dt * (pl ? 3.4 : 2.4));
-        this.camPitch = smooth(this.camPitch, v.def.fly && !v.grounded ? 0.34 : pl && !v.grounded ? clamp(0.24 - (v.vel ? v.vel.y / Math.max(20, sp) : 0) * 0.7, -0.15, 0.6) : 0.18, 1.5, dt); // flying: look down a little more
+        this.camPitch = smooth(this.camPitch, v.def.fly && !v.grounded ? 0.34 : pl && !v.grounded ? clamp(0.24 - (v.vel ? v.vel.y / Math.max(20, sp) : 0) * 0.7, -0.15, 0.6) : 0.18, 1.5, dt); if (v.camHint) this.camPitch = smooth(this.camPitch, v.camHint.p, 2.5, dt); // flying: look down a little more
       }
       const big = v.def.len;
       dist = [big * 0.75 + 3.6, big * 0.5 + 2.2, big * 1.2 + 6][this.camMode] + Math.min(sp * 0.05, 2);
       height = 1.3 + big * 0.12;
-      if (v.def.fly) { dist = [15, 10.5, 24][this.camMode] + Math.min(sp * 0.06, 3); height = 4.4; } // up over the rotor, clear of the tail fin
+      if (v.def.fly) { dist = [15, 10.5, 24][this.camMode] + Math.min(sp * 0.06, 3); height = 4.4; } if (v.camHint) { dist = v.camHint.d + Math.min(sp * 0.06, 3); height = v.camHint.h; } // up over the rotor, clear of the tail fin (or down, to see what's hanging under it)
       if (v.def.vtol) { dist = [31, 22, 46][this.camMode] + Math.min(sp * 0.06, 6); height = 6.2; }
       tx = v.x; ty = v.y + height; tz = v.z;
       if (this.aiming) { ty += 0.9; dist *= 0.85; } // drive-by: the crosshair sits above the roof, not on it

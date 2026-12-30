@@ -21,7 +21,7 @@ import { initPlane } from './flight.js';
 import { IronBrain } from './aitakedown.js';
 import { box, wall, solid, shell } from './casinobh.js';
 import { MARGIN_CALL } from './margin.js';
-import { COLD_STORAGE, INSIDER_TRADING } from './hollow2.js';
+import { COLD_STORAGE, INSIDER_TRADING, GOING_ONCE, ANNUAL_MEETING } from './hollow2.js';
 import * as FN from './furniture.js';
 import * as K from './inkit.js';
 
@@ -41,7 +41,7 @@ const SAFE = [
 ];
 const SAFE_AFTER = [-1, 0, 0, 0, 1, 1, 1, 2, 3, 3, 3]; // chapters done -> current safe house
 const JEFF_LOOK = { model: 'cit06', paint: [0.93, 0.9, 0.82], paint2: [0.93, 0.9, 0.82], skin: [0.86, 0.66, 0.5] };   // the cream suit
-const WHRIGHT_LOOK = { model: 'cit07', paint: [0.08, 0.12, 0.3], paint2: [0.08, 0.12, 0.3], skin: [0.93, 0.76, 0.62] }; // navy
+const WHRIGHT_LOOK = { model: 'cit08', paint: [0.08, 0.12, 0.3], paint2: [0.08, 0.12, 0.3], skin: [0.93, 0.76, 0.62] }; // navy
 const SUIT = { paint: [0.07, 0.07, 0.08], paint2: [0.07, 0.07, 0.08] };
 
 const tower = () => (G.map.homes || []).find((h) => h.eqx);
@@ -193,7 +193,7 @@ export const EQX = [
     outro: '' },
 ];
 EQX.push(MARGIN_CALL);   // Part Two (margin.js): the FBI, the way down, the Hollow
-EQX.push(COLD_STORAGE, INSIDER_TRADING); // (hollow2.js): the evidence warehouse, then Priya on the Metrorail
+EQX.push(COLD_STORAGE, INSIDER_TRADING, GOING_ONCE, ANNUAL_MEETING); // (hollow2.js): the evidence warehouse, then Priya on the Metrorail
 export const EQX_ICON = '🏛️';
 
 // ---------------------------------------------------------------- Whright in the cabin: a brawler
