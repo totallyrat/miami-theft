@@ -5,7 +5,7 @@
 import { angDiff } from './game.js';
 
 const WALK = 5.2;                       // m/s, a jog with the odd sprint
-const roadSpeed = (e) => (e.highway ? 31 : e.w >= 20 ? 25 : e.w >= 18 ? 22 : e.w >= 14 ? 16 : 12.5); // m/s
+const roadSpeed = (e) => (e.road && e.road.ferry ? 6 : e.highway ? 31 : e.w >= 20 ? 25 : e.w >= 18 ? 22 : e.w >= 14 ? 16 : 12.5); // m/s
 const TURN = { car: { straight: 0, slight: 1, right: 4, left: 7, sharp: 9, uturn: 28 }, foot: { straight: 0, slight: 0.3, right: 0.6, left: 0.6, sharp: 0.8, uturn: 2 } };
 const COMPASS = ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'];
 export const compass = (hx, hz) => COMPASS[((Math.round(Math.atan2(hx, -hz) / (Math.PI / 4)) % 8) + 8) % 8];
@@ -59,7 +59,7 @@ export function plan(m, sx, sz, gx, gz, opts = {}) {
   const mode = opts.mode || 'car';
   if (mode === 'air') return airPlan(sx, sz, gx, gz, opts.speed || 40);
   const T = TURN[mode === 'foot' ? 'foot' : 'car'];
-  const sp = mode === 'foot' ? () => WALK : roadSpeed;
+  const sp = mode === 'foot' ? (e) => (e.road && e.road.ferry ? 6 : WALK) : roadSpeed;
   const hx = opts.hx || 0, hz = opts.hz || 0, faced = !!(hx || hz);
   const from = snap(m, sx, sz, mode === 'car' && opts.moving ? hx : 0, mode === 'car' && opts.moving ? hz : 0);
   const to = snap(m, gx, gz);

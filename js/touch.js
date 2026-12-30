@@ -147,19 +147,20 @@ export class Touch {
   update(c) {
     if (!G.isTouch) return;
     const S = G.save.data.settings, ped = S.pedals !== false, v = c.v;
-    const mode = c.dive ? 'dive' : c.drone ? 'drone' : v ? (v.kind === 'plane' ? 'plane' : v.def.vtol ? 'ship' : v.def.fly ? 'heli' : v.kind === 'boat' ? 'boat' : v.kind === 'bike' ? 'bike' : v.def.hop ? 'hop' : 'car') : c.pass ? 'pass' : c.tur ? 'turret' : c.lim ? 'talk' : c.swim ? 'swim' : c.chute ? 'chute' : c.fall ? 'fall' : 'foot';
+    const mode = c.sport ? 'sport' : c.dive ? 'dive' : c.drone ? 'drone' : v ? (v.kind === 'plane' ? 'plane' : v.def.vtol ? 'ship' : v.def.fly ? 'heli' : v.kind === 'boat' ? 'boat' : v.kind === 'bike' ? 'bike' : v.def.hop ? 'hop' : 'car') : c.pass ? 'pass' : c.tur ? 'turret' : c.lim ? 'talk' : c.swim ? 'swim' : c.chute ? 'chute' : c.fall ? 'fall' : 'foot';
     const pedals = mode === 'plane' || (ped && (mode === 'car' || mode === 'bike' || mode === 'hop' || mode === 'boat'));
     if (mode !== this.mode) { this.drop(); this.mode = mode; }
     if (c.gun !== this.gun) { this.gun = c.gun; if (!c.gun && !c.vgun && this.in.aimToggle) { this.in.aimToggle = false; this.btn.aim.classList.remove('lit'); } }
     this.pedals = pedals; this.fly = mode === 'plane'; this.bar = pedals && !this.fly;
     const hat = !!(G.save.data.inv.hats && G.save.data.inv.hats.length), worn = !!G.save.data.look.hat;
-    const key = [mode, pedals, c.gun, c.vgun, c.fist, c.low, c.job, c.sneak, c.cover, c.duel, c.police, hat, worn, G.phone.open].join();
+    const key = [mode, pedals, c.gun, c.vgun, c.fist, c.low, c.job, c.sneak, c.cover, c.duel, c.police, hat, worn, G.phone.open, c.sport ? Object.values(c.sport.text) + !c.sport.T.jump : ''].join();
     this.btn.lookBack.classList.toggle('lit', !!c.sneak); this.btn.jump.classList.toggle('lit', !!(c.duel && c.warn)); // (one is coming: now)
     if (key === this.key) return;
     this.key = key;
     let T;
     if (mode === 'foot') { T = c.gun ? { fire: WALK.fire, aim: WALK.aim, jump: WALK.jump } : c.duel ? { ...DUEL } : c.fist ? { ...FISTS } : { ...EMPTY }; if (c.gun && c.low) T.reload = WALK.reload; if ((c.gun || c.job || c.sneak) && !c.cover && !c.duel) T.lookBack = c.gun ? WALK.lookBack : c.fist ? [174, 10, 56] : [98, 14, 60]; }
     else if (mode === 'dive') T = { ...DIVE };
+    else if (mode === 'sport') T = { ...c.sport.T };
     else if (mode === 'fall') T = { jump: [28, 60, 104] };
     else if (mode === 'chute') T = { jump: [16, 84, 74], enter: [112, 40, 58] };
     else if (mode === 'swim' || mode === 'talk') T = {};
@@ -171,6 +172,7 @@ export class Touch {
     // what's drawn on them
     const text = { gas: this.fly ? 'Power' : 'Gas', brake: this.fly ? 'Less' : 'Brake', wheelie: mode === 'heli' || mode === 'drone' || mode === 'ship' ? 'Up' : mode === 'hop' ? 'Hop' : 'Wheelie', stoppie: mode === 'heli' || mode === 'drone' || mode === 'ship' ? 'Down' : mode === 'hop' ? 'Rock' : 'Stoppie' };
     if (mode === 'ship') { text.gear = 'Tilt'; text.horn = 'Ramp'; } if (mode === 'turret') text.gear = 'Next';
+    if (mode === 'sport') Object.assign(text, c.sport.text);
     if (mode === 'dive') { text.jump = 'Up'; text.lookBack = 'Down'; }
     if (mode === 'foot' && c.duel) text.jump = 'Dodge';
     if (mode === 'fall') text.jump = 'Chute'; if (mode === 'chute') { text.jump = 'Brake'; text.enter = 'Let go'; }

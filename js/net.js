@@ -185,6 +185,10 @@ export class Net {
       case 'again': if (this.S) this.S.again(); break;
       case 'kicked': this.leave('The host removed you from the server'); break;
       case 'act': case 'coop': if (G.coop) G.coop.onNet(m); break;
+      case 'fry': if (G.ferry) G.ferry.onNet(m); break;
+      case 'spt': if (G.sports) G.sports.onNet(m); break;                    // golf and tennis (sport.js)
+      case 'glf': if (G.sports) G.sports.golf.onNet(m); break;
+      case 'tns': if (G.sports) G.sports.tennis.onNet(m); break;
       case 'full': G.ui.toast(`🌐 That server is full (${MAX_PLAYERS}/${MAX_PLAYERS})`, 0, 'mp'); this.leave(); break;
       case 'join': this.addRemote(m.p); G.ui.toast(`🌐 ${m.p.name} joined`, 0, 'mp'); bus.emit('netChanged'); break;
       case 'leave': this.gone(m.id); bus.emit('netChanged'); break;

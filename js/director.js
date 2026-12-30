@@ -82,7 +82,7 @@ export class Director {
 
   update(dt) {
     this.guilt = Math.max(0, this.guilt - (G.police.stars ? 0 : dt)); if (!G.player || !G.save.data) return; this.t -= dt; if (this.t > 0) return; const step = 0.25 - this.t; this.t = 0.25;
-    const A = this.A, B = A.band, P = G.player, v = P.vehicle, H = G.homes, nc = !!(G.clubs && G.clubs.at && P.interior === G.clubs.at && G.clubs.at.open), club = nc || !!(H && H.club && P.interior === H.club), home = !!(A.homeRadio && H && H.at && H.at.dest.k === 'unit') || !!(A.homeRadio && G.endRoad && G.endRoad.music) || !!(A.homeRadio && P.interior), radio = nc ? true : club ? !A.clubYT : home || !!(v && A.radioOn && (v.kind !== 'heli' || v.def.fly) && v.type !== 'bmx' && !v.destroyed);
+    const A = this.A, B = A.band, P = G.player, v = P.vehicle, H = G.homes, nc = !!(G.clubs && G.clubs.at && P.interior === G.clubs.at && G.clubs.at.open), club = nc || !!(H && H.club && P.interior === H.club), home = !!(A.homeRadio && H && H.at && H.at.dest.k === 'unit') || !!(A.homeRadio && G.endRoad && G.endRoad.music) || !!(A.homeRadio && (P.interior || (G.mansions && G.mansions.at()))), radio = nc ? true : club ? !A.clubYT : home || !!(v && A.radioOn && (v.kind !== 'heli' || v.def.fly) && v.type !== 'bmx' && !v.destroyed);
     let want = null, quietly = false;
     if (this.demo) want = this.demo; // (somebody is trying them out in the admin cheats)
     else if (this.on && !A.paused) {

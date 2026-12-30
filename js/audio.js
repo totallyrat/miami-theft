@@ -15,14 +15,14 @@ const T = {
   pistol: { g: 0.8, r: 300, gun: 1 }, smg: { g: 0.62, r: 300, gun: 1 }, rifle: { g: 0.85, r: 420, gun: 1 }, shotgun: { g: 1, r: 380, gun: 1 }, cannon: { g: 1, r: 700, gun: 1 }, rocket: { g: 0.8, r: 300 },
   explosion: { g: 1, r: 1100 }, thunder: { g: 0.8 }, vault: { g: 0.9, r: 90 }, vwheel: { g: 0.45, r: 50 }, vbolt: { g: 0.6, r: 60 }, vhiss: { g: 0.5, r: 50 }, vroll: { g: 0.75, r: 90 }, vslam: { g: 1, r: 150 }, alarm: { g: 0.3, r: 150 }, gatemotor: { g: 0.5, r: 60 }, door: { g: 0.45, r: 40 }, cardoor: { g: 0.5, r: 45 }, elevator: { g: 0.3, r: 40 },
   crash1: { g: 0.5, r: 120 }, crash2: { g: 0.75, r: 180 }, crash3: { g: 1, r: 260 }, glass: { g: 0.55, r: 90 }, splash: { g: 0.7, r: 120 }, punch: { g: 0.7, r: 40 }, swing: { g: 0.25, r: 25 }, thud: { g: 0.6, r: 40 }, gundrop: { g: 0.4, r: 45 },
-  scream: { g: 0.3, r: 80 }, grunt: { g: 0.35, r: 40 }, breath: { g: 0.35 }, bubbles: { g: 0.25, r: 40 }, hop: { g: 0.3, r: 30 }, rattle: { g: 0.35, r: 45 }, chute: { g: 0.7 }, whoosh: { g: 0.45 }, plane: { g: 0.6 }, clap: { g: 0.4, r: 50 }, bark: { g: 0.45, r: 70 }, snap: { g: 0.35, r: 40 },
+  scream: { g: 0.3, r: 80 }, grunt: { g: 0.35, r: 40 }, breath: { g: 0.35 }, bubbles: { g: 0.25, r: 40 }, hop: { g: 0.3, r: 30 }, rattle: { g: 0.35, r: 45 }, chute: { g: 0.7 }, whoosh: { g: 0.45 }, plane: { g: 0.6 }, clap: { g: 0.4, r: 50 }, golfhit: { g: 0.55, r: 90 }, putt: { g: 0.4, r: 30 }, gland: { g: 0.35, r: 300 }, cup: { g: 0.6, r: 300 }, racket: { g: 0.5, r: 70 }, tbounce: { g: 0.35, r: 50 }, hornship: { g: 0.7, r: 700 }, bark: { g: 0.45, r: 70 }, snap: { g: 0.35, r: 40 },
   jump: { g: 0.2, r: 20 }, land: { g: 0.4, r: 30 }, cuff: { g: 0.5 }, drill: { g: 0.22, r: 50 }, spray: { g: 0.3, r: 40 }, grab: { g: 0.35, r: 30 }, pick: { g: 0.25, r: 30 }, hitmetal: { g: 0.3, r: 70 }, hitstone: { g: 0.25, r: 60 }, hitbody: { g: 0.4, r: 50 }, ricochet: { g: 0.14, r: 60 },
   ui: { g: 0.22, ui: 1 }, click: { g: 0.25, ui: 1 }, ping: { g: 0.3, ui: 1 }, cash: { g: 0.32, ui: 1 }, ring: { g: 0.32, ui: 1 }, heal: { g: 0.32, ui: 1 }, drop: { g: 0.35, ui: 1 }, posup: { g: 0.3, ui: 1 }, posdown: { g: 0.3, ui: 1 }, gate: { g: 0.34, ui: 1 }, cut: { g: 0.22, ui: 1 },
   racebeep: { g: 0.4, ui: 1 }, racego: { g: 0.5, ui: 1 }, wanted: { g: 0.42, ui: 1 }, busted: { g: 0.6, ui: 1 }, wasted: { g: 0.7, ui: 1 }, passed: { g: 0.55, ui: 1 }, failed: { g: 0.5, ui: 1 }, heartbeat: { g: 0.5, ui: 1 },
 };
 const SAME = { crash: 'crash2', rpg: 'rocket' };
-const CITY = { downtown: 1, brickell: 1, midtown: 0.85, wynwood: 0.8, havana: 0.7, industrial: 0.6, beach: 0.7, grove: 0.4, port: 0.45, fuera: 0.6, airport: 0.6, star: 0.15, island: 0.3, southdade: 0.12, cutler: 0.2 };
-const GREEN = { grove: 1, glades: 0.9, southdade: 0.8, star: 0.9, cayo: 0.9, island: 0.5, keys: 0.6, havana: 0.35, beach: 0.3, midtown: 0.2 };
+const CITY = { downtown: 1, brickell: 1, midtown: 0.85, wynwood: 0.8, havana: 0.7, industrial: 0.6, beach: 0.7, grove: 0.4, port: 0.45, fuera: 0.6, airport: 0.6, star: 0.15, island: 0.3, southdade: 0.12, cutler: 0.2, aurelia: 0.06 };
+const GREEN = { grove: 1, glades: 0.9, southdade: 0.8, star: 0.9, cayo: 0.9, aurelia: 0.95, island: 0.5, keys: 0.6, havana: 0.35, beach: 0.3, midtown: 0.2 };
 const EARS = 343; // m/s
 
 // a sound that goes on: starts by itself when it gets loud enough and goes away when it's been quiet for a while

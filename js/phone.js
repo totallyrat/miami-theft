@@ -505,6 +505,7 @@ export class Phone {
       case 'zshop': this.zshop = v || null; this.render(); break;
       case 'etab': this.etab = v; this.econfirm = null; this.render(); break;
       case 'ebuy': { const h = G.map.homes.find((x) => x.id === b.dataset.h); if (!h || !this.estateConfirm('u:' + v)) break; G.homes.buyUnit(h, v); this.render(); break; }
+      case 'emansion': { if (G.mansions.owns() || !this.estateConfirm('m:' + v)) break; G.mansions.buy(); this.render(); break; }
       case 'eoffice': { if (!G.offices || !this.estateConfirm('o:' + v)) break; G.offices.buy(v); this.render(); break; }
       case 'eport': { if (!G.port || G.port.owned() || !this.estateConfirm('p:port')) break; if (G.save.data.money < PORT.price) { G.ui.toast(`You need ${fmtMoney(PORT.price)}`); break; } G.port.buy(); this.render(); break; }
       case 'egym': { const h = G.map.homes.find((x) => x.id === b.dataset.h); if (!h || !this.estateConfirm('g:' + h.id)) break; G.homes.buyGym(h); this.render(); break; }

@@ -125,6 +125,7 @@ export class Admin {
     const row = (key, label, have, total, sub) => `<div class="adm-card"><div><b>${label}</b> <span class="adm-k">${have}/${total}</span><small>${sub}</small></div>
       <button class="adm-b" data-do="estate" data-v="${key}" ${have >= total ? 'disabled' : ''}>${have >= total ? 'All yours ✓' : 'Unlock all'}</button></div>`;
     return row('homes', '🏙️ Apartments', units.filter((u) => d.homes.owned.includes(u.id)).length, units.length, 'Every unit in every tower, penthouses and private garages included')
+      + row('mansion', 'Casa Aurelia', G.mansions.owns() ? 1 : 0, 1, 'The mansion on Isla Aurelia, with its gate, drive and dock')
       + row('gyms', '💪 Gym memberships', gyms.filter((h) => d.homes.gyms.includes(h.id)).length, gyms.length, 'Every resident gym')
       + row('hangars', '🛩️ Hangars', AIRPORT.hangars.filter((h) => (d.hangars || []).includes(h.id)).length, AIRPORT.hangars.length, 'All five MIA hangars, each with its plane (opens the airfield, Plane Races)')
       + row('airfields', '🛫 Airfields', (d.airfields || []).length, AIRFIELDS.length, 'All four big hangars, and the lift to the planning room')
@@ -279,6 +280,7 @@ export class Admin {
     const d = G.save.data;
     let n = 0;
     if (what === 'homes' || what === 'all') for (const h of G.map.homes) for (const u of h.units) if (!d.homes.owned.includes(u.id)) { d.homes.owned.push(u.id); n++; }
+    if ((what === 'mansion' || what === 'all') && G.mansions.give()) n++;
     if (what === 'gyms' || what === 'all') for (const h of G.map.homes) if (h.gym && !d.homes.gyms.includes(h.id)) { d.homes.gyms.push(h.id); n++; }
     if (what === 'hangars' || what === 'all') { d.hangars = d.hangars || []; for (const h of AIRPORT.hangars) if (!d.hangars.includes(h.id)) { d.hangars.push(h.id); n++; bus.emit('hangarBought', h.id); } }
     if (what === 'airfields' || what === 'all') for (const A of AIRFIELDS) if (G.airfields && G.airfields.give(A.id)) n++;

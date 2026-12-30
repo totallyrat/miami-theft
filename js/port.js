@@ -23,7 +23,7 @@ export const ANCHORS = [
   { id: 'home', name: 'Cutler Point', where: 'her pen at the port', x: PORT.sub.x, z: PORT.sub.z, yaw: Math.PI / 2 },
   { id: 'bay', name: 'Biscayne Bay', where: 'off Downtown, between the Julia Tuttle and the Venetian', x: 420, z: -470, yaw: Math.PI / 2 },
   { id: 'cut', name: 'Government Cut', where: 'south of the Port of Miami', x: 600, z: 640, yaw: Math.PI / 2 },
-  { id: 'haulover', name: 'Haulover', where: 'the open water off North Beach', x: 880, z: -1250, yaw: 0 },
+  { id: 'haulover', name: 'Haulover', where: 'the open water off North Beach', x: 1140, z: -1030, yaw: 0 },
   { id: 'stilts', name: 'Stiltsville', where: 'out in the south bay', x: 980, z: 1300, yaw: 0 },
 ];
 export const DECK_Y = 2.06, HATCH_Z = 12;            // (also in moray.js) the top of her hull, the deck hatch, sub-local

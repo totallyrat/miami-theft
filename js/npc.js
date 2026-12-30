@@ -4,6 +4,7 @@ import { G, clamp, rand, pick, chance, angDiff, angWrap, smooth, bus, SpatialHas
 import { MAT } from './render.js';
 const MATL = () => MAT.inst;
 import { Character, randomPedLook, fueraLook } from './characters.js';
+import { islanderLook } from './islanders.js';
 import { randomTrafficType, VEH } from './vehicles.js';
 import { placePassenger } from './crew.js';
 
@@ -22,7 +23,7 @@ export function laneLine(e, fwd, lane) {
 function nextEdge(e, fwd) {
   const m = G.map;
   const node = m.nodes[fwd ? e.b : e.a];
-  const opts = node.edges.filter((id) => id !== e.id);
+  const opts = node.edges.filter((id) => id !== e.id && !m.edges[id].road.ferry && !m.edges[id].road.landing); // (nobody drives onto the ferry by accident)
   if (!opts.length) return { e, fwd: !fwd }; // dead end: U-turn
   // avoid driving onto bridges to nowhere; mild preference to go straight
   const dx = fwd ? e.dx : -e.dx, dz = fwd ? e.dz : -e.dz;
@@ -342,9 +343,9 @@ export class NPCs {
 
   // ------------------------------------------------------------ spawning
   spawnTraffic(px, pz, cam) {
-    const m = G.map;
+    const m = G.map, isle = m.nearAurelia(px, pz, 30), E = isle ? m.aurEdges : m.edges; // Isla Aurelia: golf carts, and only those
     for (let tries = 0; tries < 12; tries++) {
-      const e = m.edges[(Math.random() * m.edges.length) | 0];
+      const e = E[(Math.random() * E.length) | 0]; if (e.road.aur && !isle) continue;
       if (G.races && G.races.blocks(e)) continue; // the race course is closed
       const t = rand(8, e.len - 8);
       if (t < 8) continue;
@@ -352,17 +353,17 @@ export class NPCs {
       const L = laneLine(e, fwd, 0);
       const x = L.sx + L.dx * t, z = L.sz + L.dz * t;
       const d = Math.hypot(x - px, z - pz);
-      if (d < 110 || d > 220) continue;
+      if (d < (isle ? 70 : 110) || d > 220) continue;
       // avoid popping in right in front of the camera
       const vx = x - cam.x, vz = z - cam.z;
       if (d < 170 && (vx * cam.fx + vz * cam.fz) / (Math.hypot(vx, vz) || 1) > 0.45) continue;
       if (G.vehicles.near(x, z, 9, tmp).length) continue;
       const fu = x < -1200; // Fuera Streets: low and slow
-      const type = fu && chance(0.5) ? 'lowrider' : randomTrafficType();
+      const type = isle ? 'golfcart' : fu && chance(0.5) ? 'lowrider' : randomTrafficType();
       const v = G.vehicles.spawn(type, x, z, Math.atan2(L.dx, L.dz));
-      const look = fu ? fueraLook() : randomPedLook();
+      const look = isle ? islanderLook() : fu ? fueraLook() : randomPedLook();
       const c = new Character(look.model, x, z, v.yaw);
-      Object.assign(c, { paint: look.paint, paint2: look.paint2, skin: look.skin, hat: look.hat });
+      Object.assign(c, { paint: look.paint, paint2: look.paint2, skin: look.skin, hat: look.hat, fits: look.fits || null });
       c.vehicle = v; v.driver = c;
       c.brain = new DriverBrain(c, v, e, fwd, t);
       v.brain = c.brain; v.traffic = true;
@@ -396,9 +397,9 @@ export class NPCs {
   }
 
   spawnPed(px, pz, cam) {
-    const m = G.map;
+    const m = G.map, isle = m.nearAurelia(px, pz, 20), E = isle ? m.aurEdges : m.edges;
     for (let tries = 0; tries < 10; tries++) {
-      const e = m.edges[(Math.random() * m.edges.length) | 0];
+      const e = E[(Math.random() * E.length) | 0];
       const fwd = chance(0.5);
       const t = rand(3, e.len - 3);
       const side = chance(0.5) ? 1 : -1;
@@ -407,12 +408,12 @@ export class NPCs {
       const off = (e.w / 2 + 1.5) * side;
       const x = A.x + dx * t - dz * off, z = A.z + dz * t + dx * off;
       const d = Math.hypot(x - px, z - pz);
-      if (d < 28 || d > 95 || !(m.onLandRect(x, z) || m.keysTown(x, z))) continue;
+      if (d < 28 || d > 95 || !(m.onLandRect(x, z) || m.keysTown(x, z) || (isle && m.onLand(x, z)))) continue;
       const vx = x - cam.x, vz = z - cam.z;
       if (d < 60 && (vx * cam.fx + vz * cam.fz) / (Math.hypot(vx, vz) || 1) > 0.5) continue;
-      const look = x < -1200 && z < 2000 ? fueraLook() : randomPedLook();
+      const look = isle ? islanderLook() : x < -1200 && z < 2000 ? fueraLook() : randomPedLook();
       const c = new Character(look.model, x, z, Math.atan2(dx, dz));
-      Object.assign(c, { paint: look.paint, paint2: look.paint2, skin: look.skin, hat: look.hat });
+      Object.assign(c, { paint: look.paint, paint2: look.paint2, skin: look.skin, hat: look.hat, fits: look.fits || null });
       if (look.gang) c.gang = 'fuera';
       c.y = Math.max(0, m.groundY(x, z));
       const b = new PedBrain(c, e, fwd, t);
@@ -500,9 +501,10 @@ export class NPCs {
       for (const c of this.chars) if (c.isPed && !c.dead) peds++;
       const busy = G.player.interior && !dr ? 0 : 1;
       const mul = G.net && G.net.isAuthority ? 1 + G.net.remotes.size * 0.6 : 1;
-      if (traffic < q.traffic * busy * mul) this.spawnTraffic(ax, az, cam);
-      if (parked < Math.ceil(q.traffic * 0.45) * busy * mul) this.spawnParked(ax, az);
-      if (peds < q.peds * busy * mul) this.spawnPed(ax, az, cam);
+      const isle = G.map.nearAurelia(ax, az, 30); // (quiet: a handful of carts, a few people out for a stroll)
+      if (traffic < (isle ? Math.min(9, q.traffic) : q.traffic) * busy * mul) this.spawnTraffic(ax, az, cam);
+      if (!isle && parked < Math.ceil(q.traffic * 0.45) * busy * mul) this.spawnParked(ax, az);
+      if (peds < (isle ? Math.min(12, q.peds) : q.peds) * busy * mul) this.spawnPed(ax, az, cam);
       // despawn
       for (let i = G.vehicles.list.length - 1; i >= 0; i--) {
         const v = G.vehicles.list[i];

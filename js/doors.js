@@ -8,7 +8,7 @@ import { MAT } from './render.js';
 
 const STY = {
   glass: { fr: 0x2a2c34, r: 2.6, sp: 2.6 }, bronze: { fr: 0x6a4f2c, r: 2.6, sp: 2.4 }, white: { fr: 0xe9ebee, r: 2.6, sp: 2.6 },
-  steel: { fr: 0x5a616c, r: 3.0, sp: 2.4 }, blast: { fr: 0x3f4550, r: 4.2, sp: 1.3 }, gate: { fr: 0x8a9099, r: 13, sp: 0.55 },
+  steel: { fr: 0x5a616c, r: 3.0, sp: 2.4 }, blast: { fr: 0x3f4550, r: 4.2, sp: 1.3 }, gate: { fr: 0x8a9099, r: 13, sp: 0.55 }, villa: { fr: 0x4a3a2c, r: 13, sp: 0.62 },
 };
 // one leaf, from x = 0 to x = w, facing +z
 function leafGeo(kind, w, h, side) {
@@ -19,6 +19,10 @@ function leafGeo(kind, w, h, side) {
     for (const x of [0, w - 0.12]) bx(x, 0.1, -0.07, x + 0.12, h, 0.07, c, F.METAL);
     for (let x = 0; x < w - 0.05; x += 0.5) bx(x, 0.95, -0.06, Math.min(w, x + 0.5), 1.15, 0.06, (x * 2) % 2 ? 0x16151a : 0xf2b51d);
     for (let x = 0.4; x < w; x += 2.2) b.cyl(x, 0.12, -0.06, 0.12, 0.12, 12, 0x1a1a1e, F.RUBBER, 'z');
+  } else if (kind === 'villa') { // a mansion's gate: bronze bars with a gold sun where the leaves meet, rolls aside like the other
+    for (const y of [0.12, h * 0.42, h - 0.1]) bx(0, y, -0.045, w, y + 0.1, 0.045, c, F.METAL); for (const x of [0, w - 0.1]) bx(x, 0.05, -0.05, x + 0.1, h, 0.05, c, F.METAL);
+    for (let x = 0.2; x < w - 0.1; x += 0.15) { bx(x, 0.2, -0.014, x + 0.028, h + 0.1, 0.014, c, F.METAL); b.cyl(x + 0.014, h + 0.1, 0, 0.026, 0.09, 6, 0xc9a75a, F.METAL, 'y', 0.002); }
+    const sx = side > 0 ? 0.05 : w - 0.05, hy = h * 0.68; for (const z of [0.05, -0.07]) for (let k = 0; k < 8; k++) { const a = (k + 0.5) / 8 * Math.PI, u = (r, q) => [sx + side * Math.sin(q) * r, hy + Math.cos(q) * r, z + (z > 0 ? 0.02 : 0)], p = u(0.3, a - 0.14), q = u(0.62, a), r = u(0.3, a + 0.14); b.tri(p, r, q, 0xc9a75a, F.METAL); b.tri(p, q, r, 0xc9a75a, F.METAL); }
   } else if (kind === 'blast') {
     bx(0, 0, -0.14, w, h, 0.14, c, F.METAL);
     for (const z of [0.14, -0.17]) { for (const [y0, y1] of [[0.25, h * 0.32], [h * 0.38, h * 0.62], [h * 0.68, h - 0.25]]) bx(0.22, y0, z, w - 0.18, y1, z + 0.03, 0x555c68, F.METAL); for (let k = 0; k < 6; k++) bx(side > 0 ? 0 : w - 0.14, k * h / 6, z, side > 0 ? 0.14 : w, (k + 1) * h / 6, z + 0.035, k % 2 ? 0x16151a : 0xf2b51d); }
@@ -46,8 +50,8 @@ export class Doors {
     for (let i = 0; i < n; i++) {
       const side = n === 1 ? 1 : i ? 1 : -1, key = `${d.kind}:${lw.toFixed(2)}:${d.h}:${side}`;
       if (!this.geos.has(key)) this.geos.set(key, leafGeo(d.kind, lw, d.h, side));
-      const m = new THREE.Mesh(this.geos.get(key), MAT.lite); m.rotation.y = d.yaw; m.visible = false; m.castShadow = d.kind === 'gate';
-      this.scene.add(m); d.leaves.push({ m, lw, right: n === 2 && i === 1, off: n === 1 ? -d.w / 2 : i ? 0 : -lw, dir: side, travel: lw * (d.kind === 'gate' ? 1 : 0.92) });
+      const m = new THREE.Mesh(this.geos.get(key), MAT.lite); m.rotation.y = d.yaw; m.visible = false; m.castShadow = d.kind === 'gate' || d.kind === 'villa';
+      this.scene.add(m); d.leaves.push({ m, lw, right: n === 2 && i === 1, off: n === 1 ? -d.w / 2 : i ? 0 : -lw, dir: side, travel: lw * (d.kind === 'gate' || d.kind === 'villa' ? 1 : 0.92) });
     }
     d.cols = [];
     const N = Math.abs(d.sx * d.sz) < 0.02 ? 1 : Math.ceil(d.w / 0.5), ht = d.y + d.h;
@@ -78,7 +82,7 @@ export class Doors {
       if (Math.abs(f) < d.reach * 0.7 && G.t - (d.told || -99) > 6) { d.told = G.t; const why = lock || (d.why && d.why()); if (typeof why === 'string') { G.ui.toast(why, 2600); bus.emit('sound', 'ui'); } }
       return d.k > 0.1 && Math.abs(f) < 0.8;                            // (never close on somebody standing in it)
     }
-    if (d.kind === 'gate') {
+    if (d.kind === 'gate' || d.kind === 'villa') {
       if (d.k > 0.02 && G.vehicles.near(d.x, d.z, d.w / 2 + 3, this.tmp || (this.tmp = [])).some((o) => Math.abs((o.x - d.x) * d.fx + (o.z - d.z) * d.fz) < o.def.len / 2 + 1)) return true;
       if (d.friend) return d.friend();
       return false;
@@ -91,14 +95,14 @@ export class Doors {
   update(dt) {
     const pc = G.player.char, v = pc.vehicle, px = v ? v.x : pc.x, pz = v ? v.z : pc.z, I = G.player.interior;
     for (const d of this.list) {
-      const far = d.kind === 'gate' ? 260 : 90, near = Math.abs(px - d.x) < far && Math.abs(pz - d.z) < far;
+      const far = d.kind === 'gate' || d.kind === 'villa' ? 260 : 90, near = Math.abs(px - d.x) < far && Math.abs(pz - d.z) < far;
       const on = !(d.hidden && d.hidden()), vis = near && on && (!d.zone || d.zone === I);
       if (vis !== d.vis) { d.vis = vis; for (const l of d.leaves) l.m.visible = vis; }
       if (on !== d.on) { d.on = on; this.place(d); }
       if (!vis) continue;
       if ((d.t = (d.t || 0) - dt) <= 0) {
         d.t = 0.12; const w = this.wants(d);
-        if (w && !d.open) bus.emit('sound', d.kind === 'gate' || d.kind === 'blast' ? 'gatemotor' : 'door', d.x, d.z);
+        if (w && !d.open) bus.emit('sound', d.kind === 'gate' || d.kind === 'villa' || d.kind === 'blast' ? 'gatemotor' : 'door', d.x, d.z);
         if (w && !d.open && d.swing && d.k < 0.02) d.way = near2(d, px, pz) ? ((px - d.x) * d.fx + (pz - d.z) * d.fz > 0 ? -1 : 1) : 1;
         d.open = w;
       }

@@ -80,7 +80,7 @@ export class Folk {
     want.sort((a, b) => a[0] - b[0]); const keep = new Set(want.slice(0, max).map((w) => w[1]));
     for (const [s, c] of this.on) { const d = Math.hypot(s.x - pc.x, s.z - pc.z); if (c.removed || c.dead || !c.brain.home) { if (d > 130 || !here) { if (!c.removed) G.npc.remove(c); this.on.delete(s); } } else if (!keep.has(s) && (d > far * 0.8 || !here)) { G.npc.remove(c); this.on.delete(s); } }
     if (this.on.size >= max + 4) return;
-    for (const s of keep) { if (this.on.has(s)) continue; const k = this.look(s), c = new Character(k.model, s.x, s.z, s.yaw); Object.assign(c, { paint: k.paint, paint2: k.paint2, skin: k.skin, hat: k.hat, keep: true, noCash: s.act === 'keeper' }); if (k.gang) c.gang = 'fuera'; c.y = s.y || 0; if (s.style === undefined) s.style = (Math.random() * 4) | 0; c.brain = new Idler(c, s); G.npc.add(c); this.on.set(s, c); }
+    for (const s of keep) { if (this.on.has(s)) continue; const k = this.look(s), c = new Character(k.model, s.x, s.z, s.yaw); Object.assign(c, { paint: k.paint, paint2: k.paint2, skin: k.skin, hat: k.hat, fits: k.fits || null, keep: true, noCash: s.act === 'keeper' }); if (k.gang) c.gang = 'fuera'; c.y = s.y || 0; if (s.style === undefined) s.style = (Math.random() * 4) | 0; c.brain = new Idler(c, s); G.npc.add(c); this.on.set(s, c); }
   }
 }
 

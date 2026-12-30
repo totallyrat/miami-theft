@@ -9,6 +9,7 @@ import { Hub } from './hub.js';
 import { ico, ICON } from './icons.js';
 import { plan, project, snap, turnKind, compass, fmtDist, fmtEta } from './route.js';
 import { SeaChart, waterName } from './seachart.js';
+import { HOLES, LAKE, POND, BUNKERS, COURTS, HOUSE, BARN, HELIPAD } from './aurelia.js';
 
 const S = 0.5; // pixels per metre on the pre-rendered map
 
@@ -44,6 +45,7 @@ const SUBS = {
   hospital: ['city', 'Hospital', 'cross', '#e03131', 0], police: ['city', 'Police', 'shield', '#1c3fa8', 1], metro: ['city', 'Metrorail', 'train', '#e0701a'], airport: ['city', 'Airport', 'plane', '', 0],
   sights: ['city', 'Out of town', 'leaf', '#4f8a3a', 1], ports: ['city', 'Ports', 'anchor', '', 0], govtower: ['city', 'Government Tower', 'tower', '', 1], other: ['city', 'Other', 'pin'],
   races: ['story', 'Races', 'flag', '#1b1b22', 0],
+  golf: ['city', 'Golf', 'golf', '#2f8f4a', 0], tennis: ['city', 'Tennis', 'tennis', '#c2702a', 1], ferry: ['keys', 'Car ferry', 'anchor', '#1f6f86', 0],
   mansions: ['property', 'Mansions', 'home', '#c0568c', 1], piers: ['keys', 'Piers & yachts', 'boat', '#0f8fa0', 0],
   keyshops: ['keys', 'Keys shops', 'fish', '#0f8fa0', 1], airfields: ['keys', 'Airfields', 'plane', '#2a6fe0', 1], fishspots: ['keys', 'Your fishing spots', 'fish', '#1c8fd6', 1], wrecks: ['keys', 'Wrecks (tips)', 'anchor', '#8a6a2a', 1],
 };
@@ -51,12 +53,12 @@ const SUBS = {
 const QUICK = [
   { id: 'mine', name: 'Yours', g: 'home', subs: ['@mine'] }, { id: 'jobs', name: 'Jobs', g: 'star', subs: ['@jobs'] }, { id: 'wear', name: 'Clothes', g: 'shirt', subs: ['clothing'] },
   { id: 'cars', name: 'Garages', g: 'car', subs: ['garage', 'pgarage', 'autoshop', 'spray'] }, { id: 'food', name: 'Food', g: 'fork', subs: ['cafes', 'donut', 'pizza', 'taco', 'patio'] }, { id: 'money', name: 'Money', g: 'bank', subs: ['banks', 'qb', 'jewel', 'reserve'] },
-  { id: 'health', name: 'Health', g: 'cross', subs: ['hospital', 'pharm'] }, { id: 'docks', name: 'Docks', g: 'boat', subs: ['piers', 'ports', 'keyshops'] }, { id: 'fly', name: 'Flying', g: 'plane', subs: ['airport', 'airfields', 'hangars'] }, { id: 'out', name: 'Explore', g: 'leaf', subs: ['sights', 'wrecks', 'fishspots'] },
+  { id: 'health', name: 'Health', g: 'cross', subs: ['hospital', 'pharm'] }, { id: 'docks', name: 'Docks', g: 'boat', subs: ['piers', 'ports', 'keyshops', 'ferry'] }, { id: 'fly', name: 'Flying', g: 'plane', subs: ['airport', 'airfields', 'hangars'] }, { id: 'out', name: 'Explore', g: 'leaf', subs: ['sights', 'wrecks', 'fishspots'] },
 ];
-const AFLOAT = ['piers', 'ports', 'keyshops', 'mansions', 'wrecks', 'fishspots']; // what matters from a boat
+const AFLOAT = ['piers', 'ferry', 'ports', 'keyshops', 'mansions', 'wrecks', 'fishspots']; // what matters from a boat
 // names on the map: [name, x, z, 0 = a district, 1 = water]
 const NAMES = [['WYNWOOD', -350, -620], ['DOWNTOWN', -80, -60], ['BRICKELL', -100, 480], ['LITTLE HAVANA', -750, 400], ['ALLAPATTAH', -950, -450], ['MIDTOWN', -490, -170], ['COCONUT GROVE', -100, 780], ['MIAMI BEACH', 850, -500], ['SOUTH BEACH', 850, 450], ['PORT OF MIAMI', 405, 366], ['FUERA STREETS', -1470, 0], ['THE EVERGLADES', -2300, -420], ['SOUTH DADE', -760, 1500], ['MIA', -710, -1180],
-  ['Biscayne Bay', 400, -480, 1], ['Biscayne Bay', 395, 700, 1], ['Florida Bay', -1500, 2560, 1], ['Atlantic Ocean', 420, 2700, 1], ['Atlantic Ocean', -700, 4250, 1], ['The Gulf', -2350, 1500, 1]];
+  ['Biscayne Bay', 400, -480, 1], ['Biscayne Bay', 395, 700, 1], ['Florida Bay', -1500, 2560, 1], ['Atlantic Ocean', 420, 2700, 1], ['ISLA AURELIA', 720, -1650], ['Atlantic Ocean', -700, 4250, 1], ['The Gulf', -2350, 1500, 1]];
 // what's drawn on a pin: white icons, made once from the icon set
 const GLYPHS = {};
 function glyph(k) {
@@ -131,7 +133,7 @@ export class Minimap {
     for (const [d, col] of [[52, MC.shoal], [22, MC.shallow]]) {
       for (const r of [...(m.wild || []), ...m.land]) poly(round(r, d), col, 'shore');
       for (const I of m.isles2 || []) poly(out(isleOutline(I), d * 0.6), col, 'shore');
-      for (const K of m.keys || []) poly(K.pts.map((p, i) => [p[0] + K.nor[i][0] * d * 0.8, p[1] + K.nor[i][1] * d * 0.8]), col, 'shore');
+      for (const K of [...(m.keys || []), m.aurelia]) poly(K.pts.map((p, i) => [p[0] + K.nor[i][0] * d * 0.8, p[1] + K.nor[i][1] * d * 0.8]), col, 'shore');
       if (m.island) poly(cayo(d * 0.7), col, 'shore');
     }
     for (const r of m.wild || []) rect(r, r.name === 'glades' ? MC.swamp : MC.wild, 'land', '#6d7a56');
@@ -151,6 +153,14 @@ export class Minimap {
       for (const c of K.cuts || []) if (Number.isFinite(c.x0)) rect(c, MC.shallow);
     }
     for (const r of m.keysDocks || []) rect(r, MC.dock);
+    // Isla Aurelia: sand, lawns, the plots along its streets, and all of the golf course
+    { const K = m.aurelia; for (const [d, col] of [[0, MC.sand], [15, '#4a8a56']]) poly(K.pts.map((p, i) => [p[0] - K.nor[i][0] * d, p[1] - K.nor[i][1] * d]), col, d ? undefined : 'land', '#c9b27a');
+      const spot = (px, pz, a, b, q, col) => poly(oval({ x: px, z: pz, a, c: b, q }), col), way = (H, w, col) => { for (let i = 1; i < H.line.length; i++) { const [ax, az] = H.line[i - 1], [bx, bz] = H.line[i], l = Math.hypot(bx - ax, bz - az), t = i === 1 ? Math.min(0.6, 34 / l) : 0, sx = ax + (bx - ax) * t, sz = az + (bz - az) * t, nx = (bz - az) / l * w, nz = -(bx - ax) / l * w; poly([[sx + nx, sz + nz], [bx + nx, bz + nz], [bx - nx, bz - nz], [sx - nx, sz - nz]], col); spot(sx, sz, w, w, 0, col); if (i < H.line.length - 1) spot(bx, bz, w, w, 0, col); } };
+      for (const H of HOLES) if (H.pts.length) way(H, H.hw, '#66ad62'); for (const L2 of [LAKE, POND]) spot(L2.x, L2.z, L2.a, L2.b, 0, MC.shallow); for (const B of BUNKERS) spot(B[0], B[1], B[2] * B[3], B[2], B[4], '#ead9a6');
+      for (const H of HOLES) { spot(...H.green, H.r + 1, H.r + 1, 0, '#9be08a'); spot(...H.tee, 5, 5, 0, '#8fd07f'); }
+      for (const q of m.aurPlots) { rect({ x0: q.x0 + 1, z0: q.z0 + 1, x1: q.x1 - 1, z1: q.z1 - 1 }, '#5d9a63'); const s = q.yaw ? 1 : -1, w = Math.min(38, q.w * 0.62) / 2; rect({ x0: q.x - w, x1: q.x + w, z0: q.z + s * 4 - 9, z1: q.z + s * 4 + 9 }, '#e8e2d8'); }
+      rect({ x0: HOUSE.x - HOUSE.w / 2, x1: HOUSE.x + HOUSE.w / 2, z0: HOUSE.z - HOUSE.d / 2, z1: HOUSE.z + HOUSE.d / 2 }, '#f0ead8'); rect({ x0: BARN.x - BARN.w / 2, x1: BARN.x + BARN.w / 2, z0: BARN.z - BARN.d / 2, z1: BARN.z + BARN.d / 2 }, '#d8cdb4'); for (const C of COURTS) rect({ x0: C.x - 8.5, x1: C.x + 8.5, z0: C.z - 17.5, z1: C.z + 17.5 }, '#c2703f');
+      spot(HELIPAD.x, HELIPAD.z, 9, 9, 0, MC.pave); for (const r of m.aurDocks) rect(r, MC.dock); }
     for (const A of m.airfields || []) {
       rect(A.taxi, MC.pave); rect(A.drive, MC.pave); rect(A.apron, MC.pave); rect({ x0: A.x0, z0: A.z - A.w / 2, x1: A.x1, z1: A.z + A.w / 2 }, '#a7aabd');
       rect({ x0: A.hangar.x - A.hangar.w / 2, z0: A.hangar.z - A.hangar.d / 2, x1: A.hangar.x + A.hangar.w / 2, z1: A.hangar.z + A.hangar.d / 2 }, '#7a8098');
@@ -217,6 +227,7 @@ export class Minimap {
     for (const A of m.airfields || []) add({ key: 'af:' + A.id, sub: 'airfields', name: A.name, x: (A.x0 + A.x1) / 2, z: A.z, gx: (A.drive.x0 + A.drive.x1) / 2, gz: (A.drive.z0 + A.drive.z1) / 2 });
     if (G.sea) for (const sp of G.sea.shopsList()) add({ key: 'ks:' + sp.id, sub: 'keyshops', name: sp.name, x: sp.x, z: sp.z, gx: sp.door[0], gz: sp.door[1] });
     if (G.marina) for (const p of G.marina.pins()) add(p);
+    if (G.aurelia) for (const p of G.aurelia.pins()) add(p);
     if (G.estates && G.estates.pins) for (const p of G.estates.pins()) add(p);
     const rp = railPath();
     for (const st of rp.stations) { const p = rp.at(st.s), k = st.kiosk; add({ key: 'rail:' + st.name, sub: 'metro', name: stationName(st.name) + ' station', x: p.x, z: p.z, gx: k ? k.door.x : p.x, gz: k ? k.door.z : p.z }); } // directions go to the street lift

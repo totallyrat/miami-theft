@@ -11,7 +11,7 @@ export const PRECINCTS = {
   south: { name: 'South Dade', col: [190, 130, 255] },
   keys: { name: 'The Keys', col: [70, 220, 230] },
 };
-const OF = { beach: 'beach', downtown: 'central', brickell: 'central', port: 'central', star: 'central', island: 'central', wynwood: 'north', midtown: 'north', industrial: 'north', airport: 'north', havana: 'west', fuera: 'west', grove: 'south', southdade: 'south', glades: 'south', cutler: 'south', keys: 'keys', cayo: 'keys' };
+const OF = { beach: 'beach', downtown: 'central', brickell: 'central', port: 'central', star: 'central', island: 'central', wynwood: 'north', midtown: 'north', industrial: 'north', airport: 'north', havana: 'west', fuera: 'west', grove: 'south', southdade: 'south', glades: 'south', cutler: 'south', keys: 'keys', cayo: 'keys', aurelia: 'beach' };
 export function precinctAt(x, z) { const d = district(x, z); return d.startsWith('k_') ? 'keys' : OF[d] || 'central'; }
 
 // a see-through picture of one precinct with a bright border, drawn over the maps while it's looking for you

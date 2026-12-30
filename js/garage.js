@@ -9,6 +9,7 @@ import * as FN from './furniture.js';
 import * as K from './inkit.js';
 import { THEMES } from './elevator.js';
 import { garageView, streetView, aim } from './portal.js';
+import { MANSION } from './mansions.js';
 
 export const FLOORS = 5, SPOTS = 10;
 const W = 44, D = 30, H = 4.6;
@@ -75,6 +76,7 @@ export class Garages {
     const loc = rec && rec.loc, main = G.places.myGarage();
     if (!loc) return { key: 'main', name: main.name || 'Your garage', icon: '🅿️', x: main.doorX, z: main.doorZ, yaw: main.yaw };
     if (loc.startsWith('base:') && G.bases) { const B = G.bases.list.find((b) => b.loc === loc); if (B) return { key: loc, name: B.name, icon: '⛁', x: B.x, z: B.z, yaw: 0 }; }
+    if (loc.startsWith('man:')) return { key: loc, name: MANSION.name, icon: '⌂', x: G.mansions.bays[0].x, z: G.mansions.bays[0].z, yaw: G.mansions.bays[0].yaw };
     const g = this.bonus.find((b) => b.loc === loc);
     if (g) return { key: loc, name: g.home.name, icon: g.office ? '🏢' : '🏙️', x: g.doorX, z: g.doorZ, yaw: g.yaw };
     return { key: loc, name: 'Garage', icon: '🅿️', x: main.doorX, z: main.doorZ, yaw: main.yaw };

@@ -117,6 +117,7 @@ export class Player {
     // (those all return early below, so the check at the bottom never saw a passenger's health hit 0)
     if (c.health <= 0 && !(G.cutscene && G.cutscene.active)) { this.wasted(); return; }
     if (G.cutscene && G.cutscene.active) { c.animate(dt); return; } // the cutscene drives us
+    if (G.sports.on) { G.sports.on.step(dt, input); return; } // on the golf course, on the tennis court (sport.js)
     if (G.heists && G.heists.lobby.open) { c.physics(dt, 0, 0); c.animate(dt); return; } // standing in the heist lobby
     if (G.heistScreen && G.heistScreen.mode) { G.heistScreen.playerStep(dt); return; } // stepping aside from the planning screen
     if (G.endRoad && G.endRoad.mode) { G.endRoad.playerStep(dt); return; } // at Tony's screen (planning / the crew line-up)
@@ -763,7 +764,7 @@ export class Player {
     const chute = v && G.emperor && G.emperor.drops.find((d) => d.b === v && d.open); if (chute) { dist += 8 * Math.min(1, chute.t / 2.5); ty += 2.6; } // under its parachutes: far enough back to see them
     const mvC = v ? null : G.moves.cam(this, dt); if (mvC) { dist = mvC[0]; ty = c.y + mvC[1]; } // falling, or under the parachute
     if (this.interior) dist = Math.min(dist, this.interior.camMax || 3.2);
-    else if (!v && G.R.indoorZone && G.R.indoorZone.estate) dist = Math.min(dist, 3.1); // in a mansion
+    else if (!v && G.R.indoorZone && (G.R.indoorZone.estate || G.R.indoorZone.near)) dist = Math.min(dist, G.R.indoorZone.near || 3.1); // in a mansion
     // riding a base lift: in close, looking down at you, inside the shaft and never under the platform
     const lh = G.bases && G.bases.camHint;
     if (lh) { dist = Math.min(dist, lh.dist); if (this.lookIdle > 0.6) this.camPitch = smooth(this.camPitch, lh.pitch, lh.rate || 0.6 + lh.k * 2.4, dt); }

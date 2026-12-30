@@ -13,6 +13,7 @@ import { ALL_ROUTES, routeLen, fmtTime } from './races.js';
 import { COURSES } from './airrace.js';
 import { RACE_GROUP_PRICE } from './groups.js';
 import { WX } from './weather.js';
+import { MANSION } from './mansions.js';
 import { ICON } from './icons.js';
 import { APPS, DOCK, ICONS, PI, btn, route, sec, big, tile, chip, none, li, sq, tabbar, face, ride, property, sky } from './phoneui.js';
 
@@ -399,7 +400,8 @@ export const SCREENS = {
     const bal = `<span class="bal">${fmtMoney(d.money)}</span>`;
     if (tab === 'homes') {
       const mine = G.map.homes.flatMap((h) => h.units.filter(own).map((u) => ({ h, u })));
-      let o = big('Homes', bal) + (mine.length ? sec('Your keys') + `<div class="ls">${mine.map(({ h, u }) => li({ lead: sq('key', '#b4741a'), t: u.name, s: `${h.name} · ${SIZE_NAME[u.size]}`, end: route(h.doorX, h.doorZ, h.name, 'Go', 'q sm') })).join('')}</div>` : '') + sec('For sale');
+      const MN = MANSION, my = G.mansions.owns(), pad = G.mansions.pad, villa = card(property({ h: 14, color: 0xeadfc8, id: 'casa-aurelia', low: true }), MN.name, stars(3), MN.where, [['car', 'Own drive'], ['drop', 'Pool and dock'], ['gym', 'Spa'], ['star', 'Cinema']].map(([i, t]) => chip(PI[i] + t)).join(''), line('<b>The whole mansion</b><small>Thirteen rooms</small>', my ? got('Yours') : buyBtn(this, 'm:aurelia', MN.price, 'emansion', 'aurelia')), route(pad[0], pad[1], MN.name, 'Route to the gate', 'q wide'), my);
+      let o = big('Homes', bal) + sec('On the island') + villa + (mine.length ? sec('Your keys') + `<div class="ls">${mine.map(({ h, u }) => li({ lead: sq('key', '#b4741a'), t: u.name, s: `${h.name} · ${SIZE_NAME[u.size]}`, end: route(h.doorX, h.doorZ, h.name, 'Go', 'q sm') })).join('')}</div>` : '') + sec('For sale');
       const list = G.map.homes.filter((h) => !h.office && !h.eqx && !h.tores), low = (h) => Math.min(...h.units.map((u) => u.price));
       for (const h of list.sort((a, b) => a.units.every(own) - b.units.every(own) || low(a) - low(b))) {
         const perks = [h.garage && ['car', 'Garage'], h.gym && ['gym', 'Gym'], h.roof === 'pool' && ['drop', 'Rooftop pool'], h.roof && h.roof !== 'pool' && ['star', 'Rooftop terrace']].filter(Boolean).map(([i, t]) => chip(PI[i] + t)).join('');

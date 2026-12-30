@@ -100,6 +100,10 @@ import { Nightclubs } from './nightclubs.js';
 import { SkyHangar } from './skyhangar.js';
 import { Ironveil } from './ironveil.js';
 import { KeysLife } from './keyslife.js';
+import { AureliaLife } from './aurelialife.js';
+import { Ferry } from './ferry.js';
+import { Sports } from './sport.js';
+import { Mansions } from './mansions.js';
 import { Mannequins } from './clothes.js';
 import { WildLife } from './backcountry.js';
 import { Marina } from './marina.js';
@@ -247,6 +251,7 @@ async function boot() {
   G.guides = new Guides();                 // a flight round everything you buy
   G.dolls = new Mannequins();              // the mannequins in the clothing stores
   G.keysLife = new KeysLife(R.scene);     // the Keys: people, the lighthouse, deer and roosters
+  G.aurelia = new AureliaLife(); G.ferry = new Ferry(R.scene); G.sports = new Sports(R.scene); // Isla Aurelia: its people and cars, and the way there
   G.marina = new Marina(R.scene);         // the piers: shops, moored boats, Solana Yachts, boat calling
   G.moves = new Moves();                  // vaulting, climbing, the parachute
   G.decks = new Decks();                  // walking about on boats
@@ -259,7 +264,8 @@ async function boot() {
   G.concierge = new Concierge();         // the office's Concierge app
   G.admin = new Admin();
   G.timeScale = 1;
-  G.indoors = buildIndoors().concat(G.estates.zones, G.airfields.zones);
+  G.mansions = new Mansions(R.scene);     // Casa Aurelia, the one you can live in
+  G.indoors = buildIndoors().concat(G.estates.zones, G.airfields.zones, G.mansions.zones);
   addCityDoors();                        // sliding doors on shops, banks, lobbies
   window.MT = G; // console debugging (see the README): MT.save.addMoney(1e5), MT.police.set(6), MT.step(60)...
   // distance² to the closest player (an Ultra host keeps the world alive around everyone)
@@ -526,7 +532,7 @@ function frame(now) {
     up(G.aitakedown, 'update', dt);
     up(G.port, 'update', dt);
     up(G.marina, 'update', dt);
-    up(G.keysLife, 'update', dt); up(G.wildLife, 'update', dt); up(G.dolls, 'update', dt);
+    up(G.keysLife, 'update', dt); up(G.wildLife, 'update', dt); up(G.aurelia, 'update', dt); up(G.mansions, 'update', dt); up(G.ferry, 'update', dt); up(G.sports, 'update', dt); up(G.dolls, 'update', dt);
     up(G.sea, 'update', dt);
     up(G.estates, 'update', dt);
     up(G.loot, 'update', dt);
@@ -559,6 +565,7 @@ function frame(now) {
   } else input.consumeLook();
   G.player.lateUpdate(paused ? 0 : dt, input);
   if (G.raceShow.on) G.raceShow.camera(paused ? 0 : dt);
+  else if (G.sports.on) up(G.sports.on, 'camera', paused ? 0 : dt);
   else if (G.emperor.gun >= 0 && !G.player.cinematic) G.emperor.camera(paused ? 0 : dt);
   else if (G.sea.dive) G.sea.dive.camera();
   else if (G.heistScreen.mode) G.heistScreen.camera(paused ? 0 : dt);

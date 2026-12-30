@@ -27,6 +27,7 @@ function frame(city, e) {
 
 // one stretch of street between two junctions
 export function street(city, e) {
+  if (e.road.aur) return; // (aureliabuild.js)
   if (e.road.isle || e.road.service) { plain(city, e); return; }
   const m = city.map, f = frame(city, e), { A, B, ew, at, rect, surf, cross, shape } = f, s0 = A.size + 1.5, s1 = e.len - B.size - 1.5, len = s1 - s0; if (len < 4) return;
   const mid = at(e.len / 2, 0), raised = ew && m.raisedAt(mid[0], mid[1]), hwy = !!e.road.highway, land = m.onLandRect(mid[0], mid[1]) && !raised && !hwy, hw = e.w / 2, two = e.lanes === 2, med = !!e.med, low = city.plain, fuera = A.x <= -1200 && Math.abs(A.z) < 560 && Math.abs(B.z) < 560;

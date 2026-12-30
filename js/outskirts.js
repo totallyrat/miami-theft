@@ -12,6 +12,7 @@ import { F } from './models.js';
 import { airfield } from './airfields.js';
 import { WILD, HIGHWAYS, BASES, BASE_R, VOSS, PORT, HOLLOW, AIRFIELDS } from './map.js';
 import { buildKeys } from './keys.js';
+import { buildAurelia } from './aureliabuild.js';
 import { buildBackcountry, DRIVES } from './backcountry.js';
 import { buildVossExterior } from './vossbunker.js';
 import { buildIsland } from './island.js';
@@ -61,6 +62,7 @@ export function buildOutskirts(city) {
   buildIsland(city);
   for (const A of AIRFIELDS) if (A.z < 2200) airfield(city, A);
   buildKeys(city);
+  buildAurelia(city);
 }
 
 // ---- a base's private airstrip: asphalt, markings, edge lights, a windsock; it starts at the compound's west gate

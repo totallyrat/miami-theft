@@ -7,3 +7,5 @@ node_modules/
 *.blend1
 # packed uploads (tools/crazygames.py)
 dist/
+# logo files for thumbnails (made from index.html), not part of the game
+thumbnail-kit/

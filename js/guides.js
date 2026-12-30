@@ -7,6 +7,9 @@ import { poiToWorld, AIRPORT, PORT } from './map.js';
 import { frameOf } from './buildings.js';
 import { ico } from './icons.js';
 import { dolly } from './moray.js';
+import { MANSION } from './mansions.js';
+import { HOME } from './aurelia.js';
+import { toWorld } from './aureliamansion.js';
 
 const E = escapeHtml, SIZE = { S: 'A studio', M: 'One bedroom', L: 'Two bedrooms', XL: 'The whole top floor' };
 // a shot: [from, to, seconds, title, text, icon]; from / to: camera x y z, then what it looks at x y z
@@ -78,6 +81,16 @@ function towerShot(H, Y, title, text, icon) {
 const floorOn = (H, key, make) => (g) => { const fl = G.homes.floor(H, key, make); g.lend(fl.mesh, 'visible', true); if (fl.glass) g.lend(fl.glass, 'visible', true); g.fl = fl; };
 
 const TOURS = {
+  mansion() {
+    const c = (x, y, z, tx, ty, tz) => { const [a, b] = toWorld(x, z), [e, f] = toWorld(tx, tz); return [a, y, b, e, ty, f]; }, on = (g) => { G.mansions.keep = true; G.mansions.wake(); g.undo.push(() => { G.mansions.keep = false; }); };
+    return { name: MANSION.name, icon: 'home', at: [HOME.x, HOME.z], after: () => G.minimap.setRoute(...G.mansions.pad, MANSION.name, true), shots: [
+      { before: on, title: MANSION.name, text: 'Yours, from the street down to the dock. Come by ferry with your car, by boat, or land in the garden.', icon: 'home', cam: [c(34, 9, 44, 4, 4, 8), c(20, 5.5, 32, 0, 4, 8), c(2, 3.2, 26, 0, 4, 9)], secs: 6.6 },
+      { title: 'The gate and the drive', text: 'The gate opens for you and for nobody else. A car you leave on the space marked in brass, or in the car gallery, is there again next time.', icon: 'car', cam: [c(16, 5, 27, 13.4, 0.6, 18), c(21, 3.4, 22, 28, 1.4, 5)], secs: 6.6 },
+      { title: 'The great room', text: 'Through the hall, under the bridge, and there is the sea. The kitchen is on one side, the spa on the other.', icon: 'home', cam: [c(0, 2.2, 9.2, 0, 2.2, 0), c(0, 2.4, 3.2, 1.4, 2.0, -6), c(-6.6, 3.2, -6.2, 3, 2.2, -1)], secs: 7 },
+      { title: 'Upstairs', text: 'Your bedroom looks over the water. Sleep until morning, change in the dressing room next door, or order something at the juice bar across the bridge.', icon: 'bed', cam: [c(-20.6, 5.9, -6.6, -12, 4.7, -2.4), c(-15, 5.7, 0.8, -12, 4.9, -7.8)], secs: 6.6 },
+      { title: 'The garden', text: 'A long pool, a pavilion, a fire bowl, and steps down to a dock where your boat fits.', icon: 'palm', cam: [c(-26, 9, -44, 0, 1, -14), c(16, 7, -40, 0, 3, -8)], secs: 6.6 },
+    ] };
+  },
   home(id) {
     let H = null, u = null; for (const h of G.map.homes) for (const q of h.units) if (q.id === id) { H = h; u = q; } if (!H) return null;
     const B = G.homes, Y = B.unitY(H, u), R = H.W / 2 - 0.65, Fz = H.D / 2 - 0.65, SZ = { S: [11, 9], M: [15, 11], L: [21, 14], XL: [28, 22] }[u.size], x1 = R, z1 = Fz, x0 = Math.max(-R, R - SZ[0]), z0 = Math.max(-Fz, Fz - SZ[1]), w = x1 - x0, d = z1 - z0;

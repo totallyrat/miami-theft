@@ -2,6 +2,7 @@
 // The layout is generated from a fixed seed: every player in a multiplayer session gets the same city.
 import { shape, BEACH, LOW } from './shores.js';
 import { ISLES as BAY_ISLES, isleAt, BAY_ROADS, RAISED, raisedAt, DECK, ESTATES, MARINAS, onPier } from './bay.js';
+import { ROADS as AUR_ROADS, FERRY, onAurelia, aureliaY, nearAurelia, AUR, NAME as AUR_NAME, DOCKS as AUR_DOCKS, PLOTS as AUR_PLOTS } from './aurelia.js';
 import { Rng } from './game.js';
 
 export const WORLD = { minX: -2900, maxX: 1180, minZ: -2310, maxZ: 4800 }; // (south of z 2200: the Keys)
@@ -136,7 +137,7 @@ export const FISH_SPOTS = [
 ];
 // shipwrecks: the dive shop sells the tips that put them on your map (value = roughly what's down there, fresh)
 export const WRECKS = [
-  { id: 'belle', name: 'Biscayne Belle', what: '1926 smuggler\'s launch', x: 640, z: -1340, tip: 1500, value: 11000 }, // (up north, close to the city)
+  { id: 'belle', name: 'Biscayne Belle', what: '1926 smuggler\'s launch', x: 1010, z: -1960, tip: 1500, value: 11000 }, // (up north, past Isla Aurelia)
   { id: 'pelican', name: 'The Lucky Pelican', what: '1962 shrimp trawler', x: -250, z: 2800, tip: 3000, value: 14000 },
   { id: 'liberty', name: 'SS Coral Liberty', what: 'WWII Liberty ship', x: 120, z: 3050, tip: 10000, value: 48000 },
   { id: 'garza', name: 'La Garza Real', what: '1715 Spanish galleon', x: -700, z: 3460, tip: 18000, value: 85000 },
@@ -319,6 +320,7 @@ export function district(x, z) {
   if (z > 1240 && z < 1400 && x > 20 && x < 245) return 'cutler';
   if (x < -1745 || (x < -1200 && (z > 600 || (z < -600 && z > -900)))) return x < -1745 ? 'glades' : z > 0 ? 'southdade' : 'glades';
   if (z > 905) return 'southdade';
+  if (z < -1125 && x > 340) return 'aurelia';
   if (z < -900) return 'airport';
   if (x < -1200) return 'fuera';
   if (x > 650) return 'beach';
@@ -338,7 +340,7 @@ export const DISTRICT_NAMES = {
   beach: 'Miami Beach', port: 'Port of Miami', star: 'Star Island', island: 'Venetian Islands', downtown: 'Downtown',
   brickell: 'Brickell', grove: 'Coconut Grove', wynwood: 'Wynwood', industrial: 'Allapattah Docks', midtown: 'Midtown', havana: 'Little Havana',
   fuera: 'Fuera Streets', airport: 'Miami International Airport', glades: 'The Everglades', southdade: 'South Dade',
-  cayo: 'Cayo Negro', cutler: 'Cutler Point', keys: 'The Keys',
+  cayo: 'Cayo Negro', cutler: 'Cutler Point', keys: 'The Keys', aurelia: AUR_NAME,
 };
 for (const k of KEYS) DISTRICT_NAMES['k_' + k.id] = k.name;
 
@@ -831,13 +833,26 @@ export function buildMap() {
       }
     }
   }
+  // Isla Aurelia: its own streets, joined to Miami Beach by the ferry only. The crossing is an edge as well, so the sat-nav
+  // can send you to the landing; nobody drives along it (road.ferry)
+  {
+    const pts = { 'Harbour Way': [-1372, -1286, -1192], 'Aurelia Drive': [430, 584, 700, 800, 928, 1050], 'Club Drive': [430, 584, 700, 800, 928, 1050] };
+    for (const r of AUR_ROADS) { const a = Math.min(r.from, r.to), b = Math.max(r.from, r.to), road = addRoad({ name: r.name, dir: r.dir, at: r.at, from: a, to: b, w: r.w, aur: true }); link(road, (pts[r.name] || [a, b]).map((t) => (r.dir === 'NS' ? [r.at, t] : [t, r.at])), false); }
+    link(addRoad({ name: 'Ferry Landing', dir: 'NS', at: FERRY.x, from: -925, to: -880, w: 13, aur: true, landing: true }), [[FERRY.x, -925], [FERRY.x, -880]], false);
+    link(addRoad({ name: 'Aurelia Ferry', dir: 'NS', at: FERRY.x, from: -1192, to: -925, w: 12, aur: true, ferry: true }), [[FERRY.x, -1192], [FERRY.x, -925]], false); roadRects.pop();
+    for (const n of nodes) if (n.z < -900 && n.x > 350) n.aur = true;
+  }
   const map = {
     roads, nodes, edges, blocks, buildings, pois, parks, bridges, ramps, land: LAND, sand: SAND, roadRects, homes, spans, spots,
     onLandRect, inRect,
   };
   // ------------------------------------------------ queries
   // x > 4500 is the "interior dimension" (garage interiors live out there)
-  map.onLand = (x, z) => x > 4500 || onLandRect(x, z) || bridges.some((r) => inRect(r, x, z)) || WILD.some((r) => inRect(r, x, z)) || ISLES.some((r) => inRect(r, x, z)) || (x > 136 && x < 664 && !!onPier(x, z)) || onCayo(x, z) || (z > 2200 && (KEYS.some((K) => K.has(x, z)) || KEYS_DOCKS.some((r) => inRect(r, x, z))));
+  const north = (x, z) => x > 350 && z < -890 && z > -1830; // (Isla Aurelia and its ferry)
+  map.ferry = null; // where the ferry's deck is just now (ferry.js): you stand and drive on it like on a pier
+  const fixed = (x, z) => x > 4500 || onLandRect(x, z) || bridges.some((r) => inRect(r, x, z)) || WILD.some((r) => inRect(r, x, z)) || ISLES.some((r) => inRect(r, x, z)) || (x > 136 && x < 664 && !!onPier(x, z)) || onCayo(x, z) || (z > 2200 && (KEYS.some((K) => K.has(x, z)) || KEYS_DOCKS.some((r) => inRect(r, x, z)))) || (north(x, z) && onAurelia(x, z));
+  map.onLand = (x, z) => fixed(x, z) || (map.ferry !== null && x > 350 && inRect(map.ferry, x, z));
+  map.aurelia = AUR; map.aurDocks = AUR_DOCKS; map.aurPlots = AUR_PLOTS; map.nearAurelia = nearAurelia; map.aurEdges = edges.filter((e) => e.road.aur && !e.road.ferry && !e.road.landing);
   map.keys = KEYS; map.keysBridges = KEYS_BRIDGES; map.airfields = AIRFIELDS; map.keysDocks = KEYS_DOCKS;
   map.onKey = (x, z, m = 0) => KEYS.some((K) => K.has(x, z, -m));
   map.keyAt = (x, z, m = 0) => KEYS.find((K) => K.has(x, z, -m)) || null;
@@ -870,10 +885,10 @@ export function buildMap() {
   // lakes and canals out in the country (backcountry.js adds them): { x0, z0, x1, z1, y, hit(x, z) }, found through a 60 m grid
   map.wet = []; const wetGrid = new Map(); map.addWet = (w) => { map.wet.push(w); for (let i = Math.floor(w.x0 / 60); i <= Math.floor(w.x1 / 60); i++) for (let k = Math.floor(w.z0 / 60); k <= Math.floor(w.z1 / 60); k++) { const q = i * 4096 + k; if (!wetGrid.has(q)) wetGrid.set(q, []); wetGrid.get(q).push(w); } };
   map.wetAt = (x, z) => { const l = wetGrid.get(Math.floor(x / 60) * 4096 + Math.floor(z / 60)); if (l) for (const w of l) if (w.hit(x, z)) return w; return null; };
-  map.poolAt = (x, z) => { if ((x < 200 || x > 600) && z < 2200) return x < -1200 || z > 900 ? map.wetAt(x, z) : null; for (const p of map.pools) if (x > p.x0 && x < p.x1 && z > p.z0 && z < p.z1) return p; return null; };
+  map.poolAt = (x, z) => { if (z < -1190 && x > 350) { for (const p of map.pools) if (p.z1 < -1190 && x > p.x0 && x < p.x1 && z > p.z0 && z < p.z1) return p; return null; } if ((x < 200 || x > 600) && z < 2200) return x < -1200 || z > 900 ? map.wetAt(x, z) : null; for (const p of map.pools) if (x > p.x0 && x < p.x1 && z > p.z0 && z < p.z1) return p; return null; };
   map.raisedAt = raisedAt; map.isles2 = BAY_ISLES; map.marinas = MARINAS; map.estates = ESTATES;
   // land you can stand on that isn't a raised bridge (the water's edge: foam, shallows, where a boat may go)
-  map.dry = (x, z) => { const u = raisedAt(x, z); return u ? u.h < 0.5 && map.onLand(x, z) : map.onLand(x, z); };
+  map.dry = (x, z) => { const u = raisedAt(x, z); return u ? u.h < 0.5 && fixed(x, z) : fixed(x, z); };
   // how high something on the water may stick up here (Infinity: open sky)
   map.headroom = (x, z) => { const u = raisedAt(x, z); return u ? u.h - DECK : Infinity; };
   map.groundY = (x, z, y) => {
@@ -883,7 +898,7 @@ export function buildMap() {
     let g;
     const u = raisedAt(x, z);
     if (u && u.h > 0) g = y !== undefined && y < u.h - 1.45 ? -1.6 : u.h;
-    else g = map.onLand(x, z) ? (z > 2270 ? map.beachY(x, z) : 0) : -1.6;
+    else g = map.onLand(x, z) ? (z > 2270 ? map.beachY(x, z) : north(x, z) && !(map.ferry && inRect(map.ferry, x, z)) && !onLandRect(x, z) ? aureliaY(x, z) : 0) : -1.6;
     if (y === undefined) return g;
     if (g === 0 && map.pools.length && map.poolAt(x, z)) g = -1.6;
     const p = map.plats.at(x, z, y + 0.55);
@@ -1056,7 +1071,7 @@ function aStar(nodes, edges, start, goal, plain) {
     for (const eid of nodes[cur].edges) {
       const e = edges[eid];
       const nb = e.a === cur ? e.b : e.a;
-      if (closed[nb]) continue;
+      if (closed[nb] || e.road.ferry) continue;
       // prefer wide roads a little (like a sat-nav would)
       const cost = g[cur] + e.len * (e.w >= 18 && !plain ? 0.85 : 1);
       if (cost < g[nb]) {

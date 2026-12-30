@@ -7,6 +7,7 @@ import { CONTACTS, MISSIONS } from './missions.js';
 import { JOBS } from './heists.js';
 import { openPrivacy } from './privacy.js';
 import { picture } from './phoneui.js';
+import { MANSION } from './mansions.js';
 
 const TABS = ['map', 'online', 'progress'], NAMES = { map: 'Map', online: 'Online', progress: 'Progress' };
 const pl = (n, one, many) => `${n} ${n === 1 ? one : many || one + 's'}`;
@@ -159,6 +160,7 @@ export class Hub {
     const d = G.save.data, M = G.map, out = [], at = (o) => ({ x: o.doorX !== undefined ? o.doorX : o.x, z: o.doorZ !== undefined ? o.doorZ : o.z });
     const poi = (id) => M.pois.find((p) => p.id === id);
     for (const h of M.homes) for (const u of h.units) if (d.homes.owned.includes(u.id)) out.push({ ic: 'home', name: `${h.name}, ${u.name}`, sub: `Apartment in ${M.districtAt(h.x, h.z)}`, ...at(h) });
+    if ((d.mansions || []).includes('aurelia')) { const q = G.mansions.pad; out.push({ ic: 'home', name: MANSION.name, sub: `Mansion on ${MANSION.where}`, x: q[0], z: q[1] }); }
     if (d.office) { const id = d.office.id || d.office, h = M.homes.find((q) => q.id === id); if (h) out.push({ ic: 'book', name: h.name, sub: 'Your office', ...at(h) }); }
     if (d.qubebe && d.qubebe.loan) { const p = poi(d.qubebe.loan); if (p) out.push({ ic: 'mask', name: p.name, sub: 'On loan from Qubebe', ...at(p) }); }
     for (const id of d.warehouses || []) { const p = poi(id); out.push({ ic: 'mask', name: p ? p.name : 'Warehouse', sub: 'Heist headquarters', ...(p ? at(p) : {}) }); }

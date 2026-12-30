@@ -114,6 +114,7 @@ export class Save {
       const H = G.map && G.map.homes.find((h) => 'off:' + h.id === loc), T = H && OFFICE_TIERS[H.office];
       if (T) { const per = T.floors > 1 ? SPOTS : T.spots; return { floors: T.floors, per, total: T.floors * per }; }
     }
+    if (loc.startsWith('man:')) return { floors: 1, per: 3, total: 3 }; // your mansion: the drive and the car gallery (mansions.js)
     return { floors: 1, per: SPOTS, total: SPOTS };
   }
   freeSpot(loc) {

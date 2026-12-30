@@ -669,6 +669,7 @@ export class Offices {
     const H = this.mine(); if (H) add(`🏢 ${H.name} (your office)`, H.doorX, H.doorZ);
     const g = G.places.myGarage(); if (g) add(`🅿️ ${g.name}`, g.doorX, g.doorZ);
     for (const h of G.map.homes) if (!h.office && h.units.some((u) => d.homes.owned.includes(u.id))) add(`🏠 ${h.name}`, h.doorX, h.doorZ);
+    if (G.mansions && G.mansions.owns()) add('Casa Aurelia', ...G.mansions.pad);
     for (const id of ['casino', 'club', 'hotel', 'dealer', 'hospital', 'cafe', 'chop', 'patio']) { const p = G.map.poi(id); if (p) add(`📌 ${p.name}`, p.doorX, p.doorZ); }
     { const t = AIRPORT.terminal; add('✈️ Miami International', (t.x0 + t.x1) / 2, t.z1 + 14); }
     if (G.map.newPort) add(`⚓ ${G.map.newPort.name}`, G.map.newPort.gate[0], G.map.newPort.gate[1]);

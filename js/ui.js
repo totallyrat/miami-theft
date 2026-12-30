@@ -93,7 +93,7 @@ export class UI {
     const P = G.player, S = G.social;
     if (s.id === 'none') { if (S && S.hands()) return; } else if (S) { S.tapT = -9999; S.close(); } // (hands free twice: the interactions menu)
     bus.emit('sound', 'ui');
-    if (P.limited && s.id !== 'hat' && s.id !== 'medkit' && s.id !== 'snack' && s.id !== 'armor') { this.toast('Not now. Somebody is talking to you'); return; }
+    if (P.limited && s.id !== 'hat' && s.id !== 'medkit' && s.id !== 'snack' && s.id !== 'armor') { this.toast(G.sports.on ? 'Not while you\'re playing' : 'Not now. Somebody is talking to you'); return; }
     if (s.id === 'phone') { G.phone.toggle(); this.buildInv(); return; }
     if (s.id === 'hat') return toggleHat();
     if (s.id === 'medkit') return P.useMedkit();
@@ -436,7 +436,7 @@ export class UI {
     const rv = G.ride && G.ride.active ? G.ride.vehicle() : null; // riding along in a friend's car
     const vgun = !dr && !!(v || rv) && !!P.driveByGun(v || rv); // drive-by buttons
     const ws2 = P.isGun() && d.inv.weapons[P.equipped], full = ws2 && WEAPONS[P.equipped].mag;
-    G.input.touch.update({ v, drone: dr, pass: !!rv, lim: !!P.limited, tur: G.emperor.gun >= 0, dive: !!G.sea.dive, swim: !!c.swimming, fall: G.moves.sky, chute: !!G.moves.open, sneak: !!c.sneaking, gun: P.isGun(), vgun, fist: P.equipped === 'fist', duel: G.fists.on, warn: G.fists.warn > 0, low: !!ws2 && ws2.reserve > 0 && ws2.mag < full * 0.67, job: !!(G.heists.job || G.missions.active) || G.police.stars > 0, cover: G.cover.on, police: !!(v && v.police) });
+    G.input.touch.update({ v, sport: G.sports.touch(), drone: dr, pass: !!rv, lim: !!P.limited, tur: G.emperor.gun >= 0, dive: !!G.sea.dive, swim: !!c.swimming, fall: G.moves.sky, chute: !!G.moves.open, sneak: !!c.sneaking, gun: P.isGun(), vgun, fist: P.equipped === 'fist', duel: G.fists.on, warn: G.fists.warn > 0, low: !!ws2 && ws2.reserve > 0 && ws2.mag < full * 0.67, job: !!(G.heists.job || G.missions.active) || G.police.stars > 0, cover: G.cover.on, police: !!(v && v.police) });
     this.updateSpeech(dt);
   }
 
