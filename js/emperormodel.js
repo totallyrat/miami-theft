@@ -225,7 +225,7 @@ export function drawEmperor(r, v, near) {
   const s = v.spool || 0, fast = s > 0.72; PODS.forEach(([x, y, z], i) => {
     _a.copy(m).multiply(_b.makeTranslation(x, y, z)).multiply(_c.makeRotationX(-(1 - tilt) * PI / 2)); go('emperorPod', _a, col, 12); const way = i === 0 || i === 3 ? 1 : -1;
     _a.multiply(_b.makeTranslation(0, 0, PROP)); go(fast ? 'emperorHub' : 'emperorProp', _d.copy(_a).multiply(_c.makeRotationZ(v.rotor * way)), _w, 12);
-    if (fast) r.blur(_d.copy(_a).multiply(_c.makeRotationZ(v.rotor * 0.21 * way)).multiply(_b.makeRotationX(PI / 2)).multiply(_c.makeScale(REACH / 4.5, 1, REACH / 4.5)), 'y');
+    if (fast) r.blur(_d.copy(_a).multiply(_c.makeRotationZ(v.rotor * (v.shot ? 1 : 0.21) * way)).multiply(_b.makeRotationX(PI / 2)).multiply(_c.makeScale(REACH / 4.5, 1, REACH / 4.5)), 'y');
   });
   TURRETS.forEach((t, i) => { const [ya, pi] = (v.guns && v.guns[i]) || REST; _a.copy(m).multiply(_b.makeTranslation(...t.at)).multiply(_c.makeRotationY(ya)); go('emperorDome', _a, col, 9); go('emperorGuns', _a.multiply(_c.makeRotationX(-pi)), _w, 9); });
 }

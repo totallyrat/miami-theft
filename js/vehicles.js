@@ -1100,7 +1100,7 @@ export class VehicleRenderer {
     const s = v.spool === undefined ? 1 : v.spool, q = axis === 'y' ? 'makeRotationY' : 'makeRotationX'; _tmp.makeTranslation(at[0], at[1], at[2]);
     const fast = s > 0.8, part = fast && axis === 'y' ? 'rotorhub' : name;
     this.pushRaw(part, () => vehicleGeo(part), 8, _wm.copy(this.m).multiply(_tmp).multiply(_tmp2[q](v.rotor * k)), _white);
-    if (fast) this.blur(_wm.copy(this.m).multiply(_tmp).multiply(_tmp2[q](v.rotor * 0.21)), axis); // (it seems to creep round, like on film)
+    if (fast) this.blur(_wm.copy(this.m).multiply(_tmp).multiply(_tmp2[q](v.rotor * (v.shot ? k : 0.21))), axis); // (it seems to creep round, like on film; in a photo the smears sit on the blades)
   }
   blur(matrix, axis) {
     const key = 'blur:' + axis; let m = this.meshes[key];

@@ -787,7 +787,7 @@ export class UltraFX {
     const half = () => new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, depthBuffer: false });
     this.bl = (extra ? [0, 1, 2, 3] : [0, 1, 2]).map(() => [half(), half()]);
     this.ao = [half(), half()];
-    this.ssr = perf ? null : half();
+    this.ssr = perf ? null : half(); this.ssr2 = perf ? null : half();
     this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2));
     this.quad.frustumCulled = false;
     this.qScene = new THREE.Scene(); this.qScene.add(this.quad);
@@ -837,21 +837,22 @@ export class UltraFX {
     // screen-space reflections: the bay, wet streets, puddles and polished floors mirror whatever is on screen.
     // The scene's alpha channel says how reflective a pixel is, so everything else costs one texture read.
     this.mSSR = perf ? null : fsq(/* glsl */`
-      varying vec2 vUv; uniform sampler2D tScene; uniform mat4 uProj; uniform mat4 uView; uniform mat4 uInvView; uniform float uTime; uniform float uRain;
+      varying vec2 vUv; uniform sampler2D tScene; uniform mat4 uProj; uniform mat4 uView; uniform mat4 uInvView; uniform float uTime; uniform float uRain; uniform float uIndoor;
       ${DEPTH_GLSL}
       float hh(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
       float nn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hh(i), hh(i + vec2(1, 0)), f.x), mix(hh(i + vec2(0, 1)), hh(i + vec2(1, 1)), f.x), f.y); }
       void main(){
-        gl_FragColor = vec4(0.0);
+        gl_FragColor = vec4(0.0, 0.0, 0.0, -1.0); // (-1: no mirror here, the smoothing below leaves it out)
         float refl = (1.0 - texture2D(tScene, vUv).a) / 0.9;
         if (refl < 0.03) return;
+        gl_FragColor = vec4(0.0);
         float z = vz(vUv); vec3 P = vpos(vUv, z), W = (uInvView * vec4(P, 1.0)).xyz;
         vec2 g;
         if (W.y < -0.5) { // the sea: swell + chop
           vec2 q = W.xz * 1.4 + vec2(uTime * 0.7, uTime * 0.4); float a0 = nn(q);
           g = vec2(nn(q + vec2(0.35, 0.0)) - a0, nn(q + vec2(0.0, 0.35)) - a0) * 0.22 + vec2(cos(dot(W.xz, vec2(0.96, 0.29)) * 0.47 + uTime * 1.6), cos(dot(W.xz, vec2(-0.37, 0.93)) * 0.61 + uTime * 1.9)) * 0.012;
           g *= mix(1.0, 0.35, smoothstep(40.0, 260.0, -z));
-        } else { vec2 q = W.xz * 7.0; float a0 = nn(q); g = vec2(nn(q + vec2(0.4, 0.0)) - a0, nn(q + vec2(0.0, 0.4)) - a0) * 0.035; }
+        } else { vec2 q = W.xz * 7.0; float a0 = nn(q); g = vec2(nn(q + vec2(0.4, 0.0)) - a0, nn(q + vec2(0.0, 0.4)) - a0) * mix(0.03, 0.005, uIndoor); } // (polished floors are flat: bumps drew the lamps as lines on a map)
         vec3 N = normalize((uView * vec4(normalize(vec3(-g.x, 1.0, -g.y)), 0.0)).xyz);
         vec3 R = reflect(normalize(P), N);
         float t = 0.25 + 0.012 * -z, j = ign(gl_FragCoord.xy + fract(uTime) * 57.0), pt = t, hit = 0.0; t *= 0.8 + 0.5 * j;
@@ -873,12 +874,31 @@ export class UltraFX {
         }
         // further things smear downwards on a rough mirror
         float sp = 0.0016 + 0.0009 * min(hi, 14.0);
-        vec3 col = min(texture2D(tScene, uv).rgb, 5.0) * 0.4 + min(texture2D(tScene, uv + vec2(0.0, sp)).rgb, 5.0) * 0.3 + min(texture2D(tScene, uv - vec2(0.0, sp)).rgb, 5.0) * 0.3;
+        float top = W.y < -0.5 ? 2.5 : 4.0;
+        vec3 col = min(texture2D(tScene, uv).rgb, top) * 0.4 + min(texture2D(tScene, uv + vec2(0.0, sp)).rgb, top) * 0.3 + min(texture2D(tScene, uv - vec2(0.0, sp)).rgb, top) * 0.3;
         vec2 e = smoothstep(vec2(0.0), vec2(0.09, 0.12), uv) * smoothstep(vec2(0.0), vec2(0.09, 0.05), 1.0 - uv);
         float k = e.x * e.y;
         if (W.y < -0.5) { k *= 0.6; col *= vec3(0.78, 0.87, 0.97); } // open water is a rough mirror: its own blue stays in it
         gl_FragColor = vec4(col * k, k);
-      }`, Object.assign({ tScene: { value: this.rt.texture }, uProj: { value: new THREE.Matrix4() }, uView: { value: new THREE.Matrix4() }, uInvView: { value: new THREE.Matrix4() }, uTime: U.uTime, uRain: U.uRain }, dep), { STEPS: photo ? 78 : extra ? 34 : 24, GROW: photo ? '1.1' : extra ? '1.2' : '1.3' });
+      }`, Object.assign({ tScene: { value: this.rt.texture }, uProj: { value: new THREE.Matrix4() }, uView: { value: new THREE.Matrix4() }, uInvView: { value: new THREE.Matrix4() }, uTime: U.uTime, uRain: U.uRain, uIndoor: U.uIndoor }, dep), { STEPS: photo ? 78 : extra ? 34 : 24, GROW: photo ? '1.1' : extra ? '1.2' : '1.3' });
+    // the rays hit or miss pixel by pixel, which left dotted edges and thin jagged lines. Two soft passes (across, then
+    // down) melt them together: a little on a polished floor, more on the bay, where waves smear a mirror image downwards
+    this.mSSRB = perf ? null : fsq(/* glsl */`
+      varying vec2 vUv; uniform sampler2D tIn; uniform vec2 uPx; uniform float uDown; uniform mat4 uInvView;
+      ${DEPTH_GLSL}
+      void main(){
+        vec2 one = uDown > 0.5 ? vec2(0.0, uPx.y) : vec2(uPx.x, 0.0); vec4 c0 = texture2D(tIn, vUv);
+        gl_FragColor = vec4(0.0, 0.0, 0.0, uDown - 1.0);
+        if (c0.a < 0.0 && texture2D(tIn, vUv + one).a < 0.0 && texture2D(tIn, vUv - one).a < 0.0) return;
+        float z = vz(vUv), y = (uInvView * vec4(vpos(vUv, z), 1.0)).y, far = smoothstep(8.0, 140.0, -z);
+        float rad = y < -0.5 ? (uDown > 0.5 ? mix(0.017, 0.004, far) : mix(0.006, 0.0018, far)) : (uDown > 0.5 ? 0.0036 : 0.0022); // in screen heights
+        vec2 d = one * max(rad / uPx.y, 1.5) / float(TAPS); vec4 s = vec4(0.0); float w = 0.0;
+        for (int i = -TAPS; i <= TAPS; i++) {
+          float f = float(i) / float(TAPS); vec4 c = texture2D(tIn, vUv + d * float(i)); if (c.a < 0.0) continue;
+          float g = exp(-2.2 * f * f) / (1.0 + max(c.r, max(c.g, c.b))); s += c * g; w += g; // (a single hot pixel counts for less)
+        }
+        if (w > 0.0) gl_FragColor = s / w;
+      }`, Object.assign({ tIn: { value: null }, uPx: { value: new THREE.Vector2() }, uDown: { value: 0 }, uInvView: { value: new THREE.Matrix4() } }, dep), { TAPS: photo ? 10 : extra ? 6 : 4 });
     this.mBright = fsq(`uniform sampler2D tIn; uniform float uThresh; uniform vec2 uPx; varying vec2 vUv;
       void main(){ vec3 c = vec3(0.0); // 4 taps + a soft knee: single bright pixels don't sparkle
         for (int i = 0; i < 4; i++) { vec2 o = vec2(i == 0 || i == 2 ? -1.0 : 1.0, i < 2 ? -1.0 : 1.0); vec3 t = min(texture2D(tIn, vUv + o * uPx).rgb, 24.0); c += t / (1.0 + 0.12 * max(t.r, max(t.g, t.b))); }
@@ -973,8 +993,8 @@ export class UltraFX {
     for (const o of this.objs) { this.R.scene.remove(o); if (o.shadow && o.shadow.map) o.shadow.map.dispose(); if (o.dispose) o.dispose(); }
     this.rt.depthTexture.dispose(); this.rt.dispose();
     for (const p of this.bl) for (const t of p) t.dispose();
-    for (const t of [...this.ao, this.ssr, this.rays]) if (t) t.dispose();
-    for (const m of [this.mAO, this.mAOBlur, this.mSSR, this.mBright, this.mBlur, this.mRays, this.mComp]) if (m) m.dispose();
+    for (const t of [...this.ao, this.ssr, this.ssr2, this.rays]) if (t) t.dispose();
+    for (const m of [this.mAO, this.mAOBlur, this.mSSR, this.mSSRB, this.mBright, this.mBlur, this.mRays, this.mComp]) if (m) m.dispose();
     if (this.env) this.env.dispose();
     this.pmrem.dispose(); this.R.scene.environment = null;
   }
@@ -988,7 +1008,7 @@ export class UltraFX {
     for (const [a, b] of this.bl) { a.setSize(Math.max(2, bw), Math.max(2, bh)); b.setSize(Math.max(2, bw), Math.max(2, bh)); bw >>= 1; bh >>= 1; }
     const hw = Math.max(2, this.photo ? w : w >> 1), hh = Math.max(2, this.photo ? h : h >> 1);
     for (const t of this.ao) t.setSize(hw, hh);
-    if (this.ssr) this.ssr.setSize(hw, hh);
+    if (this.ssr) { this.ssr.setSize(hw, hh); this.ssr2.setSize(hw, hh); this.mSSRB.uniforms.uPx.value.set(1 / hw, 1 / hh); }
     if (this.rays) this.rays.setSize(Math.max(2, w >> 2), Math.max(2, h >> 2));
     this.mAO.uniforms.uPx.value.set(1 / hw, 1 / hh); this.mAO.uniforms.uFull.value.set(w, h); this.mAOBlur.uniforms.uPx.value.set(1 / hw, 1 / hh);
     this.mBright.uniforms.uPx.value.set(0.75 / w, 0.75 / h);
@@ -1161,6 +1181,8 @@ export class UltraFX {
       const su = this.mSSR.uniforms;
       su.uProj.value.copy(cam.projectionMatrix); su.uView.value.copy(cam.matrixWorldInverse); su.uInvView.value.copy(cam.matrixWorld);
       this.pass(this.mSSR, this.ssr); u.tSSR.value = this.ssr.texture;
+      const sb = this.mSSRB.uniforms; sb.uInvView.value.copy(cam.matrixWorld);
+      sb.tIn.value = this.ssr.texture; sb.uDown.value = 0; this.pass(this.mSSRB, this.ssr2); sb.tIn.value = this.ssr2.texture; sb.uDown.value = 1; this.pass(this.mSSRB, this.ssr);
     }
     // bloom: bright pass -> 3 blurred mips
     this.mBright.uniforms.tIn.value = this.rt.texture;

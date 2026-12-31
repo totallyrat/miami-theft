@@ -20,7 +20,7 @@ import { MAT } from './render.js';
 const PI = Math.PI, M = F.METAL, E = F.EMIT, W = F.WOOD, C = F.CLOTH, rn = KK.rn;
 const dk = (c, k = 0.75) => (Math.min(255, (c >> 16 & 255) * k) << 16) | (Math.min(255, (c >> 8 & 255) * k) << 8) | Math.min(255, (c & 255) * k);
 const bills = (b, x, y, z, a = 0) => FN.at(b, x, y, z, a, () => { b.boxMM(-0.078, 0, -0.033, 0.078, 0.018, 0.033, 0x6f9a6a); b.boxMM(-0.016, -0.0004, -0.0335, 0.016, 0.0186, 0.0335, 0xf4efe2); b.boxMM(0.03, 0.0181, -0.02, 0.062, 0.0184, 0.02, 0x4f7a4e); b.boxMM(-0.062, 0.0181, -0.02, -0.03, 0.0184, 0.02, 0x4f7a4e); });
-const goldBar = (b, x, y, z, a = 0) => FN.at(b, x, y, z, a, () => b.taper(0, 0, 0, 0.18, 0.08, 0.15, 0.055, 0.045, 0xf0bd3a, M));
+const goldBar = (b, x, y, z, a = 0) => FN.at(b, x, y, z, a, () => { b.taper(0, 0, 0, 0.18, 0.08, 0.045, 0.155, 0.058, 0xf6bd2f); b.boxMM(-0.062, 0.045, -0.019, 0.062, 0.0462, 0.019, 0xffd45a, M); }); // (not metal all over: in a dark room that only mirrors the dark, and the gold went brown)
 const cone = (b, c) => { FN.rbox(b, -0.19, 0, -0.19, 0.19, 0.03, 0.19, 0.02, 0x2a2a2e, F.RUBBER); b.cyl(0, 0.03, 0, 0.13, 0.26, 20, c, 255, 'y', 0.082); b.cyl(0, 0.29, 0, 0.082, 0.12, 20, 0xf6f3ec, 255, 'y', 0.06); b.cyl(0, 0.41, 0, 0.06, 0.2, 20, c, 255, 'y', 0.024); };
 // a wall that turns into the floor without an edge
 const seamless = (b, w, h, d, c) => {

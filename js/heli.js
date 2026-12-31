@@ -6,6 +6,7 @@ import * as THREE from './three.js';
 import { F, KIT } from './models.js';
 import { patch, rbox, pipe, text, T, RX, RY } from './cars.js';
 import { loft } from './craft.js';
+import { U } from './render.js';
 
 const M = F.METAL, E = F.EMIT, PI = Math.PI, WHITE = 0xffffff, DK = 0x191b20, TRIM = 0x24272d, SS = 0xc8ced4, GL = 0x7fa6b8, LEATHER = 0xc9b49a, CARPET = 0x3a3634, LINER = 0xe6dfd2;
 export const ROTOR = [0, 3.0, -0.35], FAN = [0, 2.0, -6.5]; // where they turn
@@ -102,9 +103,31 @@ KIT.build.mainrotor = (b) => rotor(b, true); KIT.build.rotorhub = (b) => rotor(b
 KIT.build.tailfan = (b) => { // turns round the x axis
   b.cyl(-0.05, 0, 0, 0.13, 0.1, 18, SS, M, 'x'); for (let k = 0; k < 10; k++) { b.push(RX(k / 10 * PI * 2)); b.quad([-0.045, 0.12, -0.035], [0.045, 0.12, 0.035], [0.02, 0.51, 0.05], [-0.02, 0.51, -0.05], 0x3a3c42); b.quad([0.045, 0.12, 0.035], [-0.045, 0.12, -0.035], [-0.02, 0.51, -0.05], [0.02, 0.51, 0.05], 0x4a4d54); b.pop(); }
 };
-// the blur of a turning rotor: a faint disc with streaks, more towards the tips. axis 'y' main, 'x' tail
+// the blur of a turning rotor: four blades smeared along their way round over a faint disc, thinner towards the tips,
+// where the painted ends leave a breath of yellow. It is lit like everything else: next to nothing at night. (It was a
+// picture of 256 dots with a bright ring round it: a thick orange hoop in the dark.) axis 'y' main, 'x' tail
 let MATS = null;
 export function blurDisc(axis) {
-  if (!MATS) { const c = document.createElement('canvas'); c.width = c.height = 256; const x = c.getContext('2d'), im = x.createImageData(256, 256); for (let j = 0; j < 256; j++) for (let i = 0; i < 256; i++) { const u = (i - 127.5) / 127.5, v = (j - 127.5) / 127.5, r = Math.hypot(u, v), a = Math.atan2(v, u), s = 0.34 + 0.66 * Math.pow(0.5 + 0.5 * Math.cos(a * 4 + r * 0.9), 3), tip = r > 0.955 && r < 0.995, o = (j * 256 + i) * 4; im.data[o] = tip ? 235 : 34; im.data[o + 1] = tip ? 196 : 36; im.data[o + 2] = tip ? 90 : 42; im.data[o + 3] = r > 0.995 || r < 0.05 ? 0 : (tip ? 62 : 132 - 34 * r) * s; } x.putImageData(im, 0, 0); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; MATS = new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false, side: THREE.DoubleSide }); }
+  if (!MATS) MATS = new THREE.ShaderMaterial({
+    uniforms: { uNight: U.uNight, uIndoor: U.uIndoor, uFogNear: U.uFogNear, uFogFar: U.uFogFar }, transparent: true, depthWrite: false, side: THREE.DoubleSide,
+    vertexShader: /* glsl */`
+      varying vec2 vQ; varying float vF; uniform float uFogNear; uniform float uFogFar;
+      void main() {
+        vQ = uv * 2.0 - 1.0; vec4 p = vec4(position, 1.0);
+        #ifdef USE_INSTANCING
+          p = instanceMatrix * p;
+        #endif
+        p = modelViewMatrix * p; vF = smoothstep(uFogNear, uFogFar, -p.z); gl_Position = projectionMatrix * p;
+      }`,
+    fragmentShader: /* glsl */`
+      varying vec2 vQ; varying float vF; uniform float uNight; uniform float uIndoor;
+      void main() {
+        float r = length(vQ), c = 0.5 + 0.5 * cos(atan(vQ.y, vQ.x) * 4.0), c2 = c * c, blade = mix(c2 * c2 * c2, c2, 0.22);
+        float a = mix(0.82, 0.5, smoothstep(0.12, 1.0, r)) * blade + 0.05; // (the blades are as wide as at the hub, but their way round is longer)
+        float tip = smoothstep(0.86, 0.95, r) * (1.0 - smoothstep(0.965, 1.0, r)), lit = mix(1.0, 0.16, max(uNight, uIndoor * 0.5));
+        a *= smoothstep(0.03, 0.1, r) * (1.0 - smoothstep(0.96, 1.0, r)) * (1.0 - vF);
+        gl_FragColor = vec4(mix(vec3(0.035, 0.037, 0.043), vec3(0.6, 0.36, 0.05), tip * 0.7) * lit, a);
+        #include <colorspace_fragment>
+      }` });
   const g = new THREE.CircleGeometry(axis === 'y' ? 4.5 : 0.52, 48); if (axis === 'y') g.rotateX(-PI / 2); else g.rotateY(PI / 2); return [g, MATS];
 }
