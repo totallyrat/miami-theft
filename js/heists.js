@@ -774,11 +774,12 @@ export class Heists {
       bus.emit('sound', 'cash');
     }
   }
-  ensureLootMeshes() {
-    if (this.lootMeshes && this.lootFor === this.vaultId()) { this.lootMeshes.forEach((m, i) => { m.visible = !this.job.looted.has(i); }); return; }
+  // what's in the vault (id), less what has gone already
+  ensureLootMeshes(id = this.vaultId(), gone = this.job.looted) {
+    if (this.lootMeshes && this.lootFor === id) { this.lootMeshes.forEach((m, i) => { m.visible = !gone.has(i); }); return; }
     if (this.lootMeshes) for (const m of this.lootMeshes) this.scene.remove(m);
-    this.lootFor = this.vaultId();
-    const pts = this.lvl(this.vaultId()).pts, gov = this.job.kind === 'gov';
+    this.lootFor = id;
+    const pts = this.lvl(id).pts, gov = id === 'GV';
     const geo = {};
     const mk = (kind) => {
       if (geo[kind]) return geo[kind];
@@ -795,8 +796,9 @@ export class Heists {
       else { FN.rbox(b, -0.86, 1.02, -0.46, 0.86, 1.08, 0.46, 0.03, 0x3a2438, F.CLOTH); for (let i = 0; i < 14; i++) gem(((i % 7) - 3) * 0.23, 1.09, ((i / 7) | 0) * 0.42 - 0.21, i === 3 ? 0.12 : 0.055 + (i % 3) * 0.014, [0xbfe6ff, 0xd8ecff, 0xffc8e6][i % 3]); }
       return (geo[kind] = b.build());
     };
-    this.lootMeshes = pts.loot.map((t) => { const m = new THREE.Mesh(mk(t.kind), MAT.lite); m.position.set(t.x, 0, t.z); this.scene.add(m); m.visible = !this.job.looted.has(t.i); return m; });
+    this.lootMeshes = pts.loot.map((t) => { const m = new THREE.Mesh(mk(t.kind), MAT.lite); m.position.set(t.x, 0, t.z); this.scene.add(m); m.visible = !gone.has(t.i); return m; });
   }
+  dropLoot() { if (this.lootMeshes) for (const m of this.lootMeshes) this.scene.remove(m); this.lootMeshes = null; }
   // bots walk in straight lines, so on B2 they go room by room through the doorways:
   // east hall (by the stairs) → checkpoint C gate → west hall → antechamber → vault
   navB2(b, tx, tz, yaw) {
@@ -987,9 +989,7 @@ export class Heists {
     if (J.van && !J.van.removed) { J.van.keep = false; J.van.heist = false; }
     if (this.boh) this.boh.vaultDoor.reset();
     if (this.gbh) { this.gbh.vaultDoor.reset(); this.gbh.fireCol.on = true; }
-    if (this.lootMeshes) for (const m of this.lootMeshes) m.visible = false;
-    this.lootMeshes && this.lootMeshes.forEach((m) => this.scene.remove(m));
-    this.lootMeshes = null;
+    this.dropLoot();
     this.job = null;
     this.hud.style.display = 'none';
     G.minimap.clearRoute();

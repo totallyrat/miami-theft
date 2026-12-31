@@ -4,6 +4,7 @@
 import * as THREE from './three.js';
 import { G, bus, dist, rand, pick, fmtMoney, escapeHtml, Rng, how } from './game.js';
 import { F } from './models.js';
+import { bankVault } from './vaultdoors.js';
 import { FUERA, HIDEOUT, poiToWorld } from './map.js';
 import { openShop } from './shopui.js';
 import { VEH } from './vehicles.js';
@@ -98,14 +99,9 @@ export function buildReserve(city, p) {
   const vz = -D / 2 + 9;
   box(-W / 2, vz - 1, -2.6, vz, 0.15, 6, 0x8a8a8a); box(2.6, vz - 1, W / 2, vz, 0.15, 6, 0x8a8a8a);
   city.poiBox(p, -2.6, vz - 1, 2.6, vz, 4.6, 1.4, 0x8a8a8a, 255, false);
-  det(-3.4, vz + 0.01, 3.4, vz + 0.05, 0.15, 5.0, 0x6a6f74, F.METAL); // vault frame
   const v0 = -D / 2 + 0.4, v1 = vz - 1;
   det(-W / 2 + 0.4, v0, W / 2 - 0.4, v1, 0.18, 0.01, 0x2a2c30);
-  for (const [x0, x1] of [[-W / 2 + 0.5, -4], [4, W / 2 - 0.5]]) {
-    det(x0, v0, x1, v0 + 0.12, 0.3, 4, 0xa8adb3, F.METAL);
-    for (let y = 0.3; y <= 4.3; y += 0.45) det(x0, v0 + 0.12, x1, v0 + 0.15, y, 0.03, 0x5a5f66);
-    for (let lx = x0; lx <= x1; lx += 0.55) det(lx, v0 + 0.12, lx + 0.03, v0 + 0.15, 0.3, 4, 0x5a5f66);
-  }
+  bankVault(det, p, W, v0, v1, 4.2);
   for (const lx of [-12, -6, 6, 12]) { det(lx - 1.4, -D / 2 + 3, lx + 1.4, -D / 2 + 4.4, 0.15, 0.15, 0x8a6a48); for (let row = 0; row < 4; row++) for (let i = 0; i < 5 - row; i++) det(lx - 1.2 + i * 0.5 + row * 0.25, -D / 2 + 3.2, lx - 0.8 + i * 0.5 + row * 0.25, -D / 2 + 4.2, 0.3 + row * 0.12, 0.12, 0xffc83d, F.METAL); }
   for (const lx of [-17, 17]) { det(lx - 0.7, -D / 2 + 5, lx + 0.7, -D / 2 + 6.2, 0.45, 0.7, 0x9aa0a6, F.METAL); for (let i = 0; i < 6; i++) det(lx - 0.6 + (i % 3) * 0.4, -D / 2 + 5.1 + ((i / 3) | 0) * 0.5, lx - 0.3 + (i % 3) * 0.4, -D / 2 + 5.5 + ((i / 3) | 0) * 0.5, 1.15, 0.2, 0x5fbf62); }
   p.tellers = [{ lx: -12, lz: tz - 1.6 }, { lx: -4, lz: tz - 1.6 }, { lx: 4, lz: tz - 1.6 }];

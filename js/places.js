@@ -9,12 +9,13 @@ import { VEH } from './vehicles.js';
 import { WEAPONS } from './weapons.js';
 import { Jewelers } from './jewelers.js';
 import { canBuy, openStore } from './storebuy.js';
+import { bankDoor } from './vaultdoors.js';
 
 const SHOP_LOOT = { sunny: [300, 700], liquor: [400, 900], gas: [350, 800], pharm: [500, 1100], ammo: [700, 1400], jewel: [2500, 5000],
   donut: [250, 600], cell: [600, 1300], bodega: [300, 700], cigar: [500, 1000], pawn: [1200, 2600], tees: [300, 650], surf: [400, 900], vape: [350, 800], pizza: [250, 550], cafe2: [200, 500], suits: [900, 1900], denim: [400, 900], sport: [500, 1100], boutique: [700, 1500], thrift: [200, 450] };
 const SHOP_SHIRT = { sunny: [1, 0.75, 0.1], liquor: [0.7, 0.15, 0.2], gas: [0.1, 0.65, 0.3], pharm: [0.95, 0.95, 0.95], ammo: [0.35, 0.4, 0.25], jewel: [0.1, 0.1, 0.12], bank: [0.2, 0.3, 0.6],
   donut: [1, 0.55, 0.75], cell: [0.15, 0.4, 1], bodega: [0.85, 0.15, 0.15], cigar: [0.4, 0.25, 0.15], pawn: [0.12, 0.12, 0.12], tees: [0.2, 0.8, 0.8], surf: [0, 0.65, 0.65], vape: [0.5, 0.3, 0.9], pizza: [0.85, 0.2, 0.2], cafe2: [0.45, 0.3, 0.2], qbank: [0.06, 0.7, 0.35], suits: [0.12, 0.12, 0.16], denim: [0.25, 0.36, 0.55], sport: [1, 0.25, 0.5], boutique: [0.95, 0.63, 0.48], thrift: [0.45, 0.5, 0.25] };
-const COOLDOWN = 240;
+const COOLDOWN = 240, QUIET = { vaultOpened() {}, vaultShut() {} };
 
 const frame = (p) => ({ cx: p.shopCx !== undefined ? p.shopCx : p.cx, cz: p.shopCz !== undefined ? p.shopCz : p.cz, yaw: p.yaw });
 
@@ -98,7 +99,6 @@ export class Places {
     pb.box(0, 0, 0, 0.6, 0.45, 0.6, 0xc49a6c); pb.box(0, 0.452, 0, 0.62, 0.02, 0.12, 0xff8a00); pb.box(0, 0, 0, 0.62, 0.3, 0.02, 0xff8a00);
     this.pkgMesh = new THREE.InstancedMesh(pb.build(), MAT.inst, 16);
     for (const m of [this.cashMesh, this.pkgMesh]) { m.frustumCulled = false; m.count = 0; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(m); }
-    this.vaultGeo = (() => { const b = new GeoBuilder(); b.cyl(0, 0, 0, 1.9, 0.5, 14, 0x9aa0a6, 255, 'z'); b.cyl(0, 0, 0.5, 0.5, 0.25, 8, 0x5a5f66, 255, 'z'); for (let i = 0; i < 4; i++) { b.rotZ(i * Math.PI / 2); b.box(0.9, -0.08, 0.6, 1.0, 0.16, 0.16, 0x5a5f66); b.pop(); } return b.build(); })();
     this.jewelers = new Jewelers(this);
     bus.on('npcKilled', (c) => { if (c.cashier && c.place) { c.place.robbing = false; c.place.cooldown = COOLDOWN; c.place.alarm = true; } });
   }
@@ -268,6 +268,10 @@ export class Places {
   }
 
   // ---------------------------------------------------------------- the vault
+  // its door (vaultdoors.js) is only there when you're near, or when the Photo Studio looks at it
+  vaultDoor(s) {
+    const vt = s.vault; if (vt.door) return vt.door; const d = vt.door = bankDoor(this.scene, s.poi, vt.collider, vt.col); vt.col = d.col; if (vt.state === 'open') d.stand(); return d;
+  }
   updateVault(s, dt) {
     const vt = s.vault, p = s.poi;
     const [vx, vz] = poiToWorld(p, 0, p.vault.lz + 1.2);
@@ -275,21 +279,12 @@ export class Places {
     const d = dist(vx, vz, pc.x, pc.z);
     if (vt.state === 'open') {
       vt.reset -= dt;
-      if (vt.reset <= 0 && d > 60) { vt.state = 'closed'; vt.collider.on = true; vt.drill = 0; this.pickups = this.pickups.filter((k) => k.vault !== s); }
+      if (vt.reset <= 0 && d > 60) { vt.state = 'closed'; vt.collider.on = true; if (vt.col) vt.col.on = false; if (vt.door) vt.door.reset(); vt.drill = 0; this.pickups = this.pickups.filter((k) => k.vault !== s); }
     }
     if (d < 40 && !vt.door) {
-      vt.door = new THREE.Mesh(this.vaultGeo, MAT.lite);
-      const [dx, dz] = poiToWorld(p, 0, p.vault.lz);
-      vt.door.position.set(dx, 2.1, dz);
-      vt.door.rotation.y = p.yaw;
-      this.scene.add(vt.door);
-    } else if (d > 80 && vt.door) { this.scene.remove(vt.door); vt.door = null; }
-    if (vt.door) {
-      const target = vt.state === 'open' ? -1.9 : 0;
-      vt.door.rotation.y += (p.yaw + target - vt.door.rotation.y) * Math.min(1, dt * 1.5);
-      if (vt.state === 'open') { const [ox, oz] = poiToWorld(p, -1.7, p.vault.lz + 1.2); vt.door.position.x += (ox - vt.door.position.x) * dt; vt.door.position.z += (oz - vt.door.position.z) * dt; }
-      else { const [dx, dz] = poiToWorld(p, 0, p.vault.lz); vt.door.position.set(dx, 2.1, dz); }
-    }
+      this.vaultDoor(s);
+    } else if (d > 80 && vt.door) { vt.door.dispose(); vt.door = null; }
+    if (vt.door) vt.door.tick(dt, QUIET, { vault: vt.state });
     if (vt.state !== 'closed' || d > 3 || pc.vehicle) return;
     if (p.giant && !(G.heist && G.heist.vaultOpen)) { this.setPrompt('Federal Reserve vault: time-locked. You would need a crew and a plan.', null); return; }
     const inv = G.save.data.inv;
@@ -311,10 +306,9 @@ export class Places {
 
   openVault(s) {
     const vt = s.vault, p = s.poi;
-    vt.state = 'open'; vt.collider.on = false; vt.reset = 360;
+    vt.state = 'open'; vt.reset = 360; if (!vt.door) vt.collider.on = false; // (else its door does that once it's out of the way)
     G.police.crime(p.big ? 'robBigVault' : 'robVault');
     G.ui.toast('🔓 The vault is open! Grab the cash!');
-    bus.emit('sound', 'vault');
     const n = p.giant ? 16 : p.big ? 10 : 7;
     for (let i = 0; i < n; i++) {
       const lx = -p.W / 2 + 2 + (i % 5) * ((p.W - 4) / 5) + 1, lz = p.vault.inner.lz0 + 1 + Math.floor(i / 5) * 2.2;

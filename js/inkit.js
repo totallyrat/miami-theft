@@ -201,6 +201,9 @@ export function roundVault(b, r = 2.4) {
   const S1 = 0xd9dde2, S2 = 0xaab0b8, S3 = 0x7d848d;
   b.cyl(0, 0, -0.35, r, 0.7, 64, S2, 255, 'z'); b.cyl(0, 0, 0.35, r * 1.04, 0.16, 64, S1, 255, 'z'); b.cyl(0, 0, 0.51, r * 0.9, 0.08, 64, S2, 255, 'z'); b.cyl(0, 0, 0.59, r * 0.86, 0.02, 64, GOLD, F.METAL, 'z'); b.cyl(0, 0, 0.6, r * 0.83, 0.03, 64, S3, 255, 'z'); b.cyl(0, 0, 0.62, r * 0.5, 0.07, 48, S1, 255, 'z'); b.cyl(0, 0, 0.69, r * 0.46, 0.015, 48, GOLD, F.METAL, 'z'); b.cyl(0, 0, 0.7, r * 0.43, 0.02, 48, S2, 255, 'z');
   for (let i = 0; i < 16; i++) { b.push(new THREE.Matrix4().makeRotationZ(i / 16 * Math.PI * 2)); b.cyl(0, r * 0.95, 0.5, 0.07, 0.09, 12, S1, F.METAL, 'z'); if (i % 2 === 0) { b.boxMM(-0.09, r * 0.52, 0.62, 0.09, r * 0.8, 0.72, S1, F.METAL); b.cyl(0, r * 0.52, 0.67, 0.05, r * 0.6, 10, S2, F.METAL, 'y'); } b.cyl(0, r * 0.98, -0.1, 0.1, 0.18, 12, S1, F.METAL, 'y'); b.pop(); }
+  // its back, which you see once it stands open: a steel plate, the gold ring, the works that pull the bolts
+  b.cyl(0, 0, -0.39, r * 0.84, 0.05, 56, S3, 255, 'z'); b.cyl(0, 0, -0.4, r * 0.66, 0.02, 56, GOLD, F.METAL, 'z'); b.cyl(0, 0, -0.42, r * 0.62, 0.03, 56, S2, 255, 'z'); b.cyl(0, 0, -0.52, r * 0.24, 0.11, 36, S1, F.METAL, 'z'); b.cyl(0, 0, -0.55, r * 0.09, 0.04, 24, GOLD, F.METAL, 'z');
+  for (let i = 0; i < 8; i++) { b.push(new THREE.Matrix4().makeRotationZ((i + 0.5) / 8 * Math.PI * 2)); b.cyl(0, r * 0.2, -0.46, 0.055, r * 0.7, 12, S1, F.METAL, 'y'); rbox(b, -0.14, r * 0.7, -0.53, 0.14, r * 0.78, -0.38, 0.02, S3, F.METAL); b.cyl(0, r * 0.92, -0.38, 0.06, 0.04, 12, S1, F.METAL, 'z'); b.pop(); }
   vaultWheel(b, 0, 0, 0.74, r * 0.4, 6); rbox(b, r * 0.56, -0.22, 0.62, r * 0.8, 0.22, 0.76, 0.03, 0x15161b, F.METAL); b.boxMM(r * 0.59, 0.02, 0.76, r * 0.77, 0.15, 0.765, 0x3dff8b, F.EMIT);
 }
 // smooth round work in the x-y plane: a ring with a square section, and a wall with a round hole in it

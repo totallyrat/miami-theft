@@ -333,18 +333,10 @@ export class Cutscenes {
   }
 
   vault(bank) {
-    const p = bank.poi;
     const self = this;
     this.play('vault', function* () {
-      const [vx, vz] = [p.cx, p.cz];
-      const v = bank.vault.door;
-      if (!v) return;
-      const fx = Math.sin(p.yaw), fz = Math.cos(p.yaw);
-      self.cut(v.position.x + fx * 5 + fz * 2, 2.2, v.position.z + fz * 5 - fx * 2, v.position.x, 2, v.position.z);
-      self.glide(v.position.x + fx * 3.6 + fz * 1.2, 2.0, v.position.z + fz * 3.6 - fx * 1.2, v.position.x, 1.9, v.position.z, 0.5);
-      yield 2.6;
-      void vx; void vz;
-    }, null);
+      const v = bank.vault.door; if (v) yield* v.film(self);
+    }, () => { if (bank.vault.door) bank.vault.door.finish(); });
   }
 
   wasted() {

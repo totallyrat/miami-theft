@@ -18,6 +18,7 @@ import { Develop, Lamps, Mirror, LOOK0, FXKINDS, dirOf, makeBeam, setBeam, makeF
 import { StudioUI } from './studioui.js';
 import { restartInto } from './gfx.js';
 import { roomOf } from './studiorooms.js';
+import { Vaults } from './studiovaults.js';
 
 const PI = Math.PI, D2R = PI / 180, _v = new THREE.Vector3(), _w = new THREE.Vector3(), _u = new THREE.Vector3(), _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _e = new THREE.Euler(), _m = new THREE.Matrix4(), _m2 = new THREE.Matrix4(), _one = new THREE.Vector3(1, 1, 1);
 const DOTS = [HEAD, CHEST, 0, 2, 4, 6, 8, HAND_L, HAND_R, FOOT_L, FOOT_R], KEY = 'mt_studio', wrap = (a) => { while (a > PI) a -= PI * 2; while (a < -PI) a += PI * 2; return a; };
@@ -26,10 +27,10 @@ export const rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) /
 export { hex };
 export const HALL = [19000, 9000]; // the empty hall, far away from everything
 export const SHAPES = { hd: ['16:9', 1920, 1080], uhd: ['16:9, 4K', 3840, 2160], tall: ['2:3', 800, 1200], square: ['Square', 800, 800], squarel: ['Square, large', 1600, 1600], phone: ['9:16', 1080, 1920], wide: ['Banner', 1920, 640], film: ['Film', 1920, 817] };
-const ENV0 = () => ({ hour: 12, turn: 0, type: 'clear', cloud: 0.05, rain: 0, haze: 0.00016, wind: 0.5, wet: 0, flash: 0, reach: 0, shd: 45, people: 1, cars: 1, hall: null, room: null });
+const ENV0 = () => ({ hour: 12, turn: 0, type: 'clear', cloud: 0.05, rain: 0, haze: 0.00016, wind: 0.5, wet: 0, flash: 0, reach: 0, shd: 45, people: 1, cars: 1, hall: null, room: null, vault: {} });
 
 export class Studio {
-  constructor() { this.on = false; this.items = []; this.rt = new Map(); this.look = Object.assign({}, LOOK0); this.env = ENV0(); this.shots = []; this.views = []; this.photo = { shape: 'hd', logo: false, fade: 'none', grid: false, where: 'left', size: 0.5 }; this.cam = { x: 0, y: 2, z: 0, yaw: 0, pitch: 0, roll: 0, fov: 50 }; this.sel = null; this.nid = 1; this.gone = new Set(); this.ptr = new Map(); }
+  constructor() { this.on = false; this.items = []; this.rt = new Map(); this.look = Object.assign({}, LOOK0); this.env = ENV0(); this.shots = []; this.views = []; this.photo = { shape: 'hd', logo: false, fade: 'none', grid: false, where: 'left', size: 0.5 }; this.cam = { x: 0, y: 2, z: 0, yaw: 0, pitch: 0, roll: 0, fov: 50 }; this.sel = null; this.nid = 1; this.gone = new Set(); this.ptr = new Map(); this.vaults = new Vaults(this); }
   // why it can't open right now ('' = it can)
   why() {
     const P = G.player; if (!G.started) return 'Start the game first.'; if (G.net.connected) return 'The Photo Studio stops the clock, so it only works when you play alone.';
@@ -57,7 +58,7 @@ export class Studio {
   restart() { this.keep('Last time') || this.write([{ name: 'Last time', at: Date.now(), d: JSON.parse(this.state()), cam: Object.assign({}, this.cam), views: this.views, photo: this.photo }, ...this.store().filter((s) => s.name !== 'Last time')].slice(0, 24)); try { sessionStorage.setItem('mt-studio', '1'); } catch (e) { /* private mode */ } G.save.data.settings.quality = 'ultra'; restartInto('ultra', ''); }
   far() { const E = this.env; G.city.setDistances(E.reach ? Object.assign({}, G.quality, { draw: Math.max(G.quality.draw, E.reach) }) : G.quality); }
   close() {
-    if (!this.on) return; this.keep('Last time'); this.keys(false); this.leave(); { const hi = this.hi; this.tier(false); this.hi = hi; } for (const i of this.items) this.drop(i); this.items = []; const R = G.R, W = G.weather, w = this.was; this.on = false; R.post = null; R.box = null; if (R.fx) { R.fx.out = null; R.fx.trim = null; R.fx.view(null); }
+    if (!this.on) return; this.keep('Last time'); this.keys(false); this.vaults.close(); this.leave(); { const hi = this.hi; this.tier(false); this.hi = hi; } for (const i of this.items) this.drop(i); this.items = []; const R = G.R, W = G.weather, w = this.was; this.on = false; R.post = null; R.box = null; if (R.fx) { R.fx.out = null; R.fx.trim = null; R.fx.view(null); }
     this.people.dispose(); this.dev.dispose(); if (this.lamps) this.lamps.dispose(); R.scene.remove(this.group); if (this.hall) { this.hall.geometry.dispose(); this.hall = null; } freeFx(); G.input.canvas.style.cssText = '';
     R.hour = w.hour; W.cur = w.cur; W.wet = w.wet; W.apply(0); R.reach = w.reach; U.uFlash.value = 0; R.camera.fov = w.fov; R.camera.up.set(0, 1, 0); R.sunTurn = 0; R.updateTime(0); if (G.glow.halo) G.glow.halo.visible = true; R.resize(); G.city.setDistances(G.quality);
     G.uiOpen = false; G.input.blockKeys = false; G.input.held = {}; G.input.consumeLook(); document.body.classList.remove('studio'); this.ui.hide(); G.vehicles.doorT.forEach((D, v) => { if (v.shot) G.vehicles.doorT.delete(v); });
@@ -71,7 +72,7 @@ export class Studio {
   back(d) { const from = d < 0 ? this.undo : this.redo, to = d < 0 ? this.redo : this.undo; if (!from.length) return; const s = from.pop(); to.push(this.last); this.last = s; this.put(JSON.parse(s)); this.ui.draw(); }
   put(o) { // another state of the whole scene
     const old = new Map(this.items.map((i) => [i.id, JSON.stringify(i)])), now = new Set(o.items.map((i) => i.id)); for (const i of this.items) if (!now.has(i.id)) this.drop(i); this.items = o.items; this.env = Object.assign(ENV0(), o.env); this.look = Object.assign({}, LOOK0, o.look); this.nid = Math.max(this.nid, ...o.items.map((i) => i.id + 1), 1);
-    for (const i of this.items) if (old.get(i.id) !== JSON.stringify(i)) this.sync(i); if (this.sel && !this.cur) this.sel = null; this.setHall();
+    for (const i of this.items) if (old.get(i.id) !== JSON.stringify(i)) this.sync(i); if (this.sel && !this.cur) this.sel = null; this.setHall(); this.vaults.snap = true;
     const k = this.env.room || null, inn = this.room ? this.room.k : null; if (k !== inn) { this.leave(); if (k) { const r = this.enter(k); if (r) Object.assign(this.cam, r.cam, { roll: 0 }); this.env.room = r ? k : null; } else if (this.away0) Object.assign(this.cam, this.away0); }
   }
   drop(i) { // take what it's made of away
@@ -331,7 +332,7 @@ export class Studio {
   frame(dt, ms, input) {
     const R = G.R; this.t += dt; input.update(dt); G.paused = true; if (input.pressed.menu) this.ui.esc(); if (!this.on) return; this.ui.padMouse(dt); this.fly(dt, input); input.consumeLook();
     this.sky(); for (const i of this.items) if (i.k === 'fx' && i.live) { const o = this.rt.get(i.id); if (o) setFx(o.m, i, (i.t + this.t * 0.35) % 1); } this.follow(); this.aim(); const z = R.indoorZone = this.zone(); if (z) { const m = z.mood && z.mood.tint; U.uInTint.value.set(m ? m[0] : 1, m ? m[1] : 1, m ? m[2] : 1); } const k = z && z.k !== undefined ? z.k * U.uNight.value : z ? (z.day ? z.day + (1 - z.day) * U.uNight.value : 1) : 0; U.uIndoor.value += (k - U.uIndoor.value) * Math.min(1, dt * 6);
-    this.world(dt); this.ui.frame(dt); G.audio.update(dt); this.shot(null, dt); input.endFrame();
+    this.vaults.tick(dt); this.world(dt); this.ui.frame(dt); G.audio.update(dt); this.shot(null, dt); input.endFrame();
   }
   world(dt) { // everything that stands in the picture
     const R = G.R; G.city.update(R.camera.position); const cr = G.renderers.chars, st = this.env.people ? this.street() : []; settle(st); cr.begin(R.camera); for (const c of st) cr.push(c); cr.end();

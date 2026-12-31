@@ -160,12 +160,19 @@ export class StudioUI {
   }
   // ------------------------------------------------------------ Environments: every room, building and neighborhood
   p_env() {
-    const S = this.S, all = rooms(), here = all.find((r) => r.k === S.env.room), by = () => this.bring !== false, go = (k) => { this.say('One moment...', 20); setTimeout(() => { if (!S.on) return; const ok = S.visit(k, by()), e = all.find((r) => r.k === k); this.draw(); if (ok) this.say(e ? E(e.n) : k === 'hall' ? 'An empty studio. Its floor has a colour under Weather.' : 'Back where you were.', 3); else this.tip.classList.remove('on'); }, 40); };
+    const S = this.S, all = rooms(), here = all.find((r) => r.k === S.env.room), by = () => this.bring !== false, go = (k) => { this.say('One moment...', 20); setTimeout(() => { if (!S.on) return; const ok = S.visit(k, by()), e = all.find((r) => r.k === k), D = ok && S.vaults.here(); this.draw(); if (D) this.body.scrollTop = 0; if (ok) this.say(e ? E(e.n) + (D ? '. You can open its vault door in the panel.' : '') : k === 'hall' ? 'An empty studio. Its floor has a colour under Weather.' : 'Back where you were.', 3); else this.tip.classList.remove('on'); }, 40); };
     const f = el('<input type="text" class="st-find" placeholder="Search every place" maxlength="30" aria-label="Search every place">'); f.value = this.find || ''; this.body.appendChild(f); this.acts([['Where I was', () => go('me'), 'reload'], ['Empty studio', () => go('hall'), 'box']]); this.toggle('Bring my things along', () => by(), (v) => { this.bring = v; });
+    this.vbox = el('<div class="st-vault"></div>'); this.body.prepend(this.vbox); this.vaultBox();
     const box = el('<div class="st-envs"></div>'); this.body.appendChild(box); const group = () => this.eg || (here ? here.g : 'home'), fill = () => {
       const q = (this.find || '').trim().toLowerCase(), list = q ? all.filter((r) => q.split(/\s+/).every((w) => r.q.includes(w))) : all.filter((r) => r.g === group()); box.innerHTML = ''; const keep = this.body; this.body = box; if (!q) this.chips(GROUPS.map(([k, n]) => [k, n]), group(), (k) => { this.eg = k; fill(); }); if (!list.length) this.note('Nothing here has that name.'); this.body = keep;
       const r = el('<div class="st-list"></div>'), on = S.env.room; for (const e of list.slice(0, 120)) { const b = el(`<button class="${e.k === on ? 'on' : ''}">${ico(e.i)}<span>${E(e.n)}<small>${E(e.s)}</small></span></button>`); b.addEventListener('click', () => { bus.emit('sound', 'click'); go(e.k); }); r.appendChild(b); } box.appendChild(r);
     }; f.addEventListener('input', () => { this.find = f.value; fill(); }); fill();
+  }
+  // the vault door of the place you're in: open, shut or anything in between
+  vaultBox() {
+    const S = this.S, V = S.vaults, D = V.here(), keep = this.body, box = this.vbox; this.vk = D ? D.k : null; box.innerHTML = ''; if (!D) return; this.body = box; const v = V.val(D), go = (n) => { V.put(D, n); S.commit(); this.vaultBox(); }, see = (n) => { const q = V.view(D, n); if (q) S.goTo(q, false); };
+    this.head('Vault door', E(D.o(D.get(S.cam)).n)); this.chips([[0, 'Shut'], [1, 'Open']], v, go, 'tabs'); this.slide('How far', () => V.val(D), (n) => { V.put(D, n, true); box.querySelectorAll('.tabs button').forEach((b, i) => b.classList.toggle('on', n === i)); }, 0, 1, 0.005, (n) => (n <= 0 ? 'Shut' : n >= 1 ? 'Open' : pc(n)));
+    this.acts([['In front of it', () => see(false), 'camera'], ['From inside', () => see(true), 'lock']]); this.body = keep;
   }
   p_look() {
     const S = this.S, L = S.look; this.head('Ready-made'); this.chips(Object.keys(LOOKS).map((k) => [k, k]), -1, (k) => { for (const q in LOOK0) if (!['dof', 'focus', 'bloom', 'sun', 'amb'].includes(q)) L[q] = LOOKS[k][q] === undefined ? LOOK0[q] : LOOKS[k][q]; S.commit(); this.tick(true); }, 'big'); this.head('By hand', 'double click = back to normal'); const s = (n, k, a, b, f = pc) => this.slide(n, () => L[k], (v) => { L[k] = v; }, a, b, 0.01, f);
@@ -194,7 +201,7 @@ export class StudioUI {
 
   // ------------------------------------------------------------ what's drawn over the picture
   frame(dt) {
-    this.tick(); if (this.tipT > 0 && (this.tipT -= dt) <= 0) this.tip.classList.remove('on'); const S = this.S, x = this.cx, k = this.k || 1, b = this.b; if (!b) return; x.setTransform(k, 0, 0, k, 0, 0); x.clearRect(0, 0, innerWidth, innerHeight); x.save(); x.beginPath(); x.rect(b.x, b.y, b.w, b.h); x.clip();
+    this.tick(); if (this.tab === 'env' && this.tt % 20 === 0 && this.vbox) { const D = this.S.vaults.here(); if ((D ? D.k : null) !== this.vk) this.vaultBox(); } if (this.tipT > 0 && (this.tipT -= dt) <= 0) this.tip.classList.remove('on'); const S = this.S, x = this.cx, k = this.k || 1, b = this.b; if (!b) return; x.setTransform(k, 0, 0, k, 0, 0); x.clearRect(0, 0, innerWidth, innerHeight); x.save(); x.beginPath(); x.rect(b.x, b.y, b.w, b.h); x.clip();
     const P = S.photo; if (P.fade !== 'none') { const w = b.w * 0.62, R = P.where === 'right', g = x.createLinearGradient(R ? b.x + b.w : b.x, 0, R ? b.x + b.w - w : b.x + w, 0), C = { pink: '255,47,150', violet: '96,40,214', dark: '14,7,22' }[P.fade]; g.addColorStop(0, `rgba(${C},0.94)`); g.addColorStop(0.45, `rgba(${C},0.5)`); g.addColorStop(1, `rgba(${C},0)`); x.fillStyle = g; x.fillRect(b.x, b.y, b.w, b.h); }
     if (P.logo && S._logo) { const w = Math.min(b.w * P.size, b.h * 0.86 * 2.5), h = w / 2.5, m = Math.min(b.w, b.h) * 0.06, s = P.where; x.drawImage(S._logo, s === 'right' ? b.x + b.w - w - m : s === 'left' ? b.x + m : b.x + (b.w - w) / 2, s === 'bottom' ? b.y + b.h - h - m : s === 'top' ? b.y + m : b.y + (b.h - h) / 2, w, h); }
     if (P.grid) { x.strokeStyle = 'rgba(255,255,255,0.35)'; x.lineWidth = 1; x.beginPath(); for (const t of [1 / 3, 2 / 3]) { x.moveTo(b.x + b.w * t, b.y); x.lineTo(b.x + b.w * t, b.y + b.h); x.moveTo(b.x, b.y + b.h * t); x.lineTo(b.x + b.w, b.y + b.h * t); } x.stroke(); }

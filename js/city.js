@@ -20,6 +20,7 @@ import { buildOutskirts } from './outskirts.js';
 import { buildGovTowerExterior } from './govbh.js';
 import { buildSpot } from './spots.js';
 import { buildWarehouse } from './warehouse.js';
+import { bankVault } from './vaultdoors.js';
 import { buildNightclub } from './clubbuild.js';
 import { buildMetro } from './metro.js';
 import { SignBuilder } from './signs.js';
@@ -745,9 +746,8 @@ export class City {
     // inside the vault: deposit boxes, cash on shelves, a gold cart
     const v0 = -D / 2 + 0.4, v1 = vz - 0.8;
     d(-W / 2 + 0.4, v0, W / 2 - 0.4, v1, 0.18, 0.01, 0x2a2c30);
-    for (const [x0, x1] of [[-W / 2 + 0.5, -3], [3, W / 2 - 0.5]]) { d(x0, v0, x1, v0 + 0.12, 0.3, 3.2, 0xa8adb3, F.METAL); for (let y = 0.3; y <= 3.5; y += 0.4) d(x0, v0 + 0.12, x1, v0 + 0.15, y, 0.03, 0x5a5f66); }
-    for (let i = 0; i < 4; i++) d(-2 + i, v0 + 1.2, -1.4 + i, v0 + 1.6, 0.18, 0.3 + (i % 2) * 0.15, i % 2 ? 0x2f9e44 : 0xd4a017, i % 2 ? 255 : F.METAL);
-    p.tellers = [{ lx: -6, lz: -2.2 }, { lx: 0, lz: -2.2 }];
+    bankVault(d, p, W, v0, v1, 3.36);
+    p.tellers = [{ lx: -6, lz: -1.5 }, { lx: 0, lz: -1.5 }]; // (close to the counter: the vault door comes out behind them)
     p.vault = { lx: 0, lz: vz - 0.4, inner: { lz0: -D / 2 + 0.6, lz1: vz - 1.0 } };
     p.cashier = p.tellers[0];
   }
@@ -777,7 +777,7 @@ export class City {
     for (let lx = -W / 2 + 1.9; lx < W / 2 - 5.5; lx += 3) { d(lx - 0.05, -1.4, lx + 0.05, -1.3, 1.35, 0.3, GOLD, F.METAL); d(lx - 0.25, -1.45, lx + 0.25, -1.25, 1.62, 0.12, 0x1f6b3a, F.EMIT); d(lx - 0.35, -0.62, lx + 0.35, -0.58, 1.15, 0.12, GOLD, F.METAL); }
     // behind the counter: desks, monitors, filing cabinets, cash drawers
     for (let lx = -W / 2 + 1.9; lx < W / 2 - 5.5; lx += 3) { d(lx - 0.9, -2.3, lx + 0.9, -1.6, 0.15, 0.75, 0x6b4a33); d(lx - 0.3, -2.2, lx + 0.3, -2.1, 0.9, 0.42, 0x111111); d(lx - 0.27, -2.1, lx + 0.27, -2.09, 0.93, 0.36, 0x3a8adf, F.EMIT); }
-    for (let lx = -W / 2 + 1; lx < -3; lx += 1.1) d(lx, vz + 0.05, lx + 0.9, vz + 0.7, 0.15, 1.4, 0x8d9096, F.METAL);
+    for (let lx = -W / 2 + 1; lx < -6.8; lx += 1.1) d(lx, vz + 0.05, lx + 0.9, vz + 0.7, 0.15, 1.4, 0x8d9096, F.METAL);
     for (let lx = 3.5; lx < W / 2 - 1; lx += 1.1) d(lx, vz + 0.05, lx + 0.9, vz + 0.7, 0.15, 1.4, 0x8d9096, F.METAL);
     // velvet rope queue
     const posts = [[-3, 1.2], [-3, 3.2], [-3, 5.2], [3, 1.2], [3, 3.2], [3, 5.2], [0, 5.2]];
@@ -802,11 +802,7 @@ export class City {
     // ---- the vault: safe-deposit walls, gold on pallets, cash carts
     const v0 = -D / 2 + 0.4, v1 = vz - 0.8;
     d(-W / 2 + 0.4, v0, W / 2 - 0.4, v1, 0.18, 0.01, 0x2a2c30);
-    for (const [x0, x1] of [[-W / 2 + 0.5, -3], [3, W / 2 - 0.5]]) {
-      d(x0, v0, x1, v0 + 0.12, 0.3, 3.4, 0xa8adb3, F.METAL);
-      for (let y = 0.3; y <= 3.7; y += 0.42) d(x0, v0 + 0.12, x1, v0 + 0.15, y, 0.03, 0x5a5f66);
-      for (let lx = x0; lx <= x1; lx += 0.5) d(lx, v0 + 0.12, lx + 0.03, v0 + 0.15, 0.3, 3.4, 0x5a5f66);
-    }
+    bankVault(d, p, W, v0, v1, 3.78);
     for (const lx of [-6, 6]) {
       d(lx - 1.2, -9.8 + (D / 2 - 12) * -1 * 0, lx + 1.2, -8.6, 0.15, 0.15, 0x8a6a48);
       for (let row = 0; row < 3; row++) for (let i = 0; i < 4 - row; i++) d(lx - 1.0 + i * 0.5 + row * 0.25, -9.6, lx - 0.6 + i * 0.5 + row * 0.25, -8.8, 0.3 + row * 0.12, 0.12, 0xffc83d, F.METAL);
