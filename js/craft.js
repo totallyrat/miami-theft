@@ -256,7 +256,7 @@ const BUILD = {
     rbox(b, -0.75, 0.16, -1.98, -0.1, 0.5, -1.6, 0.06, 0x6a6248); rbox(b, 0.0, 0.16, -1.98, 0.6, 0.44, -1.6, 0.06, 0x575e40); for (const s of [1, -1]) { b.push(T(s * 1.215, 0.42, -0.5).multiply(RY(s * Math.PI / 2))); text(b, '07', 0, 0, 0, 0.05, 0xe8e4d2); b.pop(); }
   },
   skiff(b) {
-    const o = { L0: -2.7, L1: 2.95, B: 1.05, keel: -0.42, chine: -0.12, sheer: 0.44, rise: 0.16 }; hull(b, o, 0xf4f4f0); deck(b, o, 0.24, 1.0, 0xe9e5da, 0xf4f4f0);
+    const o = { L0: -2.7, L1: 2.95, B: 1.05, keel: -0.42, chine: -0.12, sheer: 0.44, rise: 0.16, rake: 0.5 }; hull(b, o, 0xf4f4f0); deck(b, o, 0.24, 1.0, 0xe9e5da, 0xf4f4f0);
     rbox(b, -0.36, 0.24, -0.22, 0.36, 1.05, 0.38, 0.06, 0xf4f4f0); b.push(T(0, 1.02, -0.02).multiply(RX(-0.5))); rbox(b, -0.34, -0.03, -0.2, 0.34, 0.03, 0.14, 0.02, 0x1b1c20); b.quad([-0.2, 0.032, 0.02], [0.1, 0.032, 0.02], [0.1, 0.032, -0.12], [-0.2, 0.032, -0.12], 0x1f7f8f, E); b.pop();
     { const q = [[-0.33, 1.05, 0.36], [0.33, 1.05, 0.36], [0.28, 1.42, 0.2], [-0.28, 1.42, 0.2]]; b.quad(q[0], q[1], q[2], q[3], 0x9fc4d6, F.GLASS); b.quad(q[3], q[2], q[1], q[0], 0x9fc4d6, F.GLASS); pipe(b, [[-0.36, 1.0, 0.3], [-0.31, 1.44, 0.2], [0.31, 1.44, 0.2], [0.36, 1.0, 0.3]], 0.014, 8, CHROME, M); }
     helm(b, 0, 1.0, -0.26, 0.15); rbox(b, -0.42, 0.26, -1.05, 0.42, 0.68, -0.55, 0.05, 0xfbfbf8); rbox(b, -0.44, 0.68, -1.07, 0.44, 0.74, -0.53, 0.02, 0x2f6f5e); rbox(b, -0.4, 0.74, -1.03, 0.4, 0.8, -0.57, 0.03, 0xf0ede2);
@@ -264,7 +264,7 @@ const BUILD = {
     outboard(b, 0, -2.86, 0xf4f4f0); for (const [x, c] of [[-0.3, 0xff2fa0], [0.3, 0x29f0ff], [0.0, 0xf2c230]]) { pipe(b, [[x, 0.9, 0.42], [x * 1.2, 1.7, 0.36], [x * 1.4, 2.5, 0.2]], 0.007, 6, c); b.cyl(x - 0.02, 1.05, 0.47, 0.035, 0.04, 10, 0xb0914a, M, 'x'); } pipe(b, [[-0.95, 0.52, -2.3], [-1.0, 0.54, 1.6]], 0.02, 8, 0xe2c26a); cleats(b, [[0.86, 0.46, 1.4], [0.94, 0.45, -2.2]]);
   },
   sportfish(b) {
-    const W_ = 0xf6f6f2, o = { L0: -5.8, L1: 6.05, B: 1.9, keel: -0.75, chine: -0.1, sheer: 1.2, rise: 0.85 }; hull(b, o, W_); deck(b, o, 0.6, 2.4, 0xb08a5a, W_, -2.4);
+    const W_ = 0xf6f6f2, o = { L0: -5.8, L1: 6.05, B: 1.9, keel: -0.75, chine: -0.1, sheer: 1.2, rise: 0.85, rake: 1.2 }; hull(b, o, W_); deck(b, o, 0.6, 2.4, 0xb08a5a, W_, -2.4);
     // the cabin with a raked wraparound windscreen, the bridge above it, the tower on top
     loft(b, [[-2.45, 1.55, 1.15, 2.92], [-1.0, 1.62, 1.15, 2.95], [1.2, 1.5, 1.2, 2.9], [2.3, 1.2, 1.25, 2.2], [3.1, 0.7, 1.3, 1.62]], (z, y) => (y > 1.98 && y < 2.66 && z > -2.3 && z < 2.5 ? [0x16212c, F.GLASS] : [W_, 255]), 255, 0.32, 28);
     for (const s of [1, -1]) for (const z of [-0.9, 0.3]) b.boxMM(s * 1.6 - 0.03, 1.98, z, s * 1.6 + 0.03, 2.66, z + 0.1, W_); b.boxMM(-0.4, 0.62, -2.5, 0.4, 2.5, -2.46, 0x16212c, F.GLASS);
@@ -279,26 +279,30 @@ const BUILD = {
   },
 };
 // a V hull: stations from the transom to the stem, the paint below the stripe, white topsides
-function plan(o, t) { return o.B * (t < 0.45 ? 1 - 0.05 * Math.pow(1 - t / 0.45, 2) : Math.sqrt(Math.max(0, 1 - Math.pow((t - 0.45) / 0.555, 2.6)))); }
+// half the beam at t (0 the transom, 1 the stem). It runs out to nothing at the stem, so both sides meet there in one edge
+function plan(o, t) { return o.B * (t < 0.45 ? 1 - 0.05 * Math.pow(1 - t / 0.45, 2) : Math.pow(Math.max(0, 1 - Math.pow((t - 0.45) / 0.55, 2.6)), 0.7)); }
+// where the ribs stand: closer together towards the stem, where the side turns in. The deck uses the same ones, or it wouldn't fit the hull
+const RIBS = 28, rib = (i) => 1 - Math.pow(1 - i / RIBS, 1.5);
 // how far out the topsides are at a height, and a dark window lying on them
 const hullX = (o, z, y) => { const t = clamp((z - o.L0) / (o.L1 - o.L0), 0, 1), B = plan(o, t), k = Math.pow(Math.max(0, (t - 0.5) / 0.5), 2.2), sh = o.sheer + o.rise * t * t, cy = mid(o.chine, o.sheer * 0.7, k * 0.8), cb = B * mid(0.86, 0.5, k), q = clamp((y - cy) / (sh - cy), 0, 1), P = [[0, 0], [0.38, 0.55], [0.62, 0.86], [0.67, 0.89], [1, 1]]; let i = 0; while (i < 3 && q > P[i + 1][0]) i++; return mid(cb, B, mid(P[i][1], P[i + 1][1], (q - P[i][0]) / (P[i + 1][0] - P[i][0]))); };
 function hullWindow(b, o, z0, z1, y0, y1, col = 0x16212c, flag = F.GLASS, out = 0.025) { const n = Math.max(1, Math.round((z1 - z0) / 0.7)), m = Math.max(1, Math.round((y1 - y0) / 0.25)); for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) { const p = (a, c) => { const z = mid(z0, z1, a / n), y = mid(y0, y1, c / m); return [hullX(o, z, y) + out, y, z]; }, q = [p(i, j), p(i, j + 1), p(i + 1, j + 1), p(i + 1, j)], r = q.map((v) => [-v[0], v[1], v[2]]); b.quad(q[0], q[1], q[2], q[3], col, flag); b.quad(r[3], r[2], r[1], r[0], col, flag); } }
 export { hullX, hullWindow, plan, hull, deck, helm, outboard, cleats, lamp };
 function hull(b, o, top) {
-  const H = new GeoBuilder(), n = 22, S = [];
+  const H = new GeoBuilder(), n = RIBS, S = [];
   for (let i = 0; i <= n; i++) {
-    const t = i / n, B = Math.max(0.03, plan(o, t)), k = Math.pow(Math.max(0, (t - 0.5) / 0.5), 2.2), z = mid(o.L0, o.L1, t), sh = o.sheer + o.rise * t * t, ky = mid(o.keel, o.sheer * 0.55, k), cy = mid(o.chine, o.sheer * 0.7, k * 0.8), cb = B * mid(0.86, 0.5, k), zz = (y) => z + (t > 0.8 ? (t - 0.8) * 1.4 * ((y - o.keel) / (sh - o.keel) - 0.6) : 0) + (o.rake && t > 0.55 ? Math.pow((t - 0.55) / 0.45, 2) * o.rake * ((y - o.keel) / (sh - o.keel) - 1) : 0), p = (x, y) => [x, y, zz(y)];
-    S.push([p(0, ky), p(cb * 0.5, mid(ky, cy, 0.5)), p(cb, cy), p(cb + 0.02, cy + 0.03), p(mid(cb, B, 0.55), mid(cy, sh, 0.38)), p(mid(cb, B, 0.86), mid(cy, sh, 0.62)), p(mid(cb, B, 0.89), mid(cy, sh, 0.67)), p(B, sh)]);
+    const t = rib(i), B = plan(o, t), k = Math.pow(Math.max(0, (t - 0.5) / 0.5), 2.2), z = mid(o.L0, o.L1, t), sh = o.sheer + o.rise * t * t, ky = mid(o.keel, o.sheer * 0.55, k), cy = mid(o.chine, o.sheer * 0.7, k * 0.8), cb = B * mid(0.86, 0.5, k), zz = (y) => z + (t > 0.8 ? (t - 0.8) * 1.4 * ((y - o.keel) / (sh - o.keel) - 0.6) : 0) + (o.rake && t > 0.55 ? Math.pow((t - 0.55) / 0.45, 2) * o.rake * ((y - o.keel) / (sh - o.keel) - 1) : 0), p = (x, y) => [x, y, zz(y)];
+    S.push([p(0, ky), p(cb * 0.5, mid(ky, cy, 0.5)), p(cb, cy), p(cb + Math.min(0.02, B * 0.1), cy + 0.03), p(mid(cb, B, 0.55), mid(cy, sh, 0.38)), p(mid(cb, B, 0.86), mid(cy, sh, 0.62)), p(mid(cb, B, 0.89), mid(cy, sh, 0.67)), p(B, sh)]);
   }
   patch(S, (i, j) => [H, j === 5 ? 0x1a1c20 : j > 5 ? top : 0xffffff, j < 5 ? P : 255], false); const e = S[0]; for (let j = 0; j < 7; j++) H.quad([0, e[j][1], e[j][2]], [0, e[j + 1][1], e[j + 1][2]], e[j + 1], e[j], j > 5 ? top : 0xffffff, j < 5 ? P : 255);
-  pipe(H, S.map((r) => [r[7][0] + 0.005, r[7][1] - 0.03, r[7][2]]), o.B * 0.022 + 0.008, 6, 0x1a1c20, RUB); b.merge(H); b.merge(mirror(H));
+  pipe(H, S.map((r) => [r[7][0] + (r[7][0] > 0 ? 0.005 : 0), r[7][1] - 0.03, r[7][2]]), o.B * 0.022 + 0.008, 6, 0x1a1c20, RUB); b.merge(H); b.merge(mirror(H));
 }
 // the inside: a rim round the edge, walls down to the sole, a foredeck closed from zf on
 function deck(b, o, floor, zf, sole, top, zc = null) {
-  const H = new GeoBuilder(), n = 26, rim = o.B * 0.12, R = []; for (let i = 0; i <= n; i++) { const t = i / n, B = Math.max(0.03, plan(o, t)), z = mid(o.L0, o.L1, t) + (t > 0.8 ? (t - 0.8) * 1.4 * 0.4 : 0), sh = o.sheer + o.rise * t * t; R.push([B, sh, z, Math.max(0, B - rim)]); }
+  const H = new GeoBuilder(), rim = o.B * 0.12, R = []; for (let i = 0; i <= RIBS; i++) { const t = rib(i), B = plan(o, t), z = mid(o.L0, o.L1, t) + (t > 0.8 ? (t - 0.8) * 1.4 * 0.4 : 0), sh = o.sheer + o.rise * t * t; R.push([B, sh, z, Math.max(0, B - rim)]); }
+  let end = o.L0; for (let i = 0; i <= 26; i++) { const z = mid(o.L0, o.L1, i / 26); if (z < zf && (zc === null || z < zc)) end = z; } { const k = R.findIndex((r) => r[2] > end), a = R[k - 1], c = R[k], q = (end - a[2]) / (c[2] - a[2]); if (q > 0.001) R.splice(k, 0, a.map((v, j) => mid(v, c[j], q))); } const n = R.length - 1; // (a rib of its own where the cockpit ends)
   for (let i = 0; i < n; i++) {
-    const a = R[i], c = R[i + 1], open = c[2] < zf && (zc === null || c[2] < zc);
-    if (open) { H.quad([a[3], a[1] + 0.01, a[2]], [c[3], c[1] + 0.01, c[2]], [c[0], c[1], c[2]], [a[0], a[1], a[2]], top); H.quad([a[3], floor, a[2]], [c[3], floor, c[2]], [c[3], c[1] + 0.01, c[2]], [a[3], a[1] + 0.01, a[2]], 0xe9e7df); H.quad([0, floor, a[2]], [0, floor, c[2]], [c[3], floor, c[2]], [a[3], floor, a[2]], sole, sole === 0xb08a5a ? 250 : 255); if (R[i + 2] && !(R[i + 2][2] < zf && (zc === null || R[i + 2][2] < zc))) H.quad([0, floor, c[2]], [0, c[1] + 0.05, c[2]], [c[3], c[1] + 0.01, c[2]], [c[3], floor, c[2]], 0xe9e7df); if (!i) H.quad([a[3], floor, a[2] + 0.1], [a[3], a[1] + 0.01, a[2] + 0.1], [0, a[1] + 0.01, a[2] + 0.1], [0, floor, a[2] + 0.1], 0xe9e7df); if (!i) H.quad([0, a[1] + 0.012, a[2]], [0, a[1] + 0.012, a[2] + 0.1], [a[3], a[1] + 0.012, a[2] + 0.1], [a[3], a[1] + 0.012, a[2]], top); }
+    const a = R[i], c = R[i + 1], open = c[2] < end + 0.001;
+    if (open) { H.quad([a[3], a[1] + 0.01, a[2]], [c[3], c[1] + 0.01, c[2]], [c[0], c[1], c[2]], [a[0], a[1], a[2]], top); H.quad([a[3], floor, a[2]], [c[3], floor, c[2]], [c[3], c[1] + 0.01, c[2]], [a[3], a[1] + 0.01, a[2]], 0xe9e7df); H.quad([0, floor, a[2]], [0, floor, c[2]], [c[3], floor, c[2]], [a[3], floor, a[2]], sole, sole === 0xb08a5a ? 250 : 255); if (R[i + 2] && !(R[i + 2][2] < end + 0.001)) H.quad([0, floor, c[2]], [0, c[1] + 0.05, c[2]], [c[3], c[1] + 0.01, c[2]], [c[3], floor, c[2]], 0xe9e7df); if (!i) H.quad([a[3], floor, a[2] + 0.1], [a[3], a[1] + 0.01, a[2] + 0.1], [0, a[1] + 0.01, a[2] + 0.1], [0, floor, a[2] + 0.1], 0xe9e7df); if (!i) H.quad([0, a[1] + 0.012, a[2]], [0, a[1] + 0.012, a[2] + 0.1], [a[3], a[1] + 0.012, a[2] + 0.1], [a[3], a[1] + 0.012, a[2]], top); }
     else H.quad([0, a[1] + 0.05, a[2]], [0, c[1] + 0.05, c[2]], [c[0], c[1], c[2]], [a[0], a[1], a[2]], top);
   }
   b.merge(H); b.merge(mirror(H));

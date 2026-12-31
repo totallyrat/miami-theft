@@ -61,7 +61,7 @@ function saloon(b, o) {
 const B = KIT.build;
 // ================================================================ Riptide 32: the runabout
 B.riptide = (b) => {
-  const o = { L0: -3.85, L1: 3.95, B: 1.3, keel: -0.5, chine: -0.14, sheer: 0.7, rise: 0.28 }; hull(b, o, W); deck(b, o, 0.36, 1.0, TEAK, W);
+  const o = { L0: -3.85, L1: 3.95, B: 1.3, keel: -0.5, chine: -0.14, sheer: 0.7, rise: 0.28, rake: 0.9 }; hull(b, o, W); deck(b, o, 0.36, 1.0, TEAK, W);
   // two consoles with a way through to the bow between them, one low screen across
   for (const s of [1, -1]) { const x = s > 0 ? 0.57 : -0.66, w = s > 0 ? 0.8 : 0.64; rbox(b, x - w / 2, 0.36, -0.42, x + w / 2, 1.06, 0.62, 0.08, W); b.push(T(x, 1.05, -0.1).multiply(RX(-0.4))); rbox(b, -w / 2, -0.03, -0.3, w / 2, 0.035, 0.16, 0.03, DK); if (s > 0) for (const q of [-0.18, 0.18]) b.quad([q - 0.14, 0.04, 0.1], [q + 0.14, 0.04, 0.1], [q + 0.14, 0.04, -0.1], [q - 0.14, 0.04, -0.1], 0x1f8f8a, E); b.pop(); }
   helm(b, 0.55, 1.02, -0.5, 0.17); rbox(b, 0.87, 0.98, -0.42, 0.95, 1.2, -0.32, 0.02, SS, M);
