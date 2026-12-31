@@ -308,7 +308,7 @@ export class Offices {
     if (!H) return null;
     let U = this.upDoors[H.id];
     if (!U) {
-      const fr = frameOf(H), Fz = H.D / 2 - 0.65, R = H.W / 2 - 0.65, Y = G.homes.at ? G.homes.at.fl.y : H.h - 3.6, dg = doorGeo();
+      const fr = frameOf(H), Fz = H.D / 2 - 0.65, R = H.W / 2 - 0.65, Y = (G.homes.floors[H.id + ':office'] || (G.homes.at && G.homes.at.fl) || { y: H.h - 3.6 }).y, dg = doorGeo();
       const L = new THREE.Mesh(dg, MAT.lite), Rr = new THREE.Mesh(dg, MAT.lite);
       for (const m of [L, Rr]) m.rotation.y = H.yaw;
       U = { L, R: Rr, open: 0, fr, z: -Fz + 3.04, y: Y };

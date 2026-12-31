@@ -22,6 +22,11 @@ export async function openStudio() {
   opening = false;
 }
 G.openStudio = openStudio;
+// the studio asked for the Ultra engine (its own level needs it): once the game is running again, go back in with the same scene
+export function resumeStudio() {
+  try { if (!sessionStorage.getItem('mt-studio')) return; sessionStorage.removeItem('mt-studio'); } catch (e) { return; }
+  let n = 0; const go = async () => { if (++n > 40) return; if (!G.started || G.player.cinematic || G.ui.dialogOpen) { setTimeout(go, 500); return; } await openStudio(); const S = G.studio; if (!S || !S.on) { setTimeout(go, 700); return; } const l = S.store().find((q) => q.name === 'Last time'); if (l) S.load(l); if (G.R.fx) S.ui.hi(true); }; setTimeout(go, 1200);
+}
 
 const $ = (id) => document.getElementById(id);
 const _v = new THREE.Vector3();

@@ -58,6 +58,11 @@ vec3 skyBase(vec3 d) {
 }
 `;
 const ULTRA_FRAG_PARS = /* glsl */`
+#ifdef PHOTO
+#define DET 2.0
+#else
+#define DET 1.0
+#endif
 uniform float uNight; uniform float uTime; uniform float uWet; uniform float uRain; uniform float uIndoor; uniform vec3 uSunDir;
 varying vec4 vCol; varying float vSub; varying vec3 vPaint; varying vec3 vMyWorld; varying vec3 vMyWN;
 float uHash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
@@ -156,7 +161,7 @@ const FACADE = /* glsl */`
         myTilt = (uHash(id * 1.7) - 0.5) * 0.05 * gl;
       } else {
         // the wall itself: plaster grain, rain streaks under the sills, a grubby base
-        float n = uFbm(vec2(uu, vMyWorld.y) * 0.45), det = 1.0 - smoothstep(25.0, 90.0, distance(vMyWorld, cameraPosition));
+        float n = uFbm(vec2(uu, vMyWorld.y) * 0.45), det = 1.0 - smoothstep(25.0 * DET, 90.0 * DET, distance(vMyWorld, cameraPosition));
         float streak = uNoise(vec2(uu * 2.6, vMyWorld.y * 0.12)) * smoothstep(0.35, 0.0, f.y) * up;
         myAlb *= 0.9 + 0.16 * n - 0.10 * streak;
         myAlb *= 1.0 - 0.05 * det * uNoise(vec2(uu, vMyWorld.y) * 14.0);
@@ -167,7 +172,7 @@ const FACADE = /* glsl */`
         }
         if ((st > 3.5 && st < 4.5) || vCol.r > vCol.g * 2.6) { // brick
           vec2 bk = vec2(uu / 0.46 + floor(vMyWorld.y / 0.16) * 0.5, vMyWorld.y / 0.16), bf = fract(bk);
-          float bd = 1.0 - smoothstep(14.0, 48.0, distance(vMyWorld, cameraPosition));
+          float bd = 1.0 - smoothstep(14.0 * DET, 48.0 * DET, distance(vMyWorld, cameraPosition));
           myAlb *= 0.88 + 0.2 * uHash(floor(bk));
           myAlb = mix(myAlb, vec3(0.42, 0.39, 0.35), bd * 0.55 * (1.0 - band(bf.x, 0.03, 0.97, 0.02) * band(bf.y, 0.08, 0.92, 0.05)));
         }
@@ -224,7 +229,7 @@ const CURTAIN = /* glsl */`
 const GROUND = /* glsl */`
     float kind = 255.0 - vSub;       // 0 plain, 1 asphalt, 2 sidewalk, 3 grass, 4 sand, 5 wood, 6 brick, 7 stucco, 8 polished stone, 9 roof, 10 leaves, 11 cloth, 12 carpet
     vec2 wxz = vMyWorld.xz;
-    float cd = distance(vMyWorld, cameraPosition), near = 1.0 - smoothstep(18.0, 70.0, cd), mid = 1.0 - smoothstep(60.0, 260.0, cd);
+    float cd = distance(vMyWorld, cameraPosition), near = 1.0 - smoothstep(18.0 * DET, 70.0 * DET, cd), mid = 1.0 - smoothstep(60.0 * DET, 260.0 * DET, cd);
     float upF = step(0.75, vMyWN.y), wetK = 0.0, pud = 0.0;
     if (kind > 0.5 && kind < 1.5 && upF > 0.5) {
       // asphalt: aggregate, patched squares, sealed cracks, darker where the tyres run
@@ -268,7 +273,7 @@ const GROUND = /* glsl */`
     } else if (kind > 5.5 && kind < 6.5 && vMyWN.y > 0.25 && vMyWN.y < 0.97) {
       // a sloping roof: rows of barrel tiles running down the slope
       vec2 hd = normalize(vMyWN.xz + 1e-5), tv = vec2(dot(wxz, vec2(-hd.y, hd.x)) / 0.3, dot(wxz, hd) / 0.42);
-      vec2 tf = fract(tv), ti = floor(tv); float bl = 1.0 - smoothstep(20.0, 90.0, cd);
+      vec2 tf = fract(tv), ti = floor(tv); float bl = 1.0 - smoothstep(20.0 * DET, 90.0 * DET, cd);
       myAlb *= 0.84 + 0.3 * uHash(ti) + 0.16 * (uFbm(wxz * 0.6) - 0.5);
       myAlb *= mix(1.0, (0.62 + 0.5 * sin(tf.x * 3.14159)) * (1.0 - 0.45 * smoothstep(0.8, 1.0, tf.y)), bl);
       myRough = 0.72;
@@ -323,7 +328,11 @@ const ULTRA_FRAG_SURFACE = /* glsl */`
   float myRough = 0.82, myMetal = 0.0, myCoat = 0.0, myOcc = 1.0, myRefl = 0.0, mySpec = 1.0, myTilt = 0.0;
   vec2 myBump = vec2(0.0);
   vec3 myEmis = vec3(0.0);
-  if (flag < 0.5) { myAlb *= vPaint; myRough = 0.42; myMetal = 0.35; myCoat = 1.0; }
+  if (flag < 0.5) { myAlb *= vPaint; myRough = 0.42; myMetal = 0.35; myCoat = 1.0;
+    #ifdef PHOTO
+    myRough = 0.34;
+    #endif
+  }
   else if (flag < 1.5) {
     #ifdef WINDOWS
       vec3 N = normalize(vMyWN);
@@ -354,6 +363,11 @@ const ULTRA_FRAG_SURFACE = /* glsl */`
   else {
   #ifdef GROUND_DETAIL
     ${GROUND}
+    #ifdef PHOTO
+    // grain you only see from close by: grit in the asphalt, pores in stone and plaster
+    { float mk = 1.0 - smoothstep(3.0, 14.0, cd); if (mk > 0.0 && pud < 0.4 && ((kind > 0.5 && kind < 4.5) || (kind > 5.5 && kind < 7.5))) {
+      vec2 mp = upF > 0.5 ? wxz : vec2(vMyWorld.x + vMyWorld.z, vMyWorld.y); float m0 = uNoise(mp * 84.0); myAlb *= 1.0 + mk * 0.16 * (m0 - 0.5); myBump += mk * 0.16 * vec2(m0 - 0.5, uNoise(mp * 84.0 + 23.0) - 0.5); } }
+    #endif
   #endif
   }
 `;
@@ -398,6 +412,36 @@ const NORMAL_FRAG = /* glsl */`
   }
   #endif
 `;
+// Ultra (Photo) only. Two shadow maps for the sun: a fine one around the subject and a wide one for the rest of the city
+const FAR_SHADE = /* glsl */`#if ( NUM_DIR_LIGHTS > 0 ) && defined( RE_Direct )
+  getDirectionalLightInfo( directionalLights[ 0 ], directLight );
+  #if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 0
+  if (receiveShadow) {
+    vec2 q0 = abs(vDirectionalShadowCoord[0].xy / vDirectionalShadowCoord[0].w - 0.5); float e0 = max(q0.x, q0.y), s0 = 1.0;
+    if (e0 < 0.5) s0 = getShadow( directionalShadowMap[ 0 ], directionalLightShadows[ 0 ].shadowMapSize, directionalLightShadows[ 0 ].shadowBias, directionalLightShadows[ 0 ].shadowRadius, vDirectionalShadowCoord[ 0 ] );
+    #if NUM_DIR_LIGHT_SHADOWS > 1
+    if (e0 > 0.44) { vec2 q1 = abs(vDirectionalShadowCoord[1].xy / vDirectionalShadowCoord[1].w - 0.5);
+      float s1 = getShadow( directionalShadowMap[ 1 ], directionalLightShadows[ 1 ].shadowMapSize, directionalLightShadows[ 1 ].shadowBias, directionalLightShadows[ 1 ].shadowRadius, vDirectionalShadowCoord[ 1 ] );
+      s0 = mix(s0, mix(s1, 1.0, smoothstep(0.44, 0.5, max(q1.x, q1.y))), smoothstep(0.44, 0.49, e0)); }
+    #endif
+    directLight.color *= s0;
+  }
+  #endif
+  RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );
+#endif
+`;
+const lightsBegin = () => { const c = THREE.ShaderChunk.lights_fragment_begin, a = c.indexOf('#if ( NUM_DIR_LIGHTS > 0 )'), b = c.indexOf('#if ( NUM_RECT_AREA_LIGHTS > 0 )'); return a > 0 && b > a ? c.slice(0, a) + FAR_SHADE + c.slice(b) : c; };
+// paint, chrome and glass near the subject mirror what really stands there: a picture taken all the way round from one
+// spot (studiofx.js Mirror). Rays are bent as if the surroundings stood on a ball around that spot, with a flat floor
+const REAL_PARS = /* glsl */`
+uniform samplerCube tReal; uniform vec4 uReal; uniform float uRealH; uniform float uRealN;
+vec3 realRefl(vec3 rel, vec3 n, vec3 v, float ro) {
+  vec3 d = inverseTransformDirection(reflect(-v, n), viewMatrix); float S = 30.0, b = dot(rel, d), c = dot(rel, rel) - S * S, t = c < 0.0 ? sqrt(b * b - c) - b : S;
+  if (d.y < -0.001) t = min(t, max(0.02, (rel.y + uRealH) / -d.y));
+  vec3 p = rel + d * t; float m = max(abs(p.x), abs(p.z)); if (p.y < 0.0 && max(m, -p.y) < uRealN) p.xz = m < 0.01 ? vec2(uRealN, 0.0) : p.xz * (uRealN / m); // (the floor right under the subject isn't in the picture: take it from beside it)
+  return min(textureLod(tReal, p, ro * (1.7 - 0.7 * ro) * 7.0).rgb, vec3(14.0));
+}
+`;
 function patchStandard(mat, { windows = false, ground = false, char = false, key = 'u', glass = false } = {}) {
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uPaint = mat.userData.uPaint;
@@ -406,6 +450,7 @@ function patchStandard(mat, { windows = false, ground = false, char = false, key
     if (windows) shader.defines.WINDOWS = 1;
     if (ground) shader.defines.GROUND_DETAIL = 1;
     if (glass) shader.defines.SEE_THROUGH = 1;
+    const photo = !!(G.quality && G.quality.photo); if (photo) for (const k of ['tReal', 'uReal', 'uRealH', 'uRealN']) shader.uniforms[k] = U[k]; // (PHOTO goes into the text below, never into defines: those belong to the material and would stay)
     let vs = shader.vertexShader;
     vs = vs.replace('#include <common>', '#include <common>\n' + ULTRA_VERT_PARS + (char ? CHAR_PARS : ''));
     vs = vs.replace('#include <color_vertex>', '#include <color_vertex>\n' + ULTRA_VERT_COLOR + (char ? CHAR_COLOR : ''));
@@ -416,14 +461,14 @@ function patchStandard(mat, { windows = false, ground = false, char = false, key
     vs = vs.replace('#include <project_vertex>', '#include <project_vertex>\n' + ULTRA_VERT_WORLD);
     shader.vertexShader = vs;
     let fs = shader.fragmentShader;
-    fs = fs.replace('#include <common>', '#include <common>\n' + ULTRA_FRAG_PARS + 'uniform float uHaze; uniform float uFogOwn;\n' + (char ? 'uniform sampler2D uCharMap; uniform float uUseMap; varying vec2 vCUv;\n' : ''));
+    fs = fs.replace('#include <common>', '#include <common>\n' + (photo ? '#define PHOTO\n' : '') + ULTRA_FRAG_PARS + 'uniform float uHaze; uniform float uFogOwn;\n' + (photo ? REAL_PARS : '') + (char ? 'uniform sampler2D uCharMap; uniform float uUseMap; varying vec2 vCUv;\n' : ''));
     fs = fs.replace('#include <color_fragment>', '#include <color_fragment>\n' + ULTRA_FRAG_SURFACE
       + (char ? '\n  if (uUseMap > 0.5) { myAlb = pow(texture2D(uCharMap, vCUv).rgb, vec3(2.2)); myRough = 0.7; }' : '') + '\n  diffuseColor.rgb = myAlb;');
     fs = fs.replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n  roughnessFactor = myRough;');
     fs = fs.replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\n  metalnessFactor = myMetal;');
     fs = fs.replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + NORMAL_FRAG);
     fs = fs.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance = myEmis;');
-    fs = fs.replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n  #ifdef USE_CLEARCOAT\n  material.clearcoat *= myCoat;\n  #endif');
+    fs = fs.replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n  #ifdef USE_CLEARCOAT\n  material.clearcoat *= myCoat;\n' + (photo ? '  material.clearcoatF0 = vec3(0.085); material.clearcoatRoughness = 0.0525;\n' : '') + '  #endif');
     // the reflected sky doesn't reach indoors: rooms are lit by their own lamps
     fs = fs.replace('#include <lights_fragment_maps>', `#include <lights_fragment_maps>
   #ifdef USE_ENVMAP
@@ -432,13 +477,22 @@ function patchStandard(mat, { windows = false, ground = false, char = false, key
     #ifdef USE_CLEARCOAT
     clearcoatRadiance *= mix(1.0, 0.45, uIndoor);
     #endif
+    #if defined(PHOTO) && defined(RE_IndirectSpecular)
+    if (uReal.w > 0.0) { vec3 rel = vMyWorld - uReal.xyz; float rk = 1.0 - smoothstep(uReal.w * 0.5, uReal.w, length(rel));
+      if (rk > 0.0) { radiance = mix(radiance, realRefl(rel, geometryNormal, geometryViewDir, material.roughness), rk);
+        #ifdef USE_CLEARCOAT
+        clearcoatRadiance = mix(clearcoatRadiance, realRefl(rel, geometryClearcoatNormal, geometryViewDir, material.clearcoatRoughness), rk);
+        #endif
+      } }
+    #endif
   #endif`);
+    if (photo) fs = fs.replace('#include <lights_fragment_begin>', lightsBegin());
     fs = fs.replace('#include <aomap_fragment>', '#include <aomap_fragment>\n  reflectedLight.indirectDiffuse *= myOcc; reflectedLight.indirectSpecular *= myOcc; reflectedLight.directDiffuse *= 0.35 + 0.65 * myOcc;'
       + (char ? '\n  { float rim = 1.0 - clamp(dot(normalize(vViewPosition), normal), 0.0, 1.0); reflectedLight.indirectDiffuse += diffuseColor.rgb * rim * rim * rim * 0.9 * mix(uSkyH, vec3(0.5, 0.4, 0.3), uIndoor); }' : ''));
     fs = fs.replace('#include <fog_fragment>', FOG_FRAG);
     shader.fragmentShader = fs;
   };
-  mat.customProgramCacheKey = () => 'ultra-' + key + (windows ? 'w' : '') + (ground ? 'g' : '') + (char ? 'c' : '') + (glass ? 'x' : '');
+  mat.customProgramCacheKey = () => 'ultra-' + key + (windows ? 'w' : '') + (ground ? 'g' : '') + (char ? 'c' : '') + (glass ? 'x' : '') + (G.quality && G.quality.photo ? '*' : '');
   return mat;
 }
 
@@ -694,20 +748,24 @@ export class UltraFX {
     const perf = this.perf = !!R.q.perf;
     // Ultra (Extra): a 4096 map over a 120 m box: shadows reach about 60% further and are still sharper up close
     const extra = this.extra = !!R.q.extra;
-    const ms = perf ? 1024 : extra ? 4096 : 2048;
+    const photo = this.photo = !!R.q.photo; // (Ultra (Photo) is Extra with everything that would be too slow while you play)
+    const ms = perf ? 1024 : photo && !R.mobile ? Math.min(6144, r.capabilities.maxTextureSize) : extra ? 4096 : 2048;
     sc.mapSize.set(ms, ms);
     const ext = perf ? 42 : extra ? 120 : 75;
     if (perf) { sc.autoUpdate = false; this.shadowTick = 0; } // shadows refresh at half rate
     sc.camera.left = -ext; sc.camera.right = ext; sc.camera.top = ext; sc.camera.bottom = -ext;
     sc.camera.near = 1; sc.camera.far = 600;
-    sc.bias = -0.0004; sc.normalBias = 0.05; sc.radius = perf ? 1 : extra ? 2 : 1.6;
+    sc.bias = -0.0004; sc.normalBias = 0.05; sc.radius = perf ? 1 : photo ? 2.6 : extra ? 2 : 1.6;
     this.shadowExt = ext;
     add(this.sun); add(this.sun.target);
+    if (photo && !R.mobile) { // the second shadow map: 900 m of city around you. It gives no light of its own (see FAR_SHADE) and is only drawn again when something changed
+      const f = this.far = new THREE.DirectionalLight(0x000000, 0), s = f.shadow, e = 460; f.castShadow = true; s.mapSize.set(4096, 4096); s.camera.left = s.camera.bottom = -e; s.camera.right = s.camera.top = e; s.camera.near = 1; s.camera.far = 2600; s.bias = -0.00025; s.normalBias = 0.35; s.radius = 1.2; s.autoUpdate = false; s.needsUpdate = true; this.farAt = ''; add(f); add(f.target);
+    }
     this.hemi = add(new THREE.HemisphereLight(0x8899bb, 0x443322, 0.9));
     // street light pool (fixed count -> no shader recompiles). Every point light is paid for by every lit pixel,
     // so 4 (the nearest) on Ultra: the 5th and 6th nearest pools barely showed
     this.lamps = [];
-    for (let i = 0; i < (this.perf ? 2 : extra ? 8 : 4); i++) this.lamps.push(add(new THREE.PointLight(0xffb768, 0, 26, 2)));
+    for (let i = 0; i < (this.perf ? 2 : photo && !R.mobile ? 12 : extra ? 8 : 4); i++) this.lamps.push(add(new THREE.PointLight(0xffb768, 0, 26, 2)));
     // the headlight stays in the light list at intensity 0 when it's off: switching it in and out changed the
     // light count, which recompiled every material on screen (a stutter each time you got in a car at night)
     this.head = add(new THREE.SpotLight(0xfff1d6, 0, 70, 0.5, 0.6, 1.4));
@@ -764,7 +822,7 @@ export class UltraFX {
         float ao = max(0.0, 1.0 - sum * uK / (r2 * r2 * r2) * 3.6 / float(NS));
         ao = mix(1.0, ao, smoothstep(0.02, 0.16, abs(dot(N, normalize(P))))); // edge-on walls have too few texels to trust
         gl_FragColor = vec4(mix(ao, 1.0, smoothstep(90.0, 160.0, -z)), -z, 0.0, 1.0);
-      }`, Object.assign({ uPx: { value: new THREE.Vector2() }, uFull: { value: new THREE.Vector2(1, 1) }, uK: { value: 1 } }, dep), { NS: perf ? 6 : extra ? 14 : 9 });
+      }`, Object.assign({ uPx: { value: new THREE.Vector2() }, uFull: { value: new THREE.Vector2(1, 1) }, uK: { value: 1 } }, dep), { NS: perf ? 6 : photo ? 26 : extra ? 14 : 9 });
     this.mAOBlur = fsq(/* glsl */`
       varying vec2 vUv; uniform sampler2D tIn; uniform vec2 uPx;
       void main(){
@@ -820,7 +878,7 @@ export class UltraFX {
         float k = e.x * e.y;
         if (W.y < -0.5) { k *= 0.6; col *= vec3(0.78, 0.87, 0.97); } // open water is a rough mirror: its own blue stays in it
         gl_FragColor = vec4(col * k, k);
-      }`, Object.assign({ tScene: { value: this.rt.texture }, uProj: { value: new THREE.Matrix4() }, uView: { value: new THREE.Matrix4() }, uInvView: { value: new THREE.Matrix4() }, uTime: U.uTime, uRain: U.uRain }, dep), { STEPS: extra ? 34 : 24, GROW: extra ? '1.2' : '1.3' });
+      }`, Object.assign({ tScene: { value: this.rt.texture }, uProj: { value: new THREE.Matrix4() }, uView: { value: new THREE.Matrix4() }, uInvView: { value: new THREE.Matrix4() }, uTime: U.uTime, uRain: U.uRain }, dep), { STEPS: photo ? 78 : extra ? 34 : 24, GROW: photo ? '1.1' : extra ? '1.2' : '1.3' });
     this.mBright = fsq(`uniform sampler2D tIn; uniform float uThresh; uniform vec2 uPx; varying vec2 vUv;
       void main(){ vec3 c = vec3(0.0); // 4 taps + a soft knee: single bright pixels don't sparkle
         for (int i = 0; i < 4; i++) { vec2 o = vec2(i == 0 || i == 2 ? -1.0 : 1.0, i < 2 ? -1.0 : 1.0); vec3 t = min(texture2D(tIn, vUv + o * uPx).rgb, 24.0); c += t / (1.0 + 0.12 * max(t.r, max(t.g, t.b))); }
@@ -928,7 +986,7 @@ export class UltraFX {
     this.rt.setSize(w, h);
     let bw = w >> (this.perf ? 2 : 1), bh = h >> (this.perf ? 2 : 1);
     for (const [a, b] of this.bl) { a.setSize(Math.max(2, bw), Math.max(2, bh)); b.setSize(Math.max(2, bw), Math.max(2, bh)); bw >>= 1; bh >>= 1; }
-    const hw = Math.max(2, w >> 1), hh = Math.max(2, h >> 1);
+    const hw = Math.max(2, this.photo ? w : w >> 1), hh = Math.max(2, this.photo ? h : h >> 1);
     for (const t of this.ao) t.setSize(hw, hh);
     if (this.ssr) this.ssr.setSize(hw, hh);
     if (this.rays) this.rays.setSize(Math.max(2, w >> 2), Math.max(2, h >> 2));
@@ -954,6 +1012,10 @@ export class UltraFX {
     const fx = Math.round(focus.x / texel) * texel, fz = Math.round(focus.z / texel) * texel;
     this.sun.target.position.set(fx, 0, fz);
     this.sun.position.set(fx + sd.x * 250, sd.y * 250, fz + sd.z * 250);
+    if (this.far) {
+      cam.getWorldDirection(this.camDir); const F = this.far, k = 40, ax = Math.round((cam.position.x + this.camDir.x * 300) / k) * k, az = Math.round((cam.position.z + this.camDir.z * 300) / k) * k, now = ax + ',' + az + ',' + sd.x.toFixed(4) + ',' + sd.y.toFixed(4);
+      F.target.position.set(ax, 0, az); F.position.set(ax + sd.x * 1200, sd.y * 1200, az + sd.z * 1200); this.farT = (this.farT || 0) + 1; if (now !== this.farAt || this.farT % 45 === 0) { this.farAt = now; F.shadow.needsUpdate = true; }
+    }
     this.sun.color.copy(U.uSunL.value);
     // clouds take the hard light away and spread it over the sky
     this.sun.intensity = lerp(LIGHT.sun, LIGHT.moon, night) * (1 - cloud * 0.88);
@@ -998,7 +1060,7 @@ export class UltraFX {
     for (const l of this.lamps) l.visible = lampsOn;
     const mood = inside && inside.mood, lampC = mood && mood.lamp !== undefined ? mood.lamp : inside ? 0xffdfb8 : 0xffb768;
     if (this.lampC !== lampC) { this.lampC = lampC; for (const l of this.lamps) l.color.set(lampC); }
-    for (const l of this.lamps) { l.intensity = lampsOn && l.userData.on ? (inside ? 34 * (mood && mood.pow || 1) : 66 * clamp((night - 0.25) * 2, 0, 1)) : 0; l.distance = inside ? 20 : 27; }
+    for (const l of this.lamps) { l.intensity = lampsOn && l.userData.on ? (inside ? (this.photo ? 34 * Math.min(1, 0.45 + 2.6 / Math.max(1, this.lamps.reduce((n, q) => n + (q.userData.on ? 1 : 0), 0))) : 34) * (mood && mood.pow || 1) : 66 * clamp((night - 0.25) * 2, 0, 1)) : 0; l.distance = inside ? 20 : 27; }
     // headlights of the player's car
     const v = G.player && G.player.vehicle;
     if (v && (night > 0.3 || cloud > 0.75) && v.kind !== 'heli') {

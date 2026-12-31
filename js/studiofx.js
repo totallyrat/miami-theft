@@ -12,14 +12,14 @@ const SAFE = { transparent: true, depthWrite: false, blending: THREE.CustomBlend
 // ---------------------------------------------------------------- lamps on Ultra
 const step = (n, l) => { for (const k of l) if (n <= k) return k; return l[l.length - 1]; };
 export class Lamps {
-  constructor(R) { this.R = R; this.P = []; this.S = []; this.H = []; this.maxH = R.mobile || R.q.perf ? 1 : 3; }
+  constructor(R) { this.R = R; this.P = []; this.S = []; this.H = []; this.maxH = R.mobile || R.q.perf ? 1 : R.q.photo ? 6 : 3; }
   grow(list, n, f) { while (list.length < n) { const l = f(); this.R.scene.add(l); if (l.target) this.R.scene.add(l.target); list.push(l); } }
   // the number of lights only ever grows in steps: every new number means new shaders, which takes a moment
   update(items) {
     const on = items.filter((i) => i.k === 'light' && !i.off), p = on.filter((i) => i.type === 'point'), s = on.filter((i) => i.type !== 'point'), h = s.filter((i) => i.shadow).slice(0, this.maxH), n = s.filter((i) => !h.includes(i));
-    this.grow(this.P, step(p.length, [0, 2, 4, 8]), () => new THREE.PointLight(0xffffff, 0, 20, 2));
+    this.grow(this.P, step(p.length, [0, 2, 4, 8, 12, 16]), () => new THREE.PointLight(0xffffff, 0, 20, 2));
     this.grow(this.S, step(n.length, [0, 2, 4, 8]), () => new THREE.SpotLight(0xffffff, 0, 20, 0.5, 0.5, 2));
-    this.grow(this.H, step(h.length, [0, 1, 3]), () => { const l = new THREE.SpotLight(0xffffff, 0, 20, 0.5, 0.5, 2); l.castShadow = true; l.shadow.mapSize.set(1024, 1024); l.shadow.camera.near = 0.15; l.shadow.bias = -0.0006; l.shadow.normalBias = 0.02; l.shadow.radius = 2; return l; });
+    this.grow(this.H, step(h.length, [0, 1, 3, 6]), () => { const l = new THREE.SpotLight(0xffffff, 0, 20, 0.5, 0.5, 2); l.castShadow = true; l.shadow.mapSize.set(1024, 1024); l.shadow.camera.near = 0.15; l.shadow.bias = -0.0006; l.shadow.normalBias = 0.02; l.shadow.radius = 2; return l; });
     const put = (l, i) => {
       if (!i) { l.intensity = 0; return; } l.position.set(i.x, i.y, i.z); l.color.set(i.c).convertSRGBToLinear(); l.distance = i.range; l.intensity = i.pow * i.pow * (l.isSpotLight ? 2.2 : 1.7);
       if (l.isSpotLight) { l.angle = clamp(i.angle, 3, 85) * D2R; l.penumbra = clamp(i.soft, 0.02, 1); l.target.position.copy(l.position).add(dirOf(i, _v)); l.target.updateMatrixWorld(); if (l.castShadow) l.shadow.camera.far = Math.max(4, i.range); }
@@ -27,6 +27,26 @@ export class Lamps {
     this.P.forEach((l, k) => put(l, p[k])); this.S.forEach((l, k) => put(l, n[k])); this.H.forEach((l, k) => put(l, h[k]));
   }
   dispose() { for (const l of [...this.P, ...this.S, ...this.H]) { this.R.scene.remove(l); if (l.target) this.R.scene.remove(l.target); if (l.shadow && l.shadow.map) { l.shadow.map.dispose(); l.shadow.map = null; } } this.P = []; this.S = []; this.H = []; }
+}
+
+// ---------------------------------------------------------------- what stands around, for paint and glass to mirror
+// Ultra (Photo): the scene is photographed all the way round from one spot next to the subject, one side at a time, and
+// shiny things near it reflect that picture (realRefl in ultra.js) instead of a made-up skyline
+export class Mirror {
+  constructor(R) { this.R = R; const n = R.mobile ? 256 : 512, mk = () => new THREE.WebGLCubeRenderTarget(n, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter }); this.a = mk(); this.b = mk(); this.cam = new THREE.CubeCamera(0.5, 900, this.b); this.f = 0; this.t = 0; this.at = new THREE.Vector4(); this.h = 1; }
+  // p: where from, near: what is closer than this is left out (the subject itself), h: how high over the ground
+  aim(p, near, h) { this.next = { x: p.x, y: p.y, z: p.z, near, h }; }
+  start() { const q = this.next, c = this.cam, r = this.R.r; if (c.coordinateSystem !== r.coordinateSystem) { c.coordinateSystem = r.coordinateSystem; c.updateCoordinateSystem(); } c.position.set(q.x, q.y, q.z); for (const k of c.children) { k.near = q.near; k.far = 900; k.updateProjectionMatrix(); } c.updateMatrixWorld(true); this.at.set(q.x, q.y, q.z, 46); this.h = q.h; this.n = q.near * 1.06; }
+  side() {
+    const { R, cam } = this, r = R.r, sky = R.sky, w = sky.position.clone(), auto = r.shadowMap.autoUpdate, t = U.tReal.value, k = U.uReal.value.w; if (this.f === 0) this.start();
+    r.shadowMap.autoUpdate = false; U.tReal.value = null; U.uReal.value.w = 0; sky.position.copy(cam.position); this.b.texture.generateMipmaps = this.f === 5; r.setRenderTarget(this.b, this.f); r.render(R.scene, cam.children[this.f]); r.setRenderTarget(null); sky.position.copy(w); r.shadowMap.autoUpdate = auto; U.tReal.value = t; U.uReal.value.w = k;
+    this.f = (this.f + 1) % 6; if (this.f === 0) { [this.a, this.b] = [this.b, this.a]; U.tReal.value = this.a.texture; U.uReal.value.copy(this.at); U.uRealH.value = this.h; U.uRealN.value = this.n; }
+  }
+  update() { // one side every third frame; after a jump somewhere else a whole new round at once
+    const q = this.next, a = this.at; if (!q) return; if (this.f === 0 || a.w > 0) { const d = Math.hypot(q.x - a.x, q.y - a.y, q.z - a.z); if (d > 6) { this.all(); return; } } if (++this.t % 3 === 0) this.side();
+  }
+  all() { if (!this.next) return; this.f = 0; do this.side(); while (this.f); }
+  dispose() { U.tReal.value = null; U.uReal.value.set(0, 0, 0, 0); this.a.dispose(); this.b.dispose(); }
 }
 
 // the beam you can see in the air, and the lamp itself
@@ -148,7 +168,7 @@ export class Develop {
   }
   lightsIn(S, cam) {
     if (!this.gl2) return 0; const u = this.mL.uniforms; let n = 0; cam.updateMatrixWorld();
-    for (const i of S.items) { if (i.k !== 'light' || i.off || n >= MAXL) continue; _v.set(i.x, i.y, i.z).applyMatrix4(cam.matrixWorldInverse); u.uLP.value[n].set(_v.x, _v.y, _v.z, i.range); dirOf(i, _v).transformDirection(cam.matrixWorldInverse); const sp = i.type !== 'point', a = clamp(i.angle, 3, 85) * D2R; u.uLD.value[n].set(_v.x, _v.y, _v.z, sp ? Math.cos(a) : -2); _c.set(i.c); const k = i.pow * i.pow * (sp ? 1.5 : 1.0); u.uLC.value[n].set(_c.r * k, _c.g * k, _c.b * k, Math.cos(a * (1 - clamp(i.soft, 0.03, 1))) + 1e-4); n++; }
+    for (const i of S.items.concat(S.beacons())) { if (i.k !== 'light' || i.off || !i.pow || n >= MAXL) continue; _v.set(i.x, i.y, i.z).applyMatrix4(cam.matrixWorldInverse); u.uLP.value[n].set(_v.x, _v.y, _v.z, i.range); dirOf(i, _v).transformDirection(cam.matrixWorldInverse); const sp = i.type !== 'point', a = clamp(i.angle, 3, 85) * D2R; u.uLD.value[n].set(_v.x, _v.y, _v.z, sp ? Math.cos(a) : -2); _c.set(i.c); const k = i.pow * i.pow * (sp ? 1.5 : 1.0); u.uLC.value[n].set(_c.r * k, _c.g * k, _c.b * k, Math.cos(a * (1 - clamp(i.soft, 0.03, 1))) + 1e-4); n++; }
     return n;
   }
   dispose() { for (const k in this.rts) { const t = this.rts[k]; if (t.depthTexture) t.depthTexture.dispose(); t.dispose(); } this.rts = {}; for (const m of [this.mL, this.mD, this.mG]) m.dispose(); this.q.geometry.dispose(); }

@@ -398,6 +398,7 @@ export class Homes {
   }
 
   // ------------------------------------------------------------ UNDR
+  showClub(on) { if (on && !this.club) { this.club = buildClub(this.scene); this.club.npcs = this.club.npcs || []; } if (this.club) clubVisible(this.club, on); return this.club; } // (the Photo Studio)
   enterClub() {
     const P = G.player;
     if (!this.club) this.club = buildClub(this.scene);

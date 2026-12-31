@@ -21,6 +21,10 @@ export const QUALITY = {
   // it has to, 4x MSAA everywhere, sharper and wider sun shadows, more street lamps lighting the scene, a richer
   // bloom with a light-shaft pass, the city drawn ~40% further with the fog pushed back, and busier streets.
   extra: { name: 'Ultra (Extra)', res: 1, maxDpr: 3, maxMP: 6, maxMPDesktop: 9, minDyn: 0.85, draw: 950, traffic: 36, peds: 44, palms: 1, aa: false, lodDist: 230, carNear: 45, charDist: 300, ultra: true, details: true, extra: true, fog: 0.5 },
+  // Ultra (Photo): only inside the Photo Studio, where nothing moves and a frame may take as long as it wants. Extra's
+  // pipeline with bigger shadow maps (and a second one for the whole city), reflections and contact shadows at full
+  // resolution, cars that mirror what really stands around them, and a view twice as far. Never one of the slider's stops
+  photo: { name: 'Ultra (Photo)', res: 1, maxDpr: 3, maxMP: 3.2, maxMPDesktop: 9, minDyn: 1, draw: 1900, traffic: 36, peds: 44, palms: 1, aa: false, lodDist: 800, carNear: 120, charDist: 700, ultra: true, details: true, extra: true, photo: true, fog: 0.82 },
 };
 // Ultra, Ultra (Performance) and Ultra (Extra) build different lighting pipelines (shadow maps, lamps, MSAA): moving
 // between them needs a fresh start, the same as going in or out of Ultra
@@ -55,6 +59,7 @@ export const U = {
   // the sky (linear light, Ultra) and the weather (weather.js writes these, both pipelines read them)
   uSkyZ: { value: new THREE.Color() }, uSkyH: { value: new THREE.Color() }, uSkyS: { value: new THREE.Color() }, uSunL: { value: new THREE.Color(1, 1, 1) },
   uSunV: { value: new THREE.Vector3(0, 1, 0) },   // where the sun really is (uSunDir never dips under the horizon)
+  tReal: { value: null }, uReal: { value: new THREE.Vector4(0, 0, 0, 0) }, uRealH: { value: 1 }, uRealN: { value: 1 }, // Ultra (Photo): a picture of what stands around (studiofx.js), where it was taken and how far it counts, how high over the ground
   uCloud: { value: 0.1 }, uWet: { value: 0 }, uRain: { value: 0 }, uFlash: { value: 0 }, uWind: { value: new THREE.Vector2() },
   uHaze: { value: 0.0002 }, uFogOwn: { value: 0 },
   uWb: { value: new THREE.Vector3(1, 1, 1) }, uLk: { value: new THREE.Vector3(0, 1, 0) }, // colour grading below Ultra (see GRADE)
@@ -448,9 +453,9 @@ export class Renderer {
     this.q = QUALITY[key] || QUALITY.medium;
     G.quality = this.q;
     this.altH = 0; this.drawn = 0;
-    if (!initial && this.fx && (this.fx.perf !== !!this.q.perf || this.fx.extra !== !!this.q.extra)) { // another Ultra level: new shadow maps, lamps and buffers, no restart
+    if (!initial && this.fx && (this.fx.perf !== !!this.q.perf || this.fx.extra !== !!this.q.extra || this.fx.photo !== !!this.q.photo)) { // another Ultra level: new shadow maps, lamps and buffers, no restart
       this.fx.dispose();
-      this.fx = new UltraFX(this);
+      this.fx = new UltraFX(this); if (this.skyMat.defines) this.skyMat.defines.OCT = this.q.photo ? 6 : this.q.perf ? 3 : 4;
       this.scene.traverse((o) => { const m = o.material; if (m) for (const x of Array.isArray(m) ? m : [m]) x.needsUpdate = true; });
     }
     if (!initial) {

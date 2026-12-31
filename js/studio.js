@@ -7,15 +7,17 @@ import { G, clamp } from './game.js';
 import { U } from './render.js';
 import { CharRenderer, Character, ALL_PEOPLE } from './characters.js';
 import { dress } from './garments.js';
-import { VEH, Vehicle } from './vehicles.js';
+import { VEH, Vehicle, barOf, sirenLevel } from './vehicles.js';
 import { settle } from './seating.js';
 import { WX } from './weather.js';
 import { MODELS } from './models.js';
 import { HEAD, HAND_L, HAND_R, FOOT_L, FOOT_R, CHEST, LIMB, blankPose, poseWorlds, hipAt, root, reach, point, swing, jointAt, tipAt, mirror, takePose, bake } from './joints.js';
 import { make, kitOf } from './studiokit.js';
 import { POSES, poseAt, seatPose } from './studiopose.js';
-import { Develop, Lamps, LOOK0, FXKINDS, dirOf, makeBeam, setBeam, makeFx, setFx, freeFx } from './studiofx.js';
+import { Develop, Lamps, Mirror, LOOK0, FXKINDS, dirOf, makeBeam, setBeam, makeFx, setFx, freeFx } from './studiofx.js';
 import { StudioUI } from './studioui.js';
+import { restartInto } from './gfx.js';
+import { roomOf } from './studiorooms.js';
 
 const PI = Math.PI, D2R = PI / 180, _v = new THREE.Vector3(), _w = new THREE.Vector3(), _u = new THREE.Vector3(), _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _e = new THREE.Euler(), _m = new THREE.Matrix4(), _m2 = new THREE.Matrix4(), _one = new THREE.Vector3(1, 1, 1);
 const DOTS = [HEAD, CHEST, 0, 2, 4, 6, 8, HAND_L, HAND_R, FOOT_L, FOOT_R], KEY = 'mt_studio', wrap = (a) => { while (a > PI) a -= PI * 2; while (a < -PI) a += PI * 2; return a; };
@@ -24,7 +26,7 @@ export const rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) /
 export { hex };
 export const HALL = [19000, 9000]; // the empty hall, far away from everything
 export const SHAPES = { hd: ['16:9', 1920, 1080], uhd: ['16:9, 4K', 3840, 2160], tall: ['2:3', 800, 1200], square: ['Square', 800, 800], squarel: ['Square, large', 1600, 1600], phone: ['9:16', 1080, 1920], wide: ['Banner', 1920, 640], film: ['Film', 1920, 817] };
-const ENV0 = () => ({ hour: 12, turn: 0, type: 'clear', cloud: 0.05, rain: 0, haze: 0.00016, wind: 0.5, wet: 0, flash: 0, reach: 0, shd: 45, people: 1, cars: 1, hall: null });
+const ENV0 = () => ({ hour: 12, turn: 0, type: 'clear', cloud: 0.05, rain: 0, haze: 0.00016, wind: 0.5, wet: 0, flash: 0, reach: 0, shd: 45, people: 1, cars: 1, hall: null, room: null });
 
 export class Studio {
   constructor() { this.on = false; this.items = []; this.rt = new Map(); this.look = Object.assign({}, LOOK0); this.env = ENV0(); this.shots = []; this.views = []; this.photo = { shape: 'hd', logo: false, fade: 'none', grid: false, where: 'left', size: 0.5 }; this.cam = { x: 0, y: 2, z: 0, yaw: 0, pitch: 0, roll: 0, fov: 50 }; this.sel = null; this.nid = 1; this.gone = new Set(); this.ptr = new Map(); }
@@ -41,12 +43,21 @@ export class Studio {
     this.was = { hour: R.hour, cur: Object.assign({}, W.cur), wet: W.wet, reach: R.reach, fov: c.fov, dyn: R.dyn, mt: G.t, turn: 0, lodDist: G.quality.lodDist };
     this.env = Object.assign(ENV0(), { hour: r3(R.hour), type: W.type, cloud: W.cur.cloud, rain: W.cur.rain, haze: W.cur.haze, wind: W.cur.wind, wet: W.wet }); this.look = Object.assign({}, LOOK0); this.items = []; this.gone.clear(); this.sel = null; this.undo = []; this.redo = []; this.orbit = false; this.clean = false; this.t = 0;
     this.people = new CharRenderer(R.scene, false, { cap: 16 }); this.dev = new Develop(R); this.lamps = R.fx ? new Lamps(R) : null; this.group = new THREE.Group(); R.scene.add(this.group); R.dyn = 1; R.post = this;
+    this.start = Object.assign({}, this.cam); this.away0 = null; this.room = null;
     this.on = true; G.uiOpen = true; G.paused = true; document.body.classList.add('studio'); this.ui = this.ui || new StudioUI(this); this.ui.show(); this.fit();
     if (P.vehicle || P.char.vehicle) this.me = false; else { this.me = true; this.takeOver(P.char, 'You'); }
-    this.last = this.state(); this.keys(true); return true;
+    this.last = this.state(); this.keys(true); if (this.hi && R.fx) this.tier(true); return true;
   }
+  // Ultra (Photo), the level that only exists in here (QUALITY.photo in render.js). From any Ultra level it swaps in live;
+  // below Ultra the game needs another engine, so it restarts and brings the scene back (ui.js resumeStudio)
+  tier(on) {
+    const R = G.R; this.hi = !!on; if (!R.fx || !!R.q.photo === !!on) return; if (on) this.wasKey = R.qKey; const out = R.fx.out, trim = R.fx.trim; this.lamps.dispose(); this.dev.dispose(); if (this.refl) { this.refl.dispose(); this.refl = null; }
+    R.setQuality(on ? 'photo' : this.wasKey || 'ultra'); R.fx.out = out; R.fx.trim = trim; R.post = this; this.dev = new Develop(R); this.lamps = new Lamps(R); if (on) this.refl = new Mirror(R); this.far(); this.fit(); this.ui.top();
+  }
+  restart() { this.keep('Last time') || this.write([{ name: 'Last time', at: Date.now(), d: JSON.parse(this.state()), cam: Object.assign({}, this.cam), views: this.views, photo: this.photo }, ...this.store().filter((s) => s.name !== 'Last time')].slice(0, 24)); try { sessionStorage.setItem('mt-studio', '1'); } catch (e) { /* private mode */ } G.save.data.settings.quality = 'ultra'; restartInto('ultra', ''); }
+  far() { const E = this.env; G.city.setDistances(E.reach ? Object.assign({}, G.quality, { draw: Math.max(G.quality.draw, E.reach) }) : G.quality); }
   close() {
-    if (!this.on) return; this.keep('Last time'); this.keys(false); for (const i of this.items) this.drop(i); this.items = []; const R = G.R, W = G.weather, w = this.was; this.on = false; R.post = null; R.box = null; if (R.fx) { R.fx.out = null; R.fx.trim = null; R.fx.view(null); }
+    if (!this.on) return; this.keep('Last time'); this.keys(false); this.leave(); { const hi = this.hi; this.tier(false); this.hi = hi; } for (const i of this.items) this.drop(i); this.items = []; const R = G.R, W = G.weather, w = this.was; this.on = false; R.post = null; R.box = null; if (R.fx) { R.fx.out = null; R.fx.trim = null; R.fx.view(null); }
     this.people.dispose(); this.dev.dispose(); if (this.lamps) this.lamps.dispose(); R.scene.remove(this.group); if (this.hall) { this.hall.geometry.dispose(); this.hall = null; } freeFx(); G.input.canvas.style.cssText = '';
     R.hour = w.hour; W.cur = w.cur; W.wet = w.wet; W.apply(0); R.reach = w.reach; U.uFlash.value = 0; R.camera.fov = w.fov; R.camera.up.set(0, 1, 0); R.sunTurn = 0; R.updateTime(0); if (G.glow.halo) G.glow.halo.visible = true; R.resize(); G.city.setDistances(G.quality);
     G.uiOpen = false; G.input.blockKeys = false; G.input.held = {}; G.input.consumeLook(); document.body.classList.remove('studio'); this.ui.hide(); G.vehicles.doorT.forEach((D, v) => { if (v.shot) G.vehicles.doorT.delete(v); });
@@ -61,6 +72,7 @@ export class Studio {
   put(o) { // another state of the whole scene
     const old = new Map(this.items.map((i) => [i.id, JSON.stringify(i)])), now = new Set(o.items.map((i) => i.id)); for (const i of this.items) if (!now.has(i.id)) this.drop(i); this.items = o.items; this.env = Object.assign(ENV0(), o.env); this.look = Object.assign({}, LOOK0, o.look); this.nid = Math.max(this.nid, ...o.items.map((i) => i.id + 1), 1);
     for (const i of this.items) if (old.get(i.id) !== JSON.stringify(i)) this.sync(i); if (this.sel && !this.cur) this.sel = null; this.setHall();
+    const k = this.env.room || null, inn = this.room ? this.room.k : null; if (k !== inn) { this.leave(); if (k) { const r = this.enter(k); if (r) Object.assign(this.cam, r.cam, { roll: 0 }); this.env.room = r ? k : null; } else if (this.away0) Object.assign(this.cam, this.away0); }
   }
   drop(i) { // take what it's made of away
     const o = this.rt.get(i.id); if (!o) return; this.rt.delete(i.id); if (o.g) { this.group.remove(o.g); o.g.traverse((m) => { if (m.geometry) { m.geometry.dispose(); if (m.userData.tex) m.userData.tex.dispose(); } }); } if (o.m) { this.group.remove(o.m); o.m.geometry.dispose(); } if (o.beam) { this.group.remove(o.beam); o.beam.material.dispose(); } if (o.v) { o.v.removed = true; G.vehicles.doorT.delete(o.v); }
@@ -70,7 +82,7 @@ export class Studio {
     if (i.k === 'who') {
       if (!o) this.rt.set(i.id, (o = { c: new Character(i.look.model, i.x, i.z, i.yaw) })); const c = o.c; dress(c, i.look); c.wear = i.look.wear || null; c.x = i.x; c.y = i.y; c.z = i.z; c.yaw = i.yaw; c.pz = i.pose; c.right = i.right || null; c.left = i.left || null;
     } else if (i.k === 'car') {
-      if (o && o.v.type !== i.type) { this.drop(i); o = null; } if (!o) this.rt.set(i.id, (o = { v: new Vehicle(i.type, i.x, i.z, i.yaw, i.paint) })); const v = o.v; v.shot = true; v.paint.set(i.paint); v.x = i.x; v.y = i.y; v.z = i.z; v.yaw = i.yaw; v.pitch = (i.pitch || 0) * D2R; v.roll = (i.roll || 0) * D2R; v.steerVis = (i.steer || 0) * D2R; v.lit = i.lit || 0; v.brakeLit = i.brake || 0; v.siren = !!i.siren; v.wheelie = (i.wheelie || 0) * D2R; v.spinF = v.spinR = i.spin || 0; v.rotor = (i.rotor || 0) * 0.35; v.spool = i.rotor ? 1 : 0; v.gearT = i.gear === undefined ? 1 : i.gear; v.turret = (i.turret || 0) * D2R; v.grounded = true;
+      if (o && o.v.type !== i.type) { this.drop(i); o = null; } if (!o) this.rt.set(i.id, (o = { v: new Vehicle(i.type, i.x, i.z, i.yaw, i.paint) })); const v = o.v; v.shot = true; v.paint.set(i.paint); v.x = i.x; v.y = i.y; v.z = i.z; v.yaw = i.yaw; v.pitch = (i.pitch || 0) * D2R; v.roll = (i.roll || 0) * D2R; v.steerVis = (i.steer || 0) * D2R; v.lit = i.lit || 0; v.brakeLit = i.brake || 0; v.siren = !!i.siren; v.sq = i.siren ? { both: i.siren === 'both', rate: i.sRate === undefined ? 1.5 : i.sRate, at: i.sAt || 0, pow: i.sPow === undefined ? 1 : i.sPow } : null; v.wheelie = (i.wheelie || 0) * D2R; v.spinF = v.spinR = i.spin || 0; v.rotor = (i.rotor || 0) * 0.35; v.spool = i.rotor ? 1 : 0; v.gearT = i.gear === undefined ? 1 : i.gear; v.turret = (i.turret || 0) * D2R; v.grounded = true;
       if (v.q) v.q.setFromEuler(_e.set(v.pitch, v.yaw, v.roll, 'YXZ')); const D = i.doors || []; if (D.some((d) => d > 0.01)) G.vehicles.doorT.set(v, [0, 1, 2, 3].map((k) => (D[k] > 0.01 ? { open: D[k], target: 1, delay: 0, hold: true } : null))); else G.vehicles.doorT.delete(v);
     } else if (i.k === 'prop') {
       const key = `${i.kit}|${i.c}|${i.t}`; if (o && o.key !== key) { this.drop(i); o = null; } if (!o) { const t = make(i.kit, i); if (!t) return; this.rt.set(i.id, (o = { g: t.group, box: t.box, key, def: t.def })); this.group.add(o.g); }
@@ -84,9 +96,39 @@ export class Studio {
   worlds(i) { const b = this.batch(i); poseWorlds(b, this.char(i)); return b; }
 
   // ------------------------------------------------------------ new things
-  ground(x, z, y) { const g = this.env.hall !== null && Math.hypot(x - HALL[0], z - HALL[1]) < 90 ? 0 : G.map.groundY(x, z, y === undefined ? 60 : y + 0.6); return g; }
-  // where something new goes: in the middle of the picture, on the ground
-  spot(far = 5) { const c = this.cam, d = this.dir(_v); let t = far; if (d.y < -0.06) { const g = this.ground(c.x + d.x * far, c.z + d.z * far, c.y); t = clamp((g - c.y) / d.y, 2, far * 2.4); } const x = c.x + d.x * t, z = c.z + d.z * t; return { x: r3(x), y: r3(this.floor(x, z, c.y)), z: r3(z) }; }
+  ground(x, z, y) {
+    if (this.env.hall !== null && Math.hypot(x - HALL[0], z - HALL[1]) < 90) return 0; const f = this.room && this.room.floor; if (f && x > f.x0 && x < f.x1 && z > f.z0 && z < f.z1 && (y === undefined || y > f.y - 0.7)) return f.y; // (a floor high up in a tower)
+    return G.map.groundY(x, z, y === undefined ? 60 : y + 0.6);
+  }
+  // where something new goes: right in front of the camera. Near the ground it stands on the ground, at the first place you
+  // can really see from here (also when the camera hangs a few metres over it). High up it stays in the air.
+  // far: how far away it fits in the picture, half: half as tall as it is, wide: how much room it needs around it
+  spot(far = 5, half = 0.9, wide = 0.5) {
+    const c = this.cam, d = this.dir(_v).clone(), z = this.zone(), sx = Math.sin(c.yaw), cz = Math.cos(c.yaw), X = (t) => (this.keepIn(z, c.x + sx * t, c.z + cz * t, wide));
+    let [x, w] = X(far * Math.cos(c.pitch)); const g0 = this.floor(x, w, c.y), h = c.y - g0;
+    if (h > -2 && h < Math.max(10, half * 2 + 8)) {
+      const H = h - half, v = c.fov * D2R / 2 * 0.5, lo = v - c.pitch, hi = -c.pitch - v; let t = far * Math.max(0.2, Math.cos(c.pitch));
+      if (H > 0) { const a = lo > 1.5 ? 0 : lo > 0.03 ? Math.min(45, H / Math.tan(lo)) : t, b = hi > 0.03 ? H / Math.tan(Math.min(1.56, hi)) : Infinity; t = Math.min(Math.max(t, a), Math.max(a, b)); }
+      [x, w] = X(t); return { x: r3(x), y: r3(this.floor(x, w, c.y)), z: r3(w), g: 1 };
+    }
+    [x, w] = this.keepIn(z, c.x + d.x * far, c.z + d.z * far, wide); const y = c.y + d.y * far - half, g = this.floor(x, w, c.y); return y - g < 0.6 ? { x: r3(x), y: r3(g), z: r3(w), g: 1 } : { x: r3(x), y: r3(y), z: r3(w), g: 0 };
+  }
+  // indoors nothing new ends up on the other side of the wall
+  keepIn(z, x, w, m) { const c = this.cam; if (!z || z.x0 === undefined || c.x < z.x0 || c.x > z.x1 || c.z < z.z0 || c.z > z.z1) return [x, w]; const k = Math.min(m + 0.3, (z.x1 - z.x0) * 0.4, (z.z1 - z.z0) * 0.4); return [clamp(x, z.x0 + k, z.x1 - k), clamp(w, z.z0 + k, z.z1 - k)]; }
+  // how far away something this big fits in the picture, and half its height
+  away(size, flat) { const [, W, H] = SHAPES[this.photo.shape], v = Math.tan(this.cam.fov * D2R / 2), t = flat ? (v + v * W / H) / 2 : v; return clamp(size * 0.9 / t, 1.6, 120); }
+  tall(type) { const d = VEH[type]; return d.kind === 'plane' || d.kind === 'heli' ? Math.max(3, d.len * 0.24) : d.kind === 'bike' ? 1.2 : d.kind === 'boat' ? Math.max(2.4, d.len * 0.26) : d.len > 6 ? 2.7 : 1.6; }
+  carSpot(type) {
+    const d = VEH[type], p = this.spot(this.away(d.len, true), this.tall(type) / 2, d.len / 2), wet = p.g && this.ground(p.x, p.z, this.cam.y) < -0.5; if (d.kind === 'boat' && wet) return Object.assign(p, { y: -0.1, g: 0 });
+    if (!p.g && (d.kind === 'plane' || d.kind === 'heli')) Object.assign(p, { rotor: 7 }, d.kind === 'plane' ? { gear: 0 } : null); return p; // (up here it flies)
+  }
+  propSpot(i) { const o = this.rt.get(i.id), s = i.s || 1; if (!o || !o.box) return this.spot(5); const b = o.box, q = b.getSize(new THREE.Vector3()).multiplyScalar(s), r = Math.max(q.x, q.z) / 2, p = this.spot(clamp(Math.max(this.away(this.size(i), q.y < r * 2), r + 1.2), 1.6, 140), q.y / 2 + b.min.y * s, Math.min(r, 6)); return p; }
+  // something you already have, brought back in front of the camera
+  front(i) {
+    delete i.seat; delete i.hold; if (i.k === 'light') { const d = this.dir(_v), c = this.cam; Object.assign(i, { x: r3(c.x + d.x * 2.5), y: r3(c.y + d.y * 2.5), z: r3(c.z + d.z * 2.5) }); }
+    else { const h = i.k === 'fx' && !i.g ? 1.2 : 0; Object.assign(i, i.k === 'who' ? this.spot(this.away(1.8 * i.pose.s), 0.9 * i.pose.s) : i.k === 'car' ? this.carSpot(i.type) : i.k === 'prop' ? this.propSpot(i) : this.spot(this.away(2.4), h || 0.9)); if (h) { i.y += h; i.g = 0; } }
+    this.sync(i); this.commit(); this.ui.draw();
+  }
   floor(x, z, y) { const g = this.ground(x, z, y); return g < -0.5 ? Math.max(g, -0.9) : g; }
   dir(out) { const c = this.cam, k = Math.cos(c.pitch); return out.set(Math.sin(c.yaw) * k, Math.sin(c.pitch), Math.cos(c.yaw) * k); }
   add(i, quiet) { i.id = this.nid++; this.items.push(i); this.sync(i); if (!quiet) { this.sel = i.id; this.commit(); this.ui.draw('sel'); G.audio.play && G.audio.play('click'); } return i; }
@@ -94,12 +136,12 @@ export class Studio {
   addWho(model, at, quiet) {
     const n = this.items.filter((i) => i.k === 'who').length; if (n >= 40) { G.ui.toast('Photo Studio', '40 people is all that fits in one picture.'); return null; } const L = G.save.data.look || {}, mine = model === 'you', pal = () => [Math.random(), Math.random(), Math.random()].map((v) => 0.15 + v * 0.8);
     const look = mine ? JSON.parse(JSON.stringify(L)) : { model, shirt: pal(), pants: [0.16, 0.18, 0.26], skin: L.skin && Math.random() < 0.3 ? L.skin : [[0.93, 0.74, 0.58], [0.78, 0.56, 0.4], [0.55, 0.37, 0.26], [0.4, 0.26, 0.18]][Math.floor(Math.random() * 4)], hat: null };
-    return this.add(Object.assign({ k: 'who', name: mine ? 'You' : 'Person ' + (n + 1), yaw: this.face(), g: 1, look, pose: blankPose() }, at || this.spot(4)), quiet);
+    return this.add(Object.assign({ k: 'who', name: mine ? 'You' : 'Person ' + (n + 1), yaw: this.face(), g: 1, look, pose: blankPose() }, at || this.spot(this.away(1.8), 0.9)), quiet);
   }
-  addCar(type) { const d = VEH[type], p = this.spot(d.len > 9 ? d.len * 1.4 : 9); return this.add(Object.assign({ k: 'car', name: d.name, type, paint: '#' + new THREE.Color(d.cols ? d.cols[Math.floor(Math.random() * d.cols.length)] : 0xffffff).getHexString(), yaw: r3(this.cam.yaw + PI * 0.78), pitch: 0, roll: 0, g: 1 }, p, d.kind === 'boat' ? { y: -0.1, g: 0 } : null)); }
-  addProp(kit) { const k = kitOf(kit), def = k[2] || {}, big = kit.startsWith('house.') ? (kit.includes('villa') ? 46 : 22) : kit === 'shape.backdropb' ? 14 : 5; return this.add(Object.assign({ k: 'prop', kit, name: k[0], c: def.c === undefined ? null : def.c, t: def.text || null, yaw: this.face(), pitch: 0, roll: 0, s: 1, g: 1 }, this.spot(big))); }
-  addLight(type, o) { const d = this.dir(_v), c = this.cam; return this.add(Object.assign({ k: 'light', name: type === 'point' ? 'Lamp' : 'Spotlight', type, c: '#ffe2bd', pow: type === 'point' ? 3 : 4, range: type === 'point' ? 14 : 22, angle: 32, soft: 0.5, shadow: 1, beam: 0, x: r3(c.x + d.x * 0.5), y: r3(c.y + 0.4), z: r3(c.z + d.z * 0.5), yaw: r3(c.yaw), pitch: r3(c.pitch / D2R) }, o), !!o); }
-  addFx(kind) { const p = this.spot(6), air = kind === 'flash' || kind === 'sparks'; return this.add(Object.assign({ k: 'fx', name: FXKINDS[kind][0], kind, c: '#' + FXKINDS[kind][1].toString(16).padStart(6, '0'), yaw: this.face(), pitch: 0, s: 1, t: { boom: 0.35, fireworks: 0.5, splash: 0.45 }[kind] || 0.3, n: 1, a: 1, seed: 0, live: 0, g: air ? 0 : 1 }, p, air ? { y: p.y + 1.2 } : null)); }
+  addCar(type) { const d = VEH[type]; return this.add(Object.assign({ k: 'car', name: d.name, type, paint: '#' + new THREE.Color(d.cols ? d.cols[Math.floor(Math.random() * d.cols.length)] : 0xffffff).getHexString(), yaw: r3(this.cam.yaw + PI * 0.78), pitch: 0, roll: 0, g: 1 }, this.carSpot(type))); }
+  addProp(kit) { const k = kitOf(kit), def = k[2] || {}, c = this.cam, i = this.add({ k: 'prop', kit, name: k[0], c: def.c === undefined ? null : def.c, t: def.text || null, yaw: this.face(), pitch: 0, roll: 0, s: 1, g: 1, x: r3(c.x), y: r3(c.y), z: r3(c.z) }, true); Object.assign(i, this.propSpot(i)); /* (it has to exist before you know how big it is) */ this.sync(i); this.sel = i.id; this.commit(); this.ui.draw('sel'); G.audio.play && G.audio.play('click'); return i; }
+  addLight(type, o) { const d = this.dir(_v).clone(), c = this.cam, q = type === 'point' ? 2.5 : 0.5; return this.add(Object.assign({ k: 'light', name: type === 'point' ? 'Lamp' : 'Spotlight', type, c: '#ffe2bd', pow: type === 'point' ? 3 : 4, range: type === 'point' ? 14 : 22, angle: 32, soft: 0.5, shadow: 1, beam: 0, x: r3(c.x + d.x * q), y: r3(type === 'point' ? Math.max(c.y + d.y * q, this.floor(c.x + d.x * q, c.z + d.z * q, c.y) + 0.3) : c.y + 0.4), z: r3(c.z + d.z * q), yaw: r3(c.yaw), pitch: r3(c.pitch / D2R) }, o), !!o); }
+  addFx(kind) { const air = kind === 'flash' || kind === 'sparks', p = this.spot(this.away(air ? 1.6 : 2.6), air ? 1.2 : 0.9); return this.add(Object.assign({ k: 'fx', name: FXKINDS[kind][0], kind, c: '#' + FXKINDS[kind][1].toString(16).padStart(6, '0'), yaw: this.face(), pitch: 0, s: 1, t: { boom: 0.35, fireworks: 0.5, splash: 0.45 }[kind] || 0.3, n: 1, a: 1, seed: 0, live: 0, g: 1 }, p, air ? { y: r3(p.y + 1.2), g: 0 } : null)); }
   copy(i) { const n = JSON.parse(JSON.stringify(i)); delete n.seat; delete n.hold; const r = this.dir(_v), rx = -r.z, rz = r.x, w = i.k === 'car' ? VEH[i.type].wid + 0.8 : 0.9; n.x = r3(n.x + rx * w); n.z = r3(n.z + rz * w); n.name = i.name.replace(/( copy)?$/, ' copy'); this.add(n); if (n.g) { n.y = r3(this.floor(n.x, n.z, n.y + 1)); this.sync(n); } }
   remove(i) { for (const q of this.items) { if (q.seat && q.seat.id === i.id) delete q.seat; if (q.hold && q.hold.id === i.id) delete q.hold; } this.drop(i); this.items = this.items.filter((q) => q !== i); if (this.sel === i.id) this.sel = null; this.commit(); this.ui.draw(); }
   // somebody from the street (or you): they stay exactly as they are, but now they're yours to move
@@ -108,8 +150,8 @@ export class Studio {
     const s = Math.sin(yaw), q = Math.cos(yaw), [hx, hz] = [pose.r[2], pose.r[4]]; pose.r[2] = hx * q - hz * s; pose.r[4] = hx * s + hz * q; this.gone.add(c);
     const fit = (w) => (c.fits || []).filter((f) => f.g.slot === w).map((f) => f.key)[0] || null, w = c._wShown || null; return this.add({ k: 'who', name: name || 'From the street', x: r3(k.x), y: r3(k.y), z: r3(k.z), yaw: r3(yaw), g: 1, look: { model: c.model, shirt: c.paint ? [...c.paint] : null, pants: c.paint2 ? [...c.paint2] : null, skin: c.skin ? [...c.skin] : null, hat: c.hat || null, wear: c.wear || null, top: fit('top'), bottom: fit('bottom'), shoes: fit('shoes') }, pose, right: w }, !!name);
   }
-  takeCar(v) { this.gone.add(v); return this.add({ k: 'car', name: v.def.name, type: v.type, paint: '#' + v.paint.getHexString(), x: r3(v.x), y: r3(v.y), z: r3(v.z), yaw: r3(v.yaw), pitch: r3((v.pitch || 0) / D2R), roll: r3((v.roll || 0) / D2R), steer: r3((v.steerVis || 0) / D2R), g: 1 }); }
-  crowd(n = 8) { const o = this.spot(9), P = POSES.flatMap((g, a) => (a === 0 || a === 1 || a === 7 ? g[1].map((x, b) => [a, b]) : [])); for (let k = 0; k < n; k++) { const a = Math.random() * PI * 2, q = 1.2 + Math.random() * 4, x = o.x + Math.cos(a) * q, z = o.z + Math.sin(a) * q, m = ALL_PEOPLE.filter((p) => MODELS[p] && !['cop', 'swat'].includes(p)), i = this.addWho(m[Math.floor(Math.random() * m.length)], { x: r3(x), y: r3(this.floor(x, z, o.y + 1)), z: r3(z) }, true); if (!i) break; i.yaw = r3(Math.random() * PI * 2); const [g, b] = P[Math.floor(Math.random() * P.length)]; this.pose(i, g, b, Math.random(), true); } this.commit(); this.ui.draw(); }
+  takeCar(v) { this.gone.add(v); return this.add({ k: 'car', name: v.def.name, type: v.type, paint: '#' + v.paint.getHexString(), x: r3(v.x), y: r3(v.y), z: r3(v.z), yaw: r3(v.yaw), pitch: r3((v.pitch || 0) / D2R), roll: r3((v.roll || 0) / D2R), steer: r3((v.steerVis || 0) / D2R), siren: v.siren ? 'blink' : 0, g: 1 }); }
+  crowd(n = 8) { const o = this.spot(9, 0.9, 1), P = POSES.flatMap((g, a) => (a === 0 || a === 1 || a === 7 ? g[1].map((x, b) => [a, b]) : [])); for (let k = 0; k < n; k++) { const a = Math.random() * PI * 2, q = 1.2 + Math.random() * 4, x = o.x + Math.cos(a) * q, z = o.z + Math.sin(a) * q, m = ALL_PEOPLE.filter((p) => MODELS[p] && !['cop', 'swat'].includes(p)), i = this.addWho(m[Math.floor(Math.random() * m.length)], { x: r3(x), y: o.g ? r3(this.floor(x, z, o.y + 1)) : o.y, z: r3(z), g: o.g }, true); if (!i) break; i.yaw = r3(Math.random() * PI * 2); const [g, b] = P[Math.floor(Math.random() * P.length)]; this.pose(i, g, b, Math.random(), true); } this.commit(); this.ui.draw(); }
 
   // ------------------------------------------------------------ poses
   pose(i, g, k, t, quiet) { const c = this.char(i), r = poseAt(this.people, c.model, g, k, t === undefined ? POSES[g][1][k][3] : t); if (!r) return; delete r.pose.yaw; r.pose.s = i.pose.s; i.pose = r.pose; i.at = [g, k, r3(t === undefined ? POSES[g][1][k][3] : t)]; if (r.give.right) i.right = r.give.right; if (r.give.left) i.left = r.give.left; if (r.give.fists) { i.right = null; } delete i.seat; this.sync(i); if (!quiet) this.commit(); }
@@ -134,7 +176,7 @@ export class Studio {
 
   // ------------------------------------------------------------ time, weather, the hall
   sky() {
-    const E = this.env, R = G.R, W = G.weather; R.hour = E.hour; W.cur.cloud = E.cloud; W.cur.rain = E.rain; W.cur.haze = E.haze; W.cur.wind = E.wind; W.wet = E.wet; W.apply(0); U.uFlash.value = E.flash; R.sunTurn = E.turn * D2R; R.updateTime(0); if ((R.reach || 0) !== (E.reach || 0)) { R.reach = E.reach || 0; G.city.setDistances(E.reach ? Object.assign({}, G.quality, { draw: Math.max(G.quality.draw, E.reach) }) : G.quality); }
+    const E = this.env, R = G.R, W = G.weather; R.hour = E.hour; W.cur.cloud = E.cloud; W.cur.rain = E.rain; W.cur.haze = E.haze; W.cur.wind = E.wind; W.wet = E.wet; W.apply(0); U.uFlash.value = E.flash; R.sunTurn = E.turn * D2R; R.updateTime(0); if ((R.reach || 0) !== (E.reach || 0)) { R.reach = E.reach || 0; this.far(); }
     if (R.fx) R.fx.trim = this.look; else { U.uSunCol.value.multiplyScalar(this.look.sun); U.uAmb.value.multiplyScalar(this.look.amb); }
   }
   weather(t) { const w = WX[t]; Object.assign(this.env, { type: t, cloud: w.cloud, rain: w.rain, haze: w.haze, wind: w.wind, wet: w.rain > 0 ? 1 : 0 }); this.commit(); }
@@ -142,9 +184,29 @@ export class Studio {
     const c = this.env.hall; if (c === null) { if (this.hall) { this.group.remove(this.hall); this.hall.geometry.dispose(); this.hall = null; } return; } if (this.hall && this.hall.userData.c === c) return; if (this.hall) { this.group.remove(this.hall); this.hall.geometry.dispose(); }
     const t = make('shape.floor', { c: parseInt(c.slice(1), 16) }), m = t.group.children[0]; m.geometry.scale(12, 1, 12); m.position.set(HALL[0], -0.04, HALL[1]); m.matrixAutoUpdate = true; m.updateMatrix(); m.userData.c = c; this.hall = m; this.group.add(m);
   }
-  goHall() { this.env.hall = this.env.hall || '#e9e4ec'; this.setHall(); this.move(HALL[0], 0, HALL[1]); }
-  // take the camera somewhere else. Your own things stay where they are, unless you bring them along
-  move(x, y, z, bring) { const c = this.cam, d = { x: x - c.x, y: 0, z: z - c.z }; if (bring) { for (const i of this.items) if (!i.seat && !i.hold) { i.x = r3(i.x + d.x); i.z = r3(i.z + d.z); if (i.g) i.y = r3(this.floor(i.x, i.z)); this.sync(i); } } c.x = x; c.z = z; c.y = y + 1.7; if (c.pitch > 0.4 || c.pitch < -0.6) c.pitch = -0.08; G.city.update(G.R.camera.position); this.commit(); }
+
+  // ------------------------------------------------------------ environments: any room, building or neighborhood (studiorooms.js)
+  // switches a room on. Whatever that changed in the scene is written down, so leaving puts everything back as it was
+  enter(k) {
+    this.leave(); const e = roomOf(k), R = G.R, sc = R.scene; if (!e) return null; const was = new Map(sc.children.map((c) => [c, c.visible])), fog = R.fogOverride; let r = null; try { r = e.go(); } catch (x) { console.error(x); G.ui.toast('Photo Studio', `${e.n} did not open.`); } if (!r) return null; if (r.out) return r;
+    const flip = r.keep ? [] : sc.children.filter((c) => (was.has(c) ? c.visible !== was.get(c) : c.visible)).map((c) => [c, was.has(c) ? was.get(c) : false]); this.room = { k, n: e.n, zone: r.zone, floor: r.floor || null, off: r.off, flip, fog }; if (R.fx) R.fx.lampInit = false; return r;
+  }
+  leave() {
+    const r = this.room; if (!r) return; this.room = null; try { if (r.off) r.off(); } catch (x) { console.error(x); } const city = new Set(G.city.stream.items.map((i) => i.mesh)); for (const [c, v] of r.flip) if (c.parent && !city.has(c)) c.visible = v; G.R.fogOverride = r.fog || null; if (G.R.fx) G.R.fx.lampInit = false;
+  }
+  visit(k, bring) {
+    const c = this.cam, before = Object.assign({}, c); if (k === 'hall') { this.leave(); this.env.room = null; this.env.hall = this.env.hall || '#e9e4ec'; this.setHall(); this.goTo({ x: HALL[0], y: 1.7, z: HALL[1], yaw: c.yaw, pitch: -0.05 }, bring); return true; }
+    if (k === 'me') { this.leave(); this.env.room = null; this.goTo(this.start, bring); return true; } const r = this.enter(k); if (!r) { this.env.room = null; if (Math.hypot(c.x, c.z) > 5000) Object.assign(c, this.start); return false; } if (!this.env.room && Math.hypot(before.x - HALL[0], before.z - HALL[1]) > 200) this.away0 = before; this.env.room = r.out ? null : k; this.goTo(r.cam, bring); return true;
+  }
+  // the camera goes there. Your things can come along: they keep their places in front of it, as close as the room allows
+  goTo(q, bring) {
+    const c = this.cam, L = this.items.filter((i) => !i.seat && !i.hold), a = wrap(q.yaw - c.yaw), s = Math.sin(a), k = Math.cos(a), old = { x: c.x, y: c.y, z: c.z }; Object.assign(c, { x: q.x, y: q.y, z: q.z, yaw: wrap(q.yaw), pitch: q.pitch || 0, roll: 0 });
+    if (bring && L.length) {
+      let mx = 0, mz = 0; for (const i of L) { mx += (i.x - old.x) / L.length; mz += (i.z - old.z) / L.length; } const d = Math.hypot(mx, mz), big = Math.max(...L.map((i) => (i.k === 'light' ? 0 : this.size(i)))), want = clamp(d, 2 + big * 0.5, this.room ? 4.5 + big * 0.5 : 30), fx = Math.sin(q.yaw) * want, fz = Math.cos(q.yaw) * want;
+      for (const i of L) { const x = i.x - old.x - mx, z = i.z - old.z - mz; i.x = r3(q.x + fx + x * k + z * s); i.z = r3(q.z + fz - x * s + z * k); i.yaw = r3(wrap((i.yaw || 0) + a)); i.y = i.g ? r3(this.floor(i.x, i.z, q.y)) : r3(i.y + q.y - old.y); this.sync(i); }
+    }
+    this.aim(); G.city.update(G.R.camera.position); if (G.R.fx) G.R.fx.envT = 999; this.commit();
+  }
 
   // ------------------------------------------------------------ the camera
   fit() { // where the picture goes on the screen
@@ -167,13 +229,13 @@ export class Studio {
     const c = this.cam, H = input.held, fast = (H.sprint ? 4 : 1) * (this.speed || 1) * 4 * dt, d = this.dir(_v).clone(), rx = -Math.cos(c.yaw), rz = Math.sin(c.yaw); let f = input.move.y, s = input.move.x, u = (H.use ? 1 : 0) - (H.prevWeapon ? 1 : 0); const j = this.ui.stick; if (j) { s += j.x; f -= j.y; } if (G.input.blockKeys) f = s = u = 0;
     const g = G.pad.on && G.pad.gp; if (g) { f = s = 0; const ax = (n) => { const a = g.axes[n] || 0; return Math.abs(a) < 0.14 ? 0 : a; }, b = (n) => (g.buttons[n] ? g.buttons[n].value : 0); if (this.ui.over(G.pad.c.x, G.pad.c.y)) { c.yaw -= ax(2) * dt * 1.7; c.pitch = clamp(c.pitch - ax(3) * dt * 1.3, -1.54, 1.54); f = b(7) - b(6); } }
     if (f || s || u) { c.x += (d.x * f + rx * s) * fast; c.z += (d.z * f + rz * s) * fast; c.y += (d.y * f + u) * fast; }
-    const lo = this.env.hall !== null ? 0.05 : -60; c.y = clamp(c.y, lo, 900);
+    const lo = this.env.hall !== null || (this.room && c.x > 4500) ? 0.05 : -60; c.y = clamp(c.y, lo, 900);
   }
 
   // ------------------------------------------------------------ from the screen into the world and back
   ray(x, y) { const b = this.box, C = G.R.camera; _w.set(((x - b.x) / b.w) * 2 - 1, 1 - ((y - b.y) / b.h) * 2, 0.5).unproject(C).sub(C.position).normalize(); return { o: C.position.clone(), d: _w.clone() }; }
   onScreen(p, out = {}) { _u.copy(p).project(G.R.camera); const b = this.box; out.x = b.x + (_u.x + 1) / 2 * b.w; out.y = b.y + (1 - _u.y) / 2 * b.h; out.z = _u.z; out.ok = _u.z < 1 && _u.z > -1; return out; }
-  boxOf(i) { const o = this.rt.get(i.id); if (i.k === 'car') { const d = VEH[i.type], h = d.kind === 'plane' || d.kind === 'heli' ? Math.max(3, d.len * 0.24) : d.kind === 'bike' ? 1.2 : d.kind === 'boat' ? Math.max(2.4, d.len * 0.26) : d.len > 6 ? 2.7 : 1.6; o.v.bodyMatrix(_m); return { m: _m, a: [-d.wid / 2, 0, -d.len / 2], b: [d.wid / 2, h, d.len / 2] }; } const b = o.box; return { m: _m.copy(o.g.matrixWorld), a: [b.min.x, b.min.y, b.min.z], b: [b.max.x, b.max.y, b.max.z] }; }
+  boxOf(i) { const o = this.rt.get(i.id); if (i.k === 'car') { const d = VEH[i.type], h = this.tall(i.type); o.v.bodyMatrix(_m); return { m: _m, a: [-d.wid / 2, 0, -d.len / 2], b: [d.wid / 2, h, d.len / 2] }; } const b = o.box; return { m: _m.copy(o.g.matrixWorld), a: [b.min.x, b.min.y, b.min.z], b: [b.max.x, b.max.y, b.max.z] }; }
   hitBox(r, B) { const inv = _m2.copy(B.m).invert(), o = _v.copy(r.o).applyMatrix4(inv), d = _u.copy(r.o).add(r.d).applyMatrix4(inv).sub(o); let t0 = 0, t1 = Infinity; for (const [k, i] of [['x', 0], ['y', 1], ['z', 2]]) { const p = 0.04; if (Math.abs(d[k]) < 1e-7) { if (o[k] < B.a[i] - p || o[k] > B.b[i] + p) return Infinity; continue; } let a = (B.a[i] - p - o[k]) / d[k], b = (B.b[i] + p - o[k]) / d[k]; if (a > b) [a, b] = [b, a]; t0 = Math.max(t0, a); t1 = Math.min(t1, b); if (t0 > t1) return Infinity; } return t0; }
   hitWorld(r, b) { let best = Infinity; const J = (n) => jointAt(b, n, new THREE.Vector3()), H = J(HEAD), C = J(CHEST), O = J(0), segs = [[H, H, 0.17], [C, O, 0.2]]; for (const [e, [u, l]] of Object.entries(LIMB)) { const E1 = J(+e), U1 = J(u), L1 = J(l); segs.push([U1, L1, 0.1], [L1, E1, 0.1]); } for (const [p, q, w] of segs) for (let k = 0; k <= 4; k++) { _u.lerpVectors(p, q, k / 4).sub(r.o); const t = _u.dot(r.d); if (t < 0.05) continue; const s = Math.sqrt(Math.max(0, _u.lengthSq() - t * t)); if (s < w && t < best) best = t; } return best; }
   pick(x, y) {
@@ -248,8 +310,24 @@ export class Studio {
   // ------------------------------------------------------------ one frame
   street() { const out = []; for (const c of G.npc.chars) if (!this.gone.has(c) && !(c.vehicle && (this.gone.has(c.vehicle) || !this.env.cars))) out.push(c); for (const c of G.dolls.chars) out.push(c); const P = G.player.char; if (P.vehicle && !this.gone.has(P.vehicle)) out.push(P); return out; }
   shows(v) { return this.env.cars && !this.gone.has(v); }
+  // the light bars of police cars are real lamps in here: one red and one blue light on the roof, and on Ultra two more that
+  // shine outwards and throw shadows. They stay in the list while they are dark (a new number of lamps = new shaders)
+  beacons() {
+    const l = [], c = this.cam, t = G.vehicles.renderer.flash, all = this.cars(); for (const v of G.vehicles.list) if (v.siren && this.shows(v) && Math.hypot(v.x - c.x, v.z - c.z) < 90) all.push(v);
+    const on = all.filter((v) => v.siren).map((v) => [barOf(v), v, Math.hypot(v.x - c.x, v.z - c.z)]).filter((a) => a[0]).sort((a, b) => a[2] - b[2]).slice(0, G.R.fx ? (G.quality.photo ? 6 : 4) : 3);
+    on.forEach(([b, v], n) => {
+      v.bodyMatrix(_m); const p = v.sq ? v.sq.pow : 1; for (const s of [1, -1]) {
+        const k = sirenLevel(v, t, s) * p, col = s > 0 ? '#ff1a22' : '#1d3dff', q = (s > 0 ? 5.2 : 6.4) * Math.sqrt(k), y = b[0] + 0.32; _v.set(s * (b[2] + 0.12), y, b[1]).applyMatrix4(_m);
+        l.push({ k: 'light', type: 'point', c: col, pow: q, range: 34, x: _v.x, y: _v.y, z: _v.z, yaw: 0, pitch: 0, angle: 60, soft: 1 });
+        if (G.R.fx && n < 2) { _w.set(s, -0.1, 0.12).transformDirection(_m); l.push({ k: 'light', type: 'spot', shadow: 1, c: col, pow: q * 1.25, range: 48, angle: 64, soft: 1, x: _v.x, y: _v.y, z: _v.z, yaw: Math.atan2(_w.x, _w.z), pitch: Math.asin(clamp(_w.y, -1, 1)) / D2R }); }
+      }
+    }); return l;
+  }
   cars() { const l = []; for (const i of this.items) if (i.k === 'car') { const o = this.rt.get(i.id); if (o) l.push(o.v); } return l; }
-  zone() { const c = this.cam; if (this.env.hall !== null && Math.hypot(c.x - HALL[0], c.z - HALL[1]) < 200) return null; const P = G.player; if (P.interior && Math.hypot(P.char.x - c.x, P.char.z - c.z) < 120) return P.interior; for (const r of G.indoors) if (c.x > r.x0 && c.x < r.x1 && c.z > r.z0 && c.z < r.z1 && c.y < r.h && (!r.test || r.test(c.x, c.z))) return r; return null; }
+  zone() {
+    const c = this.cam, r = this.room; if (r) { const f = r.floor, z = typeof r.zone === 'function' ? r.zone(c) : r.zone; if (f) { if (c.x > f.x0 - 1 && c.x < f.x1 + 1 && c.z > f.z0 - 1 && c.z < f.z1 + 1 && c.y > f.y - 0.6 && c.y < f.y + 7) return z; } else if (z && c.x > 4500) return z; }
+    if (this.env.hall !== null && Math.hypot(c.x - HALL[0], c.z - HALL[1]) < 200) return null; const P = G.player; if (P.interior && Math.hypot(P.char.x - c.x, P.char.z - c.z) < 120 && (c.x > 4500 || Math.abs(P.char.y - c.y) < 9)) return P.interior; for (const q of G.indoors) if (c.x > q.x0 && c.x < q.x1 && c.z > q.z0 && c.z < q.z1 && c.y < q.h && (!q.test || q.test(c.x, c.z))) return q; return null;
+  }
   frame(dt, ms, input) {
     const R = G.R; this.t += dt; input.update(dt); G.paused = true; if (input.pressed.menu) this.ui.esc(); if (!this.on) return; this.ui.padMouse(dt); this.fly(dt, input); input.consumeLook();
     this.sky(); for (const i of this.items) if (i.k === 'fx' && i.live) { const o = this.rt.get(i.id); if (o) setFx(o.m, i, (i.t + this.t * 0.35) % 1); } this.follow(); this.aim(); const z = R.indoorZone = this.zone(); if (z) { const m = z.mood && z.mood.tint; U.uInTint.value.set(m ? m[0] : 1, m ? m[1] : 1, m ? m[2] : 1); } const k = z && z.k !== undefined ? z.k * U.uNight.value : z ? (z.day ? z.day + (1 - z.day) * U.uNight.value : 1) : 0; U.uIndoor.value += (k - U.uIndoor.value) * Math.min(1, dt * 6);
@@ -259,7 +337,14 @@ export class Studio {
     const R = G.R; G.city.update(R.camera.position); const cr = G.renderers.chars, st = this.env.people ? this.street() : []; settle(st); cr.begin(R.camera); for (const c of st) cr.push(c); cr.end();
     this.people.begin(R.camera); const own = []; for (const i of this.items) if (i.k === 'who') { const c = this.char(i); if (!c) continue; this.people.push(c); if (!i.seat && i.y - this.floor(i.x, i.z, i.y + 0.3) < 0.2) own.push(c); } this.people.end();
     G.vehicles.render(R.camera, dt); if (G.blobs) G.blobs.update(st.concat(own)); if (G.lights) G.lights.render(R.scene); for (const i of this.items) if (i.k === 'light' && !i.off && i.halo) { const c = rgb(i.c), q = i.halo * (R.ultra ? 1.4 : 1); G.glow.add(i.x, i.y, i.z, 0.25 + i.halo * 0.7, c[0] * q, c[1] * q, c[2] * q); } G.glow.flush();
-    if (R.fx) { this.lamps.update(this.items); const i = this.cur; R.fx.view(this.cam.x + Math.sin(this.cam.yaw) * 14, this.cam.z + Math.cos(this.cam.yaw) * 14, this.env.shd || 45); this.lampT = (this.lampT || 0) + 1; if (this.lampT % 20 === 0) R.fx.lampInit = false; }
+    if (R.fx) { this.lamps.update(this.items.concat(this.beacons())); const i = this.cur; R.fx.view(this.cam.x + Math.sin(this.cam.yaw) * 14, this.cam.z + Math.cos(this.cam.yaw) * 14, this.env.shd || 45); this.lampT = (this.lampT || 0) + 1; if (this.lampT % 20 === 0) R.fx.lampInit = false; }
+    if (this.refl) { this.mirrorAt(); if (dt > 0) this.refl.update(); }
+  }
+  // where the reflections are photographed from: inside the car (or thing) you're looking at, with the thing itself left out
+  mirrorAt() {
+    const c = this.cam, d = this.dir(_v), near = (i) => { const x = i.x - c.x, y = i.y + 0.8 - c.y, z = i.z - c.z, q = Math.hypot(x, y, z); return q < 45 && (x * d.x + y * d.y + z * d.z) / q > 0.6 ? q : Infinity; }; let i = this.cur && (this.cur.k === 'car' || this.cur.k === 'prop') && near(this.cur) < Infinity ? this.cur : null;
+    if (!i) { let b = Infinity; for (const q of this.items) if (q.k === 'car') { const t = near(q); if (t < b) { b = t; i = q; } } } if (i) { const h = Math.max(0.7, Math.min(2.2, i.k === 'car' ? this.tall(i.type) * 0.6 : 1)), g = this.floor(i.x, i.z, i.y + 0.5); _w.set(i.x, i.y + h, i.z); this.refl.aim(_w, clamp(this.size(i) * 0.52, 0.4, 9), Math.max(0.2, _w.y - g)); return; }
+    const t = 5, x = c.x + d.x * t, z = c.z + d.z * t, g = this.floor(x, z, c.y), y = Math.max(g + 0.9, c.y + d.y * t); this.refl.aim(_w.set(x, y, z), 0.5, Math.max(0.2, y - g));
   }
   // render.js hands the last step over to this
   drawScene(scene, cam) { this.dev.render(scene, cam, this); }
@@ -270,7 +355,7 @@ export class Studio {
     if (this.busy) return; this.busy = true; const R = G.R, r = R.r, [name, W0, H0] = SHAPES[this.photo.shape]; let W = W0, H = H0; const lim = Math.min(r.capabilities.maxTextureSize, R.mobile ? 2048 : 8192); if (Math.max(W, H) > lim) { const k = lim / Math.max(W, H); W = Math.round(W * k); H = Math.round(H * k); }
     this.ui.flash(); let cv = null;
     try {
-      const box = R.box; R.box = { w: W, h: H, pr: 1 }; R.resize(); this.follow(); this.aim(); for (let k = 0; k < (R.fx ? 2 : 1); k++) { this.world(0); R.render(0); } cv = document.createElement('canvas'); cv.width = W; cv.height = H; const x = cv.getContext('2d'); x.drawImage(G.input.canvas, 0, 0, W, H); R.box = box;
+      const box = R.box; const ss = R.q.photo ? Math.sqrt(clamp((R.mobile ? 3e6 : 8.4e6) / (W * H), 1, 4)) : 1; /* Ultra (Photo): drawn bigger than the photo, then made smaller, so every edge is clean */ R.box = { w: W, h: H, pr: Math.min(ss, r.capabilities.maxTextureSize / Math.max(W, H)) }; R.resize(); this.follow(); this.aim(); for (let k = 0; k < (R.fx ? 2 : 1); k++) { this.world(0); if (this.refl && !k) { R.render(0); this.refl.all(); } R.render(0); } cv = document.createElement('canvas'); cv.width = W; cv.height = H; const x = cv.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(G.input.canvas, 0, 0, W, H); R.box = box;
       await this.overlay(x, W, H);
     } catch (e) { console.error(e); cv = null; } finally { this.fit(); this.busy = false; }
     if (!cv) { G.ui.toast('Photo Studio', 'That did not work. Try a smaller size.'); return; }

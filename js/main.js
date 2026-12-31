@@ -20,7 +20,7 @@ import { Drones } from './drones.js';
 import { Missions } from './missions.js';
 import { Save } from './save.js';
 import { Audio } from './audio.js';
-import { UI } from './ui.js';
+import { UI, resumeStudio } from './ui.js';
 import { Voice } from './voice.js';
 import { Minimap } from './minimap.js';
 import { Phone } from './phone.js';
@@ -292,7 +292,7 @@ async function boot() {
   $('game').addEventListener('webglcontextlost', (e) => {
     e.preventDefault(); if (G.lost) return; G.lost = true; G.save.write();
     // (twice within a minute and a half: this phone can't take it, so lighter graphics; and at the lightest, wait for a tap)
-    const set = G.save.data.settings, soon = resume && resume.say && performance.now() < 90000, k = soon ? { extra: 'ultra', ultra: 'ultraperf', ultraperf: 'medium', high: 'medium', medium: 'low' }[R.qKey] : R.qKey;
+    const set = G.save.data.settings, soon = resume && resume.say && performance.now() < 90000, k = soon ? { photo: 'ultra', extra: 'ultra', ultra: 'ultraperf', ultraperf: 'medium', high: 'medium', medium: 'low' }[R.qKey] : R.qKey;
     if (k && soon) set.quality = k;
     const go = () => {
       if (document.hidden) return; document.removeEventListener('visibilitychange', go);
@@ -373,6 +373,7 @@ function startGame() {
     v.keep = !!rec; if (rec) { v.ownedRec = rec; v.owned = true; rec.out = true; }
     P.spawnAt(V.x, V.z, V.yaw); P.enterVehicle(v);
   }
+  resumeStudio(); // (the Photo Studio restarted the game for its own graphics level)
   if (rs && rs.host) setTimeout(() => G.netStart({ mode: 'host', pub: rs.host.pub, code: rs.host.code }), 1500);
   if (rs && rs.join) setTimeout(() => G.netStart({ mode: 'join', code: rs.join }), 1500);
   // first time: the phone pops up and asks who you are

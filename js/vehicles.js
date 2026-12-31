@@ -1113,7 +1113,7 @@ export class VehicleRenderer {
     const d2 = dx * dx + dz * dz;
     if (d2 > G.quality.draw * G.quality.draw) return;
     this.sph.center.set(v.x, v.y + 1, v.z); this.sph.radius = d.len * 0.6 + 1;
-    if (!this.frustum.intersectsSphere(this.sph)) return;
+    if (!v.shot && !this.frustum.intersectsSphere(this.sph)) return; // (in the Photo Studio your own cars are always there: other things mirror them)
     const lod = d2 > G.quality.lodDist * G.quality.lodDist && !!MODELS[d.model];
     const key = d.model + (lod ? '_lod' : '');
     const cap = CAPS[v.type] || 8;
@@ -1184,15 +1184,28 @@ export class VehicleRenderer {
       const t = new THREE.Matrix4().makeTranslation(0, 1.4, -0.3).multiply(new THREE.Matrix4().makeRotationY(v.turret));
       this.pushRaw('tankTurret', () => vehicleGeo('tankTurret'), 4, this.m.clone().multiply(t), v.paint);
     }
-    if (v.police && v.type !== 'heli') this.siren(v, v.kind === 'bike' ? [1.07, -0.73, 0.075, 0.24] : [1.6, -0.3, 0.28]);
+    if (v.police && v.type !== 'heli') this.siren(v, barOf(v));
   }
   // the light bar: blue and red take turns, and at night they light up the street around them
   siren(v, [y, z, w, k]) {
+    if (G.studio && G.studio.on) { this.siren2(v, y, z, w, k); return; }
     const on = v.siren ? (Math.floor(this.flash * 6 + v.id) % 2) : -1;
     for (const s of [1, -1]) {
       const lm = _wm.copy(this.m).multiply(_tmp.makeTranslation(s * w, y, z)), lit = on >= 0 && (on === 0) === (s > 0); if (k) lm.multiply(_tmp.makeScale(k, 0.8, k * 1.6));
-      this.pushRaw('light', lightBox, 40, lm, lit ? (s > 0 ? _red : _blue) : (s > 0 ? _dimR : _dimB));
+      this.pushRaw('light', lightBox, 160, lm, lit ? (s > 0 ? _red : _blue) : (s > 0 ? _dimR : _dimB));
       if (lit && G.glow) { const e = lm.elements; if (s > 0) G.glow.add(e[12], e[13] + 0.1, e[14], 1.5, 1.6, 0.12, 0.16); else G.glow.add(e[12], e[13] + 0.1, e[14], 1.5, 0.16, 0.3, 1.8); }
+    }
+  }
+  // in the Photo Studio: a bar of separate lamps that flash twice a side, fade like real ones and glare. The light they throw
+  // on everything around them comes from studio.js (beacons)
+  siren2(v, y, z, w, k) {
+    const p = v.sq ? Math.min(1.5, 0.45 + v.sq.pow * 0.55) : 1, f = k ? 1 : 3;
+    for (const s of [1, -1]) {
+      const a = sirenLevel(v, this.flash, s); _sc.copy(s > 0 ? _dimR : _dimB).lerp(s > 0 ? _hotR : _hotB, a * p);
+      for (let n = 0; n < f; n++) {
+        const lm = _wm.copy(this.m).multiply(_tmp.makeTranslation(k ? s * w : s * (w * 0.32 + n * w * 0.52), y + (k ? 0 : 0.015), z)); lm.multiply(k ? _tmp.makeScale(k, 0.8, k * 1.6) : _tmp.makeScale(w * 0.98, 0.72, 1.08)); this.pushRaw('light', lightBox, 160, lm, _sc);
+        if (a > 0.02 && G.glow && n === f - 1) { const e = lm.elements, q = a * p * (0.35 + 0.65 * U.uNight.value); if (s > 0) { G.glow.add(e[12], e[13] + 0.04, e[14], 1.45, 0.5 * q, 0.02 * q, 0.03 * q); G.glow.add(e[12], e[13] + 0.04, e[14], 0.34, 0.9 * q, 0.1 * q, 0.08 * q); } else { G.glow.add(e[12], e[13] + 0.04, e[14], 1.45, 0.02 * q, 0.06 * q, 0.62 * q); G.glow.add(e[12], e[13] + 0.04, e[14], 0.34, 0.08 * q, 0.2 * q, 1.1 * q); } }
+      }
     }
   }
   // cars.js cars: up close the full model with its interior, doors that open and glass you look through; a simpler one
@@ -1225,7 +1238,7 @@ export class VehicleRenderer {
       _wm.multiply(_tmp.makeRotationX(w.front ? v.spinF || 0 : v.spinR || 0));
       if (hi) this.pushRaw(w.key, () => w.geo, 48, _wm, v.paint); else this.pushRaw(w.lodKey, () => w.lodGeo, 160, _wm, v.paint);
     }
-    if (c.spec.lightbar) this.siren(v, [c.spec.lightbar[0], c.spec.lightbar[1], c.spec.lightbar[2] || 0.3]);
+    if (c.spec.lightbar) this.siren(v, barOf(v));
     if (!v.destroyed && G.glow) this.carLights(v, c, d2);
   }
   // headlights and tail lights glow at night, brake lights any time; you only see the ones pointing your way
@@ -1323,7 +1336,12 @@ function deformGeo(base, dents) {
   g.computeBoundingSphere();
   return g;
 }
-const _white = new THREE.Color(1, 1, 1), _red = new THREE.Color(2.2, 0.15, 0.15), _blue = new THREE.Color(0.2, 0.4, 2.4), _dimR = new THREE.Color(0.45, 0.08, 0.08), _dimB = new THREE.Color(0.08, 0.12, 0.5);
+const _white = new THREE.Color(1, 1, 1), _red = new THREE.Color(2.2, 0.15, 0.15), _blue = new THREE.Color(0.2, 0.4, 2.4), _dimR = new THREE.Color(0.45, 0.08, 0.08), _dimB = new THREE.Color(0.08, 0.12, 0.5), _hotR = new THREE.Color(3.0, 0.07, 0.09), _hotB = new THREE.Color(0.08, 0.24, 3.8), _sc = new THREE.Color();
+// where the light bar of a police vehicle is: [height, along, how far out, size for the small ones on a bike], null = it has none
+export function barOf(v) { const c = v.kind === 'car' && hasCar(v.def.model) ? car(v.def.model) : null, b = c && c.spec.lightbar; if (c) return b ? [b[0], b[1], b[2] || 0.3] : null; return v.def.police && v.type !== 'heli' ? (v.kind === 'bike' ? [1.07, -0.73, 0.075, 0.24] : [1.6, -0.3, 0.28]) : null; }
+// how bright one side of it is at moment t in the Photo Studio, 0 to 1. s: 1 red, -1 blue. Each side flashes twice, then the other one
+const SQ = { both: false, rate: 1.5, at: 0 };
+export function sirenLevel(v, t, s) { if (!v.siren) return 0; const q = v.sq || SQ; if (q.both) return 1; const p = (((t * q.rate + q.at + (v.sq ? 0 : (v.id || 0) * 0.37)) % 1) + 1) % 1, u = s > 0 ? p : (p + 0.5) % 1; return u >= 0.5 ? 0 : Math.min(1, Math.sin(((u * 4) % 1) * Math.PI) * 1.8); }
 let _lb = null;
 function lightBox() {
   if (_lb) return _lb;
