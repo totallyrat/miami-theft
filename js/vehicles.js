@@ -1127,9 +1127,9 @@ export class VehicleRenderer {
       return;
     }
     if (v.kind === 'heli' && MODELS.copter) {
-      const cp = MODELS.copter.parts;
+      const cp = MODELS.copter.parts, rp = cp.find((p) => p.name === 'rotor'); if (rp && !cp.fan) cp.fan = tailRotor(cp[0], rp);
       this.pushRaw('copter', () => cp[0].geo, 4, this.m, _white);
-      const rp = cp.find((p) => p.name === 'rotor');
+      if (cp.fan) this.pushRaw('copterFan', () => cp.fan, 4, _wm.copy(this.m).multiply(_tmp.makeTranslation(...COPTER_FAN)).multiply(_tmp2.makeRotationX(v.rotor * 1.9)), _white);
       if (rp) {
         const r = new THREE.Matrix4().makeTranslation(rp.pivot[0], rp.pivot[1], rp.pivot[2]).multiply(new THREE.Matrix4().makeRotationY(v.rotor));
         this.pushRaw('copterRotor', () => rp.geo, 4, this.m.clone().multiply(r), _white);
@@ -1294,6 +1294,19 @@ export function vehicleAll(type) {
   if (d.vtol) out.push(...emperorParts()); else if (d.fly) out.push([vehicleGeo('mainrotor'), T(...ROTOR).multiply(new THREE.Matrix4().makeRotationY(0.6))], [vehicleGeo('tailfan'), T(...FAN)]);
   return out;
 }
+// The police helicopter's model came with its tail rotor in two pieces: one blade fixed to the tail, the other one in
+// the main rotor, which swung it round the mast, six metres out. Both on one shaft, it turns where it belongs
+const COPTER_FAN = [-0.235, 3.545, -5.13];
+function tailRotor(body, rotor) {
+  const got = { position: [], normal: [], col: [] }, names = Object.keys(got);
+  for (const [part, on] of [[body, (x, y, z) => x < -0.215 && y > 2.4 && z < -4.95], [rotor, (x, y, z) => z + rotor.pivot[2] < -4]]) {
+    const src = part.geo, P = src.attributes.position, rest = { position: [], normal: [], col: [] };
+    for (let t = 0; t < P.count; t += 3) { let all = true; for (let k = 0; k < 3; k++) all = all && on(P.getX(t + k), P.getY(t + k), P.getZ(t + k)); for (const n of names) { const a = src.attributes[n], to = (all ? got : rest)[n]; for (let k = t * a.itemSize; k < (t + 3) * a.itemSize; k++) to.push(a.array[k] + (all && n === 'position' ? part.pivot[k % 3] - COPTER_FAN[k % 3] : 0)); } }
+    part.geo = geoOf(rest, src);
+  }
+  return got.position.length ? geoOf(got, body.geo) : null;
+}
+const geoOf = (o, like) => { const g = new THREE.BufferGeometry(); for (const n in o) { const a = like.attributes[n]; g.setAttribute(n, new THREE.BufferAttribute(new a.array.constructor(o[n]), a.itemSize, a.normalized)); } g.computeBoundingSphere(); return g; };
 // one model -> its solid triangles and its windows (material flag 7)
 function splitGlass(src) {
   const geo = src.index ? src.toNonIndexed() : src, C = geo.attributes.col.array, n = C.length / 12, tris = [[], []];

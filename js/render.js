@@ -71,33 +71,35 @@ export const U = {
   // the shallows + surf + boat wakes (water.js): a blurred land mask over the world, and the wake points
   uLand: { value: (() => { const t = new THREE.DataTexture(new Uint8Array([0]), 1, 1, THREE.RedFormat, THREE.UnsignedByteType); t.unpackAlignment = 1; t.needsUpdate = true; return t; })() },
   uLandBox: { value: new THREE.Vector4(0, 0, 0, 0) },
-  uWake: { value: Array.from({ length: 12 }, () => new THREE.Vector4(0, 0, 0, 0)) },
+  uWake: { value: Array.from({ length: 20 }, () => new THREE.Vector4(0, 0, 0, 0)) },
 };
 const WATER_HOLES = `uniform vec4 uHoles[6];
 void holes(vec3 w) { for (int i = 0; i < 6; i++) { vec4 h = uHoles[i]; if (h.z > 0.0 && distance(w.xz, h.xy) < h.z) discard; } }
 `;
 export { WATER_HOLES };
 // shore(p): x = how shallow (near land), y = foam (the surf line + boat wakes)
-export const WATER_SHORE = `uniform sampler2D uLand; uniform vec4 uLandBox; uniform vec4 uWake[12];
+export const WATER_SHORE = `uniform sampler2D uLand; uniform vec4 uLandBox; uniform vec4 uWake[20];
 float foamN(vec2 p) { return 0.5 + 0.5 * sin(p.x * 0.9 + sin(p.y * 0.7 + uTime * 0.6) * 2.0) * sin(p.y * 1.1 - uTime * 0.8 + sin(p.x * 0.5) * 1.5); }
 vec2 shore(vec2 p) {
   float m = uLandBox.z > 0.0 ? texture2D(uLand, (p - uLandBox.xy) * uLandBox.zw).r : 0.0;
   float shallow = smoothstep(0.02, 0.5, m);
   float band = smoothstep(0.2, 0.4, m) * (1.0 - smoothstep(0.5, 0.7, m));
   float foam = band * (0.5 + 0.5 * sin(m * 40.0 - uTime * 1.7)) * smoothstep(0.3, 0.8, foamN(p * 0.6));
+  // the wake is one shape round a boat's whole way: foam along its two edges, churned white close behind the stern
   float wk = 0.0;
-  for (int i = 0; i < 11; i++) {
-    vec4 a = uWake[i], b = uWake[i + 1];
-    if (a.w > 0.0 && b.w > 0.0) {
-      vec2 ab = b.xy - a.xy; float L2 = dot(ab, ab);
-      if (L2 < 400.0) {
-        float t = clamp(dot(p - a.xy, ab) / max(L2, 0.01), 0.0, 1.0);
-        float age = mix(a.z, b.z, t), k = mix(a.w, b.w, t), d = length(p - a.xy - ab * t), r = 0.9 + age * 0.85;
-        float edge = 1.0 - smoothstep(0.0, 0.5 + age * 0.3, abs(d - r));
-        float mid = (1.0 - smoothstep(0.0, r * 0.7, d)) * (1.0 - smoothstep(0.0, 2.5, age));
-        wk = max(wk, k * max(edge * 0.75, mid) * (0.65 + 0.35 * foamN(p * 2.3 + a.xy)));
-      }
+  if (uWake[1].w > 0.0) {
+    float m = 1e3, wa = 0.0, ws = 0.0, wd = 0.0, wr = 1.0;
+    for (int i = 0; i < 19; i++) {
+      vec4 a = uWake[i], b = uWake[i + 1];
+      if (a.w <= 0.0 && b.w <= 0.0) break;
+      if (a.w <= 0.0 || b.w <= 0.0) continue; // (between two boats)
+      vec2 ab = b.xy - a.xy;
+      float t = clamp(dot(p - a.xy, ab) / max(dot(ab, ab), 0.01), 0.0, 1.0), age = mix(a.z, b.z, t), d = length(p - a.xy - ab * t), r = 0.9 + age * 1.35;
+      if (d - r < m) { m = d - r; wa = age; ws = mix(a.w, b.w, t); wd = d; wr = r; }
     }
+    float edge = 1.0 - smoothstep(0.0, 0.45 + wa * 0.4, abs(m)), mid = (1.0 - smoothstep(wr * 0.25, wr * 0.9, wd)) * (1.0 - smoothstep(0.0, 2.6, wa));
+    float n = 0.55 * foamN(p * 2.3) + 0.45 * foamN(p.yx * 5.1 + 7.0);
+    wk = ws * max(edge * 0.7, mid) * smoothstep(wa * 0.14 - 0.3, wa * 0.14 + 0.3, n);
   }
   return vec2(shallow, clamp(foam + wk, 0.0, 1.0));
 }

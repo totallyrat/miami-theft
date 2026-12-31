@@ -665,7 +665,7 @@ export function ultraWaterMaterial() {
         c += uSkyS * (pow(sp, 500.0) * 26.0 + pow(sp, 60.0) * 0.5) * (1.0 - uCloud * 0.9);
         vec3 M = normalize(vec3(-0.3, 0.6, 0.4));
         c += vec3(0.5, 0.6, 0.9) * pow(max(dot(R, M), 0.0), 220.0) * uNight * 1.5 * (1.0 - uCloud);
-        c = mix(c, vec3(0.8, 0.86, 0.88) * (day + 0.02), sh.y * 0.85); // surf + wakes
+        c = mix(c, vec3(0.8, 0.86, 0.88) * (mix(day, vec3(dot(day, vec3(0.3, 0.55, 0.15))), 0.6) + 0.02), sh.y * 0.85); // surf + wakes (white, even under an orange sky)
         c += vec3(0.6, 0.7, 1.0) * uFlash * fres * 0.6;
         vec3 fd = -V; vec3 fogC = uFogOwn > 0.5 ? pow(uFogColor, vec3(2.2)) : skyBase(vec3(fd.x, 0.015, fd.z));
         gl_FragColor = vec4(mix(c, fogC, vFog), 1.0 - 0.9 * clamp(fres * 1.3 + 0.05, 0.0, 1.0) * (1.0 - smoothstep(uFogFar * 0.45, uFogFar * 0.8, cd)) * (1.0 - sh.y));
