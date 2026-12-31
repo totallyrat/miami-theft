@@ -18,7 +18,7 @@ const { Site, N, rod, shade, at, rbox, rn } = KT, PI = Math.PI, M = F.METAL, E =
 const TRAV = 0xdccbab, STU = 0xf8f2e7, BRZ = 0x4a3a2c, TEAK = 0x9a6a42, WALNUT = 0x5f4030, SLAB = 0xe9dfca, WARM = 0xffe2b0, IVORY = 0xf4eee2, GOLD = 0xc9a75a, OLIVE = 0x4d6a4a, TERRA = 0xc87a52, INK = 0x24303a;
 // heights: ground floor, its ceiling, upper floor, its ceiling, wing roof, ceiling of the great room, its eaves
 export const HT = { GF: 0.3, C0: 3.55, UF: 3.9, C1: 7.15, RF: 7.5, C2: 8.1, RC: 8.5 };
-const { GF, C0, UF, C1, RF, C2, RC } = HT, H = 22, QB = -8, QF = 10, W3 = 9;
+const { GF, C0, UF, C1, RF, C2, RC } = HT, H = 22, QB = -8, QF = 10, W3 = 9, FOOT = 8.0, HEAD = 3.6; // (the last two: where the stairs begin, with room to walk between them and the front wall, and where they arrive)
 const w = (c, w0, y, h, k = 'win') => ({ c, w: w0, y, h, k });
 // the outside walls with their openings; the walls between the rooms
 const EXT = [
@@ -53,7 +53,7 @@ export function homeOutside(city, P) {
   b.boxMM(-H - 0.7, 0, -12.6, H + 0.7, GF, QF + 0.6, SLAB, ST); S.plat(-H - 0.7, -12.6, H + 0.7, QF + 0.6, GF); b.boxMM(-6.2, 0, QF + 0.6, 6.2, GF, 14.2, SLAB, ST); S.plat(-6.2, QF + 0.6, 6.2, 14.2, GF);
   b.boxMM(-6.7, 0, 14.2, 6.7, 0.15, 14.7, shade(SLAB, 0.96), ST); b.boxMM(-H - 0.7, 0, -13.1, H + 0.7, 0.15, -12.6, shade(SLAB, 0.96), ST); if (L) for (let x = -H; x < H; x += 2.2) b.boxMM(x - 0.012, GF, -12.6, x + 0.012, GF + 0.004, QB, shade(SLAB, 0.8));
   // what you walk on inside: the upper floors, the bridge between them, two flights of stairs
-  for (const [x0, z0, x1, z1] of [[-H, QB, -W3, 2], [-H, 2, -5, QF], [W3, QB, H, 2], [5, 2, H, QF], [-5, 2, 5, 3.6]]) S.plat(x0, z0, x1, z1, UF); for (const s of [-1, 1]) S.ramp(Math.min(s * 3.1, s * 4.9), 9.4, GF, Math.max(s * 3.1, s * 4.9), 3.6, UF);
+  for (const [x0, z0, x1, z1] of [[-H, QB, -W3, 2], [-H, 2, -5, QF], [W3, QB, H, 2], [5, 2, H, QF], [-5, 2, 5, 3.6]]) S.plat(x0, z0, x1, z1, UF); for (const s of [-1, 1]) S.ramp(Math.min(s * 3.1, s * 4.9), FOOT, GF, Math.max(s * 3.1, s * 4.9), HEAD, UF);
   // ---- walls: honey stone below, white above, bronze round every opening
   for (const q of EXT) {
     const t = 0.16, up = q.y0 > 1, c = up ? STU : TRAV, f = up ? SC : ST;
@@ -162,9 +162,9 @@ export function buildHome(scene, open) {
   for (const q of EXT) for (const o of q.ops) { if (o.k === 'win') { const [x0, z0, x1, z1] = on(q, o.c - o.w / 2, o.c + o.w / 2, q.at - 0.008, q.at + 0.008); K.glass(b, x0, o.y, z0, x1, o.y + o.h, z1); } else door(q, o, q.at === H ? 'steel' : 'bronze', o.w < 1.5, { allow: open, home: true, why: () => 'Casa Aurelia is for sale. The keypad is at the gate' }); }
   // ---- the hall: two flights of stairs, a bridge, rings of light, a gold sun in the floor
   for (const s of [-1, 1]) {
-    const xa = s * 3.1, xb = s * 4.9, x0 = Math.min(xa, xb), x1 = Math.max(xa, xb), n = 20, run = 5.8, z0 = 9.4, rise = UF - GF; for (let k = 0; k < n; k++) { const z = z0 - (k + 1) * run / n, y = GF + (k + 1) * rise / n; b.boxMM(x0, y - 0.07, z, x1, y, z + run / n + 0.03, MARB, ST, BT); b.boxMM(x0, y - rise / n, z + 0.02, x1, y - 0.07, z + run / n, 0xfffaf0, 255); b.boxMM(x0, y - 0.078, z + run / n + 0.02, x1, y - 0.07, z + run / n + 0.03, WARM, E); }
+    const xa = s * 3.1, xb = s * 4.9, x0 = Math.min(xa, xb), x1 = Math.max(xa, xb), n = 20, run = FOOT - HEAD, z0 = FOOT, rise = UF - GF; for (let k = 0; k < n; k++) { const z = z0 - (k + 1) * run / n, y = GF + (k + 1) * rise / n; b.boxMM(x0, y - 0.07, z, x1, y, z + run / n + 0.03, MARB, ST, BT); b.boxMM(x0, y - rise / n, z + 0.02, x1, y - 0.07, z + run / n, 0xfffaf0, 255); b.boxMM(x0, y - 0.078, z + run / n + 0.02, x1, y - 0.07, z + run / n + 0.03, WARM, E); }
     for (let k = 0; k < 8; k++) { const a = z0 - k * run / 8, h = GF + k * rise / 8, h1 = GF + (k + 1) * rise / 8; b.boxMM(xa - 0.03, GF, a - run / 8, xa + 0.03, h1 - 0.02, a, IVORY); if (h > GF + 0.1) col(x0, a - run / 8, x1, a, GF - 0.1, h - 0.06); }
-    const P = (z) => [xa, GF + (z0 - z) / run * rise + 1.0, z]; rod(b, P(z0), P(3.6), 0.07, GOLD, M); for (let k = 0; k <= 7; k++) { const p = P(z0 - k * run / 7); rod(b, [p[0], p[1] - 1.0, p[2]], p, 0.035, BRZ, M); } for (let k = 0; k < 7; k++) { const p = P(z0 - k * run / 7 - 0.1), q = P(z0 - (k + 1) * run / 7 + 0.1), g = b.gl; if (g) { g.mat = b.mat; g.quad([p[0], p[1] - 0.9, p[2]], [q[0], q[1] - 0.9, q[2]], [q[0], q[1] - 0.06, q[2]], [p[0], p[1] - 0.06, p[2]], 0xffffff); } }
+    const P = (z) => [xa, GF + (z0 - z) / run * rise + 1.0, z]; rod(b, P(z0), P(HEAD), 0.07, GOLD, M); for (let k = 0; k <= 7; k++) { const p = P(z0 - k * run / 7); rod(b, [p[0], p[1] - 1.0, p[2]], p, 0.035, BRZ, M); } for (let k = 0; k < 7; k++) { const p = P(z0 - k * run / 7 - 0.1), q = P(z0 - (k + 1) * run / 7 + 0.1), g = b.gl; if (g) { g.mat = b.mat; g.quad([p[0], p[1] - 0.9, p[2]], [q[0], q[1] - 0.9, q[2]], [q[0], q[1] - 0.06, q[2]], [p[0], p[1] - 0.06, p[2]], 0xffffff); } }
     b.cyl(xa, GF, z0 + 0.12, 0.1, 1.15, 14, MARB, ST); b.sphere(xa, GF + 1.3, z0 + 0.12, 0.16, 0.16, 0.16, 14, 9, WARM, E); col(xa - 0.12, z0, xa + 0.12, z0 + 0.24, GF, GF + 1.3);
     FN.plant(b, s * 4.3, GF, 3.0 - 0.45, 0, { kind: 2, h: 2.2 });
   }

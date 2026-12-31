@@ -489,7 +489,7 @@ function frame(now) {
     else G.ui.openPause();
   }
   if (input.pressed.phone && !G.ui.dialogOpen && !G.player.limited) G.phone.toggle();
-  if (input.pressed.map && !G.ui.dialogOpen) G.minimap.toggleFull();
+  if (input.pressed.map && !G.ui.dialogOpen) { if (G.sports.on && G.sports.on === G.sports.golf) G.sports.golf.map.toggle(); else G.minimap.toggleFull(); } // (on the golf course the map is the course itself)
   if (input.pressed.use) up(G.places, 'interact');
   const paused = cg.hold || G.ui.dialogOpen && !G.net.connected || (G.minimap.isOpen && !G.net.connected);
   G.paused = paused;

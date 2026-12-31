@@ -60,7 +60,7 @@ export class Tennis {
     this.spot.visible = who === 1; this.stand.visible = who === 1;
   }
   step(dt, input) {
-    const M = this.M, P = G.player, c = P.char; c.weapon = null; if (this.S.quit(input, 'Leave the match?')) { this.stop(); return; } M.t += dt; const A = M.me, B = M.op;
+    const M = this.M, P = G.player, c = P.char; c.weapon = null; if (input.pressed.enter && !G.uiOpen) this.S.askQuit(); M.t += dt; const A = M.me, B = M.op;
     if (M.st === 'over') { this.bodies(dt); if ((input.firePressed && M.t > 1) || M.t > 14) this.stop(); return; }
     if (M.id && !mate(M.id)) { this.stop(); G.ui.toast(`${M.name} left`); return; }
     if (M.st === 'wait') { this.bodies(dt); if (M.t > 40) this.stop(); return; }
@@ -159,7 +159,7 @@ export class Tennis {
   camera(dt) {
     const M = this.M; if (!M) return; const A = M.me, u = A.u * 0.55, f = G.isTouch && innerHeight > innerWidth ? 82 : 62, [px, pz] = M.st === 'over' ? this.w(4.6 * Math.cos(G.t * 0.1), A.v - 5) : this.w(u, BL + 5.8), [lx, lz] = M.st === 'over' ? this.w(A.u, A.v) : this.w(u * 0.6, 2), p = [px, M.st === 'over' ? 2.2 : 4.9, pz], l = [lx, 0.7, lz]; if (!this.eye) this.eye = { p: p.slice(), l: l.slice() }; const Q = this.eye, e = 1 - Math.exp(-4.5 * dt); for (let i = 0; i < 3; i++) { Q.p[i] += (p[i] - Q.p[i]) * e; Q.l[i] += (l[i] - Q.l[i]) * e; } this.S.cam(...Q.p, ...Q.l, f); G.player.camYaw = M.s > 0 ? PI : 0;
   }
-  touch() { const M = this.M, over = M && M.st === 'over'; return { T: { fire: [2, 2, 96], jump: over ? null : [106, 14, 78], enter: [14, 118, 56] }, text: { fire: over ? 'Go on' : 'Hit', jump: 'Lob', enter: 'Leave' } }; }
+  touch() { const M = this.M, over = M && M.st === 'over'; return { T: { fire: [2, 2, 96], jump: over ? null : [106, 14, 78] }, text: { fire: over ? 'Go on' : 'Hit', jump: 'Lob' } }; }
   say(a, b = '') { const e = this.S.el.querySelector('.tn-say'); this.words = [a, b]; if (e) { e.innerHTML = `<b>${E(a)}</b>${b ? `<small>${E(b)}</small>` : ''}`; e.classList.remove('pop'); void e.offsetWidth; e.classList.add('pop'); } }
   hud() {
     const M = this.M; if (!M) return; const adv = M.p[0] >= 3 && M.p[1] >= 3, pt = (i) => PTS[Math.min(3, M.p[i])], row = (i, n) => `<div${M.sv === i ? ' class="sv"' : ''}><i></i><span>${E(n)}</span><em>${M.g[i]}</em><b>${pt(i)}</b></div>`;

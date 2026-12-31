@@ -87,7 +87,7 @@ export class Input {
     this.aimHeld = this.aim || this.gpAim || !!this.aimToggle;
     this.wheelieHeld = this.wheelie || this.held.sprint || this.gpWheelie;
     this.stoppieHeld = this.stoppie || this.held.jump || this.gpStoppie;
-    if (this.wheel) { if (this.wheel > 0) this.press('nextWeapon'); else this.press('prevWeapon'); this.wheel = 0; }
+    this.rolled = this.wheel || 0; if (this.wheel) { if (this.wheel > 0) this.press('nextWeapon'); else this.press('prevWeapon'); this.wheel = 0; }
   }
 
   consumeLook() { const l = { x: this.look.x, y: this.look.y }; this.look.x = 0; this.look.y = 0; return l; }

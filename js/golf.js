@@ -8,11 +8,12 @@ import { MAT } from './render.js';
 import { HOLES, landY, slope, lie, AUR, WATER, waterSd } from './aurelia.js';
 import { SPOTS } from './aureliabuild.js';
 import { hold, mate, mates, plural } from './sport.js';
+import { GolfMap } from './golfmap.js';
 
 const GR = 9.81, PI = Math.PI, rn = (n) => { const s = Math.sin(n * 127.1 + 11.7) * 43758.5453; return s - Math.floor(s); }, mix = (a, b, t) => a + (b - a) * t, sm = (t) => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
 const CLUBS = [['Driver', 215, 17], ['3 wood', 188, 19], ['5 iron', 160, 24], ['7 iron', 134, 30], ['9 iron', 108, 38], ['Wedge', 82, 47], ['Sand wedge', 52, 56], ['Putter', 0, 0]].map(([n, d, a]) => ({ n, d, a: a * PI / 180, putt: !d }));
 // what the ball lies on: name, how much of your power is left, bounce, grip on the bounce, how fast it stops rolling
-const LIE = { tee: ['Tee', 1, 0.34, 0.72, 2.2], fairway: ['Fairway', 1, 0.34, 0.7, 2.2], fringe: ['Fringe', 0.97, 0.3, 0.62, 1.7], green: ['Green', 1, 0.28, 0.56, 0.92], rough: ['Rough', 0.82, 0.18, 0.46, 6.2], sand: ['Bunker', 0.6, 0.04, 0.2, 15], water: ['Water', 1, 0, 0, 20] };
+const LIE = { tee: ['Tee', 1, 0.3, 0.5, 4.4], fairway: ['Fairway', 1, 0.3, 0.5, 4.4], fringe: ['Fringe', 0.97, 0.28, 0.5, 2.6], green: ['Green', 1, 0.28, 0.56, 0.92], rough: ['Rough', 0.82, 0.18, 0.46, 6.2], sand: ['Bunker', 0.6, 0.04, 0.2, 15], water: ['Water', 1, 0, 0, 20] };
 const NAMES = { '-4': 'CONDOR', '-3': 'ALBATROSS', '-2': 'EAGLE', '-1': 'BIRDIE', 0: 'PAR', 1: 'BOGEY', 2: 'DOUBLE BOGEY' }, COL = [0xffffff, 0xffe14a, 0xff7fc4, 0x6fe3ff], MAX = 10;
 const ground = (x, z) => landY(x, z);
 
@@ -44,6 +45,7 @@ export class Golf {
     this.ring = new THREE.Mesh(new THREE.RingGeometry(0.72, 1, 40).rotateX(-PI / 2), new THREE.MeshBasicMaterial({ color: 0xffe14a, transparent: true, opacity: 0.9, depthTest: false, depthWrite: false })); this.ring.renderOrder = 5; this.ring.visible = false; scene.add(this.ring);
     // little beads that run down the slope of the green
     this.beads = new THREE.InstancedMesh(new THREE.CircleGeometry(0.035, 8).rotateX(-PI / 2), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.8, depthWrite: false }), 361); this.beads.frustumCulled = false; this.beads.visible = false; this.beads.count = 0; for (let i = 0; i < 361; i++) this.beads.setColorAt(i, new THREE.Color(1, 1, 1)); scene.add(this.beads);
+    this.map = new GolfMap(this, scene); // the hole from above
   }
   club() { // a shaft as long as it needs to be, and three heads for it
     const mk = (fn) => { const b = new GeoBuilder(); fn(b); const m = new THREE.Mesh(b.build(), MAT.city); m.castShadow = true; return m; }, g = new THREE.Group(); g.matrixAutoUpdate = false;
@@ -83,7 +85,7 @@ export class Golf {
   }
   wind(h) { const s = this.R.seed + h * 17, a = rn(s) * PI * 2, v = this.R.one ? 1.5 : 0.8 + rn(s + 3) * 5.2; return [Math.sin(a) * v, Math.cos(a) * v, v]; }
   get H() { return HOLES[this.R.holes[this.R.i]]; }
-  tee() { const R = this.R, H = this.H; R.n = 0; R.at = [H.tee[0], H.tee[1]]; R.t = 0; R.state = 'intro'; this.place(true); this.eye = null; this.hud(); bus.emit('sound', 'gate'); }
+  tee() { const R = this.R, H = this.H; R.n = 0; R.at = [H.tee[0], H.tee[1]]; R.t = 0; R.state = 'intro'; this.place(true); this.eye = null; this.hud(); this.map.label(); bus.emit('sound', 'gate'); }
   // your ball lies still: walk up to it, look where to go, take the right club
   place(quiet) {
     const R = this.R, H = this.H, [x, z] = R.at, d = Math.hypot(H.pin[0] - x, H.pin[1] - z); R.lie = R.n ? lie(x, z) : 'tee'; R.y = ground(x, z) + 0.02; R.dist = d; this.ball.position.set(x, R.y, z); this.ball.visible = true; this.b = null; this.meter = { p: 0, v: 0, set: 0 }; this.sw = null;
@@ -95,17 +97,22 @@ export class Golf {
     let u = s0 + d, i = 1; for (; i < L.length - 1; i++) { const l = Math.hypot(L[i][0] - L[i - 1][0], L[i][1] - L[i - 1][1]); if (u <= l) break; u -= l; } const [ax, az] = L[i - 1], [bx, bz] = L[i], l = Math.hypot(bx - ax, bz - az), t = clamp(u / l, 0, 1); return [ax + (bx - ax) * t, az + (bz - az) * t]; }
   // how far this club goes from here, and how much of it you need for the pin
   reach() { const R = this.R, C = CLUBS[R.club]; return C.putt ? Math.max(4, Math.min(45, Math.ceil(R.dist * 1.5 / 2) * 2)) : C.d * LIE[R.lie][1] * (R.lie === 'sand' && R.club === 6 ? 1.5 : 1); }
-  need() { const R = this.R, H = this.H, C = CLUBS[R.club], up = ground(...H.pin) - R.y; return clamp((C.putt ? R.dist + up * 7.2 + 0.25 : (R.dist + up * 0.9) * (1 - 0.02 - Math.cos(C.a) * 0.05)) / this.reach(), 0, 1); }
+  // (worked out by playing the shot at the pin a few times, so the roll counts as well)
+  need() {
+    const R = this.R, H = this.H, C = CLUBS[R.club], spot = R.club + ':' + R.at[0].toFixed(2) + ':' + R.at[1].toFixed(2), key = spot + ':' + R.aim.toFixed(3), now = performance.now(); if (C.putt) return this.guess(); if (R.nk === key || R.ns === spot && now - R.nt < (G.R.mobile ? 260 : 130)) return R.nv; let p = this.guess(); const a = R.aim, g = p; R.ns = spot; R.nt = now; const far = (q) => { const b = this.shot(a, q, 0, 0).b; for (let i = 0; i < 3600 && !b.done && !(b.r > 14); i++) { tick(b, 1 / 120); if (b.hit === 'tree') return 0; } return b.wet ? 0 : Math.hypot(b.x - R.at[0], b.z - R.at[1]); };
+    for (let i = 0; i < 4; i++) { const d = far(p); if (!d) { p = g; break; } if (Math.abs(d - R.dist) < 1.2 || p >= 1 && d < R.dist) break; p = clamp(p * (R.dist / d) ** 0.95, 0.05, 1); } R.nk = key; return (R.nv = p);
+  }
+  guess() { const R = this.R, H = this.H, C = CLUBS[R.club], up = ground(...H.pin) - R.y; return clamp((C.putt ? R.dist + up * 7.2 + 0.25 : (R.dist + up * 0.9) * (1 - 0.02 - Math.cos(C.a) * 0.05)) / this.reach(), 0, 1); }
 
   step(dt, input) {
-    const R = this.R, P = G.player, c = P.char, M = this.meter; R.t += dt; c.weapon = null; if (this.S.quit(input, 'Leave the golf course?')) { this.stop(); return; }
+    const R = this.R, P = G.player, c = P.char, M = this.meter; R.t += dt; this.map.update(dt, input); c.weapon = null; if (input.pressed.enter && !G.uiOpen) this.S.askQuit();
     const hit = input.firePressed || input.pressed.jump && R.state !== 'aim', C = CLUBS[R.club || 0], type = C.putt ? 2 : (R.club || 0) < 2 ? 0 : 1, top = C.putt ? 0.75 : 2.35, look = P._look || { x: 0, y: 0 };
     if (R.state === 'wait') { c.animate(dt); if (hit && R.host && R.t > 0.5) { this.tell({ op: 'go', seed: R.seed }); this.tee(); } return; }
     if (R.state === 'intro') { this.pose(c, R.aim, R.at[0], R.y, R.at[1], 0, type, this.stick); c.animate(dt); if (R.t > 4.4 || hit && R.t > 0.4) { R.state = 'aim'; R.t = 0; this.eye = null; this.hud(); } return; }
     if (R.state === 'aim') {
       if (!M.p) {
-        const mv = input.move, fine = C.putt ? 0.25 : 0.6; R.aim -= (look.x || 0) * (C.putt ? 0.35 : 0.7) + mv.x * dt * fine * 0.8; const e = mv.y > 0.6 ? 1 : mv.y < -0.6 ? -1 : 0, w = (input.pressed.nextWeapon ? 1 : 0) - (input.pressed.prevWeapon ? 1 : 0); if (e && !this.was || w) { const n = clamp(R.club - (e && !this.was ? e : -w), 0, R.lie === 'green' || R.lie === 'fringe' ? 7 : 6); if (n !== R.club) { R.club = n; bus.emit('sound', 'ui'); this.hud(); } } this.was = e;
-        if (input.firePressed && R.t > 0.25) { M.p = 1; M.v = 0; bus.emit('sound', 'click'); }
+        const mv = input.move, fine = C.putt ? 0.25 : 0.6; R.aim -= (look.x || 0) * (C.putt ? 0.35 : 0.7) + mv.x * dt * fine * 0.8; const e = mv.y > 0.6 ? 1 : mv.y < -0.6 ? -1 : 0, w = this.map.on && input.rolled ? 0 : (input.pressed.nextWeapon ? 1 : 0) - (input.pressed.prevWeapon ? 1 : 0); if (e && !this.was || w) { const n = clamp(R.club - (e && !this.was ? e : -w), 0, R.lie === 'green' || R.lie === 'fringe' ? 7 : 6); if (n !== R.club) { R.club = n; bus.emit('sound', 'ui'); this.hud(); } } this.was = e;
+        if (input.firePressed && this.map.on) { if (this.map.t > 0.5) this.map.close(); } else if (input.firePressed && R.t > 0.25 && this.map.k < 0.12) { M.p = 1; M.v = 0; bus.emit('sound', 'click'); }
       } else if (M.p === 1) { M.v += dt / (C.putt ? 1.25 : 1.05); if (M.v >= 1) { M.v = 1; M.p = 1.5; } if (input.firePressed && M.v > 0.03) this.setPower(M.v); } else if (M.p === 1.5) { M.v -= dt / (C.putt ? 1.25 : 1.05); if (input.firePressed && M.v > 0.03) this.setPower(M.v); else if (M.v <= 0) { M.p = 0; M.v = 0; } } else if (M.p === 2) { M.v -= dt / 0.95; if (input.firePressed || M.v < -0.16) this.strike(M.v); }
       const k = M.p === 2 ? M.set : M.p ? M.v : 0; this.pose(c, R.aim, R.at[0], R.y, R.at[1], -k * top + (M.p ? 0 : Math.sin(G.t * 1.7) * 0.02), type, this.stick); c.animate(dt); this.marks(dt); return;
     }
@@ -118,11 +125,20 @@ export class Golf {
     if (R.state === 'card') { this.stick.visible = false; c.animate(dt); const all = this.all(); if (all !== R.all) { R.all = all; this.hud(); } if ((hit && R.t > 0.7 && (all || R.t > 25)) || (all && R.t > 14)) { if (R.i + 1 < R.holes.length) { R.i++; G.ui.fade(); this.tee(); } else this.stop(); } }
   }
   setPower(v) { const M = this.meter; M.set = Math.max(0.03, v); bus.emit('sound', 'click'); if (CLUBS[this.R.club].putt) this.strike(0); else M.p = 2; }
+  // a ball on its way with this much power (0..1). e: how badly it was timed (-1..1)
+  shot(a, p, e, wild) {
+    const R = this.R, C = CLUBS[R.club], [x, z] = R.at; let V, c = [0, 0], spin = 0;
+    if (C.putt) { const s = Math.sqrt(2 * LIE.green[4] * this.reach() * p); V = [Math.sin(a) * s, 0, Math.cos(a) * s]; }
+    else { const s = Math.sqrt(this.reach() * p * GR / Math.sin(2 * C.a)) * (1 - Math.abs(e) * 0.06), q = a - e * 0.07 + wild, h = Math.cos(C.a) * s; V = [Math.sin(q) * h, Math.sin(C.a) * s, Math.cos(q) * h]; c = [-Math.cos(a) * e * 2.6, Math.sin(a) * e * 2.6]; spin = clamp((C.a - 0.35) / 0.65, 0, 1); }
+    const [wx, wz] = this.wind(R.holes[R.i]), at = [x, R.y, z]; return { b: launch(R.holes[R.i], at, V, c, C.putt ? [0, 0] : [wx * 0.17, wz * 0.17], spin, C.putt), p: at, V, c, spin };
+  }
+  get clubNow() { return CLUBS[this.R.club || 0]; }
+  tick(b) { tick(b, 1 / 120); }
+  lieName(l) { return (LIE[l] || LIE.rough)[0]; }
+  nameOf(id) { const r = mate(id); return r ? r.name : ''; }
   strike(v) {
-    const R = this.R, C = CLUBS[R.club], M = this.meter, ok = G.isTouch || G.pad && G.pad.on ? 0.042 : 0.03, e = Math.abs(v) < ok ? 0 : clamp((Math.abs(v) - ok) / 0.12, 0, 1) * Math.sign(-v), a = R.aim, [x, z] = R.at; let V, c = [0, 0], spin = 0; M.p = 3; bus.emit('sound', 'swing'); const wild = R.lie === 'rough' || R.lie === 'sand' ? (Math.random() - 0.5) * 0.05 : 0;
-    if (C.putt) { const d = this.reach() * M.set, s = Math.sqrt(2 * LIE.green[4] * d); V = [Math.sin(a) * s, 0, Math.cos(a) * s]; }
-    else { const s = Math.sqrt(this.reach() * M.set * GR / Math.sin(2 * C.a)) * (1 - Math.abs(e) * 0.06), q = a - e * 0.07 + wild, h = Math.cos(C.a) * s; V = [Math.sin(q) * h, Math.sin(C.a) * s, Math.cos(q) * h]; c = [-Math.cos(a) * e * 2.6, Math.sin(a) * e * 2.6]; spin = clamp((C.a - 0.35) / 0.65, 0, 1); }
-    const [wx, wz] = this.wind(R.holes[R.i]), p = [x, R.y, z], b = launch(R.holes[R.i], p, V, c, C.putt ? [0, 0] : [wx * 0.17, wz * 0.17], spin, C.putt); R.n++; R.state = 'swing'; this.sw = { t: 0, p: C.putt ? Math.max(0.25, M.set) : Math.max(0.35, M.set), aim: a, x, y: R.y, z, b }; this.ring.visible = this.line.visible = this.beads.visible = false; const top = C.putt ? 0.75 : 2.35;
+    const R = this.R, C = CLUBS[R.club], M = this.meter, ok = G.isTouch || G.pad && G.pad.on ? 0.042 : 0.03, e = Math.abs(v) < ok ? 0 : clamp((Math.abs(v) - ok) / 0.12, 0, 1) * Math.sign(-v), a = R.aim, [x, z] = R.at; M.p = 3; bus.emit('sound', 'swing'); const wild = R.lie === 'rough' || R.lie === 'sand' ? (Math.random() - 0.5) * 0.05 : 0;
+    const { b, p, V, c, spin } = this.shot(a, M.set, e, wild); R.n++; R.state = 'swing'; this.sw = { t: 0, p: C.putt ? Math.max(0.25, M.set) : Math.max(0.35, M.set), aim: a, x, y: R.y, z, b }; this.ring.visible = this.line.visible = this.beads.visible = false; const top = C.putt ? 0.75 : 2.35;
     if (!C.putt) { if (!e) G.ui.toast(M.set > 0.93 ? 'Perfect swing' : 'Straight as a rail'); else if (Math.abs(e) > 0.85) G.ui.toast(e > 0 ? 'Sliced it' : 'Hooked it'); } this.tell({ op: 'hit', h: b.h, p, v: V, c, s: spin, r: C.putt ? 1 : 0, a, k: this.sw.p * top, y: C.putt ? 2 : R.club < 2 ? 0 : 1 }); this.hud();
   }
   run(b, dt) { b.acc += Math.min(dt, 0.15); while (b.acc >= 1 / 120) { b.acc -= 1 / 120; tick(b, 1 / 120); if (b.done) { b.acc = 0; break; } } }
@@ -140,13 +156,13 @@ export class Golf {
     g.rounds++; if (better) g.best = t; G.save.addMoney(pay); G.save.dirty(); bus.emit('sound', 'cash'); R.pay = `${better && g.rounds > 1 ? 'Your best round. ' : ''}The club pays ${fmtMoney(pay)} for the scorecard.`;
   }
   stop(quiet) {
-    const R = this.R; if (!R) return; if (R.crew.length) this.tell({ op: 'quit' }); for (const id of [...this.others.keys()]) this.drop(id); this.ball.visible = this.trail.visible = this.ring.visible = this.line.visible = this.beads.visible = false; if (this.stick) this.stick.visible = false; this.R = null; this.b = null; this.eye = null; G.player.char.pose.activity = null;
+    const R = this.R; if (!R) return; if (R.crew.length) this.tell({ op: 'quit' }); for (const id of [...this.others.keys()]) this.drop(id); this.ball.visible = this.trail.visible = this.ring.visible = this.line.visible = this.beads.visible = false; if (this.stick) this.stick.visible = false; this.map.off(); this.R = null; this.b = null; this.eye = null; G.player.char.pose.activity = null;
     if (!quiet) G.ui.fade(); const s = SPOTS.golf; if (G.player.state === 'alive' && !G.cutscene.active) this.S.end(s[0], s[1] + 1.2, 0); else this.S.end();
   }
 
   // ---------------------------------------------------------------- where it will land, and which way the green falls
   marks(dt) {
-    const R = this.R, C = CLUBS[R.club], M = this.meter, [x, z] = R.at, s = Math.sin(R.aim), k = Math.cos(R.aim); this.line.visible = C.putt; this.ring.visible = !C.putt; this.beads.visible = C.putt;
+    const R = this.R, C = CLUBS[R.club], M = this.meter, [x, z] = R.at, s = Math.sin(R.aim), k = Math.cos(R.aim); const low = this.map.k < 0.3; this.line.visible = C.putt && low; this.ring.visible = !C.putt && low; this.beads.visible = C.putt;
     if (!C.putt) { const d = this.reach() * (M.p === 2 ? M.set : M.p ? Math.max(0.04, M.v) : Math.min(1, this.need() || 1)), px = x + s * d, pz = z + k * d, far = Math.hypot(px - G.camera.position.x, pz - G.camera.position.z), q = clamp(far * 0.016, 0.8, 4.5); this.ring.position.set(px, Math.max(ground(px, pz), WATER) + 0.12, pz); this.ring.scale.set(q, 1, q); return; }
     const a = this.line.geometry.attributes.position, d = Math.min(R.dist * 1.02, 30); for (let i = 0; i < 40; i++) { const t = 0.12 + d * i / 39, px = x + s * t, pz = z + k * t; a.setXYZ(i, px, ground(px, pz) + 0.025, pz); } a.needsUpdate = true;
     const H = this.H, B = this.beads, cx = Math.round((x + H.pin[0]) / 2), cz = Math.round((z + H.pin[1]) / 2); let n = 0; this.bt = (this.bt || 0) + dt; const T = this.M.identity(), col = this.bc || (this.bc = new THREE.Color());
@@ -166,8 +182,8 @@ export class Golf {
     } else if (G.input.held.jump && R.state === 'aim' && !this.meter.p) { // a look at where it will come down
       const d = C.putt ? R.dist : Math.min(R.dist, this.reach()), px = x + Math.sin(R.aim) * d, pz = z + Math.cos(R.aim) * d, h = C.putt ? 5 : 26; p = [px - Math.sin(R.aim) * h * 0.7, Math.max(0, ground(px, pz)) + h, pz - Math.cos(R.aim) * h * 0.7]; l = [px, ground(px, pz), pz]; soft = 5;
     } else { const s = Math.sin(R.aim), k = Math.cos(R.aim), back = C.putt ? 2.7 : 4.4, side = C.putt ? 0 : 0.55; p = [x - s * back - k * side, y + (C.putt ? 1.3 : 1.95), z - k * back + s * side]; l = [x + s * (C.putt ? 3 : 14), y + (C.putt ? -0.1 : 0.35), z + k * (C.putt ? 3 : 14)]; soft = R.state === 'aim' ? 14 : 8; }
-    if (!this.eye) this.eye = { p: p.slice(), l: l.slice(), f }; const Q = this.eye, e = 1 - Math.exp(-soft * dt); for (let i = 0; i < 3; i++) { Q.p[i] += (p[i] - Q.p[i]) * e; Q.l[i] += (l[i] - Q.l[i]) * e; } Q.f += (f - Q.f) * e; S.cam(...Q.p, ...Q.l, Q.f);
-    P.camYaw = Math.atan2(Q.l[0] - Q.p[0], Q.l[2] - Q.p[2]); const size = (m) => { const d = m.position.distanceTo(G.camera.position); m.scale.setScalar(clamp(d * 0.1, 1, 9)); }; size(this.ball); for (const o of this.others.values()) size(o.mesh); this.live();
+    if (!this.eye) this.eye = { p: p.slice(), l: l.slice(), f }; const Q = this.eye, e = 1 - Math.exp(-soft * dt); for (let i = 0; i < 3; i++) { Q.p[i] += (p[i] - Q.p[i]) * e; Q.l[i] += (l[i] - Q.l[i]) * e; } Q.f += (f - Q.f) * e; let v = [Q.p, Q.l, Q.f]; if (this.map.k > 0) v = this.map.blend(...v); S.cam(...v[0], ...v[1], v[2], v[3]); this.map.draw();
+    P.camYaw = Math.atan2(v[1][0] - v[0][0], v[1][2] - v[0][2]); const size = (m) => { const d = m.position.distanceTo(G.camera.position); m.scale.setScalar(clamp(d * 0.1, 1, 9)); }; size(this.ball); for (const o of this.others.values()) size(o.mesh); this.live();
   }
   // the others' balls and swings
   world(dt) {
@@ -179,7 +195,7 @@ export class Golf {
   }
 
   // ---------------------------------------------------------------- the panel
-  touch() { const s = this.R ? this.R.state : ''; return { T: { fire: [2, 2, 96], jump: s === 'aim' ? [108, 12, 66] : null, enter: [14, 116, 56] }, text: { fire: s === 'aim' ? 'Swing' : s === 'card' || s === 'wait' ? 'Go on' : 'Faster', jump: 'Look', enter: 'Leave' } }; }
+  touch() { const s = this.R ? this.R.state : ''; const up = this.map.on; return { T: { fire: [2, 2, 96], jump: s === 'aim' && !up ? [108, 12, 66] : null }, text: { fire: up ? 'Play it' : s === 'aim' ? 'Swing' : s === 'card' || s === 'wait' ? 'Go on' : 'Faster', jump: 'Look' } }; }
   hud() {
     const R = this.R, el = this.S.el; if (!R) return; const key = G.isTouch ? 'the big button' : G.pad && G.pad.on ? 'R2' : 'click';
     if (R.state === 'wait') { const n = R.crew.length; el.innerHTML = `<div class="sp-card"><h3>${CLUBNAME}</h3><p>${R.host ? n ? `${n} of your friends ${n === 1 ? 'is' : 'are'} here: ${R.crew.map((id) => E(mate(id) ? mate(id).name : '')).join(', ')}` : 'Waiting for your friends to say yes' : `Waiting for ${E(mate(R.boss) ? mate(R.boss).name : 'the others')} to tee off`}</p>${R.host ? `<small>Tee off with ${key} when everybody is here${n ? '' : ', or right away on your own'}</small>` : ''}</div>`; return; }

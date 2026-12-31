@@ -22,14 +22,16 @@ export const mate = (id) => (G.net && G.net.remotes ? G.net.remotes.get(id) : nu
 export class Sports {
   constructor(scene) {
     this.el = document.createElement('div'); this.el.id = 'sport'; document.getElementById('hud').appendChild(this.el);
-    this.on = null; this.ask = null; this.golf = new Golf(this, scene); this.tennis = new Tennis(this, scene); this.quitT = 0;
+    // the way out, always in the corner: this button, F, or the pause menu
+    const q = this.qb = document.createElement('button'); q.id = 'sp-quit'; q.addEventListener('click', (e) => { e.stopPropagation(); bus.emit('sound', 'ui'); this.askQuit(); }); document.getElementById('hud').appendChild(q); bus.on('padChanged', () => this.label());
+    this.on = null; this.ask = null; this.golf = new Golf(this, scene); this.tennis = new Tennis(this, scene);
     bus.on('playerLeft', (id) => { this.golf.left(id); this.tennis.left(id); if (this.ask && this.ask.from === id) this.ask = null; });
   }
   busy() { const P = G.player; return this.on || P.state !== 'alive' || P.interior || P.trans || P.char.vehicle || G.cutscene.active || !!(G.missions.active || G.police.stars > 0); }
   update(dt) {
     const P = G.player, pc = P.char, g = SPOTS.golf, t = SPOTS.tennis; this.golf.world(dt);
     if (this.on && (P.state !== 'alive' || pc.vehicle || G.cutscene.active)) this.on.stop(true);
-    if (this.on) { if (this.quitT > 0) this.quitT -= dt; return; }
+    if (this.on) return;
     if (this.ask && (this.ask.t -= dt) <= 0) this.ask = null;
     if (this.ask && !this.busy()) { const a = this.ask, r = mate(a.from); if (r) G.places.setPrompt(`${a.g === 'golf' ? 'Play golf' : 'Play tennis'} with ${r.name}`, () => { this.ask = null; G.net.send({ t: 'spt', to: a.from, op: 'yes', g: a.g }); this[a.g].guest(a.from, a); }, [pc.x, pc.z]); }
     if (P.interior || pc.vehicle || Math.abs(pc.x - 780) > 160 || pc.z > -1300) return;
@@ -65,11 +67,16 @@ export class Sports {
   }
 
   // ---------------------------------------------------------------- while you play
-  begin(game) { const P = G.player, c = P.char; this.on = game; this.quitT = 0; P.limited = true; P.aiming = false; c.weapon = null; c.pose.aim = 0; c.sneaking = false; if (G.phone.open) G.phone.toggle(); document.body.classList.add('sporting'); this.el.className = game === this.golf ? 'on golf' : 'on tennis'; }
+  begin(game) { const P = G.player, c = P.char; this.on = game; this.label(); P.limited = true; P.aiming = false; c.weapon = null; c.pose.aim = 0; c.sneaking = false; if (G.phone.open) G.phone.toggle(); document.body.classList.add('sporting'); this.el.className = game === this.golf ? 'on golf' : 'on tennis'; }
   end(x, z, yaw) { const P = G.player; this.on = null; P.limited = false; document.body.classList.remove('sporting'); this.el.className = ''; this.el.innerHTML = ''; if (x !== undefined) { P.spawnAt(x, z, yaw); P.camYaw = yaw; } }
-  // twice, so one slip doesn't end your round
-  quit(input, what) { if (!input.pressed.enter) return false; if (this.quitT > 0) { this.quitT = 0; return true; } this.quitT = 3; G.ui.toast(what, G.isTouch ? 'Tap Leave again to stop' : 'Press it again to stop'); return false; }
+  label() { const n = this.on === this.tennis ? 'tennis' : 'golf'; this.qb.innerHTML = `${ico('out')}<b>Quit ${n}</b>${G.isTouch ? '' : `<kbd>${G.pad && G.pad.on ? G.pad.key('F') : 'F'}</kbd>`}`; }
+  // asks first, so one slip doesn't end your round
+  askQuit() {
+    const g = this.on; if (!g) return; const golf = g === this.golf, pals = golf ? g.R && g.R.crew.length : g.M && g.M.id;
+    G.ui.dialog(`<div class="sp-menu sp-ask"><h2>${golf ? 'Quit golf?' : 'Quit tennis?'}</h2><p>${golf ? "This round won't count." : "This match won't count."} ${pals ? (golf ? 'Your friends can play on.' : 'It ends for the other player too.') : 'You can start a new one whenever you like.'}</p><div class="sp-two"><button class="cta" data-q="1">Quit</button><button class="cta ghost" data-q="0">Keep playing</button></div></div>`,
+      (root) => root.querySelectorAll('[data-q]').forEach((b) => b.addEventListener('click', () => { G.ui.closeDialog(); if (b.dataset.q === '1' && this.on === g) g.stop(); })));
+  }
   touch() { return this.on ? this.on.touch() : null; }
-  cam(px, py, pz, lx, ly, lz, fov = 55) { const c = G.camera, floor = G.map.onLand(px, pz) ? G.map.groundY(px, pz) : -1; c.position.set(px, Math.max(py, floor + 0.35), pz); c.up.set(0, 1, 0); c.lookAt(lx, ly, lz); if (Math.abs(c.fov - fov) > 0.05) { c.fov = fov; c.updateProjectionMatrix(); } c.updateMatrixWorld(); }
+  cam(px, py, pz, lx, ly, lz, fov = 55, near = 0.3) { const c = G.camera, floor = G.map.onLand(px, pz) ? G.map.groundY(px, pz) : -1; c.position.set(px, Math.max(py, floor + 0.35), pz); c.up.set(0, 1, 0); c.lookAt(lx, ly, lz); if (Math.abs(c.fov - fov) > 0.05 || Math.abs(c.near - near) > 0.02) { c.fov = fov; c.near = near; c.updateProjectionMatrix(); } c.updateMatrixWorld(); }
 }
 export const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;

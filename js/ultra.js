@@ -937,12 +937,18 @@ export class UltraFX {
     this.mComp.uniforms.uRes.value.set(w, h);
   }
 
+  // shadows around another place than you, over a bigger (or smaller) square: the golf course from above, the photo studio
+  view(x, z, ext) {
+    const was = this.shadowExt, base = this.baseExt || (this.baseExt = was); if (x === null) { this.focus = null; ext = base; } else this.focus = { x, z };
+    if (Math.abs(ext - was) < was * 0.12 && x !== null) return; if (ext === was) return; const s = this.sun.shadow, c = s.camera; this.shadowExt = ext; c.left = c.bottom = -ext; c.right = c.top = ext; c.updateProjectionMatrix(); s.normalBias = 0.05 * Math.max(1, ext / base);
+  }
+
   // per frame: sun, sky light, lamps, environment, the look
   update(dt) {
     const R = this.R, cam = R.camera;
     const sd = U.uSunDir.value;
     const night = U.uNight.value, cloud = U.uCloud.value, flash = U.uFlash.value;
-    const focus = G.player ? G.player.char : cam.position;
+    const focus = this.focus || (G.player ? G.player.char : cam.position);
     // shadow box follows the player, snapped to texels so shadows don't shimmer
     const texel = (this.shadowExt * 2) / this.sun.shadow.mapSize.x;
     const fx = Math.round(focus.x / texel) * texel, fz = Math.round(focus.z / texel) * texel;

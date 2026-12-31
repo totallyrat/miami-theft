@@ -447,7 +447,7 @@ export class Renderer {
     this.qKey = key;
     this.q = QUALITY[key] || QUALITY.medium;
     G.quality = this.q;
-    this.altH = 0;
+    this.altH = 0; this.drawn = 0;
     if (!initial && this.fx && (this.fx.perf !== !!this.q.perf || this.fx.extra !== !!this.q.extra)) { // another Ultra level: new shadow maps, lamps and buffers, no restart
       this.fx.dispose();
       this.fx = new UltraFX(this);
@@ -635,12 +635,13 @@ export class Renderer {
     this.water.position.z = Math.round(cam.position.z / 20) * 20;
     // up in a helicopter or a plane: the far plane and the fog stretch with height so the ground under you stays in
     // view (its reach across the ground stays what it is on foot, so no more of the city gets drawn)
-    const q = this.q, h = Math.max(0, cam.position.y - 30);
-    if (Math.abs(h - (this.altH || 0)) > 3 || (h === 0 && this.altH)) {
+    // (reach: something wants to see further than this level of graphics shows, like the golf course from above)
+    const q = this.q, h = Math.max(0, cam.position.y - 30), D = Math.max(q.draw, this.reach || 0);
+    if (Math.abs(h - (this.altH || 0)) > 3 || (h === 0 && this.altH) || D !== (this.drawn || q.draw)) {
       this.altH = h;
-      const k = Math.hypot(1, h / q.draw);
-      cam.far = q.draw * k; cam.updateProjectionMatrix();
-      U.uFogFar.value = q.draw * 0.98 * k; U.uFogNear.value = q.draw * (q.fog !== undefined ? q.fog : 0.42) * k;
+      const k = Math.hypot(1, h / D), f = this.reach ? 0.85 : q.fog !== undefined ? q.fog : 0.42; if (D !== (this.drawn || q.draw)) this.water.scale.set(D * 2.6, 1, D * 2.6); this.drawn = D;
+      cam.far = D * k; cam.updateProjectionMatrix();
+      U.uFogFar.value = D * 0.98 * k; U.uFogNear.value = D * f * k;
     }
     if (this.fx) { this.fx.update(dt); this.fx.render(this.scene, cam); }
     else this.r.render(this.scene, cam);
