@@ -564,7 +564,10 @@ export class Player {
     const c = this.char, P = c.pose;
     this.fireCd -= dt;
     if (this.reloadT > 0) { this.reloadT -= dt; if (this.reloadT <= 0) this.finishReload(); }
-    const want = input.aimHeld || input.fireHeld;
+    // a click with the mouse and no gun in your hand is only somebody getting rid of the cursor: nothing comes out for it.
+    // Pick a gun first (the toolbar, Q, X or the wheel). Touch and controllers have a button of their own for it
+    const gun = WEAPONS[this.equipped], idle = (!gun || gun.melee) && !G.isTouch && !input.gpFire && !input.gpAim;
+    const want = (input.aimHeld || input.fireHeld) && !idle;
     const id = want ? this.driveByGun(v) : null;
     if (!id) {
       if (want && input.firePressed && !(this.dbHintT > G.t) && v && (v.kind === 'car' || v.kind === 'bike' || v.def.fly)) {

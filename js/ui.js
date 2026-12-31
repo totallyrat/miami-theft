@@ -310,7 +310,7 @@ export class UI {
   helpHtml() {
     const pad = G.pad.help(); return `${G.pad.on ? pad : ''}<div class="help"><div><h3>Keyboard and mouse</h3>
       <p><b>WASD</b> move or drive, <b>mouse</b> look (click to lock), <b>Shift</b> sprint<br>
-      <b>Left click</b> shoot, <b>right click</b> aim, <b>R</b> reload, <b>1 to 9</b> toolbar, <b>Q</b>, <b>X</b> or <b>wheel</b> switch weapon<br>
+      <b>Left click</b> shoot, <b>right click</b> aim, <b>R</b> reload, <b>1 to 9</b> toolbar, <b>Q</b>, <b>X</b> or <b>wheel</b> switch weapon. In a car too: with your hands free a click does nothing there<br>
       <b>F</b> get in or out, <b>E</b> use (hold to drill), <b>Space</b> jump or handbrake<br>
       <b>Space</b> at a rail, wall or fence takes you over it. Keep it held while you run and it happens by itself<br>
       <b>Tab</b> or <b>P</b> phone, <b>M</b> map, <b>H</b> horn or siren, <b>V</b> camera, <b>C</b> sneak, or look back in a car, <b>Z</b> take cover behind what's in front of you, <b>Esc</b> pause</p>
