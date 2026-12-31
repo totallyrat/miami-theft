@@ -156,7 +156,7 @@ export class Pad {
     if (this.osk) return this.osk.el; if (G.ui && G.ui.dialogOpen) return $('dialog'); if (G.minimap && G.minimap.isOpen) return $('fullmap'); if (G.phone && G.phone.open) return $('phone');
     if (RS && RS.lobbyOn) return RS.lobbyEl; if (RS && RS.offer && RS.resEl) return RS.resEl; if (H && H.lobby && H.lobby.open) return H.lobby.panel;
     if (G.heistScreen && G.heistScreen.mode) return G.heistScreen.tap; if (G.endRoad && G.endRoad.mode === 'screen') return G.endRoad.tap; if (G.elevator && G.elevator.active && G.elevator.active.phase === 'pick') return G.elevator.tap;
-    if (G.social && G.social.open) return G.social.el; if (G.uiOpen) return document.body; return null;
+    if (G.studio && G.studio.on) return G.studio.ui.el; if (G.social && G.social.open) return G.social.el; if (G.uiOpen) return document.body; return null;
   }
   show(on) { this.cur.classList.toggle('on', on); if (!on) { this.warm(null); if (this.osk) this.type(null); } }
   drawn(root) { return root === (G.heistScreen && G.heistScreen.tap) || root === (G.endRoad && G.endRoad.tap) || root === (G.elevator && G.elevator.tap); }

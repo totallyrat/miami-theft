@@ -1198,7 +1198,7 @@ export class VehicleRenderer {
   // cars.js cars: up close the full model with its interior, doors that open and glass you look through; a simpler one
   // further out, and one solid shell in the distance
   pushCar(v, d2, cap) {
-    const model = v.def.model, c = car(model), q = G.quality, near = q.carNear || 16, st = v.destroyed ? null : G.vehicles.doorsOf(v), mine = v.driver && v.driver.isPlayer;
+    const model = v.def.model, c = car(model), q = G.quality, near = q.carNear || 16, st = v.destroyed ? null : G.vehicles.doorsOf(v), mine = v.shot || v.driver && v.driver.isPlayer;
     const lod = d2 > q.lodDist * q.lodDist && !mine && !st, full = !lod && (d2 < near * near || mine || (st && d2 < 70 * 70));
     const col = v.broken && !v.destroyed && Math.floor((G.t || 0) * (v.boomT < 3 ? 9 : 4)) % 2 ? _warn : v.paint;
     let mask = 0; if (st && full) for (let i = 0; i < 4; i++) if (st[i] && st[i].open > 0) mask |= 1 << i;
@@ -1230,8 +1230,8 @@ export class VehicleRenderer {
   }
   // headlights and tail lights glow at night, brake lights any time; you only see the ones pointing your way
   carLights(v, c, d2) {
-    const night = U.uNight.value, k = Math.min(1, Math.max(0, (night - 0.25) * 2.2, U.uRain.value * 0.8)), on = (v.driver || v.corpse) && k > 0 ? k : 0;
-    const brake = v.driver && (v.ctrl.handbrake || v.ctrl.throttle * v.speed < -0.2 || (v.brain && Math.abs(v.speed) < 0.4)) ? 1 : 0;
+    const night = U.uNight.value, k = Math.min(1, Math.max(0, (night - 0.25) * 2.2, U.uRain.value * 0.8)), on = v.lit ? Math.max(k, v.lit) : (v.driver || v.corpse) && k > 0 ? k : 0;
+    const brake = v.brakeLit || v.driver && (v.ctrl.handbrake || v.ctrl.throttle * v.speed < -0.2 || (v.brain && Math.abs(v.speed) < 0.4)) ? 1 : 0;
     if ((!on && !brake) || d2 > 240 * 240) return;
     const e = this.m.elements, dx = this.cam.x - e[12], dz = this.cam.z - e[14], l = Math.hypot(dx, dz) || 1, face = (e[8] * dx + e[10] * dz) / l;
     const put = (p, s, size, r, g, b) => { const x = p[0] * s * 0.9; G.glow.add(e[0] * x + e[4] * p[1] + e[8] * p[2] + e[12], e[1] * x + e[5] * p[1] + e[9] * p[2] + e[13], e[2] * x + e[6] * p[1] + e[10] * p[2] + e[14], size, r, g, b); };
@@ -1360,7 +1360,7 @@ export class Vehicles {
       if (v.removed || v.destroyed) { this.doorT.delete(v); continue; }
       let any = false;
       for (let i = 0; i < 4; i++) {
-        const st = D[i]; if (!st) continue; any = true;
+        const st = D[i]; if (!st) continue; any = true; if (st.hold) continue;
         if (st.delay > 0) { st.delay -= dt; continue; }
         const was = st.open;
         st.open = st.target ? Math.min(1, st.open + dt * 3) : Math.max(0, st.open - dt * 3.8);
@@ -1456,7 +1456,9 @@ export class Vehicles {
   render(cam, dt) {
     const r = this.renderer;
     r.begin(cam, dt);
-    for (const v of this.list) r.push(v);
+    const S = G.studio && G.studio.on ? G.studio : null; // (the photo studio hides some and brings its own)
+    for (const v of this.list) if (!S || S.shows(v)) r.push(v);
+    if (S) for (const v of S.cars()) r.push(v);
     this.updateDoors(dt);
     if (G.net) G.net.renderVehicles(r);
     if (G.drones) G.drones.render(r);

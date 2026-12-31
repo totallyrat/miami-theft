@@ -9,6 +9,7 @@ import { G, clamp, lerp, angWrap, smooth, bus } from './game.js';
 import { MODELS, GeoBuilder, F } from './models.js';
 import { MAT } from './render.js';
 import { cutOf, bodyOf, tuckOf, tuckFor } from './garments.js';
+import { findJoints, rebone, poseWorlds, BONES, HEAD, HAND_L, HAND_R, CHEST, FIST_R } from './joints.js';
 
 // ---------------------------------------------------------------- who exists
 // Real textured people (assets/people.bin + assets/people/*.jpg, built from Models/NPCs by tools/convert_models.py)
@@ -86,7 +87,7 @@ class HatRenderer {
     if (!m) { if (!hatOf(id)) return; m = this.meshes[id] = new THREE.InstancedMesh(hatGeo(id), this.mat || MAT.inst, 32); m.frustumCulled = false; m.count = 0; m.castShadow = !!(G.R && G.R.ultra); m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); this.scene.add(m); }
     if (m.count >= 32) return;
     const h = b.head; _hs.makeScale(h.r, h.r, h.r * 1.08).setPosition(h.x, h.y, h.z);
-    m.setMatrixAt(m.count++, _hm.multiplyMatrices(b.world[0], _hs));
+    m.setMatrixAt(m.count++, _hm.multiplyMatrices(b.world[b.joints ? HEAD : 0], _hs));
   }
   end() { for (const k in this.meshes) { const m = this.meshes[k]; m.visible = m.count > 0; if (m.count) m.instanceMatrix.needsUpdate = true; } }
 }
@@ -98,7 +99,7 @@ class WearRenderer {
   push(id, model, b) {
     const k = id + ':' + model; let S = this.sets[k];
     if (!S) S = this.sets[k] = wearGeo(id, b.model.parts, b.head.y).map(([i, g]) => { const m = new THREE.InstancedMesh(g, this.mat || MAT.inst, 20); m.frustumCulled = false; m.count = 0; m.castShadow = !!(G.R && G.R.ultra); m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); this.scene.add(m); return { i, m }; });
-    for (const s of S) if (s.m.count < 20) s.m.setMatrixAt(s.m.count++, b.world[s.i]);
+    for (const s of S) if (s.m.count < 20) s.m.setMatrixAt(s.m.count++, b.world[b.joints && !s.i ? CHEST : s.i]);
   }
   end() { for (const k in this.sets) for (const { m } of this.sets[k]) { m.visible = m.count > 0; if (m.count) m.instanceMatrix.needsUpdate = true; } }
 }
@@ -113,9 +114,10 @@ class GarmentRenderer {
     const k = id + ':' + b.name; if (this.sets[k] !== undefined) return this.sets[k];
     const c = cutOf(id, b.name); if (!c) return (this.sets[k] = null);
     const g = new THREE.InstancedBufferGeometry(), at = (n, a, s, norm) => { const q = new THREE.BufferAttribute(a, s, !!norm); g.setAttribute(n, q); return q; }, ia = (n, s) => { const q = new THREE.InstancedBufferAttribute(new Float32Array(FIT_CAP * s), s); q.setUsage(THREE.DynamicDrawUsage); g.setAttribute(n, q); return q; };
-    at('position', c.pos, 3); at('normal', c.nor, 3, true); at('col', c.col, 4, true); at('aPart', c.part, 1);
+    at('position', c.pos, 3); at('normal', c.nor, 3, true); at('col', c.col, 4, true); const own = b.joints ? c.part.slice() : c.part; at('aPart', own, 1);
     const J = jointBlend(b.model, c.base, c.part, c.n, b.model.parts), pv = b.model.parts.map((p) => p.pivot), p2 = new Float32Array(c.n * 3); for (let i = 0; i < c.n; i++) if (c.w[i] >= 0) { J.w[i] = c.w[i]; J.part2[i] = c.w[i] ? c.p2[i] : c.part[i]; } // (woven parts bring their own joints)
     for (let i = 0; i < c.n; i++) for (let j = 0; j < 3; j++) p2[i * 3 + j] = c.pos[i * 3 + j] + pv[c.part[i]][j] - pv[J.part2[i]][j];
+    if (b.joints) rebone(b.joints, c.pos, own, J.part2, J.w, p2, c.n);
     at('aPart2', J.part2, 1); at('aW', J.w, 1); at('aPos2', p2, 3); at('aUv', new Uint16Array(c.n * 2), 2, true);
     const S = { n: 0, inst: ia('aInst', 1), paint: ia('aPaint', 3), paint2: ia('aPaint2', 3), skin: ia('aSkin', 3), geo: g };
     const mat = (this.plain ? MAT.basicChar : MAT.makeCharMat)(b.tex, b.W, b.cap); mat.side = THREE.DoubleSide; mat.shadowSide = THREE.BackSide;
@@ -135,7 +137,7 @@ const WHITE3 = [1, 1, 1];
 // hands that close: where every corner of the fingers goes when they roll up into the palm, and the thumb over them. The
 // shader moves them there the same way it tucks skin in under clothes (aTuck), for whoever has the FIST bit
 const FIST = 64;
-function closeHands(parts, T) {
+function closeHands(parts, T, two) { // (two: a bit for each hand)
   let o = 0; parts.forEach((p, i) => {
     const a = p.geo.attributes.position.array, n = a.length / 3;
     if (i === 2 || i === 4) {
@@ -147,18 +149,25 @@ function closeHands(parts, T) {
         if (thumb) { const q = Math.min(1, (z - z0 - W) / (0.035 * f)); Z = z0 + W - q * 0.034 * f; X = x0 - s * (0.018 + 0.026 * q) * f; Y = yk - (0.004 + 0.02 * q) * f + (y - yk) * 0.25; }
         else if (y < yk) { const t = Math.min(4.3, (yk - y) / r), e = r + clamp((x - x0) * s, -0.011, 0.013) * 0.8; X = x0 - s * r + s * Math.cos(t) * e; Y = yk - Math.sin(t) * e; Z = z0 + clamp(z - z0, -W, W) * 0.94; }
         else continue;
-        T[(o + k) * 4] = FIST; T[(o + k) * 4 + 1] = X; T[(o + k) * 4 + 2] = Z; T[(o + k) * 4 + 3] = -Y - 10;
+        T[(o + k) * 4] = two && i === 4 ? FIST_R : FIST; T[(o + k) * 4 + 1] = X; T[(o + k) * 4 + 2] = Z; T[(o + k) * 4 + 3] = -Y - 10;
       }
     }
     o += n;
   });
 }
 
+// a person's colour picture: loaded once, whoever draws them (the city, the Photo Studio)
+const skins = new Map();
+function skinTex(url, cb) {
+  let e = skins.get(url); if (e && e.t) { cb(e.t); return; } if (e) { e.cbs.push(cb); return; } skins.set(url, e = { t: null, cbs: [cb] });
+  new THREE.TextureLoader().load(url, (t) => { t.anisotropy = 4; t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; e.t = t; for (const f of e.cbs) f(t); e.cbs.length = 0; }, undefined, () => { skins.delete(url); /* keep vertex colours */ });
+}
+
 class Batch {
-  constructor(name, scene, plain) {
+  constructor(name, scene, plain, more) { // more: { cap } people with extra joints, for the Photo Studio (joints.js)
     const model = MODELS[name];
     this.model = model; this.name = name;
-    this.cap = plain ? 2 : CAP[name] || 24;
+    this.cap = plain ? 2 : more ? more.cap : CAP[name] || 24;
     const parts = model.parts;
     // merge all parts into one geometry with a part index per vertex
     let n = 0;
@@ -186,6 +195,12 @@ class Batch {
     // skin stretching across joints: skin right at an elbow / knee / hip seam also follows the neighbouring part
     // (50/50 on the seam, fading out over a few cm), so seams stay closed instead of opening into gaps
     const { part2, w, pos2 } = jointBlend(model, pos, part, n);
+    { // the head: the top of the first part, and how wide it is around the temples
+      const p = parts[0].geo.attributes.position.array; let top = -9; for (let k = 1; k < p.length; k += 3) top = Math.max(top, p[k]);
+      let x0 = 9, x1 = -9, z0 = 9, z1 = -9; for (let k = 0; k < p.length; k += 3) if (p[k + 1] > top - 0.13 && p[k + 1] < top - 0.05) { x0 = Math.min(x0, p[k]); x1 = Math.max(x1, p[k]); z0 = Math.min(z0, p[k + 2]); z1 = Math.max(z1, p[k + 2]); }
+      this.head = { x: (x0 + x1) / 2 || 0, y: top + 0.004, z: (z0 + z1) / 2 || 0, r: Math.min(0.135, Math.max(0.085, Math.max(x1 - x0, (z1 - z0) * 0.86) / 2 + 0.004)) };
+    }
+    this.joints = more && parts.length === 9 ? findJoints(parts, this.head) : null; if (this.joints) rebone(this.joints, pos, part, part2, w, pos2, n);
     geo.setAttribute('aPart2', new THREE.BufferAttribute(part2, 1, false));
     geo.setAttribute('aW', new THREE.BufferAttribute(w, 1, false));
     geo.setAttribute('aPos2', new THREE.BufferAttribute(pos2, 3));
@@ -197,9 +212,9 @@ class Batch {
     this.skin = new THREE.InstancedBufferAttribute(new Float32Array(this.cap * 3).fill(1), 3);
     this.paint.setUsage(THREE.DynamicDrawUsage); this.paint2.setUsage(THREE.DynamicDrawUsage); this.skin.setUsage(THREE.DynamicDrawUsage);
     geo.setAttribute('aPaint', this.paint); geo.setAttribute('aPaint2', this.paint2); geo.setAttribute('aSkin', this.skin);
-    const tk = tuckOf(name), T = new Float32Array(n * 4); if (tk) { let o = 0; for (const t of tk) { T.set(t, o); o += t.length; } } if (parts.length === 9) closeHands(parts, T); geo.setAttribute('aTuck', new THREE.BufferAttribute(T, 4)); this.hide = new THREE.InstancedBufferAttribute(new Float32Array(this.cap), 1); this.hide.setUsage(THREE.DynamicDrawUsage); geo.setAttribute('aHide', this.hide);
+    const tk = tuckOf(name), T = new Float32Array(n * 4); if (tk) { let o = 0; for (const t of tk) { T.set(t, o); o += t.length; } } if (parts.length === 9) closeHands(parts, T, !!this.joints); geo.setAttribute('aTuck', new THREE.BufferAttribute(T, 4)); this.hide = new THREE.InstancedBufferAttribute(new Float32Array(this.cap), 1); this.hide.setUsage(THREE.DynamicDrawUsage); geo.setAttribute('aHide', this.hide);
     geo.instanceCount = 0;
-    this.W = parts.length * 3;
+    this.W = (this.joints ? BONES : parts.length) * 3;
     this.data = new Float32Array(this.W * this.cap * 4);
     this.tex = new THREE.DataTexture(this.data, this.W, this.cap, THREE.RGBAFormat, THREE.FloatType);
     this.tex.magFilter = this.tex.minFilter = THREE.NearestFilter;
@@ -213,10 +228,7 @@ class Batch {
     if (uvs && model.tex && q && q.name !== 'Low' && this.mesh.material.userData.setMap) {
       const hd = !plain && model.hd && (q.ultra ? !q.perf : q.name === 'High');
       const mat = this.mesh.material;
-      new THREE.TextureLoader().load(`assets/people/${model.tex}${hd ? '_hd' : ''}.jpg`, (t) => {
-        t.anisotropy = 4; t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
-        mat.userData.setMap(t);
-      }, undefined, () => { /* keep vertex colours */ });
+      skinTex(`assets/people/${model.tex}${hd ? '_hd' : ''}.jpg`, (t) => mat.userData.setMap(t));
     }
     if (this.mesh.material.userData.depth) { // Ultra: characters cast real shadows
       this.mesh.customDepthMaterial = this.mesh.material.userData.depth;
@@ -237,12 +249,7 @@ class Batch {
       const sh = parts[6].geo.attributes.position.array; let fy = 0; for (let k = 1; k < sh.length; k += 3) fy = Math.min(fy, sh[k]);
       this.footY = fy || -0.45; // the sole
     }
-    { // the head: the top of the first part, and how wide it is around the temples
-      const p = parts[0].geo.attributes.position.array; let top = -9; for (let k = 1; k < p.length; k += 3) top = Math.max(top, p[k]);
-      let x0 = 9, x1 = -9, z0 = 9, z1 = -9; for (let k = 0; k < p.length; k += 3) if (p[k + 1] > top - 0.13 && p[k + 1] < top - 0.05) { x0 = Math.min(x0, p[k]); x1 = Math.max(x1, p[k]); z0 = Math.min(z0, p[k + 2]); z1 = Math.max(z1, p[k + 2]); }
-      this.head = { x: (x0 + x1) / 2 || 0, y: top + 0.004, z: (z0 + z1) / 2 || 0, r: Math.min(0.135, Math.max(0.085, Math.max(x1 - x0, (z1 - z0) * 0.86) / 2 + 0.004)) };
-    }
-    this.world = parts.map(() => new THREE.Matrix4());
+    this.world = Array.from({ length: this.joints ? BONES : parts.length }, () => new THREE.Matrix4());
     scene.add(this.mesh);
   }
 }
@@ -307,8 +314,17 @@ export function jointBlend(model, pos, part, n, ref) {
 
 export class CharRenderer {
   // plain: for a little scene of its own (livecall.js), with the simple materials whatever the quality
-  constructor(scene, plain) { this.plain = !!plain; this.scene = scene; this.batches = {}; this.frustum = new THREE.Frustum(); this.pm = new THREE.Matrix4(); }
-  batch(name) { return this.batches[name] || (this.batches[name] = new Batch(name, this.scene, this.plain)); }
+  // more: { cap } people you can pose bone by bone (studio.js)
+  constructor(scene, plain, more) { this.plain = !!plain; this.more = more || null; this.scene = scene; this.batches = {}; this.frustum = new THREE.Frustum(); this.pm = new THREE.Matrix4(); }
+  batch(name) { return this.batches[name] || (this.batches[name] = new Batch(name, this.scene, this.plain, this.more)); }
+  dispose() {
+    const drop = (m) => { if (!m) return; this.scene.remove(m); m.geometry.dispose(); };
+    for (const k in this.batches) { const b = this.batches[k]; drop(b.mesh); b.tex.dispose(); const m = b.mesh.material; if (m.userData.depth) m.userData.depth.dispose(); m.dispose(); }
+    for (const R of [this.weapons, this.hats]) if (R) for (const k in R.meshes) this.scene.remove(R.meshes[k]);
+    if (this.wears) for (const k in this.wears.sets) for (const s of this.wears.sets[k]) drop(s.m);
+    if (this.fits) for (const k in this.fits.sets) { const S = this.fits.sets[k]; if (S) { drop(S.m); if (S.m.material.userData.depth) S.m.material.userData.depth.dispose(); S.m.material.dispose(); } }
+    this.batches = {}; this.weapons = this.hats = this.wears = this.fits = null;
+  }
   begin(camera) {
     for (const k in this.batches) this.batches[k].count = 0;
     const pm = this.plain ? this.pmat || (this.pmat = MAT.basicLite()) : null;
@@ -325,7 +341,7 @@ export class CharRenderer {
     this.cam = camera.position;
   }
   push(c) {
-    if (c.hidden) return;
+    if (c.hidden) return; if (c.pz) { this.place(c); return; }
     const dx = c.x - this.cam.x, dz = c.z - this.cam.z;
     const md = G.quality.charDist;
     if (dx * dx + dz * dz > md * md) return;
@@ -349,6 +365,14 @@ export class CharRenderer {
     if (p) { b.paint.array[i * 3] = p[0]; b.paint.array[i * 3 + 1] = p[1]; b.paint.array[i * 3 + 2] = p[2]; }
     if (p2) { b.paint2.array[i * 3] = p2[0]; b.paint2.array[i * 3 + 1] = p2[1]; b.paint2.array[i * 3 + 2] = p2[2]; }
     if (sk) { b.skin.array[i * 3] = sk[0]; b.skin.array[i * 3 + 1] = sk[1]; b.skin.array[i * 3 + 2] = sk[2]; }
+  }
+  // somebody in a pose of their own
+  place(c) {
+    const b = this.batch(c.model); if (b.count >= b.cap) return; const i = b.count++, P = c.pz; poseWorlds(b, c); for (let k = 0; k < b.world.length; k++) writeRow(b, i, k);
+    if (c.right) this.weapons.push(c.right, b.world[HAND_R], b.handY); if (c.left) this.weapons.push(c.left, b.world[HAND_L], b.handY);
+    const wear = c.wear && WEAR[c.wear], hat = wear && wear.hat ? wear.hat : c.hat; if (hat) this.hats.push(hat, b); if (wear) this.wears.push(c.wear, c.model, b);
+    const dressed = c.fits && !(wear && wear.arms); b.hide.array[i] = (dressed ? tuckFor(c.fits, b.name) : 0) + (P.fl ? FIST : 0) + (P.fr ? FIST_R : 0); if (dressed) this.fits.push(c.fits, b, i, c.skin);
+    for (const [q, a] of [[c.paint, b.paint], [c.paint2, b.paint2], [c.skin, b.skin]]) for (let j = 0; j < 3; j++) a.array[i * 3 + j] = q ? q[j] : 1;
   }
   end() {
     if (this.weapons) this.weapons.end();

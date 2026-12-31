@@ -57,7 +57,7 @@ const QUICK = [
 ];
 const AFLOAT = ['piers', 'ferry', 'ports', 'keyshops', 'mansions', 'wrecks', 'fishspots']; // what matters from a boat
 // names on the map: [name, x, z, 0 = a district, 1 = water]
-const NAMES = [['WYNWOOD', -350, -620], ['DOWNTOWN', -80, -60], ['BRICKELL', -100, 480], ['LITTLE HAVANA', -750, 400], ['ALLAPATTAH', -950, -450], ['MIDTOWN', -490, -170], ['COCONUT GROVE', -100, 780], ['MIAMI BEACH', 850, -500], ['SOUTH BEACH', 850, 450], ['PORT OF MIAMI', 405, 366], ['FUERA STREETS', -1470, 0], ['THE EVERGLADES', -2300, -420], ['SOUTH DADE', -760, 1500], ['MIA', -710, -1180],
+export const NAMES = [['WYNWOOD', -350, -620], ['DOWNTOWN', -80, -60], ['BRICKELL', -100, 480], ['LITTLE HAVANA', -750, 400], ['ALLAPATTAH', -950, -450], ['MIDTOWN', -490, -170], ['COCONUT GROVE', -100, 780], ['MIAMI BEACH', 850, -500], ['SOUTH BEACH', 850, 450], ['PORT OF MIAMI', 405, 366], ['FUERA STREETS', -1470, 0], ['THE EVERGLADES', -2300, -420], ['SOUTH DADE', -760, 1500], ['MIA', -710, -1180],
   ['Biscayne Bay', 400, -480, 1], ['Biscayne Bay', 395, 700, 1], ['Florida Bay', -1500, 2560, 1], ['Atlantic Ocean', 420, 2700, 1], ['ISLA AURELIA', 720, -1650], ['Atlantic Ocean', -700, 4250, 1], ['The Gulf', -2350, 1500, 1]];
 // what's drawn on a pin: white icons, made once from the icon set
 const GLYPHS = {};

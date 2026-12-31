@@ -426,7 +426,7 @@ export class Phone {
       case 'back': {
         if (this.app === 'zama' && this.zshop) { this.zshop = null; this.render(); break; }
         const to = this.app === 'thread' && this.ret ? this.ret : BACK[this.app] || 'home'; if (this.app === 'thread') this.ret = null; this.gconfirm = null; this.go(to, undefined, to === 'home' ? 'close' : 'pop'); break; }
-      case 'app': this.zshop = null; this._from = b; this.go(v); break;
+      case 'app': if (v === 'studio') { this.toggle(false); G.openStudio(); break; } this.zshop = null; this._from = b; this.go(v); break;
       case 'hb': this.hbMsg = G.marina.bring(v); bus.emit('sound', 'ui'); this.render(); break;
       case 'cg': {
         const C = G.concierge, k = v.split(':')[0], arg = v.slice(k.length + 1);

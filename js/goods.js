@@ -98,6 +98,8 @@ const G3 = {
   drone: [(b) => { rbox(b, -0.1, 0.05, -0.14, 0.1, 0.13, 0.14, 0.03, 0xe8ebee); b.sphere(0, 0.045, 0.1, 0.035, 0.035, 0.035, 16, 12, 0x15171b); b.cyl(0, 0.045, 0.128, 0.017, 0.012, 16, 0x3fb0e0, F.EMIT, 'z'); for (const s of [-1, 1]) for (const t of [-1, 1]) { const x = s * 0.27, z = t * 0.24; b.push(new THREE.Matrix4().makeTranslation(s * 0.08, 0.1, t * 0.1).multiply(new THREE.Matrix4().makeRotationY(-Math.atan2(t * 0.14, s * 0.19)))); b.boxMM(0, -0.012, -0.014, 0.24, 0.012, 0.014, 0x3a3f48); b.pop(); b.cyl(x, 0.08, z, 0.026, 0.05, 16, 0x2a2d33, M); b.cyl(x, 0.135, z, 0.15, 0.003, 30, 0xcfe4ee, GL); tr(b, x, 0.136, z, () => ry(b, s * t * 0.7, () => b.box(0, 0, 0, 0.29, 0.005, 0.022, 0x1c1d22))); b.cyl(x, 0.03, z, 0.008, 0.05, 8, t > 0 ? 0x3dff8b : 0xff4a3a, F.EMIT); } for (const s of [-1, 1]) { b.boxMM(s * 0.08 - 0.006, 0, -0.1, s * 0.08 + 0.006, 0.012, 0.1, 0x2a2d33); b.boxMM(s * 0.08 - 0.005, 0, -0.004, s * 0.08 + 0.005, 0.055, 0.004, 0x2a2d33); } }, -0.5, 0.38],
   cart: [(b) => { for (const z of [-0.36, 0.36]) b.boxMM(-1.5, 0, z - 0.03, 1.5, 0.07, z + 0.03, 0x9aa0a6, M); for (let i = 0; i < 9; i++) b.boxMM(-1.4 + i * 0.34, -0.05, -0.55, -1.26 + i * 0.34, 0, 0.55, 0x5a4634, W); rbox(b, -0.85, 0.3, -0.45, 0.85, 0.44, 0.45, 0.04, 0xf2b51d); for (const x of [-0.55, 0.55]) for (const z of [-0.42, 0.36]) b.cyl(x, 0.2, z, 0.14, 0.06, 22, 0x3a3f48, M, 'z'); for (const x of [-0.42, 0.28]) { rbox(b, x - 0.2, 0.44, -0.38, x + 0.2, 0.62, 0.38, 0.05, 0x2a2d33); rbox(b, x - 0.24, 0.6, -0.38, x - 0.14, 1.02, 0.38, 0.04, 0x2a2d33); } b.boxMM(0.76, 0.44, -0.42, 0.82, 0.95, 0.42, 0xf2b51d); for (const z of [-0.28, 0.28]) b.cyl(0.82, 0.66, z, 0.07, 0.03, 20, 0xfff2c8, F.EMIT, 'x'); }, -0.6, 0.3],
 };
+// one of them into a builder (the Photo Studio puts them down for real)
+export function goodsBuild(key, b, a) { const q = G3[key]; if (q && q[0]) q[0](b, a); }
 // clothes laid out flat, in any colour
 const cloth = (kind, col) => (b) => {
   const c = col, d = dk(col, 0.8), slab = (P, z0 = -0.02, z1 = 0.02) => { const n = P.length; for (let i = 1; i < n - 1; i++) { b.tri([...P[0], z1], [...P[i], z1], [...P[i + 1], z1], c, C); b.tri([...P[0], z0], [...P[i + 1], z0], [...P[i], z0], c, C); } for (let i = 0; i < n; i++) { const p = P[i], q = P[(i + 1) % n]; b.quad([...p, z0], [...q, z0], [...q, z1], [...p, z1], d, C); } };
@@ -141,18 +143,20 @@ const LUT = new Uint8ClampedArray(256); for (let i = 0; i < 256; i++) LUT[i] = 2
 // ---------------------------------------------------------------- pictures by name
 // 'medkit', 'gun:rifle', 'hat:cap', 'veh:cheetah:16711680', 'shirt:12345', 'pants:12345'
 const done = new Map(), queue = []; let ticking = false;
+export const KITPIC = { fn: null }; // 'kit:shape.cube': the Photo Studio's own list (studiokit.js)
 function draw(key) {
   const [k, a, c] = key.split(':'); let parts, yaw = -0.4, pitch = 0.25, fill = 0.9, w = 400, h = 300;
   if (k === 'gun') { const g = weaponGeo(a); parts = geoParts(g); yaw = -Math.PI / 2 - 0.28; pitch = 0.14; }
   else if (k === 'hat') { parts = geoParts(hatGeo(a)); yaw = -0.55; pitch = 0.2; }
   else if (k === 'veh') { const V = VEH[a]; parts = []; for (const [g, m] of vehicleAll(a)) { if (!g || !g.attributes.position || !g.attributes.position.count) continue; for (const q of geoParts(g, +c, true)) { q.applyMatrix4(m); parts.push(q); } } w = 520; h = 300; yaw = V.kind === 'bike' ? -1.15 : V.kind === 'boat' ? -1.2 : V.kind === 'plane' ? -0.75 : V.kind === 'heli' ? -1.0 : -0.85; pitch = V.kind === 'plane' || V.kind === 'heli' ? 0.26 : 0.17; fill = 1.12; }
+  else if (k === 'kit') { parts = []; for (const g of (KITPIC.fn && KITPIC.fn(a)) || []) { parts.push(...geoParts(g)); g.dispose(); } if (!parts.length) return ''; w = 240; h = 180; yaw = -0.6; pitch = 0.3; fill = 0.94; }
   else if (k === 'shirt' || k === 'pants') { const b = new GeoBuilder(); cloth(k, +a)(b); parts = geoParts(b.build()); yaw = -0.3; pitch = 0.12; }
   else if (k === 'wear' || k === 'fit') { const g = garmentStill(`${a}:${c}`, G.save.data.look, k === 'fit'); if (!g) return ''; parts = geoParts(g); g.dispose(); yaw = 0.42; pitch = 0.06; if (k === 'fit') { w = 460; h = 460; fill = 0.96; } }
   else if (k === 'who') { const g = personStill(a, G.save.data.look); if (!g) return ''; parts = geoParts(g); g.dispose(); yaw = 0.42; pitch = 0.05; h = 420; fill = 0.96; }
   else { const q = G3[k]; if (!q || !q[0]) return ''; const b = new GeoBuilder(); q[0](b, isNaN(+a) ? a : +a, c); parts = geoParts(b.build()); yaw = q[1]; pitch = q[2]; fill = q[3] || fill; }
   return shoot(parts, w, h, yaw, pitch, fill);
 }
-export function hasPic(key) { const k = key.split(':')[0]; return ['gun', 'hat', 'veh', 'shirt', 'pants', 'wear', 'fit', 'who'].includes(k) || !!(G3[k] && G3[k][0]); }
+export function hasPic(key) { const k = key.split(':')[0]; return ['gun', 'hat', 'veh', 'shirt', 'pants', 'wear', 'fit', 'who', 'kit'].includes(k) || !!(G3[k] && G3[k][0]); }
 // the picture now if it's been taken, else '' and cb(url) a moment later (one or two a frame, so opening a shop never stalls)
 export function pic(key, cb) {
   if (done.has(key)) return done.get(key);

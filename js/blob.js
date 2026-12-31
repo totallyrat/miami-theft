@@ -18,7 +18,8 @@ export class Blobs {
   }
   update(chars) {
     const M = this.mesh, cam = G.camera.position, far = Math.min(90, G.quality.lodDist * 1.2), f2 = far * far, c2 = 45 * 45; let n = 0;
-    for (const v of G.vehicles.list) {
+    const S = G.studio && G.studio.on ? G.studio : null, cars = S ? G.vehicles.list.filter((v) => S.shows(v)).concat(S.cars().filter((v) => v.y < G.map.groundY(v.x, v.z, v.y + 1) + 0.3)) : G.vehicles.list;
+    for (const v of cars) {
       if (n >= CAP) break; const dx = v.x - cam.x, dz = v.z - cam.z, d = v.def; if (dx * dx + dz * dz > f2 || v.removed || d.kind === 'boat' || v.grounded === false || (d.kind === 'heli' && v.y > 0.5)) continue;
       const bike = d.kind === 'bike', w = bike ? 0.34 : d.wid / 2 + 0.12, l = d.len / 2 + (bike ? 0 : 0.12);
       _e.set(v.pitch || 0, v.yaw, bike ? 0 : v.roll || 0, 'YXZ'); M.setMatrixAt(n++, _m.compose(_p.set(v.x, v.y + 0.03, v.z), _q.setFromEuler(_e), _k.set(w * 1.12, 1, l * 1.06)));

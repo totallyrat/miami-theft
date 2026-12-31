@@ -387,7 +387,7 @@ const SKY_HDR = [
   [21.6, 0x0d1a3e, 0x2c3464, 0x000000, 0x9db4e8, 0.62, 0],
   [24, 0x0d1a3c, 0x2a3260, 0x000000, 0x9db4e8, 0.62, 0],
 ];
-const _gray = new THREE.Color(), _tmpC = new THREE.Color();
+const _up = new THREE.Vector3(0, 1, 0), _gray = new THREE.Color(), _tmpC = new THREE.Color();
 const ca = new THREE.Color(), cb = new THREE.Color();
 function lerpHex(out, h1, h2, t) { ca.setHex(h1); cb.setHex(h2); out.copy(ca).lerp(cb, t); return out; }
 
@@ -466,18 +466,19 @@ export class Renderer {
 
   // the pixel ratio before dynamic resolution: device DPR, the preset's scale and its pixel budget
   basePixelRatio() {
+    if (this.box && this.box.pr) return this.box.pr; // a photo, exactly as many pixels as asked for
     let pr = Math.min(window.devicePixelRatio || 1, this.q.maxDpr) * this.q.res;
     const mp = this.mobile ? this.q.maxMP : this.q.maxMPDesktop || this.q.maxMP;
     if (mp) {
-      const css = Math.max(1, window.innerWidth * window.innerHeight);
+      const css = Math.max(1, (this.box ? this.box.w * this.box.h : window.innerWidth * window.innerHeight));
       pr = Math.min(pr, Math.sqrt(mp * 1e6 / css));
     }
     return pr;
   }
-  pixelRatio() { return clamp(this.basePixelRatio() * this.dyn, 0.35, 3); }
+  pixelRatio() { return this.box && this.box.pr ? this.box.pr : clamp(this.basePixelRatio() * this.dyn, 0.35, 3); }
 
   resize() {
-    const w = window.innerWidth, h = window.innerHeight;
+    const w = this.box ? this.box.w : window.innerWidth, h = this.box ? this.box.h : window.innerHeight; // (box: the photo studio shows the world in a frame)
     this.r.setPixelRatio(this.pixelRatio());
     this.r.setSize(w, h, true);
     this.camera.aspect = w / h;
@@ -558,6 +559,7 @@ export class Renderer {
     const sd = U.uSunDir.value.set(Math.cos(ang), Math.max(Math.sin(ang), 0.15), 0.35).normalize();
     if (h < 5.5 || h > 20) sd.set(-0.3, 0.7, 0.4).normalize(); // moonlight
     U.uSunV.value.set(Math.cos(ang), Math.sin(ang), 0.35).normalize();
+    if (this.sunTurn) { sd.applyAxisAngle(_up, this.sunTurn); U.uSunV.value.applyAxisAngle(_up, this.sunTurn); }
     su.uSun.value.copy(U.uSunV.value);
     su.uSunC.value.copy(U.uSunCol.value).multiplyScalar(h > 6 && h < 19.8 ? 1 : 0);
     if (this.ultra) this.skyHDR(h, cloud);
@@ -643,7 +645,9 @@ export class Renderer {
       cam.far = D * k; cam.updateProjectionMatrix();
       U.uFogFar.value = D * 0.98 * k; U.uFogNear.value = D * f * k;
     }
-    if (this.fx) { this.fx.update(dt); this.fx.render(this.scene, cam); }
+    if (this.fx) this.fx.update(dt);
+    if (this.post) this.post.drawScene(this.scene, cam); // (the photo studio finishes the picture itself)
+    else if (this.fx) this.fx.render(this.scene, cam);
     else this.r.render(this.scene, cam);
     if (G.city) G.city.stream.shown();
     if (this.overlay) this.overlay(this.r); // phone FaceTime etc. drawn straight onto the canvas

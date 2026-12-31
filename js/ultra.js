@@ -1051,6 +1051,7 @@ export class UltraFX {
     u.uBloom.value = L.bloom; u.uVig.value = L.vig;
     this.gray = smooth(this.gray, G.player && G.player.state === 'wasted' ? 0.85 : 0, 2, dt);
     u.uGray.value = this.gray;
+    if (this.trim) { this.sun.intensity *= this.trim.sun; this.hemi.intensity *= this.trim.amb; u.uBloom.value *= this.trim.bloom; } // (the photo studio's own sliders)
   }
 
   // Hand both light setups to the driver while the loading screen is still up: "street lamps on" (night, or inside
@@ -1116,7 +1117,7 @@ export class UltraFX {
       if (u.uRays.value > 0.001) { this.mRays.uniforms.tIn.value = this.bl[1][0].texture; this.pass(this.mRays, this.rays); }
       u.tRays.value = this.rays.texture;
     }
-    this.pass(this.mComp, null);
+    this.pass(this.mComp, this.out || null);
   }
 }
 const smoothK = (v, a, b) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };

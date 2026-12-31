@@ -475,6 +475,7 @@ function frame(now) {
   const frameMs = Math.min(elapsed, 250);
   last = now;
   const dt = Math.min(0.05, frameMs / 1000) * (G.timeScale || 1);
+  if (G.studio && G.studio.on && !G.lost) { cg.update(dt, true); G.studio.frame(Math.min(0.05, frameMs / 1000), frameMs, G.input); return; } // the city holds still for a photo
   G.dt = dt; G.t += dt;
   const R = G.R;
   if (!G.started || G.lost) return;

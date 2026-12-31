@@ -13,6 +13,16 @@ import { CONTACTS } from './missions.js';
 import { Notes } from './notes.js';
 import { openPrivacy } from './privacy.js';
 
+// the Photo Studio (studio.js) is only fetched when somebody opens it
+let opening = false;
+export async function openStudio() {
+  if (opening) return; opening = true;
+  try { if (!G.studio) { const m = await import('./studio.js'); G.studio = new m.Studio(); } G.studio.open(); }
+  catch (e) { console.error(e); G.ui.toast('Photo Studio', 'It did not load. Check your connection and try again.'); }
+  opening = false;
+}
+G.openStudio = openStudio;
+
 const $ = (id) => document.getElementById(id);
 const _v = new THREE.Vector3();
 const RAIDBOX = ['heisthud', 'isleHud', 'vanHud', 'bunkerHud', 'eotrHud', 'estHud'];
@@ -271,7 +281,7 @@ export class UI {
     const rng = (k, label, a, b, st) => `<label><span>${label}</span><input type="range" min="${a}" max="${b}" step="${st}" data-k="${k}" value="${s[k]}"></label>`;
     const nav = (k, label) => `<button data-t="${k}" class="${k === tab ? 'on' : ''}">${label}</button>`;
     const html = `<div class="pause"><nav><svg role="img" aria-label="Miami Theft"><use href="#logo"/></svg>
-        <button data-close>Resume</button><button id="p-map">Map</button>${(G.races.active || G.airRaces.active) ? '<button id="p-race">Leave race</button>' : ''}${G.sports.on ? `<button id="p-sport">Quit ${G.sports.on === G.sports.golf ? 'golf' : 'tennis'}</button>` : ''}${nav('settings', 'Settings')}${nav('controls', 'Controls')}<button id="p-priv">Privacy</button><span class="sp"></span>${G.cg.on ? '' : '<button id="p-quit">Save and quit</button>'}</nav>
+        <button data-close>Resume</button><button id="p-map">Map</button><button id="p-studio">Photo Studio</button>${(G.races.active || G.airRaces.active) ? '<button id="p-race">Leave race</button>' : ''}${G.sports.on ? `<button id="p-sport">Quit ${G.sports.on === G.sports.golf ? 'golf' : 'tennis'}</button>` : ''}${nav('settings', 'Settings')}${nav('controls', 'Controls')}<button id="p-priv">Privacy</button><span class="sp"></span>${G.cg.on ? '' : '<button id="p-quit">Save and quit</button>'}</nav>
       <div class="pn"><section data-p="settings" class="${tab === 'settings' ? 'on' : ''}"><div class="settings">
         <h3>Graphics</h3>${gfxHtml()}
         <label><span>Frame rate limit</span><span class="seg" data-seg="fpsCap">${[30, 60].map((v) => `<button data-v="${v}" class="${s.fpsCap === v ? 'on' : ''}">${v}</button>`).join('')}</span></label>
@@ -299,6 +309,7 @@ export class UI {
         root.querySelectorAll('.pn > section').forEach((x) => x.classList.toggle('on', x.dataset.p === b.dataset.t));
       }));
       root.querySelector('#p-map').addEventListener('click', () => { this.closeDialog(); G.minimap.openFull(); });
+      root.querySelector('#p-studio').addEventListener('click', () => { this.closeDialog(); openStudio(); });
       const sq = root.querySelector('#p-sport'); if (sq) sq.addEventListener('click', () => { this.closeDialog(); if (G.sports.on) G.sports.on.stop(); });
       const lr = root.querySelector('#p-race'); if (lr) lr.addEventListener('click', () => { this.closeDialog(); if (G.airRaces.active) G.airRaces.end('dnf'); else G.races.leave(); });
       root.querySelector('#p-priv').addEventListener('click', openPrivacy);

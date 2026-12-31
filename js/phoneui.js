@@ -45,6 +45,7 @@ export const pi = (k) => PI[k] || '';
 // ---- app icons: white glyphs on a colour wash; the brand apps keep their wordmarks
 const svg = (body, vb = 24) => `<svg class="gi" viewBox="0 0 ${vb} ${vb}" aria-hidden="true">${body}</svg>`;
 export const ICONS = {
+  studio: svg('<path fill="#fff" fill-rule="evenodd" d="M8.900 4.600h6.200l1.500 2.300h2.900A1.900 1.900 0 0 1 21.400 8.800v8.700a1.900 1.900 0 0 1-1.900 1.900h-15a1.900 1.900 0 0 1-1.900-1.900V8.800a1.900 1.900 0 0 1 1.900-1.900h2.900zM12 8.700a4.400 4.400 0 1 0 0 8.800 4.400 4.400 0 0 0 0-8.800z"/><circle cx="12" cy="13.100" r="2.500" fill="#fff"/>'),
   phone: svg(`<path fill="#fff" d="${HANDSET}"/>`),
   messages: svg(`<path fill="#fff" d="${BUBBLE}"/>`),
   missions: svg('<path fill="#fff" d="M9 4.2h6a1.8 1.8 0 0 1 1.8 1.8v1.4h2.4A1.8 1.8 0 0 1 21 9.2v3.2a30 30 0 0 1-18 0V9.200a1.800 1.800 0 0 1 1.800-1.800h2.400V6A1.800 1.800 0 0 1 9 4.200zm.4 3.200h5.200V6.200H9.400z"/><path fill="#fff" fill-opacity=".82" d="M3 14.400a31.600 31.600 0 0 0 18 0v3.800a1.800 1.800 0 0 1-1.800 1.800H4.800A1.800 1.800 0 0 1 3 18.200z"/>'),
@@ -76,6 +77,7 @@ export const APPS = [ // (the home screen shows them in this order; tag: a word 
   { id: 'stats', name: 'QuickBuck', icon: '<b class="qbicon">Q<i>$</i></b>', bg: 'linear-gradient(165deg,#3fe290,#07854a)' },
   { id: 'race', name: 'Race', icon: ICONS.race, bg: 'linear-gradient(165deg,#ff5561,#ab0a24)' },
   { id: 'gangs', name: 'Gangs', icon: ICONS.gangs, bg: 'linear-gradient(165deg,#9d6bff,#4a1cc4)' },
+  { id: 'studio', name: 'Photo Studio', icon: ICONS.studio, bg: 'linear-gradient(165deg,#ff8ac4,#d61f7a 60%,#7a1ad0)' },
   { id: 'vinfo', name: 'Vehicle Info', icon: ICONS.vinfo, bg: 'linear-gradient(165deg,#4a4356,#17131e)' },
   { id: 'mp', name: 'Online', icon: ICONS.mp, bg: 'linear-gradient(165deg,#6c86ff,#2a2cc8)' },
   { id: 'club', name: 'After Dark', icon: ICONS.club, bg: 'linear-gradient(165deg,#ff7a4a,#8a1f6a 60%,#2a0f3a)' },
