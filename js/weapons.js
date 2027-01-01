@@ -31,10 +31,15 @@ export class Weapons {
     geo.setAttribute('psize', new THREE.BufferAttribute(this.pSize, 1).setUsage(THREE.DynamicDrawUsage));
     this.pts = new THREE.Points(geo, new THREE.ShaderMaterial({
       uniforms: { uScale: { value: 300 }, uFogNear: U.uFogNear, uFogFar: U.uFogFar },
-      vertexShader: `attribute vec4 pcol; attribute float psize; uniform float uScale; uniform float uFogNear; uniform float uFogFar; varying vec4 vC;
-        void main(){ vec4 mv = modelViewMatrix * vec4(position,1.0); gl_Position = projectionMatrix * mv;
-          gl_PointSize = clamp(psize * uScale / max(-mv.z, 0.5), 1.0, 256.0); vC = pcol; vC.a *= 1.0 - smoothstep(uFogNear, uFogFar, -mv.z); }`,
-      fragmentShader: `varying vec4 vC; void main(){ vec2 d = gl_PointCoord - 0.5; float r = dot(d,d); if (r > 0.25) discard; gl_FragColor = vec4(vC.rgb, vC.a * (1.0 - r * 3.2)); }`,
+      vertexShader: `attribute vec4 pcol; attribute float psize; uniform float uScale; uniform float uFogNear; uniform float uFogFar; varying vec4 vC; varying vec2 vS;
+        void main(){ float size = floor(psize) * 0.001; vS = vec2(fract(psize) * 97.0, smoothstep(0.22, 0.6, size)); vec4 mv = modelViewMatrix * vec4(position,1.0); gl_Position = projectionMatrix * mv;
+          gl_PointSize = clamp(size * uScale / max(-mv.z, 0.5), 1.0, 256.0); vC = pcol; vC.a *= 1.0 - smoothstep(uFogNear, uFogFar, -mv.z); }`,
+      // (small ones are dots; anything bigger is smoke or dust: torn at the edges, thicker here and thinner there)
+      fragmentShader: `varying vec4 vC; varying vec2 vS; float h(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5); }
+        float n2(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h(i), h(i + vec2(1.0, 0.0)), f.x), mix(h(i + vec2(0.0, 1.0)), h(i + vec2(1.0, 1.0)), f.x), f.y); }
+        void main() { vec2 d = gl_PointCoord - 0.5; float r = dot(d, d); if (r > 0.25) discard; float a = 1.0 - r * 3.2;
+          if (vS.y > 0.0) { float w = n2(d * 4.5 + vS.x) * 0.62 + n2(d * 10.0 + vS.x * 1.7) * 0.38; a = mix(a, (1.0 - smoothstep(0.0, 0.21, r + (0.5 - w) * 0.22)) * (0.4 + 0.9 * w), vS.y); }
+          gl_FragColor = vec4(vC.rgb, vC.a * clamp(a, 0.0, 1.0)); }`,
       transparent: true, depthWrite: false,
     }));
     this.pts.frustumCulled = false;
@@ -280,7 +285,7 @@ export class Weapons {
       const f = p.life / p.max;
       P[n * 3] = p.x; P[n * 3 + 1] = p.y; P[n * 3 + 2] = p.z;
       Cc[n * 4] = p.r; Cc[n * 4 + 1] = p.g; Cc[n * 4 + 2] = p.b; Cc[n * 4 + 3] = p.a * Math.min(1, f * 2);
-      S[n] = p.size;
+      S[n] = Math.round(p.size * 1000) + (i % 97 + 0.5) / 98; // (its size, and behind the comma which one it is)
       n++;
     }
     const g = this.pts.geometry;

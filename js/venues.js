@@ -498,7 +498,7 @@ const GOODS = {
 // (robbing them depends on it); what they look like and what is on them comes from the kind of shop
 export function shopRoom(city, p, W, D, H, SUB) {
   if (RACKS[p.sub]) { clothesRoom(city, p, W, D, H, SUB); return; }
-  const b = city.B(p.cx, p.cz), d = city.D(p.cx, p.cz), sub = p.sub, r = h01(p.id), k = -D / 2, f = D / 2, low = city.q.peds < 12;
+  const b = city.B(p.cx, p.cz), d = city.D(p.cx, p.cz), sub = p.sub, r = h01(p.id), k = -D / 2, f = D / 2, low = city.q.low;
   const food = ['donut', 'pizza', 'cafe2'].includes(sub), dark = ['vape', 'pawn', 'cigar', 'liquor', 'ammo'].includes(sub);
   const wood = dark ? 0x4a2f20 : [0xb08256, 0xc79a6a, 0x8a5a33][Math.floor(r * 3)], goods = GOODS[sub] || GOODS.sunny, acc = SUB.sign;
   let n = Math.floor(r * 90); const rnd = () => { n = (n * 1103515245 + 12345) & 0x7fffffff; return (n >> 8 & 1023) / 1023; };

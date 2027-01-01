@@ -592,6 +592,14 @@ export class Police {
     this.patrols.push(v);
   }
 
+  // cops from something that happened in the street (streetlife.js): back on patrol...
+  onPatrol(v, c) {
+    const r = G.map.nearestRoad(v.x, v.z), e = r.edge, fwd = Math.sin(v.yaw) * e.dx + Math.cos(v.yaw) * e.dz > 0; c.brain = new PatrolBrain(c, v, e, fwd, fwd ? r.t : e.len - r.t);
+    v.brain = c.brain; v.patrol = true; v.keep = c.keep = false; v.siren = v.lights = false; v.ctrl.handbrake = false; this.patrols.push(v);
+  }
+  // ...or done with that and looking at you
+  alert(v, cops) { const u = new Unit('car', v, []); u.target = LOCAL; v.keep = true; v.lights = false; for (const c of cops) { c.keep = false; c.brain = new CopBrain(c, u); u.onFoot.push(c); } this.units.push(u); }
+
   // not wanted, but a cop might still take an interest: a gun in your hand, or back where you ran from looking the same
   onlookers(dt) {
     if ((this.eyeT -= dt) > 0) return;

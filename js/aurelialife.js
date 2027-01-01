@@ -30,7 +30,7 @@ export class AureliaLife {
     for (const [s, v] of this.out) { const d = G.nearestPlayerD2(s.x, s.z), left = !v.removed && Math.hypot(v.x - s.x, v.z - s.z) > 3; if (v.removed || left) { if (d > 260 * 260) this.out.delete(s); if (left && v.keep) { v.keep = false; v.parked = false; } } else if (d > 210 * 210 && v !== me && !v.driver) { G.vehicles.remove(v); this.out.delete(s); } }
     if (!here || G.missions.active && G.missions.active.def.quiet) return;
     let n = 0; const put = (s, type, paint, k) => { if (this.out.has(s) || n > 1 || Math.hypot(s.x - pc.x, s.z - pc.z) > far) return; const v = G.vehicles.spawn(type, s.x, s.z, s.yaw, paint); v.parked = true; v.keep = true; v.ctrl.handbrake = true; v.lux = k; this.out.set(s, v); n++; };
-    const low = !G.R.ultra && G.R.q.draw < 260; CARS.forEach((s, i) => { if (low && i % 3 === 2) return; let t = POSH[Math.floor(rn(i * 3 + 1) * POSH.length)]; if (!VEH[t]) t = 'supercar'; put(s, t, PAINT[Math.floor(rn(i * 5 + 2) * PAINT.length)], true); });
+    const low = !G.R.ultra && G.R.q.low; CARS.forEach((s, i) => { if (low && i % 3 === 2) return; let t = POSH[Math.floor(rn(i * 3 + 1) * POSH.length)]; if (!VEH[t]) t = 'supercar'; put(s, t, PAINT[Math.floor(rn(i * 5 + 2) * PAINT.length)], true); });
     this.carts = this.carts || CARTS.map(([x, z, yaw]) => ({ x, z, yaw })); this.carts.forEach((s, i) => put(s, 'golfcart', [0xffffff, 0x1f4a38, 0xf2ead8][i % 3], false));
   }
 }

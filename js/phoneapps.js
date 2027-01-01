@@ -5,7 +5,7 @@ import { CONTACTS } from './missions.js';
 import { hasPic } from './goods.js';
 import { ZSHOPS, itemOwned, hasExpress, carEta, contents, zSingle, EXPRESS_PRICE, EXPRESS_ITEM, EXPRESS_CAR } from './drones.js';
 import { VEH } from './vehicles.js';
-import { gfxHtml } from './gfx.js';
+import { gfxHtml, advHtml } from './gfx.js';
 import { AIRPORT, AIRFIELDS, PORT } from './map.js';
 import { GYM_PRICE } from './buildings.js';
 import { isRaceEligible, upgradesFor, RACE_CARS, piClass, tuneValue } from './tuning.js';
@@ -372,7 +372,7 @@ export const SCREENS = {
     const rng = (k, a, b, st) => `<input type="range" data-k="${k}" min="${a}" max="${b}" step="${st}" value="${s[k]}">`;
     const r = (ic, c, t, end) => li({ lead: sq(ic, c), t, end });
     return `${big('Settings')}<div class="ls"><div class="li me">${face({ name: G.save.data.name || '?', pic: G.cg.pic, color: '#d6337f' })}${G.cg.name ? `<span class="tx"><b>${E(G.cg.name)}</b><small>Your CrazyGames name</small></span>` : `<span class="tx"><input id="pname" type="text" maxlength="16" value="${E(G.save.data.name)}" aria-label="Your name" autocomplete="off"></span>${btn('Save', 'rename', null, 'sm')}`}</div></div>
-      ${sec('Graphics')}<div class="ls">${gfxHtml()}${r('gauge', '#2f7bff', 'Frame cap', sel('fpsCap', [[30, '30'], [60, '60']]))}${r('chart', '#18a558', 'Show FPS', tog('showFps'))}${G.R.ultra ? r('map', '#7d42ff', 'Minimap in 3D', tog('mini3d')) : ''}</div>
+      ${sec('Graphics')}<div class="ls">${gfxHtml()}${advHtml()}${r('gauge', '#2f7bff', 'Frame cap', sel('fpsCap', [[30, '30'], [60, '60']]))}${r('chart', '#18a558', 'Show FPS', tog('showFps'))}${G.R.ultra ? r('map', '#7d42ff', 'Minimap in 3D', tog('mini3d')) : ''}</div>
       ${sec('Sound')}<div class="ls">${r('sound', '#ff4d8f', 'Effects', rng('volume', 0, 1, 0.05))}${r('music', '#a14dff', 'Music', rng('music', 0, 1, 0.05))}${r('music', '#d6337f', 'Dynamic music', tog('score'))}</div>
       ${sec('Online')}<div class="ls">${r('people', '#7d42ff', 'Take over as host', tog('takeover'))}</div><p class="note">When the host leaves, the server can go on with you as the new host.</p>
       ${sec('Controls')}<div class="ls">${r('look', '#2f7bff', 'Look speed', rng('sens', 0.3, 2.5, 0.1))}${r('invert', '#6b6678', 'Invert look', tog('invertY'))}${r('aim', '#e5383b', 'Aim assist', tog('aimAssist'))}${r('plane', '#1fa3d8', 'Flight assist', tog('flightAssist'))}${G.isTouch ? r('gauge', '#18a558', 'Button size', rng('tsize', 0.8, 1.35, 0.05)) + r('car', '#f08a1d', 'Gas and brake pedals', tog('pedals')) : ''}</div>

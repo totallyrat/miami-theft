@@ -14,6 +14,7 @@ import { settle } from './seating.js';
 import { Weapons } from './weapons.js';
 import { Player } from './player.js';
 import { NPCs } from './npc.js';
+import { StreetLife } from './streetlife.js';
 import { Police } from './police.js';
 import { Places } from './places.js';
 import { Drones } from './drones.js';
@@ -179,7 +180,7 @@ async function boot() {
   if (!R.ultra) G.blobs = new Blobs(R.scene);
   if (R.q.name !== 'Low') G.skids = new SkidMarks(R.scene);
   G.player = new Player(G.save.data.look);
-  G.npc = new NPCs();
+  G.npc = new NPCs(); G.street = new StreetLife();
   G.police = new Police();
   G.places = new Places(G.map, R.scene);
   G.garage = new Garages(R.scene);
@@ -519,7 +520,7 @@ function frame(now) {
     up(G.elevator, 'update', dt);
     up(G.heists, 'update', dt);
     up(G.milops, 'update', dt);
-    up(G.npc, 'update', dt);
+    up(G.npc, 'update', dt); up(G.street, 'update', dt);
     up(G.ragdolls, 'update', dt); up(G.fists, 'update', dt);
     up(G.police, 'update', dt);
     up(G.places, 'update', dt);

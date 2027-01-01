@@ -138,7 +138,7 @@ export class Marina {
   // people and boats come and go with you
   manage(pc, inside) {
     let near = null; if (!inside && !G.sea.dive) { const n = this.nearest(pc.x, pc.z); if (n.d < 230) near = n.Q; }
-    const Q = near, q = G.R.q, low = !G.R.ultra && q.draw < 260; this.here = Q;
+    const Q = near, q = G.R.q, low = !G.R.ultra && q.low; this.here = Q;
     // the shops
     const on = new Set(); if (Q && this.nearest(pc.x, pc.z).d < 130) for (const s of this.shops) if (s.Q === Q) on.add(s.id);
     for (const s of this.shops) {

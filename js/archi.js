@@ -116,7 +116,7 @@ export { text };
 // a wire fence you see through: posts, a top rail, wires across (and on Ultra the mesh itself)
 export function wires(city, d, x0, z0, x1, z1, y0, h) {
   const W = 0x9aa0a6, ns = z1 - z0 > x1 - x0, L = ns ? z1 - z0 : x1 - x0, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, line = (y, r, c) => (ns ? d.boxMM(cx - r, y - r, z0, cx + r, y + r, z1, c, F.METAL) : d.boxMM(x0, y - r, cz - r, x1, y + r, cz + r, c, F.METAL));
-  if (city.q.ultra) d.boxMM(x0, y0, z0, x1, h, z1, W, F.GLASS); line(h, 0.035, 0x7c838a); line(y0 + 0.08, 0.02, 0x7c838a); const n = city.q.draw > 500 ? 11 : 7; for (let k = 1; k < n; k++) line(y0 + (h - y0) * k / n, 0.009, W);
+  if (city.q.ultra) d.boxMM(x0, y0, z0, x1, h, z1, W, F.GLASS); line(h, 0.035, 0x7c838a); line(y0 + 0.08, 0.02, 0x7c838a); const n = !city.q.lite ? 11 : 7; for (let k = 1; k < n; k++) line(y0 + (h - y0) * k / n, 0.009, W);
   for (let i = 0, m = Math.max(1, Math.round(L / 3.2)); i <= m; i++) { const t = L * i / m; d.cyl(ns ? cx : x0 + t, y0 - 0.1, ns ? z0 + t : cz, 0.04, h - y0 + 0.16, 6, 0x7c838a, F.METAL); }
 }
 export const textPx = (str, w, h) => Math.min(w / Math.max(1, str.length * 4 - 1), h / 5);
@@ -140,7 +140,7 @@ function ctxOf(city, bd) {
   const c = {
     city, bd, r: new Rng(Math.floor(bd.seed * 1e9) + 7),
     b: city.B(cx, cz), d: city.D(cx, cz), gl: city.extra ? city.Gl(cx, cz) : null, in: city.ultra ? city.I(cx, cz) : null,
-    ultra: city.extra, low: !city.ultra && city.q.draw < 300,
+    ultra: city.extra, low: !city.ultra && city.q.low,
     x0: bd.x0, x1: bd.x1, z0: bd.z0, z1: bd.z1, w: bd.x1 - bd.x0, dp: bd.z1 - bd.z0, cx, cz,
     fronts, main: fronts[0] || 'S', roofs: [], top: bd.h, shopSides: [],
   };

@@ -104,7 +104,10 @@ let NEXT_ID = 1;
 const _dm = new THREE.Matrix4(), _dt = new THREE.Matrix4(), _dr = new THREE.Matrix4();
 
 export class Vehicle {
-  constructor(type, x, z, yaw = 0, paint) {
+  constructor(type, x, z, yaw = 0, paint) { this.init(type, x, z, yaw, paint); }
+  // an old car off the street becomes the next one (npc.js keeps a pool of them)
+  again(type, x, z, yaw, paint) { const c = this.paint, k2 = this.ctrl; for (const k in this) this[k] = undefined; this.paint = c; this.ctrl = k2; this.init(type, x, z, yaw, paint); return this; }
+  init(type, x, z, yaw = 0, paint) {
     const d = VEH[type];
     this.id = NEXT_ID++;
     this.type = type; this.def = d;
@@ -113,8 +116,8 @@ export class Vehicle {
     this.vx = 0; this.vz = 0; this.vy = 0; this.yawRate = 0;
     this.speed = 0;
     this.health = d.hp; this.maxHealth = d.hp;
-    this.paint = new THREE.Color(paint !== undefined ? paint : pick(d.cols));
-    this.ctrl = { throttle: 0, steer: 0, handbrake: false, wheelie: false, stoppie: false };
+    this.paint = (this.paint || new THREE.Color()).set(paint !== undefined ? paint : pick(d.cols));
+    this.ctrl = Object.assign(this.ctrl || {}, { throttle: 0, steer: 0, handbrake: false, wheelie: false, stoppie: false });
     this.driver = null;
     this.pitch = 0; this.roll = 0;
     this.wheelie = 0; this.wv = 0; // bike balance angle (+ wheelie, - stoppie)
@@ -315,7 +318,7 @@ export class Vehicle {
       const wx1 = this.x + cs * lx + sn * rz, wz1 = this.z - sn * lx + cs * rz;
       const wx2 = this.x - cs * lx + sn * rz, wz2 = this.z + sn * lx + cs * rz;
       G.skids.add(this, wx1, wz1, wx2, wz2, this.y);
-      if (Math.random() < this.skid * dt * 14 && G.quality.name !== 'Low') G.weapons.emit(wx1, this.y + 0.3, wz1, (Math.random() - 0.5), 1, (Math.random() - 0.5), 1.4, 0.9, 0.85, 0.85, 0.85, 0.35, -0.3, 1.8);
+      if (Math.random() < this.skid * dt * 14 && G.quality.name !== 'Low' && (this === G.player.vehicle || this.skid > 0.5 && G.nearestPlayerD2(this.x, this.z) < 2500)) { const me = this === G.player.vehicle; G.weapons.emit(wx1, this.y + 0.3, wz1, (Math.random() - 0.5), 1, (Math.random() - 0.5), me ? 1.4 : 0.9, me ? 0.9 : 0.5, 0.85, 0.85, 0.85, me ? 0.35 : 0.2, -0.3, me ? 1.8 : 1); }
       if (this.driver && this.driver.isPlayer && Math.random() < dt * 4) bus.emit('sound', 'skid', this.x, this.z);
     } else this.skidLast = null;
   }
@@ -1023,7 +1026,7 @@ export class Vehicle {
 }
 
 // =================================================================== renderer
-const CAPS = { sedan: 24, hatch: 24, taxi: 16, van: 14, pickup: 14, suv: 14, coupe: 12, muscle: 10, police: 16, policebike: 6, swatvan: 6 };
+const CAPS = { sedan: 40, hatch: 40, taxi: 28, van: 24, pickup: 24, suv: 24, coupe: 20, muscle: 18, police: 16, policebike: 6, swatvan: 6 };
 export class VehicleRenderer {
   constructor(scene) {
     this.scene = scene;
@@ -1114,12 +1117,13 @@ export class VehicleRenderer {
     if (d2 > G.quality.draw * G.quality.draw) return;
     this.sph.center.set(v.x, v.y + 1, v.z); this.sph.radius = d.len * 0.6 + 1;
     if (!v.shot && !this.frustum.intersectsSphere(this.sph)) return; // (in the Photo Studio your own cars are always there: other things mirror them)
+    if (!v.shot && d2 > 144 && G.occ && G.occ.on && G.occ.ball(v.x, v.y + 1, v.z, d.len * 0.55 + (G.quality.ultra && d2 < 6400 ? 3 : 0.3), d.len > 9 || d.fly ? 5 : 1.6)) return; // (behind a building)
     const lod = d2 > G.quality.lodDist * G.quality.lodDist && !!MODELS[d.model];
     const key = d.model + (lod ? '_lod' : '');
-    const cap = CAPS[v.type] || 8;
+    const cap = CAPS[v.type] || 12;
     v.bodyMatrix(this.m);
     if (hasCar(d.model)) { this.pushCar(v, d2, cap); return; }
-    if (d.vtol) { drawEmperor(this, v, d2 < (G.quality.draw < 500 ? 45 * 45 : 80 * 80)); return; }
+    if (d.vtol) { drawEmperor(this, v, d2 < (G.quality.lite ? 45 * 45 : 80 * 80)); return; }
     if (d.fly) { // flyable: the generic body path below, plus the main + tail rotors
       const sp = this.split(d.model, this.modelGeo(d.model, false));
       this.pushRaw(key, () => sp.body, 4, this.m, v.broken && !v.destroyed && Math.floor((G.t || 0) * 6) % 2 ? _warn : v.paint); this.glass(key + ':g', () => sp.glass, 4, this.m);
@@ -1189,7 +1193,7 @@ export class VehicleRenderer {
   // the light bar: blue and red take turns, and at night they light up the street around them
   siren(v, [y, z, w, k]) {
     if (G.studio && G.studio.on) { this.siren2(v, y, z, w, k); return; }
-    const on = v.siren ? (Math.floor(this.flash * 6 + v.id) % 2) : -1;
+    const on = v.siren || v.lights ? (Math.floor(this.flash * 6 + v.id) % 2) : -1; // (lights: without the noise)
     for (const s of [1, -1]) {
       const lm = _wm.copy(this.m).multiply(_tmp.makeTranslation(s * w, y, z)), lit = on >= 0 && (on === 0) === (s > 0); if (k) lm.multiply(_tmp.makeScale(k, 0.8, k * 1.6));
       this.pushRaw('light', lightBox, 160, lm, lit ? (s > 0 ? _red : _blue) : (s > 0 ? _dimR : _dimB));
@@ -1400,8 +1404,8 @@ export class Vehicles {
       if (!any) this.doorT.delete(v);
     }
   }
-  spawn(type, x, z, yaw, paint) {
-    const v = new Vehicle(type, x, z, yaw, paint);
+  spawn(type, x, z, yaw, paint, old) {
+    const v = old ? old.again(type, x, z, yaw, paint) : new Vehicle(type, x, z, yaw, paint);
     this.list.push(v);
     return v;
   }

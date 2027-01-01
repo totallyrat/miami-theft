@@ -20,7 +20,7 @@ export const STORY_PEOPLE = ['tony', 'reba', 'boss', 'gangster', 'crew'];
 // net.js sends models as an index into this list: newer people go at the end, so older builds still agree
 export const ALL_PEOPLE = ['male', 'female', 'cop', 'swat', ...CITIZENS.slice(0, 14), ...HOMIES, ...STORY_PEOPLE, ...CITIZENS.slice(14)];
 const CAP = { male: 12, female: 12, cop: 40, swat: 24, pedA: 24, pedB: 24, pedC: 24, pedD: 24, tony: 6, reba: 6, boss: 8, gangster: 24, crew: 10, homie1: 20, homie2: 20, homie3: 20 };
-for (const c of CITIZENS) CAP[c] = 12;
+for (const c of CITIZENS) CAP[c] = 32;
 // a model that failed to load falls back to the old procedural people
 export function resolveModel(name) { return MODELS[name] ? name : MODELS.pedA ? 'pedA' : 'male'; }
 const _m = new THREE.Matrix4(), _r = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _p = new THREE.Vector3(), _s = new THREE.Vector3(1, 1, 1);
@@ -42,6 +42,10 @@ export function weaponGeo(id) {
       b.boxMM(-0.0035, -0.058, 0.022, 0.0035, -0.053, 0.075, K); b.boxMM(-0.0035, -0.058, 0.071, 0.0035, -0.02, 0.075, K); b.boxMM(-0.013, -0.075, 0.12, 0.013, -0.02, 0.15, G2); for (const s of [-1, 1]) b.boxMM(s * 0.021 - 0.002, -0.004, -0.2, s * 0.021 + 0.002, 0.006, 0.05, 0x5a5e66, F.METAL); b.boxMM(-0.023, -0.06, -0.21, 0.023, 0.02, -0.198, G2); break; }
     case 'shotgun': { const K = 0x1a1b1f, WD = 0x6b4226; b.boxMM(-0.021, -0.03, -0.04, 0.021, 0.045, 0.2, K, F.METAL); b.cyl(0, 0.026, 0.2, 0.0125, 0.42, 16, 0x15161a, F.METAL, 'z'); b.cyl(0, -0.004, 0.2, 0.0145, 0.36, 16, 0x1e2025, F.METAL, 'z'); b.boxMM(-0.012, -0.01, 0.55, 0.012, 0.036, 0.566, K, F.METAL); b.cyl(0, 0.038, 0.605, 0.004, 0.008, 8, 0xd8b35a, F.METAL); b.boxMM(-0.022, 0.004, 0.06, -0.0205, 0.03, 0.14, 0x9aa0a6, F.METAL);
       b.taper(0, -0.028, 0.38, 0.044, 0.17, 0.042, 0.036, 0.17, WD, F.WOOD); for (let i = 0; i < 6; i++) b.boxMM(-0.0235, -0.026, 0.312 + i * 0.024, 0.0235, 0.006, 0.318 + i * 0.024, 0x4a2c18); b.hexa([[-0.017, -0.115, -0.36], [0.017, -0.115, -0.36], [0.017, -0.04, -0.03], [-0.017, -0.04, -0.03], [-0.017, 0.0, -0.36], [0.017, 0.0, -0.36], [0.017, 0.032, -0.03], [-0.017, 0.032, -0.03]], WD, F.WOOD, { bottom: true }); b.boxMM(-0.018, -0.118, -0.378, 0.018, 0.003, -0.358, 0x15161a); b.boxMM(-0.0035, -0.066, 0.0, 0.0035, -0.061, 0.075, K); b.boxMM(-0.0035, -0.066, 0.071, 0.0035, -0.03, 0.075, K); break; }
+    // carried at the handles: the hand is at 0, the bag hangs under it
+    case 'bag': { const K = 0x7a4326; for (const s of [-1, 1]) { b.boxMM(s * 0.045 - 0.006, -0.17, -0.075, s * 0.045 + 0.006, -0.005, -0.06, K); b.boxMM(s * 0.045 - 0.006, -0.17, 0.06, s * 0.045 + 0.006, -0.005, 0.075, K); b.boxMM(s * 0.045 - 0.006, -0.012, -0.075, s * 0.045 + 0.006, 0.006, 0.075, K); } b.boxMM(-0.055, -0.4, -0.16, 0.055, -0.16, 0.16, K); b.boxMM(-0.058, -0.24, -0.163, 0.058, -0.155, 0.163, 0x8f5230); b.boxMM(-0.062, -0.235, -0.02, 0.062, -0.205, 0.02, 0xd8b45a, F.METAL); break; }
+    case 'shopbag': { const K = pick2([0xf2efe6, 0xff6fa5, 0x2fb7b0]); for (const s of [-1, 1]) { b.boxMM(s * 0.05 - 0.003, -0.16, -0.05, s * 0.05 + 0.003, 0.004, -0.044, 0x444444); b.boxMM(s * 0.05 - 0.003, -0.16, 0.044, s * 0.05 + 0.003, 0.004, 0.05, 0x444444); } b.boxMM(-0.06, -0.5, -0.15, 0.06, -0.15, 0.15, K); b.boxMM(-0.0615, -0.38, -0.08, 0.0615, -0.28, 0.08, 0x3a2b52); break; }
+    case 'duffel': { const K = 0x23262c; b.cyl(0, -0.27, -0.28, 0.14, 0.56, 12, K, 255, 'z'); for (const z of [-0.12, 0.12]) b.boxMM(-0.144, -0.3, z - 0.018, 0.144, -0.005, z + 0.018, 0x14161a); b.boxMM(-0.02, -0.02, -0.13, 0.02, 0.01, 0.13, 0x14161a); break; }
     case 'rpg':
       b.cyl(0, 0.04, -0.4, 0.05, 1.05, 8, 0x3c4728, 255, 'z'); b.cyl(0, 0.04, 0.65, 0.06, 0.08, 8, 0x5a5f3a, 255, 'z'); b.cyl(0, 0.04, 0.73, 0.06, 0.16, 8, 0x8a8f6a, 255, 'z', 0.01);
       b.box(0, -0.05, 0.0, 0.03, 0.1, 0.04, 0x222222); break;
@@ -53,13 +57,14 @@ export function weaponGeo(id) {
   }
   return b.build();
 }
+const pick2 = (a) => a[(Math.random() * a.length) | 0], BAGS = new Set(['bag', 'shopbag', 'duffel']);
 const _wm = new THREE.Matrix4(), _wr = new THREE.Matrix4().makeRotationX(Math.PI / 2), _wt = new THREE.Matrix4();
 class WeaponRenderer {
   constructor(scene, mat) { this.mat = mat; this.scene = scene; this.meshes = {}; }
   mesh(id) {
     let m = this.meshes[id];
     if (!m) {
-      m = new THREE.InstancedMesh(weaponGeo(id), this.mat || MAT.inst, 24);
+      m = new THREE.InstancedMesh(weaponGeo(id), this.mat || MAT.inst, id === 'phone' ? 48 : 24); m.cap = id === 'phone' ? 48 : 24;
       m.frustumCulled = false; m.count = 0;
       m.castShadow = !!(G.R && G.R.ultra);
       m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -70,7 +75,8 @@ class WeaponRenderer {
   begin() { for (const k in this.meshes) this.meshes[k].count = 0; }
   push(id, hand, handY, right) {
     const m = this.mesh(id);
-    if (m.count >= 24) return;
+    if (m.count >= m.cap) return;
+    if (BAGS.has(id)) { m.setMatrixAt(m.count++, _wm.multiplyMatrices(hand, _wt.makeTranslation(0, handY + 0.01, 0))); return; }
     if (id === 'phone') _wt.makeTranslation(right ? 0.036 : -0.036, handY + 0.02, 0); else _wt.makeTranslation(0, handY, 0.03);
     _wm.multiplyMatrices(hand, _wt).multiply(id === 'phone' ? PHONE_IN_HAND[right ? 1 : 0] : _wr);
     m.setMatrixAt(m.count++, _wm);
@@ -168,7 +174,7 @@ class Batch {
   constructor(name, scene, plain, more) { // more: { cap } for the Photo Studio. Everybody with nine parts also bends at the waist, the neck, the wrists and the ankles (joints.js)
     const model = MODELS[name];
     this.model = model; this.name = name;
-    this.cap = plain ? 2 : more ? more.cap : CAP[name] || 24;
+    this.cap = plain ? 2 : more ? more.cap : Math.min(CAP[name] || 24, G.quality && G.quality.small ? 16 : 32); // (room for a full sidewalk of them)
     const parts = model.parts;
     // merge all parts into one geometry with a part index per vertex
     let n = 0;
@@ -251,7 +257,25 @@ class Batch {
       this.footY = fy || -0.45; // the sole
     }
     this.world = Array.from({ length: this.joints ? BONES : parts.length }, () => new THREE.Matrix4());
-    scene.add(this.mesh);
+    scene.add(this.mesh); this.scene = scene; this.src = { pos, nor, part, n }; this.low = null; this.lows = 0;
+  }
+  // the same person with a quarter of the corners, for everybody further off: same places, same bones, fewer triangles.
+  // They fill the table of bones from the other end
+  lowSet() {
+    if (this.low) return this.low;
+    const { pos, nor, part, n } = this.src, geo = new THREE.InstancedBufferGeometry(), A = this.geo.attributes, cap = this.cap, rep = new Map(), cell = new Int32Array(n), at = new Uint32Array(n), ids = new Map(), ix = [];
+    for (let i = 0; i < n; i++) {
+      const x = nor[i * 3], y = nor[i * 3 + 1], z = nor[i * 3 + 2], ax = Math.abs(x), ay = Math.abs(y), az = Math.abs(z), side = ax > ay && ax > az ? (x > 0 ? 0 : 1) : ay > az ? (y > 0 ? 2 : 3) : z > 0 ? 4 : 5, s = part[i] ? 0.072 : 0.08;
+      const k = part[i] + 16 * (Math.round(pos[i * 3] / s) + 64 + 128 * (Math.round(pos[i * 3 + 1] / s) + 64 + 128 * (Math.round(pos[i * 3 + 2] / s) + 64)));
+      let c = ids.get(k); if (c === undefined) ids.set(k, c = ids.size); cell[i] = c; const kk = c * 6 + side; let r = rep.get(kk); if (r === undefined) rep.set(kk, r = i); at[i] = r;
+    }
+    const src = A.index || this.geo.index, N = src ? src.count : n, I = (i) => (src ? src.getX(i) : i);
+    for (let i = 0; i < N; i += 3) { const a = I(i), b = I(i + 1), c = I(i + 2); if (cell[a] !== cell[b] && cell[b] !== cell[c] && cell[a] !== cell[c]) ix.push(at[a], at[b], at[c]); }
+    for (const k in A) if (!A[k].isInstancedBufferAttribute) geo.setAttribute(k, A[k]); geo.setIndex(new THREE.BufferAttribute(n > 65535 ? new Uint32Array(ix) : new Uint16Array(ix), 1));
+    const inst = (k, s) => { const q = new THREE.InstancedBufferAttribute(new Float32Array(cap * s), s); q.setUsage(THREE.DynamicDrawUsage); geo.setAttribute(k, q); return q; }, row = new Float32Array(cap); for (let i = 0; i < cap; i++) row[i] = cap - 1 - i;
+    geo.setAttribute('aInst', new THREE.InstancedBufferAttribute(row, 1)); const L = this.low = { geo, paint: inst('aPaint', 3), paint2: inst('aPaint2', 3), skin: inst('aSkin', 3), hide: inst('aHide', 1), tris: ix.length / 3, of: N / 3 }; geo.instanceCount = 0;
+    const mat = MAT.makeCharMat(this.tex, this.W, cap); mat.side = THREE.DoubleSide; mat.shadowSide = THREE.BackSide; // (no picture on their clothes: the colours in the corners do)
+    L.mesh = new THREE.Mesh(geo, mat); L.mesh.frustumCulled = false; if (mat.userData.depth) { L.mesh.customDepthMaterial = mat.userData.depth; L.mesh.castShadow = L.mesh.receiveShadow = true; } this.scene.add(L.mesh); this.src = null; return L;
   }
 }
 
@@ -323,14 +347,15 @@ export class CharRenderer {
   batch(name) { return this.batches[name] || (this.batches[name] = new Batch(name, this.scene, this.plain, this.more)); }
   dispose() {
     const drop = (m) => { if (!m) return; this.scene.remove(m); m.geometry.dispose(); };
-    for (const k in this.batches) { const b = this.batches[k]; drop(b.mesh); b.tex.dispose(); const m = b.mesh.material; if (m.userData.depth) m.userData.depth.dispose(); m.dispose(); }
+    for (const k in this.batches) { const b = this.batches[k]; drop(b.mesh); if (b.low) { drop(b.low.mesh); b.low.mesh.material.dispose(); } b.tex.dispose(); const m = b.mesh.material; if (m.userData.depth) m.userData.depth.dispose(); m.dispose(); }
     for (const R of [this.weapons, this.hats]) if (R) for (const k in R.meshes) this.scene.remove(R.meshes[k]);
     if (this.wears) for (const k in this.wears.sets) for (const s of this.wears.sets[k]) drop(s.m);
     if (this.fits) for (const k in this.fits.sets) { const S = this.fits.sets[k]; if (S) { drop(S.m); if (S.m.material.userData.depth) S.m.material.userData.depth.dispose(); S.m.material.dispose(); } }
     this.batches = {}; this.weapons = this.hats = this.wears = this.fits = null;
   }
   begin(camera) {
-    for (const k in this.batches) this.batches[k].count = 0;
+    for (const k in this.batches) { this.batches[k].count = 0; this.batches[k].lows = 0; }
+    const zoom = camera.projectionMatrix.elements[5] / 1.6; this.lowAt = this.plain || this.more || G.quality.photo ? 1e9 : (clamp(G.quality.lodDist * 0.32, 15, 60) * Math.max(1, zoom)) ** 2;
     const pm = this.plain ? this.pmat || (this.pmat = MAT.basicLite()) : null;
     if (!this.weapons) this.weapons = new WeaponRenderer(this.scene, pm);
     this.weapons.begin();
@@ -352,14 +377,21 @@ export class CharRenderer {
     if (c.vehicle && !c.isPlayer && dx * dx + dz * dz > 80 * 80) return; // people inside cars: only close enough to see through the glass
     _sph.center.set(c.x, c.y + 0.9, c.z); _sph.radius = 1.4;
     if (!this.frustum.intersectsSphere(_sph)) return;
+    if (!c.isPlayer && G.occ && G.occ.on && dx * dx + dz * dz > 100 && G.occ.ball(c.x, c.y + 1, c.z, G.quality.ultra ? 2.4 : 0.9, 1.2)) return; // (behind a building)
     const b = this.batch(c.model);
-    if (b.count >= b.cap) return;
+    if (b.count + b.lows >= b.cap) return;
+    const d2 = dx * dx + dz * dz; if (d2 > this.lowAt && !c.isPlayer && !c.fits && !c.wear && !c._wShown && !c.bag && !c.rag) { // further off: the light version of them
+      const L = b.lowSet(), i = b.lows++; writePose(b, c, b.cap - 1 - i); if (c.hat && d2 < this.lowAt * 6) this.hats.push(c.hat, b);
+      for (const [q, a] of [[c.paint, L.paint], [c.paint2, L.paint2], [c.skin, L.skin]]) for (let j = 0; j < 3; j++) a.array[i * 3 + j] = q ? q[j] : 1;
+      return;
+    }
     const i = b.count++;
     writePose(b, c, i);
     // whatever is in their hands
     const wid = c._wShown || null;
     if (wid && this.weapons && (!c.vehicle || c.pose.aim)) this.weapons.push(wid, b.world[b.joints ? HAND_R : 4], b.handY); // (drive-bys: out of the window)
     if (c.gait && c.gait.phone > 0.25 && c.gait.f === G.frame && this.weapons && !c.vehicle) this.weapons.push('phone', b.world[b.joints ? HAND_L : 2], b.handY);
+    if (c.bag && !c.vehicle && c.pose.state === 'stand') this.weapons.push(c.bag, b.world[b.joints ? HAND_R : 4], b.handY);
     const own = c.isPlayer && G.player.firstPerson, wear = c.wear && WEAR[c.wear], hat = wear ? wear.hat : c.hat;
     if (hat && !own) this.hats.push(hat, b);
     if (wear && !own) this.wears.push(c.wear, c.model, b);
@@ -386,7 +418,8 @@ export class CharRenderer {
     for (const k in this.batches) {
       const b = this.batches[k];
       b.geo.instanceCount = b.count;
-      b.mesh.visible = b.count > 0;
+      b.mesh.visible = b.count > 0; const L = b.low;
+      if (L) { L.geo.instanceCount = b.lows; L.mesh.visible = b.lows > 0; if (b.lows) { b.tex.needsUpdate = true; L.paint.needsUpdate = L.paint2.needsUpdate = L.skin.needsUpdate = true; } }
       if (b.count) {
         b.tex.needsUpdate = true;
         b.paint.needsUpdate = true; b.paint2.needsUpdate = true; b.skin.needsUpdate = b.hide.needsUpdate = true;
@@ -907,7 +940,10 @@ function activityPose(P, set, yaw = 0) {
 // ---------------------------------------------------------------- Character entity
 let CID = 0;
 export class Character {
-  constructor(model, x, z, yaw = 0) {
+  constructor(model, x, z, yaw = 0) { this.init(model, x, z, yaw); }
+  // one body, used again for somebody else (npc.js keeps a pool of them): nothing of the last person is left on it
+  again(model, x, z, yaw) { const P = this.pose; for (const k in this) this[k] = undefined; for (const k in P) P[k] = undefined; this.pose = P; this.init(model, x, z, yaw); return this; }
+  init(model, x, z, yaw = 0) {
     this.id = ++CID;
     model = resolveModel(model);
     this.model = model;
@@ -921,7 +957,7 @@ export class Character {
     this.vehicle = null;
     this.hidden = false;
     this.paint = null; this.paint2 = null; this.skin = null;
-    this.pose = { state: 'stand', phase: 0, walk: 0, run: 0, aim: false, aimPitch: 0, aimTwist: 0, handsUp: false, punch: 0, fall: 0, fallDir: 1, seatY: 0.5, idleT: 0, drawT: 0, holdT: 0, aimT: 0, rootX: 0, rootY: 0, rootZ: 0, rootPitch: 0, rootRoll: 0 };
+    this.pose = Object.assign(this.pose || {}, { state: 'stand', phase: 0, walk: 0, run: 0, aim: false, aimPitch: 0, aimTwist: 0, handsUp: false, punch: 0, fall: 0, fallDir: 1, seatY: 0.5, idleT: 0, drawT: 0, holdT: 0, aimT: 0, rootX: 0, rootY: 0, rootZ: 0, rootPitch: 0, rootRoll: 0 });
     this.deadT = 0;
   }
   setModel(model) { model = resolveModel(model); this.model = model; const m = MODELS[model]; this.model_hipY = m ? (m.hipY || 0.95) : 0.95; }

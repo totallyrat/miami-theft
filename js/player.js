@@ -504,7 +504,7 @@ export class Player {
     c.pose.aim = false;
     this.aiming = false;
     this.camYaw = v.yaw;
-    bus.emit('enterVehicle', v);
+    v.touched = true; bus.emit('enterVehicle', v);
     bus.emit('invChanged');
   }
 

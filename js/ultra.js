@@ -3,7 +3,7 @@
 // Everything here is only created when the Ultra preset is picked, so slow devices never pay for it.
 import * as THREE from './three.js';
 import { G, clamp, lerp, smooth } from './game.js';
-import { U, MAT, WATER_HOLES, WATER_SHORE } from './render.js';
+import { U, MAT, WATER_HOLES, WATER_SHORE, BAKED } from './render.js';
 
 const toLin = (c) => c.clone().convertSRGBToLinear();
 const _warm = new THREE.Color(1.0, 0.93, 0.83), _warmG = new THREE.Color(0.6, 0.545, 0.48), _mood = new THREE.Color(), _moodG = new THREE.Color();
@@ -430,7 +430,26 @@ const FAR_SHADE = /* glsl */`#if ( NUM_DIR_LIGHTS > 0 ) && defined( RE_Direct )
   RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );
 #endif
 `;
-const lightsBegin = () => { const c = THREE.ShaderChunk.lights_fragment_begin, a = c.indexOf('#if ( NUM_DIR_LIGHTS > 0 )'), b = c.indexOf('#if ( NUM_RECT_AREA_LIGHTS > 0 )'); return a > 0 && b > a ? c.slice(0, a) + FAR_SHADE + c.slice(b) : c; };
+const lightsBegin = (photo) => { const c = THREE.ShaderChunk.lights_fragment_begin, a = c.indexOf('#if ( NUM_DIR_LIGHTS > 0 )'), b = c.indexOf('#if ( NUM_RECT_AREA_LIGHTS > 0 )'); return a > 0 && b > a ? c.slice(0, a) + (photo ? FAR_SHADE : NEAR_SHADE) + c.slice(b) : c; };
+// every other Ultra level: sharp shadows around you, and where those end the baked ones (bakelight.js). Close by the
+// baked ones only add what stands too far away to be in the sharp map
+const NEAR_SHADE = /* glsl */`#if ( NUM_DIR_LIGHTS > 0 ) && defined( RE_Direct )
+  getDirectionalLightInfo( directionalLights[ 0 ], directLight );
+  {
+    float s0 = 1.0, gap = uIndoor > 0.99 ? -50.0 : bakedGap(vMyWorld, normalize(vMyWN)), far0 = 1.0 - smoothstep(0.0, 1.4, gap);
+  #if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 0
+    vec2 q0 = abs(vDirectionalShadowCoord[0].xy / vDirectionalShadowCoord[0].w - 0.5); float e0 = max(q0.x, q0.y);
+    if (receiveShadow) { if (e0 < 0.5) s0 = getShadow( directionalShadowMap[ 0 ], directionalLightShadows[ 0 ].shadowMapSize, directionalLightShadows[ 0 ].shadowBias, directionalLightShadows[ 0 ].shadowRadius, vDirectionalShadowCoord[ 0 ] ); }
+    else e0 = 1.0;
+    s0 = mix(min(s0, 1.0 - smoothstep(4.0, 9.0, gap)), far0, smoothstep(0.43, 0.49, e0));
+  #else
+    s0 = far0;
+  #endif
+    directLight.color *= mix(s0, 1.0, uIndoor * step(0.99, uIndoor));
+  }
+  RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );
+#endif
+`;
 // paint, chrome and glass near the subject mirror what really stands there: a picture taken all the way round from one
 // spot (studiofx.js Mirror). Rays are bent as if the surroundings stood on a ball around that spot, with a flat floor
 const REAL_PARS = /* glsl */`
@@ -445,7 +464,7 @@ vec3 realRefl(vec3 rel, vec3 n, vec3 v, float ro) {
 function patchStandard(mat, { windows = false, ground = false, char = false, key = 'u', glass = false } = {}) {
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uPaint = mat.userData.uPaint;
-    for (const k of ['uNight', 'uTime', 'uWet', 'uRain', 'uIndoor', 'uSunDir', 'uHaze', 'uFogOwn', ...SKY_UNIFORMS]) shader.uniforms[k] = U[k];
+    for (const k of ['uNight', 'uTime', 'uWet', 'uRain', 'uIndoor', 'uSunDir', 'uHaze', 'uFogOwn', 'tSunA', 'tSunB', 'tOpen', 'uBake', 'uBakeK', ...SKY_UNIFORMS]) shader.uniforms[k] = U[k];
     if (char) { shader.uniforms.uBones = mat.userData.uBones; shader.uniforms.uBoneSize = mat.userData.uBoneSize; shader.uniforms.uCharMap = mat.userData.uCharMap; shader.uniforms.uUseMap = mat.userData.uUseMap; }
     if (windows) shader.defines.WINDOWS = 1;
     if (ground) shader.defines.GROUND_DETAIL = 1;
@@ -461,7 +480,7 @@ function patchStandard(mat, { windows = false, ground = false, char = false, key
     vs = vs.replace('#include <project_vertex>', '#include <project_vertex>\n' + ULTRA_VERT_WORLD);
     shader.vertexShader = vs;
     let fs = shader.fragmentShader;
-    fs = fs.replace('#include <common>', '#include <common>\n' + (photo ? '#define PHOTO\n' : '') + ULTRA_FRAG_PARS + 'uniform float uHaze; uniform float uFogOwn;\n' + (photo ? REAL_PARS : '') + (char ? 'uniform sampler2D uCharMap; uniform float uUseMap; varying vec2 vCUv;\n' : ''));
+    fs = fs.replace('#include <common>', '#include <common>\n' + (photo ? '#define PHOTO\n' : '') + ULTRA_FRAG_PARS + 'uniform float uHaze; uniform float uFogOwn;\n' + (photo ? REAL_PARS : BAKED) + (char ? 'uniform sampler2D uCharMap; uniform float uUseMap; varying vec2 vCUv;\n' : ''));
     fs = fs.replace('#include <color_fragment>', '#include <color_fragment>\n' + ULTRA_FRAG_SURFACE
       + (char ? '\n  if (uUseMap > 0.5) { myAlb = pow(texture2D(uCharMap, vCUv).rgb, vec3(2.2)); myRough = 0.7; }' : '') + '\n  diffuseColor.rgb = myAlb;');
     fs = fs.replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n  roughnessFactor = myRough;');
@@ -486,8 +505,8 @@ function patchStandard(mat, { windows = false, ground = false, char = false, key
       } }
     #endif
   #endif`);
-    if (photo) fs = fs.replace('#include <lights_fragment_begin>', lightsBegin());
-    fs = fs.replace('#include <aomap_fragment>', '#include <aomap_fragment>\n  reflectedLight.indirectDiffuse *= myOcc; reflectedLight.indirectSpecular *= myOcc; reflectedLight.directDiffuse *= 0.35 + 0.65 * myOcc;'
+    fs = fs.replace('#include <lights_fragment_begin>', lightsBegin(photo));
+    fs = fs.replace('#include <aomap_fragment>', '#include <aomap_fragment>\n  float own = myOcc; ' + (photo ? '' : 'if (uIndoor < 0.99) myOcc *= mix(0.62 + 0.38 * bakedSky(vMyWorld, normalize(vMyWN)), 1.0, uIndoor); ') + 'reflectedLight.indirectDiffuse *= myOcc; reflectedLight.indirectSpecular *= myOcc; reflectedLight.directDiffuse *= 0.35 + 0.65 * own;'
       + (char ? '\n  { float rim = 1.0 - clamp(dot(normalize(vViewPosition), normal), 0.0, 1.0); reflectedLight.indirectDiffuse += diffuseColor.rgb * rim * rim * rim * 0.9 * mix(uSkyH, vec3(0.5, 0.4, 0.3), uIndoor); }' : ''));
     fs = fs.replace('#include <fog_fragment>', FOG_FRAG);
     shader.fragmentShader = fs;
@@ -1130,7 +1149,7 @@ export class UltraFX {
     u.uTime.value = (u.uTime.value + 1.3) % 100;
     u.uExposure.value.set(...L.wb).multiplyScalar(L.exp * 1.45); u.uSat.value = L.sat; u.uVib.value = L.vib; u.uCon.value = L.con; u.uBp.value = L.bp;
     u.uLo.value.set(...L.lo); u.uMid.value.set(...L.mid); u.uHi.value.set(...L.hi);
-    u.uBloom.value = L.bloom; u.uVig.value = L.vig;
+    u.uBloom.value = R.q.glow === false ? 0 : L.bloom; u.uVig.value = L.vig;
     this.gray = smooth(this.gray, G.player && G.player.state === 'wasted' ? 0.85 : 0, 2, dt);
     u.uGray.value = this.gray;
     if (this.trim) { this.sun.intensity *= this.trim.sun; this.hemi.intensity *= this.trim.amb; u.uBloom.value *= this.trim.bloom; } // (the photo studio's own sliders)
@@ -1177,7 +1196,8 @@ export class UltraFX {
     const u = this.mComp.uniforms;
     u.tAO.value = this.ao[1].texture;
     // reflections
-    if (this.ssr) {
+    if (this.ssr && this.R.q.mirror === false) { if (!this.blank) { this.blank = new THREE.DataTexture(new Uint8Array(4), 1, 1); this.blank.needsUpdate = true; } u.tSSR.value = this.blank; }
+    else if (this.ssr) {
       const su = this.mSSR.uniforms;
       su.uProj.value.copy(cam.projectionMatrix); su.uView.value.copy(cam.matrixWorldInverse); su.uInvView.value.copy(cam.matrixWorld);
       this.pass(this.mSSR, this.ssr); u.tSSR.value = this.ssr.texture;

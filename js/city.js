@@ -6,7 +6,9 @@ import { buildMarinas } from './piers.js';
 import * as THREE from './three.js';
 import { F, palm, tree, lamp, NATURE } from './models.js';
 import { Recorder, Stream } from './stream.js';
-import { MAT } from './render.js';
+import { Occluder } from './occlude.js';
+import { Far } from './far.js';
+import { MAT, U } from './render.js';
 import { street, pavement, nameSigns, overheads } from './roads.js';
 import { Rng, G } from './game.js';
 import { poiToWorld, WORLD, JEWEL } from './map.js';
@@ -26,7 +28,7 @@ import { buildMetro } from './metro.js';
 import { SignBuilder } from './signs.js';
 import { buildAirport } from './airport.js';
 
-const CHUNK = 200;
+const CHUNK = 200, FINE = 100; // (small things in smaller pieces: most of them are never in view, or far enough to do without the details)
 const CELL = 20;
 const ASPHALT = 0x444340, WALK = 0xb9b5ad, CURB = 0x8d8a84, GRASS = 0x5f9e4c, SANDC = 0xf0dca6, CONCRETE = 0xa7a39b;
 const ROOF = 0x6b6e73;
@@ -50,9 +52,9 @@ export class City {
     this.grid = new Map();
     this.lampPos = []; // street-lamp heads (Ultra lights the nearest ones at night)
     this.ultra = !!(G.R && G.R.ultra);
-    this.plain = !this.ultra && quality.draw < 300; // Low: the streets without the small print
+    this.plain = !this.ultra && quality.small; // Low: the streets without the small print
     this.extra = this.ultra && !!(G.R && G.R.q.details); // Ultra (Performance) skips the extra clutter
-    NATURE.lod = this.extra ? 2 : quality.draw > 300 || this.ultra ? 1 : 0;
+    NATURE.lod = this.extra ? 2 : !quality.small || this.ultra ? 1 : 0;
     this.setDistances(quality);
     this.build();
   }
@@ -60,24 +62,25 @@ export class City {
   // bike racks and café tables 450 m away are sub-pixel: they only cost triangles (and shadow-map time)
   setDistances(q) {
     this.q = q;
-    this.detailDist = q.ultra && !q.perf ? q.draw * 0.3 + CHUNK * 0.7 : q.draw * 0.45 + CHUNK * 0.7;
-    this.interiorDist = Math.min(this.detailDist, 200);
+    const k = q.detail || 1, low = !q.ultra && q.small || q.perf; this.detailDist = (q.ultra && !q.perf ? q.draw * 0.42 + 90 : q.draw * 0.5 + 60) * Math.min(1.5, k);
+    this.interiorDist = Math.min(this.detailDist, 110 * Math.min(1.6, k));
+    if (this.stream) this.stream.near = { b: [(low ? 110 : q.extra ? 300 : 180) * k], d: [(low ? 26 : q.extra ? 95 : 50) * k, (low ? 90 : q.extra ? 300 : 170) * k], g: [], i: [] };
   }
 
   // ------------------------------------------------------------ helpers
   B(x, z) {
     const k = Math.floor(x / CHUNK) + ',' + Math.floor(z / CHUNK);
     let b = this.chunkB.get(k);
-    if (!b) { b = new Recorder(); b.sg = this.S(k); this.chunkB.set(k, b); }
+    if (!b) { b = new Recorder(); b.occ = []; b.sg = this.S(k); this.chunkB.set(k, b); }
     return b;
   }
   // lettering: one mesh per chunk (signs.js)
   S(k) { let s = this.signB.get(k); if (!s) this.signB.set(k, s = new SignBuilder()); return s; }
   // small props live in a separate "detail" mesh per chunk that is switched off in the distance
   D(x, z) {
-    const k = 'd' + Math.floor(x / CHUNK) + ',' + Math.floor(z / CHUNK);
+    const k = 'd' + Math.floor(x / FINE) + ',' + Math.floor(z / FINE);
     let b = this.chunkB.get(k);
-    if (!b) { b = new Recorder(); b.sg = this.S(k.slice(1)); this.chunkB.set(k, b); }
+    if (!b) { b = new Recorder(); b.sg = this.S(Math.floor(x / CHUNK) + ',' + Math.floor(z / CHUNK)); this.chunkB.set(k, b); }
     return b;
   }
   // shop interiors seen through the windows (Ultra): their own mesh per chunk that is drawn only up close and
@@ -98,7 +101,18 @@ export class City {
   // all: have everything there now instead of a bit every frame (behind the loading screen)
   update(cam, all) {
     this.stream.update(cam, all);
+    if (this.occ && !all) this.cull();
     for (const m of this.signs) { const dx = m.userData.cx - cam.x, dz = m.userData.cz - cam.z; m.visible = dx * dx + dz * dz < 360000; }
+  }
+  // what stands behind a building isn't drawn (occlude.js). In Ultra only if its shadow can't be seen from here either
+  cull() {
+    const O = this.occ, R = G.R, q = this.q; O.use = !q.photo && !(G.studio && G.studio.on) && !(G.R && R.reach); O.update(G.camera, this.stream.items); if (!O.on) return;
+    const s = this.ultra && R.fx ? R.fx.shadowExt + 30 : 0, v = U.uSunDir.value, k = s && v.y > 0.03 ? Math.min(6, 1 / v.y) : 0;
+    for (const it of this.stream.items) {
+      const m = it.mesh, r = it.rec; if (!m.visible || !m.frustumCulled || it.far < 1) continue; let x0 = r.x0, x1 = r.x1, z0 = r.z0, z1 = r.z1;
+      if (k && it.far < s && m.castShadow) { const h = Math.max(0, r.y1) * k, a = -v.x * h, b = -v.z * h; if (a < 0) x0 += a; else x1 += a; if (b < 0) z0 += b; else z1 += b; }
+      if (O.hides(x0, r.y0, z0, x1, r.y1, z1)) m.visible = false;
+    }
   }
   collider(x0, z0, x1, z1, h, kind = 'wall', y0 = -5) {
     const c = { x0: Math.min(x0, x1), z0: Math.min(z0, z1), x1: Math.max(x0, x1), z1: Math.max(z0, z1), h, y0, kind, on: true, id: this.colliders.length };
@@ -291,18 +305,18 @@ export class City {
     const glassMat = new THREE.MeshStandardMaterial({ color: 0xcfe6f5, roughness: 0.05, metalness: 0.5, transparent: true, opacity: 0.22, depthWrite: false, side: THREE.DoubleSide });
     // Nothing reads the city's triangles back (collisions + raycasts use the collider grid), so they only exist around
     // you: stream.js keeps what each piece was built from and makes it again when you come near
-    const T = this.stream = new Stream(this, !!(G.R && G.R.mobile)); T.view = G.camera;
+    const T = this.stream = new Stream(this, !!(G.R && G.R.mobile)); T.view = G.camera; this.setDistances(q); this.occ = G.occ = new Occluder();
     for (const [k, b] of this.chunkB) {
       if (!b.count) continue;
       tris += b.count / 3;
-      const kind = /[dig]/.test(k[0]) ? k[0] : 'b', [cx, cz] = (kind === 'b' ? k : k.slice(1)).split(',').map((n) => (Number(n) + 0.5) * CHUNK);
+      const kind = /[dig]/.test(k[0]) ? k[0] : 'b', [cx, cz] = (kind === 'b' ? k : k.slice(1)).split(',').map((n) => (Number(n) + 0.5) * (kind === 'd' ? FINE : CHUNK));
       const mesh = new THREE.Mesh(undefined, kind === 'g' ? glassMat : MAT.city);
       mesh.matrixAutoUpdate = false; mesh.updateMatrix();
       if (kind === 'g') mesh.renderOrder = 3;
       else { mesh.receiveShadow = this.ultra; mesh.castShadow = this.ultra && kind !== 'i' && !(G.R.q.perf && kind === 'd'); } // perf: props don't cast
       this.scene.add(mesh); T.add(mesh, b.close(), kind, cx, cz);
     }
-    this.chunkB.clear();
+    this.chunkB.clear(); this.far = new Far(this, T.items, this.scene);
     for (const [k, s] of this.signB) {
       const m = s.mesh(this.ultra); if (!m) continue;
       const [cx, cz] = k.split(',').map(Number); m.userData.cx = (cx + 0.5) * CHUNK; m.userData.cz = (cz + 0.5) * CHUNK;

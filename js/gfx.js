@@ -2,7 +2,7 @@
 // Six stops in two groups. Sliding inside a group happens live. Crossing into or out of Ultra means other materials,
 // models and lighting, so that restarts the game: it says so while you're still dragging, and puts you back where you were.
 import { G, escapeHtml } from './game.js';
-import { QUALITY } from './render.js';
+import { QUALITY, ADV } from './render.js';
 
 export const STOPS = ['low', 'medium', 'high', 'ultraperf', 'ultra', 'extra'];
 const ABOUT = {
@@ -27,9 +27,37 @@ export function gfxHtml() {
     <div class="gfx-warn" hidden></div></div>`;
 }
 
+// ---------------------------------------------------------------- Advanced Graphics
+// Each slider says how much of something there is compared to what the level above comes with. Everything changes while
+// you play. [key, name, lowest, highest, what it costs (0 little, 1 some, 2 a lot), what it does]
+const SLIDE = [['traffic', 'Traffic', 0, 3, 1, 'Cars on the road'], ['people', 'People walking', 0, 3, 1, 'How full the sidewalks are'], ['parked', 'Parked cars', 0, 2.5, 0, 'Along the kerb'], ['events', 'Street life', 0, 3, 0, 'Crashes, arrests, robberies and whatever else happens'],
+  ['view', 'View distance', 0.5, 1.6, 1, 'How far the city goes on'], ['detail', 'Detail distance', 0.5, 2, 2, 'How close things keep their small parts'], ['res', 'Sharpness', 0.5, 1, 2, 'Lower is faster and softer']];
+const FLIP = [['shade', 'Shadows across the city', 'Every building shades the street, near and far'], ['mirror', 'Reflections', 'Water, wet streets and polished floors', 1], ['glow', 'Glow', 'Neon and lights bleed into the picture', 1]];
+const adv = () => G.save.data.settings.adv || (G.save.data.settings.adv = Object.assign({}, ADV));
+const amount = (k, v) => { if (k === 'events') return v < 0.05 ? 'Off' : v < 0.75 ? 'Quiet' : v < 1.4 ? 'Normal' : v < 2.3 ? 'Busy' : 'Non-stop'; const q = QUALITY[currentQuality()], n = { traffic: q.traffic, people: q.peds, parked: q.traffic * 0.5 }[k]; return n !== undefined ? (v < 0.03 ? 'None' : 'up to ' + Math.round(n * v)) : Math.round(v * 100) + '%'; };
+const load = (a) => SLIDE.reduce((s, [k, , , , c]) => s + Math.max(0, a[k] - 1) * [0.4, 1, 1.6][c], 0);
+export const advOpen = () => !!G._advOpen;
+export function advHtml() {
+  const a = Object.assign({}, ADV, G.save.data.settings.adv), own = Object.keys(ADV).some((k) => a[k] !== ADV[k]);
+  return `<details class="adv"${G._advOpen ? ' open' : ''}><summary><b>Advanced Graphics</b><em>${own ? 'Changed by you' : 'Traffic, people, view distance and more'}</em></summary>
+    ${SLIDE.map(([k, n, lo, hi, , d]) => `<label class="adv-r"><span>${n}<small>${d}</small></span><i>${amount(k, a[k])}</i><input type="range" data-adv="${k}" min="${lo}" max="${hi}" step="0.05" value="${a[k]}" aria-label="${n}"></label>`).join('')}
+    ${FLIP.filter((f) => !f[3] || G.R.ultra).map(([k, n, d]) => `<label class="adv-t"><span>${n}<small>${d}</small></span><input type="checkbox" data-adv="${k}"${a[k] ? ' checked' : ''}></label>`).join('')}
+    <div class="adv-b"><p class="adv-l"></p><button data-advx="0">Back to normal</button></div></details>`;
+}
+function bindAdv(root) {
+  const el = root.querySelector('.adv'); if (!el || el._bound) return; el._bound = true; const say = el.querySelector('.adv-l'), sum = el.querySelector('summary em'); let t = 0;
+  const show = () => { const a = adv(), l = load(a); say.textContent = l < 0.05 ? '' : l < 1.3 ? 'A little more work for this device.' : l < 3 ? 'Heavy. If it gets choppy, turn something down.' : 'Very heavy. Only for strong computers.'; el.classList.toggle('hot', l >= 1.3); sum.textContent = Object.keys(ADV).some((k) => a[k] !== ADV[k]) ? 'Changed by you' : 'Traffic, people, view distance and more'; for (const i of el.querySelectorAll('input[type=range]')) { const k = i.dataset.adv; i.previousElementSibling.textContent = amount(k, a[k]); i.style.setProperty('--v', ((i.value - i.min) / (i.max - i.min) * 100) + '%'); } };
+  const use = () => { G.save.dirty(); clearTimeout(t); t = setTimeout(() => G.applyQuality(), 220); };
+  el.addEventListener('toggle', () => { G._advOpen = el.open; });
+  el.addEventListener('input', (e) => { const i = e.target, k = i.dataset.adv; if (!k) return; e.stopPropagation(); adv()[k] = i.type === 'checkbox' ? i.checked : Math.abs(+i.value - 1) < 0.03 ? 1 : +i.value; show(); use(); });
+  for (const n of ['change', 'pointerdown', 'touchstart']) el.addEventListener(n, (e) => { if (e.target.dataset.adv) e.stopPropagation(); }, { passive: true });
+  el.addEventListener('click', (e) => { if (!e.target.closest('[data-advx]')) return; e.preventDefault(); e.stopPropagation(); G.save.data.settings.adv = Object.assign({}, ADV); for (const i of el.querySelectorAll('[data-adv]')) { const v = ADV[i.dataset.adv]; if (i.type === 'checkbox') i.checked = v; else i.value = v; } show(); use(); });
+  show();
+}
+
 // root: whatever holds one gfxHtml()
 export function bindGfx(root) {
-  const el = root.querySelector('.gfx');
+  bindAdv(root); const el = root.querySelector('.gfx');
   if (!el || el._bound) return;
   el._bound = true;
   const inp = el.querySelector('input'), name = el.querySelector('.gfx-name'), tag = el.querySelector('.gfx-tag'), about = el.querySelector('.gfx-about'), warn = el.querySelector('.gfx-warn');
@@ -56,7 +84,7 @@ export function bindGfx(root) {
     const n = +inp.value;
     if (crosses(n) || n === live) return; // crossing waits for the button
     live = n;
-    G.save.data.settings.quality = STOPS[n]; G.save.write(); G.applyQuality();
+    G.save.data.settings.quality = STOPS[n]; G.save.write(); G.applyQuality(); const A = root.querySelector('.adv'); if (A) { const d = document.createElement('div'); d.innerHTML = advHtml(); A.replaceWith(d.firstChild); bindAdv(root); } // (the numbers belong to the level)
     if (G.R.ultra) G.ui.toast(`Graphics: ${QUALITY[STOPS[n]].name}`);
   });
   warn.addEventListener('click', (e) => {

@@ -7,27 +7,33 @@ THREE.ColorManagement.enabled = false; // we work directly in display colours (c
 
 // ---------------------------------------------------------------- quality presets
 export const QUALITY = {
-  low: { name: 'Low', res: 0.6, maxDpr: 1, draw: 240, traffic: 9, peds: 10, palms: 0.45, aa: false, lodDist: 45, carNear: 7, charDist: 70 },
-  medium: { name: 'Medium', res: 0.8, maxDpr: 1.5, draw: 360, traffic: 15, peds: 18, palms: 0.8, aa: false, lodDist: 70, carNear: 10, charDist: 110 },
-  high: { name: 'High', res: 1, maxDpr: 2, draw: 520, traffic: 22, peds: 28, palms: 1, aa: true, lodDist: 110, carNear: 18, charDist: 160 },
+  low: { name: 'Low', res: 0.6, maxDpr: 1, draw: 240, view: 1600, mid: 430, traffic: 11, peds: 20, palms: 0.45, aa: false, lodDist: 45, carNear: 7, charDist: 70, small: true, lite: true },
+  medium: { name: 'Medium', res: 0.8, maxDpr: 1.5, draw: 360, view: 1900, mid: 600, traffic: 22, peds: 44, palms: 0.8, aa: false, lodDist: 70, carNear: 10, charDist: 110, lite: true },
+  high: { name: 'High', res: 1, maxDpr: 2, draw: 520, view: 2800, mid: 900, traffic: 30, peds: 66, palms: 1, aa: true, lodDist: 110, carNear: 18, charDist: 160 },
   // Ultra: PBR + shadows + bloom + interior-mapped windows + hi-res models + cutscenes + smarter AI
   // Ultra (Performance): the Ultra look on a Low/Medium budget: heavy fog, low res, half-rate small shadows, cheap bloom, FXAA
-  ultraperf: { name: 'Ultra (Performance)', res: 0.62, maxDpr: 1, draw: 260, traffic: 11, peds: 12, palms: 0.5, aa: false, lodDist: 50, carNear: 12, charDist: 80, ultra: true, perf: true, details: false, fog: 0.12 },
+  ultraperf: { name: 'Ultra (Performance)', res: 0.62, maxDpr: 1, draw: 260, view: 1700, mid: 450, traffic: 15, peds: 28, palms: 0.5, aa: false, lodDist: 50, carNear: 12, charDist: 80, ultra: true, perf: true, details: false, small: true, lite: true },
   // maxMP: pixel budget (megapixels). A Retina iPad at full DPR is ~4 MP of PBR + shadows + bloom per frame,
   // which is what made Ultra crawl there; 2.2 MP is about 1080p and still looks sharp on a tablet. Desktop GPUs get
   // more room (4.6 MP covers 1440p).
-  ultra: { name: 'Ultra', res: 1, maxDpr: 2, maxMP: 2.2, maxMPDesktop: 4.6, minDyn: 0.6, minDynDesktop: 0.75, draw: 680, traffic: 26, peds: 32, palms: 1, aa: false, lodDist: 150, carNear: 26, charDist: 220, ultra: true, details: true },
+  ultra: { name: 'Ultra', res: 1, maxDpr: 2, maxMP: 2.2, maxMPDesktop: 4.6, minDyn: 0.6, minDynDesktop: 0.75, draw: 680, view: 3600, mid: 1250, traffic: 38, peds: 90, palms: 1, aa: false, lodDist: 150, carNear: 26, charDist: 220, ultra: true, details: true },
   // Ultra (Extra): for strong GPUs. Full device resolution (no 1080p budget), resolution only drops a little when
   // it has to, 4x MSAA everywhere, sharper and wider sun shadows, more street lamps lighting the scene, a richer
   // bloom with a light-shaft pass, the city drawn ~40% further with the fog pushed back, and busier streets.
-  extra: { name: 'Ultra (Extra)', res: 1, maxDpr: 3, maxMP: 6, maxMPDesktop: 9, minDyn: 0.85, draw: 950, traffic: 36, peds: 44, palms: 1, aa: false, lodDist: 230, carNear: 45, charDist: 300, ultra: true, details: true, extra: true, fog: 0.5 },
+  extra: { name: 'Ultra (Extra)', res: 1, maxDpr: 3, maxMP: 6, maxMPDesktop: 9, minDyn: 0.85, draw: 950, view: 4800, mid: 2000, traffic: 50, peds: 130, palms: 1, aa: false, lodDist: 230, carNear: 45, charDist: 300, ultra: true, details: true, extra: true },
   // Ultra (Photo): only inside the Photo Studio, where nothing moves and a frame may take as long as it wants. Extra's
   // pipeline with bigger shadow maps (and a second one for the whole city), reflections and contact shadows at full
   // resolution, cars that mirror what really stands around them, and a view twice as far. Never one of the slider's stops
-  photo: { name: 'Ultra (Photo)', res: 1, maxDpr: 3, maxMP: 3.2, maxMPDesktop: 9, minDyn: 1, draw: 1900, traffic: 36, peds: 44, palms: 1, aa: false, lodDist: 800, carNear: 120, charDist: 700, ultra: true, details: true, extra: true, photo: true, fog: 0.82 },
+  photo: { name: 'Ultra (Photo)', res: 1, maxDpr: 3, maxMP: 3.2, maxMPDesktop: 9, minDyn: 1, draw: 1900, view: 5200, mid: 5200, traffic: 36, peds: 44, palms: 1, aa: false, lodDist: 800, carNear: 120, charDist: 700, ultra: true, details: true, extra: true, photo: true, fog: 0.5 },
 };
 // Ultra, Ultra (Performance) and Ultra (Extra) build different lighting pipelines (shadow maps, lamps, MSAA): moving
 // between them needs a fresh start, the same as going in or out of Ultra
+// the sliders under Advanced Graphics (gfx.js): how much more or less than what the level itself has. 1 = as it comes
+export const ADV = { traffic: 1, people: 1, parked: 1, events: 1, view: 1, detail: 1, res: 1, shade: true, mirror: true, glow: true };
+export function tuned(q) {
+  const a = Object.assign({}, ADV, G.save && G.save.data.settings.adv); if (q.photo) return Object.assign({ parked: 16, events: 0 }, q);
+  return Object.assign({}, q, { traffic: Math.round(q.traffic * a.traffic), peds: Math.round(q.peds * a.people), parked: Math.round(q.traffic * 0.5 * a.parked), events: a.events, view: q.view * a.view, mid: q.mid * a.view, draw: q.draw * (1 + (a.view - 1) * 0.5), lodDist: q.lodDist * a.detail, carNear: q.carNear * a.detail, charDist: q.charDist * a.detail, detail: a.detail, res: q.res * a.res, shade: a.shade, mirror: a.mirror, glow: a.glow });
+}
 export const qualityTier = (k) => { const q = QUALITY[k]; return !q || !q.ultra ? 'classic' : q.perf ? 'perf' : q.extra ? 'extra' : 'ultra'; };
 
 // phones + tablets (iPadOS reports itself as a Mac with a touch screen)
@@ -61,6 +67,7 @@ export const U = {
   uSunV: { value: new THREE.Vector3(0, 1, 0) },   // where the sun really is (uSunDir never dips under the horizon)
   tReal: { value: null }, uReal: { value: new THREE.Vector4(0, 0, 0, 0) }, uRealH: { value: 1 }, uRealN: { value: 1 }, // Ultra (Photo): a picture of what stands around (studiofx.js), where it was taken and how far it counts, how high over the ground
   uCloud: { value: 0.1 }, uWet: { value: 0 }, uRain: { value: 0 }, uFlash: { value: 0 }, uWind: { value: new THREE.Vector2() },
+  tSunA: { value: null }, tSunB: { value: null }, tOpen: { value: null }, uBake: { value: new THREE.Vector4(0, 0, 1, 1) }, uBakeK: { value: new THREE.Vector3(0, 0, 4) }, // baked light (bakelight.js)
   uHaze: { value: 0.0002 }, uFogOwn: { value: 0 },
   uWb: { value: new THREE.Vector3(1, 1, 1) }, uLk: { value: new THREE.Vector3(0, 1, 0) }, // colour grading below Ultra (see GRADE)
   uInTint: { value: new THREE.Vector3(1, 1, 1) }, // the colour of the light in the room you're in (heist floors, lobbies)
@@ -73,6 +80,17 @@ export const U = {
   uLandBox: { value: new THREE.Vector4(0, 0, 0, 0) },
   uWake: { value: Array.from({ length: 20 }, () => new THREE.Vector4(0, 0, 0, 0)) },
 };
+// baked light: how much sun gets to a spot in the world, 0 to 1 (bakedGap: how deep in the shade it is, in metres), and
+// how much sky it sees
+export const BAKED = /* glsl */`
+uniform sampler2D tSunA; uniform sampler2D tSunB; uniform sampler2D tOpen; uniform vec4 uBake; uniform vec3 uBakeK;
+float bakedGap(vec3 w, vec3 n) {
+  vec2 q = (w.xz + n.xz * uBakeK.z * 1.3 - uBake.xy) * uBake.zw; if (uBakeK.y < 0.5 || q.x < 0.0 || q.y < 0.0 || q.x > 1.0 || q.y > 1.0) return -50.0;
+  return mix(texture2D(tSunA, q).r, texture2D(tSunB, q).r, uBakeK.x) - w.y - 0.35;
+}
+float bakedSun(vec3 w, vec3 n) { return 1.0 - smoothstep(0.0, 1.4, bakedGap(w, n)); }
+float bakedSky(vec3 w, vec3 n) { vec2 q = (w.xz + n.xz * uBakeK.z * 1.3 - uBake.xy) * uBake.zw; if (uBakeK.y < 0.5 || q.x < 0.0 || q.y < 0.0 || q.x > 1.0 || q.y > 1.0) return 1.0; return mix(texture2D(tOpen, q).r, 1.0, smoothstep(0.0, 30.0, w.y)); }
+`;
 const WATER_HOLES = `uniform vec4 uHoles[6];
 void holes(vec3 w) { for (int i = 0; i < 6; i++) { vec4 h = uHoles[i]; if (h.z > 0.0 && distance(w.xz, h.xy) < h.z) discard; } }
 `;
@@ -113,9 +131,12 @@ attribute vec4 col;
 uniform vec3 uSunDir; uniform vec3 uSunCol; uniform vec3 uAmb; uniform float uNight; uniform float uIndoor; uniform vec3 uInTint; uniform float uFlash;
 uniform float uFogNear; uniform float uFogFar;
 varying vec3 vColor; varying float vFog;
+${BAKED}
+float gSun = 1.0; float gSky = 1.0;
+void baked(vec3 w, vec3 n) { if (uIndoor < 0.99) { gSun = mix(bakedSun(w, n), 1.0, uIndoor); gSky = mix(0.7 + 0.3 * bakedSky(w, n), 1.0, uIndoor); } }
 vec3 shade(vec3 base, vec3 wn, float emissive) {
   float diff = max(dot(wn, uSunDir), 0.0);
-  vec3 light = uAmb * (0.66 + 0.16 * wn.y) + uSunCol * diff * 0.62;
+  vec3 light = uAmb * (0.66 + 0.16 * wn.y) * gSky + uSunCol * diff * 0.62 * gSun;
   // indoors: ceiling lights from above + warm bounce off the floor, the same at noon and at 3am
   vec3 inl = vec3(1.03, 0.985, 0.92) * (0.82 + 0.2 * wn.y) + vec3(0.14, 0.12, 0.1) * (1.0 - abs(wn.y));
   light = mix(light, inl * uInTint, uIndoor);
@@ -146,6 +167,7 @@ function makeLite({ windows = false, paint = null, instPaint = false, side = THR
   return new THREE.ShaderMaterial({
     defines,
     side,
+    extensions: { derivatives: windows },
     uniforms: Object.assign({}, U, { uPaint: { value: paint || new THREE.Color(1, 1, 1) } }),
     vertexShader: VERT_COMMON + /* glsl */`
       uniform vec3 uPaint;
@@ -153,7 +175,7 @@ function makeLite({ windows = false, paint = null, instPaint = false, side = THR
       attribute vec3 aPaint;
       #endif
       #ifdef WINDOWS
-      varying vec3 vWPos; varying vec3 vWN; varying float vFlag; varying float vSub;
+      varying vec3 vWPos; varying vec3 vWN; varying float vFlag; varying float vSub; varying vec3 vDim;
       #endif
       void main() {
         vec4 p = vec4(position, 1.0);
@@ -175,6 +197,11 @@ function makeLite({ windows = false, paint = null, instPaint = false, side = THR
             base *= uPaint;
           #endif
         }
+        #ifdef WINDOWS
+        { vec3 one = shade(vec3(1.0), wn, 0.0); gSun = 0.0; vDim = shade(vec3(1.0), wn, 0.0) / max(one, vec3(0.01)); gSun = 1.0; } // (big walls: the shade is looked up per pixel)
+        #else
+        baked(wp.xyz, wn);
+        #endif
         vColor = shade(base, wn, (flag > 1.5 && flag < 2.5) || (flag > 3.5 && flag < 4.5) ? 1.0 : 0.0);
         #ifdef WINDOWS
           vWPos = wp.xyz; vWN = wn; vFlag = flag; vSub = floor(col.a * 255.0 + 0.5);
@@ -185,13 +212,15 @@ function makeLite({ windows = false, paint = null, instPaint = false, side = THR
       }`,
     fragmentShader: FRAG_COMMON + /* glsl */`
       #ifdef WINDOWS
-      varying vec3 vWPos; varying vec3 vWN; varying float vFlag; varying float vSub; uniform float uWet;
+      varying vec3 vWPos; varying vec3 vWN; varying float vFlag; varying float vSub; varying vec3 vDim; uniform float uWet; uniform float uIndoor;
+      ${BAKED}
       float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
       float bx(float v, float a, float b) { return step(a, v) * step(v, b); }
       #endif
       void main() {
         vec3 c = vColor;
         #ifdef WINDOWS
+        if (uIndoor < 0.99) c *= mix(mix(vDim, vec3(1.0), bakedSun(vWPos, vWN)) * (0.72 + 0.28 * bakedSky(vWPos, vWN)), vec3(1.0), uIndoor);
         if (vFlag > 5.5 && vFlag < 6.5 && abs(vWN.y) < 0.5) {
           // procedural windows: no textures, no extra triangles. The same eight styles Ultra draws (ultra.js FACADE)
           float u = abs(vWN.x) > 0.5 ? vWPos.z * -sign(vWN.x) : vWPos.x * sign(vWN.z);
@@ -208,15 +237,16 @@ function makeLite({ windows = false, paint = null, instPaint = false, side = THR
             else if (st < 6.5) { o = vec4(0.24, 0.76, 0.22, 0.88); float ax = clamp((f.x - 0.5) / 0.26, -1.0, 1.0); o.w -= 0.16 * (1.0 - sqrt(1.0 - ax * ax)); }
             else { o = vec4(0.16, 0.84, 0.16, 0.9); dk = 1.0; }
           }
+          float fa = smoothstep(0.28, 0.75, max(fwidth(cell.x), fwidth(cell.y))); // (windows smaller than a few pixels: their average colour, or they flicker)
           float win = bx(f.x, o.x, o.y) * bx(f.y, o.z, o.w) * step(1.0, cell.y);
           float pane = bx(f.x, o.x + 0.035, o.y - 0.035) * bx(f.y, o.z + 0.03, o.w - 0.03) * (1.0 - bx(f.x, mx - 0.014, mx + 0.014));
           if (st > 3.5 && st < 4.5) { vec2 q = abs(fract((f - o.xz) / vec2(0.205, 0.18)) - 0.5); pane *= step(max(q.x, q.y), 0.44); }
           if (st > 2.5 && st < 3.5) c = mix(c, vec3(0.16, 0.42, 0.44) * (0.55 + 0.6 * (1.0 - uNight)), (bx(f.x, 0.12, 0.285) + bx(f.x, 0.715, 0.88)) * bx(f.y, 0.1, 0.8) * step(1.0, cell.y));
-          float r = hash(floor(cell) + floor(vWPos.xz * 0.05) * 7.0);
+          float r = hash(floor(cell) + floor(vWPos.xz * 0.05) * 7.0), on = mix(step(0.5, r), 0.5, fa); win = mix(win, min(1.0, o.y - o.x) * (o.w - o.z) * step(1.0, cell.y), fa); pane = mix(pane, 0.82, fa); r = mix(r, 0.5, fa);
           vec3 glass = mix(vec3(0.1, 0.15, 0.24), vec3(0.42, 0.6, 0.76), (1.0 - uNight) * (0.25 + 0.5 * f.y + 0.2 * r));
           vec3 lit = mix(vec3(1.0, 0.76, 0.42), vec3(0.8, 0.9, 1.0), step(0.85, fract(r * 3.3))) * (0.75 + 0.35 * r);
           vec3 fr = mix(vec3(0.9, 0.88, 0.84), vec3(0.16, 0.17, 0.2), dk) * (0.35 + 0.6 * (1.0 - uNight));
-          c = mix(c * (0.95 + 0.07 * hash(floor(cell * 3.0))), mix(fr, mix(glass, lit, step(0.5, r) * uNight), pane), win);
+          c = mix(c * (0.95 + 0.07 * hash(floor(cell * 3.0))), mix(fr, mix(glass, lit, on * uNight), pane), win);
         }
         else if (vFlag > 0.5 && vFlag < 1.5 && abs(vWN.y) < 0.5) {
           // curtain walls (the five styles of ultra.js CURTAIN)
@@ -227,7 +257,7 @@ function makeLite({ windows = false, paint = null, instPaint = false, side = THR
           float mu = st < 0.5 ? 0.04 : st < 1.5 ? 0.11 : 0.02, sp = st < 0.5 ? 0.17 : st < 1.5 ? 0.05 : st < 2.5 ? 0.34 : 0.07;
           float frame = clamp(step(f.x, mu) + step(1.0 - mu, f.x) + step(f.y, sp) * step(1.0, cell.y), 0.0, 1.0);
           if (st > 3.5) { vec2 d = abs(fract(vec2(u + vWPos.y * 0.55, u - vWPos.y * 0.55) / 9.6) - 0.5); frame = max(frame, step(0.46, max(d.x, d.y))); }
-          float r = hash(vec2(floor(cell.y), floor(u / 9.6)) + floor(vWPos.xz * 0.02) * 3.0);
+          float fa = smoothstep(0.28, 0.75, max(fwidth(cell.x), fwidth(cell.y))), r = hash(vec2(floor(cell.y), floor(u / 9.6)) + floor(vWPos.xz * 0.02) * 3.0); frame = mix(frame, st > 3.5 ? 0.24 : mu * 2.0 + sp, fa);
           vec3 sky = mix(c * 0.5, mix(uFogColor, vec3(0.5, 0.7, 0.92), 0.55) * (0.45 + 0.55 * c), 0.35 + 0.45 * f.y) * (1.0 - uNight * 0.8);
           vec3 office = vec3(0.98, 0.9, 0.74) * (0.7 + 0.3 * f.y);
           c = mix(mix(sky, office, step(0.55, r) * uNight), st > 1.5 && st < 2.5 ? c * 0.8 + 0.12 * (1.0 - uNight) : c * 0.55, frame);
@@ -308,7 +338,7 @@ function makeCharMat(boneTex, w, h) {
         else if (flag < 2.5) base *= aPaint2;
         else if (flag > 5.5 && flag < 6.5) base *= abs(aSkin);
         if (aSkin.x < 0.0) base = -aSkin; // a mannequin: one colour all over
-        vColor = shade(base, wn, flag > 3.5 && flag < 4.5 ? 1.0 : 0.0);
+        baked(wp.xyz, wn); vColor = shade(base, wn, flag > 3.5 && flag < 4.5 ? 1.0 : 0.0);
         vLight = shade(vec3(1.0), wn, 0.0); vUv = aUv;
         vec4 mv = viewMatrix * wp;
         gl_Position = projectionMatrix * mv;
@@ -452,7 +482,7 @@ export class Renderer {
 
   setQuality(key, initial) {
     this.qKey = key;
-    this.q = QUALITY[key] || QUALITY.medium;
+    this.q = tuned(QUALITY[key] || QUALITY.medium);
     G.quality = this.q;
     this.altH = 0; this.drawn = 0;
     if (!initial && this.fx && (this.fx.perf !== !!this.q.perf || this.fx.extra !== !!this.q.extra || this.fx.photo !== !!this.q.photo)) { // another Ultra level: new shadow maps, lamps and buffers, no restart
@@ -461,14 +491,9 @@ export class Renderer {
       this.scene.traverse((o) => { const m = o.material; if (m) for (const x of Array.isArray(m) ? m : [m]) x.needsUpdate = true; });
     }
     if (!initial) {
-      if (this.water) this.water.scale.set(this.q.draw * 2.6, 1, this.q.draw * 2.6);
-      this.camera.far = this.q.draw;
-      this.camera.updateProjectionMatrix();
       this.dyn = 1;
       this.resize();
     }
-    U.uFogFar.value = this.q.draw * 0.98;
-    U.uFogNear.value = this.q.draw * (this.q.fog !== undefined ? this.q.fog : 0.42);
   }
 
   // the pixel ratio before dynamic resolution: device DPR, the preset's scale and its pixel budget
@@ -496,9 +521,9 @@ export class Renderer {
   buildSky() {
     const geo = new THREE.SphereGeometry(1, this.ultra ? 32 : 16, this.ultra ? 20 : 10);
     this.skyMat = this.ultra ? ultraSkyMaterial() : new THREE.ShaderMaterial({
-      uniforms: { uZen: { value: new THREE.Color() }, uHor: { value: new THREE.Color() }, uSun: { value: new THREE.Vector3() }, uSunC: { value: new THREE.Color() }, uCloud: U.uCloud, uNight: U.uNight, uFlash: U.uFlash, uWind: U.uWind, uWb: U.uWb, uLk: U.uLk },
+      uniforms: { uZen: { value: new THREE.Color() }, uHor: { value: new THREE.Color() }, uSun: { value: new THREE.Vector3() }, uSunC: { value: new THREE.Color() }, uFogColor: U.uFogColor, uCloud: U.uCloud, uNight: U.uNight, uFlash: U.uFlash, uWind: U.uWind, uWb: U.uWb, uLk: U.uLk },
       vertexShader: `varying vec3 vD; void main(){ vD = position; vec4 p = projectionMatrix * modelViewMatrix * vec4(position,1.0); gl_Position = p.xyww; }`,
-      fragmentShader: `${GRADE} uniform vec3 uZen; uniform vec3 uHor; uniform vec3 uSun; uniform vec3 uSunC; uniform float uCloud; uniform float uNight; uniform float uFlash; uniform vec2 uWind; varying vec3 vD;
+      fragmentShader: `${GRADE} uniform vec3 uZen; uniform vec3 uHor; uniform vec3 uSun; uniform vec3 uSunC; uniform vec3 uFogColor; uniform float uCloud; uniform float uNight; uniform float uFlash; uniform vec2 uWind; varying vec3 vD;
         float hh(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
         float n(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hh(i), hh(i + vec2(1.0, 0.0)), f.x), mix(hh(i + vec2(0.0, 1.0)), hh(i + vec2(1.0, 1.0)), f.x), f.y); }
         void main(){ vec3 d = normalize(vD); float h = max(d.y, 0.0);
@@ -509,7 +534,7 @@ export class Renderer {
             cl = smoothstep(mix(0.6, 0.12, uCloud), mix(0.86, 0.6, uCloud), cl) * smoothstep(0.02, 0.2, d.y);
             c = mix(c, mix(uHor, vec3(1.0), 0.45 * (1.0 - uNight) * (1.0 - uCloud * 0.7)) * mix(1.0, 0.8, uCloud), cl * 0.75); }
           c += vec3(0.5, 0.55, 0.7) * uFlash;
-          if (d.y < 0.0) c = uHor * 0.9;
+          c = mix(uFogColor, c, smoothstep(-0.01, 0.1, d.y)); // (the haze over the horizon: what is furthest away melts into it)
           gl_FragColor = vec4(look(c), 1.0); }`,
       side: THREE.BackSide, depthWrite: false,
     });
@@ -645,13 +670,12 @@ export class Renderer {
     // up in a helicopter or a plane: the far plane and the fog stretch with height so the ground under you stays in
     // view (its reach across the ground stays what it is on foot, so no more of the city gets drawn)
     // (reach: something wants to see further than this level of graphics shows, like the golf course from above)
-    const q = this.q, h = Math.max(0, cam.position.y - 30), D = Math.max(q.draw, this.reach || 0);
-    if (Math.abs(h - (this.altH || 0)) > 3 || (h === 0 && this.altH) || D !== (this.drawn || q.draw)) {
-      this.altH = h;
-      const k = Math.hypot(1, h / D), f = this.reach ? 0.85 : q.fog !== undefined ? q.fog : 0.42; if (D !== (this.drawn || q.draw)) this.water.scale.set(D * 2.6, 1, D * 2.6); this.drawn = D;
-      cam.far = D * k; cam.updateProjectionMatrix();
-      U.uFogFar.value = D * 0.98 * k; U.uFogNear.value = D * f * k;
-    }
+    // (view: how far the simple city behind the real one goes, far.js. Heavy rain swallows half of it)
+    const q = this.q, h = Math.max(0, cam.position.y - 30), own = !!this.fogOverride, D = own ? q.draw : Math.max(this.view || q.view || q.draw, this.reach || 0), k = Math.hypot(1, h / D), rain = clamp((U.uRain.value || 0) * 0.5, 0, 0.5) * (this.reach ? 0 : 1), f = this.reach ? 0.85 : own ? 0.42 : q.fog !== undefined ? q.fog : 0.12; // (own: deep under the sea)
+    if (D !== this.drawn) { this.drawn = D; this.altH = -1; this.water.scale.set(D * 2.6, 1, D * 2.6); }
+    if (Math.abs(h - this.altH) > 3 || (h === 0 && this.altH)) { this.altH = h; cam.far = D * k; cam.updateProjectionMatrix(); }
+    U.uFogFar.value = D * 0.98 * k * (1 - rain); U.uFogNear.value = D * f * k * (1 - rain);
+    if (G.city && G.city.far) { G.city.far.bake.update(dt); G.city.far.update(cam); }
     if (this.fx) this.fx.update(dt);
     if (this.post) this.post.drawScene(this.scene, cam); // (the photo studio finishes the picture itself)
     else if (this.fx) this.fx.render(this.scene, cam);

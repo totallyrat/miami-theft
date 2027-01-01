@@ -75,7 +75,7 @@ export class Folk {
   constructor(list, look = randomPedLook) { this.list = list; this.look = look; this.on = new Map(); this.tick = 0; }
   update(dt, pc, here) { if ((here || this.on.size) && (this.tick -= dt) <= 0) { this.tick = 0.5; this.people(pc, here); } }
   people(pc, here) {
-    const q = G.R.q, low = !G.R.ultra && q.draw < 260, max = low ? 5 : G.R.ultra ? 18 : 10, far = low ? 60 : 95, want = [];
+    const q = G.R.q, low = !G.R.ultra && q.low, max = low ? 5 : G.R.ultra ? 18 : 10, far = low ? 60 : 95, want = [];
     if (here) for (const s of this.list) { const d = Math.hypot(s.x - pc.x, s.z - pc.z); if (d < far && !(low && s.rare)) want.push([d + (s.act === 'keeper' || s.act === 'sing' ? -30 : s.rare ? 25 : 0), s]); }
     want.sort((a, b) => a[0] - b[0]); const keep = new Set(want.slice(0, max).map((w) => w[1]));
     for (const [s, c] of this.on) { const d = Math.hypot(s.x - pc.x, s.z - pc.z); if (c.removed || c.dead || !c.brain.home) { if (d > 130 || !here) { if (!c.removed) G.npc.remove(c); this.on.delete(s); } } else if (!keep.has(s) && (d > far * 0.8 || !here)) { G.npc.remove(c); this.on.delete(s); } }

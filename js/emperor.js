@@ -212,7 +212,7 @@ export class Emperor {
     const F = this.fallen; if (F && (F.end += dt) > 1.6) this.fallen = null;
   }
   render(r) {
-    const low = G.quality && G.quality.draw < 500, one = (x, y, z, yaw, p, q, k, flat) => { if (k < 0.03 || dist(x, z, G.camera.position.x, G.camera.position.z) > 700) return; const S = 2.5; _e.set(p, yaw, q, 'YXZ'); _m.compose(_v.set(x, y + 0.9, z), _q.setFromEuler(_e), _s.set(S * k, S * k * flat, S * k)); r.pushRaw('canopy', () => canopy(low), 12, _m, _w); if (flat === 1) r.pushRaw('cargoRig', () => cargoRig(low), 4, _m, _w); };
+    const low = G.quality && G.quality.lite, one = (x, y, z, yaw, p, q, k, flat) => { if (k < 0.03 || dist(x, z, G.camera.position.x, G.camera.position.z) > 700) return; const S = 2.5; _e.set(p, yaw, q, 'YXZ'); _m.compose(_v.set(x, y + 0.9, z), _q.setFromEuler(_e), _s.set(S * k, S * k * flat, S * k)); r.pushRaw('canopy', () => canopy(low), 12, _m, _w); if (flat === 1) r.pushRaw('cargoRig', () => cargoRig(low), 4, _m, _w); };
     for (const D of this.drops) if (D.open) { const b = D.b, k = D.k, q = 1 - (1 - k) ** 3; one(b.x, b.y, b.z, b.yaw, b.pitch * 2, b.roll * 1.5, q, 1); }
     const F = this.fallen; if (F) one(F.at[0], F.at[1], F.at[2], F.at[3], -F.end * 1.2, 0, clamp(1.6 - F.end, 0, 1), 0.98 - F.end * 0.4);
   }

@@ -240,7 +240,7 @@ export class Moves {
   // ------------------------------------------------------------ drawing it
   size(t) { const k = clamp((t - 0.12) / 0.78, 0, 1), q = 1 - k; return k <= 0 ? 0 : 1 - q * q * q * (1 - 2.4 * k); } // it snaps open and gives a little
   render(r) {
-    const low = G.quality && G.quality.draw < 500, geo = () => canopy(low), rig = () => lines(low), cam = G.camera.position;
+    const low = G.quality && G.quality.lite, geo = () => canopy(low), rig = () => lines(low), cam = G.camera.position;
     const one = (c, t, turn) => {
       if (dist(c.x, c.z, cam.x, cam.z) > 700) return; const S = c.pose, k = this.size(t); if (k < 0.02) return;
       _e.set(S.rootPitch || 0, c.yaw, S.rootRoll || 0, 'YXZ'); _m.compose(_p.set(c.x + (S.rootX || 0), c.y + (S.rootY || 0), c.z + (S.rootZ || 0)), _q.setFromEuler(_e), _s.set(1, 1, 1));

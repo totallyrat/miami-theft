@@ -24,7 +24,7 @@ const STYLE = {
 const dk = (c, k) => (Math.min(255, (c >> 16 & 255) * k) << 16) | (Math.min(255, (c >> 8 & 255) * k) << 8) | Math.min(255, (c & 255) * k);
 
 export function clothesRoom(city, p, W, D, H, SUB) {
-  const b = city.B(p.cx, p.cz), d = city.D(p.cx, p.cz), sub = p.sub, S = STYLE[sub] || STYLE.tees, r = h01(p.id), k = -D / 2, f = D / 2, low = city.q.peds < 12, acc = SUB.sign, Y = 0.15;
+  const b = city.B(p.cx, p.cz), d = city.D(p.cx, p.cz), sub = p.sub, S = STYLE[sub] || STYLE.tees, r = h01(p.id), k = -D / 2, f = D / 2, low = city.q.low, acc = SUB.sign, Y = 0.15;
   let n = Math.floor(r * 90000) + 7; const rnd = () => { n = (n * 1103515245 + 12345) & 0x7fffffff; return (n >> 8 & 1023) / 1023; }, one = (l) => l[Math.floor(rnd() * l.length) % l.length];
   // the colours on the rails are the colours it sells
   const ids = (RACKS[sub] && RACKS[sub].stock) || ['tee', 'stripe', 'puffer', 'track', 'cargo', 'jeans', 'denimj', 'highs', 'boots'], pal = (slot) => { const o = []; for (const id of ids) if (GARMENTS[id] && GARMENTS[id].slot === slot) for (const c of GARMENTS[id].cols) o.push(c[0]); return o.length ? o : [0xffffff, acc, 0x2a2a30]; };

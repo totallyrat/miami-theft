@@ -8,7 +8,7 @@ import { carSpec, bikeSpec, piClass } from './tuning.js';
 import { toggleHat } from './clothes.js';
 import { ico } from './icons.js';
 import { hasPic, fillPics } from './goods.js';
-import { gfxHtml, bindGfx } from './gfx.js';
+import { gfxHtml, advHtml, bindGfx } from './gfx.js';
 import { CONTACTS } from './missions.js';
 import { Notes } from './notes.js';
 import { openPrivacy } from './privacy.js';
@@ -288,7 +288,7 @@ export class UI {
     const html = `<div class="pause"><nav><svg role="img" aria-label="Miami Theft"><use href="#logo"/></svg>
         <button data-close>Resume</button><button id="p-map">Map</button><button id="p-studio">Photo Studio</button>${(G.races.active || G.airRaces.active) ? '<button id="p-race">Leave race</button>' : ''}${G.sports.on ? `<button id="p-sport">Quit ${G.sports.on === G.sports.golf ? 'golf' : 'tennis'}</button>` : ''}${nav('settings', 'Settings')}${nav('controls', 'Controls')}<button id="p-priv">Privacy</button><span class="sp"></span>${G.cg.on ? '' : '<button id="p-quit">Save and quit</button>'}</nav>
       <div class="pn"><section data-p="settings" class="${tab === 'settings' ? 'on' : ''}"><div class="settings">
-        <h3>Graphics</h3>${gfxHtml()}
+        <h3>Graphics</h3>${gfxHtml()}${advHtml()}
         <label><span>Frame rate limit</span><span class="seg" data-seg="fpsCap">${[30, 60].map((v) => `<button data-v="${v}" class="${s.fpsCap === v ? 'on' : ''}">${v}</button>`).join('')}</span></label>
         ${tog('showFps', 'Show frame rate')}${G.R.ultra ? tog('mini3d', 'Minimap in 3D', 'The little map as a model of the city, seen from behind you') : ''}
         <h3>Sound</h3>${rng('volume', 'Effects', 0, 1, 0.05)}${rng('music', 'Music', 0, 1, 0.05)}${tog('score', 'Dynamic music', 'A score that follows what you do. Off: only the radio')}${tog('voices', 'Voices', 'Dialogue is read aloud')}
