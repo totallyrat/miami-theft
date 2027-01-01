@@ -9,7 +9,8 @@ import { G, clamp, lerp, angWrap, smooth, bus } from './game.js';
 import { MODELS, GeoBuilder, F } from './models.js';
 import { MAT } from './render.js';
 import { cutOf, bodyOf, tuckOf, tuckFor } from './garments.js';
-import { findJoints, rebone, poseWorlds, BONES, HEAD, HAND_L, HAND_R, CHEST, FIST_R } from './joints.js';
+import { findJoints, rebone, poseWorlds, BONES, HEAD, HAND_L, HAND_R, FOOT_L, FOOT_R, CHEST, FIST_R } from './joints.js';
+import { gait, gaitPose, airPose, legs, gunHands, phoneHand, cadence, onFeet, X, B, PHONE_IN_HAND } from './gait.js';
 
 // ---------------------------------------------------------------- who exists
 // Real textured people (assets/people.bin + assets/people/*.jpg, built from Models/NPCs by tools/convert_models.py)
@@ -52,7 +53,7 @@ export function weaponGeo(id) {
   }
   return b.build();
 }
-const _wm = new THREE.Matrix4(), _wr = new THREE.Matrix4().makeRotationX(Math.PI / 2), _wt = new THREE.Matrix4(), _wPhone = new THREE.Matrix4().makeRotationX(Math.PI * 0.35);
+const _wm = new THREE.Matrix4(), _wr = new THREE.Matrix4().makeRotationX(Math.PI / 2), _wt = new THREE.Matrix4();
 class WeaponRenderer {
   constructor(scene, mat) { this.mat = mat; this.scene = scene; this.meshes = {}; }
   mesh(id) {
@@ -67,11 +68,11 @@ class WeaponRenderer {
     return m;
   }
   begin() { for (const k in this.meshes) this.meshes[k].count = 0; }
-  push(id, forearm, handY) {
+  push(id, hand, handY, right) {
     const m = this.mesh(id);
     if (m.count >= 24) return;
-    _wt.makeTranslation(0, handY, id === 'phone' ? 0.06 : 0.03);
-    _wm.multiplyMatrices(forearm, _wt).multiply(id === 'phone' ? _wPhone : _wr);
+    if (id === 'phone') _wt.makeTranslation(right ? 0.036 : -0.036, handY + 0.02, 0); else _wt.makeTranslation(0, handY, 0.03);
+    _wm.multiplyMatrices(hand, _wt).multiply(id === 'phone' ? PHONE_IN_HAND[right ? 1 : 0] : _wr);
     m.setMatrixAt(m.count++, _wm);
   }
   end() { for (const k in this.meshes) { const m = this.meshes[k]; m.visible = m.count > 0; if (m.count) m.instanceMatrix.needsUpdate = true; } }
@@ -164,7 +165,7 @@ function skinTex(url, cb) {
 }
 
 class Batch {
-  constructor(name, scene, plain, more) { // more: { cap } people with extra joints, for the Photo Studio (joints.js)
+  constructor(name, scene, plain, more) { // more: { cap } for the Photo Studio. Everybody with nine parts also bends at the waist, the neck, the wrists and the ankles (joints.js)
     const model = MODELS[name];
     this.model = model; this.name = name;
     this.cap = plain ? 2 : more ? more.cap : CAP[name] || 24;
@@ -200,7 +201,7 @@ class Batch {
       let x0 = 9, x1 = -9, z0 = 9, z1 = -9; for (let k = 0; k < p.length; k += 3) if (p[k + 1] > top - 0.13 && p[k + 1] < top - 0.05) { x0 = Math.min(x0, p[k]); x1 = Math.max(x1, p[k]); z0 = Math.min(z0, p[k + 2]); z1 = Math.max(z1, p[k + 2]); }
       this.head = { x: (x0 + x1) / 2 || 0, y: top + 0.004, z: (z0 + z1) / 2 || 0, r: Math.min(0.135, Math.max(0.085, Math.max(x1 - x0, (z1 - z0) * 0.86) / 2 + 0.004)) };
     }
-    this.joints = more && parts.length === 9 ? findJoints(parts, this.head) : null; if (this.joints) rebone(this.joints, pos, part, part2, w, pos2, n);
+    this.joints = parts.length === 9 ? findJoints(parts, this.head) : null; if (this.joints) rebone(this.joints, pos, part, part2, w, pos2, n);
     geo.setAttribute('aPart2', new THREE.BufferAttribute(part2, 1, false));
     geo.setAttribute('aW', new THREE.BufferAttribute(w, 1, false));
     geo.setAttribute('aPos2', new THREE.BufferAttribute(pos2, 3));
@@ -289,6 +290,9 @@ export function jointBlend(model, pos, part, n, ref) {
     for (let j = 0; j < J.length; j++) {
       const [a, b, L] = J[j], S = seams[j];
       if ((p !== a && p !== b) || S.length < 9) continue; // fewer than 3 seam points: not a real cut
+      if (j < 4) { // elbows and knees: by how far along the limb it is. (The cuts are ragged: going by the cut itself left corners standing out)
+        const K = piv[b], A = piv[a], dx = K[0] - A[0], dy = K[1] - A[1], dz = K[2] - A[2], l = Math.hypot(dx, dy, dz) || 1, q = ss(-L, L, ((x - K[0]) * dx + (y - K[1]) * dy + (z - K[2]) * dz) / l), wt = p === a ? q : 1 - q; if (wt > best) { best = wt; other = p === a ? b : a; } continue;
+      }
       let d2 = Infinity;
       for (let k = 0; k < S.length; k += 3) { const dx = x - S[k], dy = y - S[k + 1], dz = z - S[k + 2], q = dx * dx + dy * dy + dz * dz; if (q < d2) d2 = q; }
       const sk = a === 0 && skirts.find((q) => q.leg === b);
@@ -354,12 +358,12 @@ export class CharRenderer {
     writePose(b, c, i);
     // whatever is in their hands
     const wid = c._wShown || null;
-    if (wid && this.weapons && (!c.vehicle || c.pose.aim)) this.weapons.push(wid, b.world[4], b.handY); // (drive-bys: out of the window)
-    if (c.pose.phoneOut && this.weapons && !c.vehicle) this.weapons.push('phone', b.world[2], b.handY);
+    if (wid && this.weapons && (!c.vehicle || c.pose.aim)) this.weapons.push(wid, b.world[b.joints ? HAND_R : 4], b.handY); // (drive-bys: out of the window)
+    if (c.gait && c.gait.phone > 0.25 && c.gait.f === G.frame && this.weapons && !c.vehicle) this.weapons.push('phone', b.world[b.joints ? HAND_L : 2], b.handY);
     const own = c.isPlayer && G.player.firstPerson, wear = c.wear && WEAR[c.wear], hat = wear ? wear.hat : c.hat;
     if (hat && !own) this.hats.push(hat, b);
     if (wear && !own) this.wears.push(c.wear, c.model, b);
-    const dressed = c.fits && !own && !(wear && wear.arms); b.hide.array[i] = (dressed ? tuckFor(c.fits, b.name) : 0) + (!c._wShown && ((c.pose.guard || 0) > 0.3 || c.pose.pun > 0 && c.pose.punK !== 6) ? FIST : 0);
+    const dressed = c.fits && !own && !(wear && wear.arms); b.hide.array[i] = (dressed ? tuckFor(c.fits, b.name) : 0) + (!c._wShown && ((c.pose.guard || 0) > 0.3 || c.pose.pun > 0 && c.pose.punK !== 6) ? FIST + (b.joints ? FIST_R : 0) : c._wShown && b.joints ? FIST_R : 0);
     if (dressed) this.fits.push(c.fits, b, i, c.skin); // (a whole uniform goes on instead of them)
     const p = c.paint, p2 = c.paint2, sk = c.skin;
     if (p) { b.paint.array[i * 3] = p[0]; b.paint.array[i * 3 + 1] = p[1]; b.paint.array[i * 3 + 2] = p[2]; }
@@ -369,7 +373,7 @@ export class CharRenderer {
   // somebody in a pose of their own
   place(c) {
     const b = this.batch(c.model); if (b.count >= b.cap) return; const i = b.count++, P = c.pz; poseWorlds(b, c); for (let k = 0; k < b.world.length; k++) writeRow(b, i, k);
-    if (c.right) this.weapons.push(c.right, b.world[HAND_R], b.handY); if (c.left) this.weapons.push(c.left, b.world[HAND_L], b.handY);
+    if (c.right) this.weapons.push(c.right, b.world[HAND_R], b.handY, true); if (c.left) this.weapons.push(c.left, b.world[HAND_L], b.handY);
     const wear = c.wear && WEAR[c.wear], hat = wear && wear.hat ? wear.hat : c.hat; if (hat) this.hats.push(hat, b); if (wear) this.wears.push(c.wear, c.model, b);
     const dressed = c.fits && !(wear && wear.arms); b.hide.array[i] = (dressed ? tuckFor(c.fits, b.name) : 0) + (P.fl ? FIST : 0) + (P.fr ? FIST_R : 0); if (dressed) this.fits.push(c.fits, b, i, c.skin);
     for (const [q, a] of [[c.paint, b.paint], [c.paint2, b.paint2], [c.skin, b.skin]]) for (let j = 0; j < 3; j++) a.array[i * 3 + j] = q ? q[j] : 1;
@@ -395,8 +399,8 @@ export class CharRenderer {
   handPos(c, out) {
     const b = this.batch(c.model);
     writePose(b, c, -1);
-    out.set(0, b.handY, 0.05).applyMatrix4(b.world[4]);
-    if (c._wShown && WEAPON_LEN[c._wShown]) { _d.set(0, -1, 0).transformDirection(b.world[4]); out.addScaledVector(_d, WEAPON_LEN[c._wShown]); }
+    const h = b.world[b.joints ? HAND_R : 4]; out.set(0, b.handY, 0.05).applyMatrix4(h);
+    if (c._wShown && WEAPON_LEN[c._wShown]) { _d.set(0, -1, 0).transformDirection(h); out.addScaledVector(_d, WEAPON_LEN[c._wShown]); }
     return out;
   }
 }
@@ -409,40 +413,53 @@ function writeRow(b, row, i) {
   d[base + 4] = e[1]; d[base + 5] = e[5]; d[base + 6] = e[9]; d[base + 7] = e[13];
   d[base + 8] = e[2]; d[base + 9] = e[6]; d[base + 10] = e[10]; d[base + 11] = e[14];
 }
+const EXTRA = [[HEAD, CHEST], [HAND_L, 2], [HAND_R, 4], [FOOT_L, 6], [FOOT_R, 8]], _hp = new THREE.Matrix4(), _v3 = new THREE.Vector3();
 function writePose(b, c, row) {
+  const W = b.world, J = b.joints, n = b.parents.length, pose = c.pose;
   if (c.rag && G.ragdolls) { // ragdoll: every body part sits where its joints are
-    const W = G.ragdolls.partWorlds(c);
-    for (let i = 0; i < b.parents.length; i++) { b.world[i].copy(W[i]); if (row >= 0) writeRow(b, row, i); }
+    const R = G.ragdolls.partWorlds(c); for (let i = 0; i < n; i++) W[i].copy(R[i]);
+    if (J) { W[CHEST].copy(R[0]); for (const [i, p] of EXTRA) W[i].copy(W[p]); } if (row >= 0) for (let i = 0; i < W.length; i++) writeRow(b, row, i);
     return;
   }
-  // root transform
-  const pose = c.pose;
-  _e.set(pose.rootPitch, c.yaw, pose.rootRoll, 'YXZ');
-  _q.setFromEuler(_e);
-  _p.set(c.x + pose.rootX, c.y + pose.rootY, c.z + pose.rootZ);
-  _m.compose(_p, _q, _s);
-  computeAngles(c, pose); if (pose.soft > 0) soften(pose); else pose.softA = null;
+  // on their feet: where those are, and everything that follows from it (gait.js)
+  const g = J && pose.state === 'stand' && !(pose.getup > 0) ? gait(c) : null; X.fill(0); B.fill(0);
+  computeAngles(c, pose, g); if (pose.soft > 0) soften(pose); else pose.softA = null;
   const ik = pose.ik && pose.ik.f >= G.frame - 1 ? pose.ik : null; // hands and feet with somewhere to be (seating.js)
   if (ik) { POSE[0] = ik.stand ? POSE[0] + ik.lean : ik.lean; if (!ik.stand && !pose.aim) { POSE[1] = ik.twist; POSE[2] = ik.roll; } else if (ik.stand && ik.turn !== undefined) { POSE[1] += ik.turn; POSE[2] += ik.side; } }
-  for (let i = 0; i < b.parents.length; i++) {
-    const par = b.parents[i];
-    _e.set(POSE[i * 3], POSE[i * 3 + 1], POSE[i * 3 + 2], 'YXZ');
-    _r.makeRotationFromEuler(_e);
-    const o = b.offsets[i];
-    _r.elements[12] = o.x; _r.elements[13] = o.y; _r.elements[14] = o.z;
-    b.world[i].multiplyMatrices(par >= 0 ? b.world[par] : _m, _r);
-    if (row >= 0 && !ik && !c.fromRag) writeRow(b, row, i);
+  // root transform
+  _e.set(pose.rootPitch, c.yaw, pose.rootRoll, 'YXZ'); _q.setFromEuler(_e); _p.set(c.x + pose.rootX, c.y + pose.rootY, c.z + pose.rootZ); if (g) { _p.x += Math.cos(c.yaw) * B[2]; _p.z -= Math.sin(c.yaw) * B[2]; }
+  _m.compose(_p, _q, _s);
+  const o0 = b.offsets[0]; if (!J) { _e.set(POSE[0], POSE[1], POSE[2], 'YXZ'); W[0].makeRotationFromEuler(_e).setPosition(o0).premultiply(_m); }
+  else { // the back: the hips do less than half of it, the waist the rest, and the head stays level
+    _e.set(POSE[0] * 0.42, POSE[1] * 0.42 + B[0], POSE[2] * 0.42 + B[1], 'YXZ'); W[0].makeRotationFromEuler(_e).setPosition(o0).premultiply(_m);
+    bend(W[CHEST], W[0], J.piv[CHEST], POSE[0] * 0.58 + X[15], POSE[1] * 0.58 + X[16], POSE[2] * 0.58 + X[17]);
+    const q = pose.state === 'dead' ? 0 : -0.42; bend(W[HEAD], W[CHEST], J.piv[HEAD], X[0] + clamp(POSE[0], -0.9, 0.9) * q, X[1], X[2] + POSE[2] * q);
+    if (g) _hp.makeRotationFromEuler(_e.set(0, B[0], B[1], 'YXZ')).setPosition(o0).premultiply(_m).multiply(_r.makeTranslation(-o0.x, -o0.y, -o0.z)); // (the hips turn: so do the tops of the legs)
   }
-  if (c.fromRag) { easeOut(b, c.fromRag); if (row >= 0) for (let i = 0; i < b.parents.length; i++) writeRow(b, row, i); return; }
-  if (!ik) return;
-  if (b.parents.length >= 9) {
+  for (let i = 1; i < n; i++) {
+    const par = b.parents[i], o = b.offsets[i]; _e.set(POSE[i * 3], POSE[i * 3 + 1], POSE[i * 3 + 2], 'YXZ'); _r.makeRotationFromEuler(_e).setPosition(o);
+    W[i].multiplyMatrices(par < 0 ? (g ? _hp : _m) : J && par === 0 ? W[CHEST] : W[par], _r);
+  }
+  if (c.fromRag) { easeOut(b, c.fromRag); if (J) { W[CHEST].copy(W[0]); for (const [i, p] of EXTRA) W[i].copy(W[p]); } if (row >= 0) for (let i = 0; i < W.length; i++) writeRow(b, row, i); return; }
+  const own = b.own || (b.own = []); own.length = 0; if (g && g.ik > 0.01) legs(b, c, g, g.ik);
+  if (ik && n >= 9) {
     if (ik.fL.w > 0) solveLimb(b, 5, 6, ik.fL, 0, -b.footY, 1, 0.16);
     if (ik.fR.w > 0) solveLimb(b, 7, 8, ik.fR, 0, -b.footY, 1, -0.16);
-    if (ik.hL.w > 0) solveLimb(b, 1, 2, ik.hL, 0, -b.handY, -1, 0.22);
-    if (ik.hR.w > 0) solveLimb(b, 3, 4, ik.hR, 0, -b.handY, -1, -0.22);
+    if (ik.fL.w > 0) own[FOOT_L] = false; if (ik.fR.w > 0) own[FOOT_R] = false;
   }
-  if (row >= 0) for (let i = 0; i < b.parents.length; i++) writeRow(b, row, i);
+  if (g && !pose.handsUp && !pose.cuffed && !pose.drill) { // both hands on the gun, one on the phone
+    const free = (pose.activity ? 0 : 1) * (1 - Math.max(pose.wall || 0, pose.slide || 0, pose.cower || 0)) * (pose.pun > 0 ? 1 - Math.min(1, pose.pun * 7, (1 - pose.pun) * 4) : 1) * (pose.drawT > 0 ? 1 - Math.sin(pose.drawT * Math.PI) : 1) * (pose.reach > 0 ? 1 - Math.sin(pose.reach * Math.PI) : 1);
+    if (c._wShown && free > 0.01) gunHands(b, c, pose, g, (pose.holdT || 0) * free, (pose.aimT || 0) * free); if (g.phone > 0) phoneHand(b, c, pose, g);
+  }
+  if (ik && n >= 9) {
+    if (ik.hL.w > 0) { solveLimb(b, 1, 2, ik.hL, 0, -b.handY, -1, 0.22); own[HAND_L] = false; }
+    if (ik.hR.w > 0) { solveLimb(b, 3, 4, ik.hR, 0, -b.handY, -1, -0.22); own[HAND_R] = false; }
+  }
+  if (J) for (const [i, p] of EXTRA) if (i !== HEAD && !own[i]) W[i].copy(W[p]);
+  if (row >= 0) for (let i = 0; i < W.length; i++) writeRow(b, row, i);
 }
+// a bone that shares its parent's space, turned around its joint
+function bend(m, parent, piv, x, y, z) { _e.set(x, y, z, 'YXZ'); _r.makeRotationFromEuler(_e); _v3.set(-piv[0], -piv[1], -piv[2]).applyMatrix4(_r); _r.setPosition(_v3.x + piv[0], _v3.y + piv[1], _v3.z + piv[2]); m.multiplyMatrices(parent, _r); }
 
 // out of the ragdoll and into the pose, part by part, without a jump
 function easeOut(b, F) {
@@ -464,7 +481,7 @@ function solveLimb(b, up, lo, t, _x, l2, bend, side) {
   _D.subVectors(_t, _a); let d = _D.length(); if (d < 1e-4) return; _D.multiplyScalar(1 / d); d = Math.min(l1 + l2 - 0.004, Math.max(Math.abs(l1 - l2) + 0.02, d));
   // the pole: turn the limb from hanging straight down to where it points by the shortest way, so it never twists in
   // its socket, and see where the knee's front (or the elbow's back) ends up; a touch outwards on top
-  const re2 = bend > 0 ? re : b.world[0].elements, z = bend > 0 ? 1 : -1; _k.set(-re2[4], -re2[5], -re2[6]); _sq.setFromUnitVectors(_k, _D);
+  const re2 = bend > 0 ? re : b.world[b.joints ? CHEST : 0].elements, z = bend > 0 ? 1 : -1; _k.set(-re2[4], -re2[5], -re2[6]); _sq.setFromUnitVectors(_k, _D);
   _P.set(re2[8] * z + re2[0] * side, re2[9] * z + re2[1] * side, re2[10] * z + re2[2] * side).applyQuaternion(_sq);
   _P.addScaledVector(_D, -_P.dot(_D)); if (_P.lengthSq() < 1e-6) return; _P.normalize();
   const x = (l1 * l1 + d * d - l2 * l2) / (2 * d), h = Math.sqrt(Math.max(0, l1 * l1 - x * x));
@@ -514,7 +531,7 @@ function soften(P) {
   for (let i = 0; i < 27; i++) POSE[i] = A[i]; P.rootPitch = A[27]; P.rootRoll = A[28]; P.rootY = A[29]; P.rootX = P.softX; P.rootZ = P.softZ;
 }
 
-function computeAngles(c, P) {
+function computeAngles(c, P, g) {
   POSE.fill(0);
   const set = (i, x, y, z) => { POSE[i * 3] = x; POSE[i * 3 + 1] = y; POSE[i * 3 + 2] = z; };
   const ph = P.phase, w = P.walk, run = P.run;
@@ -557,6 +574,8 @@ function computeAngles(c, P) {
     // standing / walking
     const s = Math.sin(ph), cph = Math.cos(ph);
     const amp = (0.45 + run * 0.45) * w;
+    if (g) { gaitPose(c, P, g, set); if (!onFeet(P)) { const k = g.ik; for (let i = 0; i < 18; i++) X[i] *= k; B[0] *= k; B[1] *= k; B[2] *= k; P.rootPitch = P.rootRoll = P.rootY = 0; } }
+    else {
     set(5, -s * amp - run * 0.15 * w, 0, 0.03);
     set(7, s * amp - run * 0.15 * w, 0, -0.03);
     set(6, (Math.max(0, cph) * (0.6 + run * 0.9)) * w + 0.05, 0, 0);
@@ -566,10 +585,11 @@ function computeAngles(c, P) {
     set(0, run * 0.22 * w, 0, 0);
     if (!seated) P.rootY = -Math.abs(cph) * 0.05 * w + (P.jumpY || 0);
     if (w < 0.05) { const br = Math.sin(P.idleT * 2) * 0.02; set(1, br, 0, 0.08); set(3, -br, 0, -0.08); }
+    }
     // holding a weapon at the side ("low ready")
     const hold = P.holdT || 0;
     if (hold > 0) {
-      mixA(3, -0.45 - s * amp * 0.25, 0, -0.08, hold); mixA(4, -0.75, 0, 0, hold);
+      const two = !g || P.twoHand, q = two ? hold : hold * 0.3; mixA(3, -0.45 - s * amp * 0.25, 0, -0.08, q); mixA(4, -0.75, 0, 0, q);
       if (P.twoHand) { mixA(1, -0.6, 0, -0.35, hold); mixA(2, -0.9, 0, 0, hold); }
     }
     // drawing / holstering swing
@@ -584,14 +604,15 @@ function computeAngles(c, P) {
       mixA(3, -1.57 - ap, 0, -0.05, at); mixA(4, 0, 0, 0, at);
       if (P.twoHand) { mixA(1, -1.35 - ap, 0, -0.55, at); mixA(2, -0.5, 0, 0, at); }
     }
-    if (P.phoneOut && !P.handsUp && !P.cuffed) { mixA(1, -0.55, 0.2, -0.15, 1); mixA(2, -1.85, 0, 0, 1); }
+    if (g && P.twoHand && at > 0 && !P.activity) { X[16] -= 0.3 * at; X[1] += 0.3 * at; } // (side on, the shoulder behind the gun)
+    if (!g && P.phoneOut && !P.handsUp && !P.cuffed) { mixA(1, -0.55, 0.2, -0.15, 1); mixA(2, -1.85, 0, 0, 1); }
     if (P.punch > 0) { const k = Math.sin(P.punch * Math.PI); set(3, -1.5 * k, 0, -0.1); set(4, -0.2 * (1 - k), 0, 0); }
     if (P.drill) { set(3, -1.3, 0, -0.1); set(4, -0.3, 0, 0); set(1, -1.2, 0, 0.3); set(2, -0.6, 0, 0); }
     if (P.reach > 0) { const k = Math.sin(P.reach * Math.PI); mixA(1, -1.3, 0, 0.5, k); mixA(2, -0.3, 0, 0, k); } // opening a car door
     const sn = P.sneak || 0;
     if (sn > 0.01 && !P.activity) { // crouched: hips down, knees bent, leaning into it, arms in
-      const st = s * 0.42 * w; mixA(5, -1.0 - st, 0, 0.1, sn); mixA(7, -1.0 + st, 0, -0.1, sn); mixA(6, 1.35 + Math.max(0, cph) * 0.45 * w, 0, 0, sn); mixA(8, 1.35 + Math.max(0, -cph) * 0.45 * w, 0, 0, sn);
-      POSE[0] += (0.55 - POSE[0]) * sn; P.rootY = P.rootY * (1 - sn) - 0.29 * sn; if (!(P.aimT > 0.1)) { mixA(1, -0.75 + s * 0.12 * w, 0, 0.2, sn); mixA(2, -1.15, 0, 0, sn); if (!(P.holdT > 0.3)) { mixA(3, -0.75 - s * 0.12 * w, 0, -0.2, sn); mixA(4, -1.15, 0, 0, sn); } }
+      const st = s * 0.42 * w, aw = g ? Math.cos(g.ph * Math.PI * 2) * 0.3 * w : 0; mixA(5, -1.0 - st, 0, 0.1, sn); mixA(7, -1.0 + st, 0, -0.1, sn); mixA(6, 1.35 + Math.max(0, cph) * 0.45 * w, 0, 0, sn); mixA(8, 1.35 + Math.max(0, -cph) * 0.45 * w, 0, 0, sn);
+      POSE[0] += (0.55 - POSE[0]) * sn; P.rootY = P.rootY * (g ? 1 : 1 - sn) - (g ? 0.2 : 0.29) * sn; const am = g ? -0.3 : -0.75; if (!(P.aimT > 0.1)) { mixA(1, am + (g ? aw : s * 0.12 * w), 0, 0.2, sn); mixA(2, -1.15, 0, 0, sn); if (!(P.holdT > 0.3)) { mixA(3, am - (g ? aw : s * 0.12 * w), 0, -0.2, sn); mixA(4, -1.15, 0, 0, sn); } }
     }
     // behind something low, back against it (cover.js): right down on your heels
     const cv = P.cov || 0, wl = P.wall || 0, sl = P.slide || 0, idle = !(P.aimT > 0.1);
@@ -602,7 +623,8 @@ function computeAngles(c, P) {
     if (sl > 0.01 && !P.activity) { mixA(5, -1.5, 0, 0.1, sl); mixA(6, 0.14, 0, 0, sl); mixA(7, -1.75, 0, -0.42, sl); mixA(8, 2.4, 0, 0, sl); POSE[0] += (-0.4 - POSE[0]) * sl; P.rootY += (-0.58 - P.rootY) * sl; if (idle) { mixA(1, 0.75, 0, 0.42, sl); mixA(2, -0.3, 0, 0, sl); } }
     // off the ground: knees up, arms out. And coming down on it: knees soak it up
     const air = P.airT || 0, sq = P.squat || 0;
-    if (air > 0.01 && !P.activity) { mixA(5, -0.95, 0, 0.1, air); mixA(6, 1.15, 0, 0, air); mixA(7, 0.1, 0, -0.1, air); mixA(8, 0.85, 0, 0, air); if (!(P.aimT > 0.1)) { mixA(1, -0.35, 0, 0.75, air); mixA(2, -0.55, 0, 0, air); if (!(hold > 0.3)) { mixA(3, 0.25, 0, -0.7, air); mixA(4, -0.6, 0, 0, air); } } POSE[0] += 0.12 * air; }
+    if (g && air > 0.01 && !P.activity) airPose(c, P, g, air, mixA, !(P.aimT > 0.1) && !(hold > 0.3 && P.twoHand) && !(g.phone > 0.1));
+    else if (air > 0.01 && !P.activity) { mixA(5, -0.95, 0, 0.1, air); mixA(6, 1.15, 0, 0, air); mixA(7, 0.1, 0, -0.1, air); mixA(8, 0.85, 0, 0, air); if (!(P.aimT > 0.1)) { mixA(1, -0.35, 0, 0.75, air); mixA(2, -0.55, 0, 0, air); if (!(hold > 0.3)) { mixA(3, 0.25, 0, -0.7, air); mixA(4, -0.6, 0, 0, air); } } POSE[0] += 0.12 * air; }
     if (sq > 0.01 && !P.activity) { POSE[15] -= 0.95 * sq; POSE[18] += 1.5 * sq; POSE[21] -= 0.75 * sq; POSE[24] += 1.4 * sq; POSE[0] += 0.4 * sq; P.rootY -= 0.3 * sq; }
     if (!P.activity) fightPose(P, s, w);
     else activityPose(P, set, c.yaw);
@@ -958,7 +980,7 @@ export class Character {
     return dt;
   }
   animate(dt) {
-    const P = this.pose;
+    const P = this.pose; this.animF = G.frame;
     const sp = Math.hypot(this.vx, this.vz); dt = this.blend(dt);
     if (this.dead || P.state === 'ragdoll') { P.fall = Math.min(1, P.fall + dt * 3); return; }
     if (this.swimming && !this.vehicle) { P.state = 'swim'; P.phase += dt * (2 + sp); return; }
@@ -969,8 +991,7 @@ export class Character {
     if (P.state === 'stand') {
       P.walk = smooth(P.walk, clamp(sp / 1.6, 0, 1), 10, dt);
       P.run = smooth(P.run, clamp((sp - 2.2) / 3, 0, 1), 8, dt);
-      const back = this.isPlayer && sp > 0.4 && (this.vx * Math.sin(this.yaw) + this.vz * Math.cos(this.yaw)) < -0.35 * sp; // (going backwards: so do your feet)
-      P.phase += dt * (sp > 0.1 ? 3.2 + sp * 1.25 : 0) * (back ? -1 : 1);
+      P.phase += dt * (sp > 0.1 ? Math.PI * 2 * cadence(Math.max(sp, this.gait ? Math.min(4, this.gait.v) * 0.9 : 0), P) : 0); // (stopping: the last steps come quickly)
       if (P.punch > 0) P.punch = Math.max(0, P.punch - dt * 3.5);
     }
   }

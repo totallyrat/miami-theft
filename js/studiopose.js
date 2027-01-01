@@ -36,10 +36,9 @@ export const poseOf = (g, i) => POSES[g] && POSES[g][1][i];
 const _e = new THREE.Euler();
 // one of those, at a moment 0..1, for somebody with this body
 export function poseAt(chars, model, g, i, t, keep) {
-  const p = poseOf(g, i); if (!p) return null; const c = new Character(model, 0, 0, 0), P = c.pose; c.y = 0; P.idleT = t * p[2]; P.phase = 0; p[1](P, t, p[2]);
-  chars.worldOf(c); // (how far the whole body leans is only known after the first go)
+  const p = poseOf(g, i); if (!p) return null; const c = new Character(model, 0, 0, 0), P = c.pose; c.y = 0; P.idleT = t * p[2]; P.phase = 0; p[1](P, t, p[2]); const gun = p[4] && p[4].right; if (gun && gun !== 'drill' && gun !== 'phone') c._wShown = gun;
   const W = chars.worldOf(c), b = chars.batch(model), out = bake(takePose(W, b.offsets[0].y), new THREE.Quaternion().setFromEuler(_e.set(P.rootPitch, 0, P.rootRoll, 'YXZ')), keep), x = p[4] || {};
-  out.r[0] = P.rootPitch; out.r[1] = P.rootRoll; if (x.fists) out.fl = out.fr = 1; else if (!keep) out.fl = out.fr = 0; if (P.phoneOut) { out.a[HEAD * 3] = 0.2; }
+  out.r[0] = P.rootPitch; out.r[1] = P.rootRoll; if (x.fists) out.fl = out.fr = 1; else if (!keep) out.fl = out.fr = 0;
   if (Math.abs(P.rootPitch) > 1) { out.a[HEAD * 3] = P.state === 'swim' || p[0] === 'Skydiving' ? -0.5 : 0; } // (looking where they're going)
   return { pose: out, give: x };
 }

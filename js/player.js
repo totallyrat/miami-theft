@@ -185,10 +185,11 @@ export class Player {
     if (mag > 0.01) { wx /= Math.max(mag, 1e-3); wz /= Math.max(mag, 1e-3); }
     const tv = speed * mag;
     const cov = G.cover.move(dt, input, wx, wz, mag, wantAim); // (behind something: cover.js moves you)
-    if (!cov) c.physics(dt, wx * tv, wz * tv, c.grounded ? 14 : 2);
+    if (!cov) this.walk(dt, c, wx, wz, mag, tv);
     // facing
     if (this.aiming || (wantAim && this.equipped === 'fist')) c.yaw += angDiff(this.camYaw, c.yaw) * Math.min(1, dt * 18);
-    else if (mag > 0.1 && !cov) c.yaw += angDiff(Math.atan2(wx, wz), c.yaw) * Math.min(1, dt * 12);
+    else if (mag > 0.1 && !cov) this.face(dt, c, Math.atan2(wx, wz));
+    else this.yawV = smooth(this.yawV || 0, 0, 16, dt);
     // sneaking: quieter, lower, slower (sprinting, jumping or swimming ends it)
     if (input.pressed.lookBack && !lim) c.sneaking = !c.sneaking;
     if (c.sneaking && (sprint && mag > 0.1 || c.swimming || lim)) c.sneaking = false;
@@ -220,6 +221,22 @@ export class Player {
     else if (input.pressed.enter && G.ride) { const rc = G.ride.candidate(); if (rc) G.ride.join(rc); }
     if (input.slot >= 0) G.ui.slotKey(input.slot);
     c.animate(dt);
+  }
+
+  // you have weight: a moment to get going, a moment to stop, and you run where you're facing. Turning round at a run
+  // means slowing down first (gait.js does the legs)
+  walk(dt, c, wx, wz, mag, tv) {
+    if (!c.grounded || c.swimming) { c.physics(dt, wx * tv, wz * tv, c.grounded ? 14 : 2); return; }
+    if (c.slow < 1) tv *= c.slow; const sp = Math.hypot(c.vx, c.vz); let tx = wx * tv, tz = wz * tv;
+    if (!this.aiming && mag > 0.1) { // along the way you face, more and more the faster you go
+      const d = angDiff(Math.atan2(wx, wz), c.yaw), a = Math.abs(d), k = clamp((sp - 0.6) / 2.2, 0, 1), dir = c.yaw + d * (1 - k * 0.8), t = tv * (1 - k * 0.88 * clamp((a - 0.9) / 1.3, 0, 1)); tx = Math.sin(dir) * t; tz = Math.cos(dir) * t;
+    }
+    const dx = tx - c.vx, dz = tz - c.vz, l = Math.hypot(dx, dz), up = Math.hypot(tx, tz) > sp, rate = this.aiming ? 22 : mag < 0.1 ? 9.5 + sp * 1.1 : up ? 12 - clamp((sp - 3.5) / 3.7, 0, 1) * 6.5 : 15, s = Math.min(l, rate * dt, l * (1 - Math.exp(-16 * dt)) + rate * dt * 0.35);
+    const k = l > 1e-4 ? s / l : 1, q = c.slow < 1 ? Math.max(0.05, c.slow) : 1; c.physics(dt, (c.vx + dx * k) / q, (c.vz + dz * k) / q, 400); // (physics takes care of being hurt: not twice)
+  }
+  face(dt, c, to) {
+    const d = angDiff(to, c.yaw), sp = Math.hypot(c.vx, c.vz), max = 9.5 - clamp(sp / 7.2, 0, 1) * 3.6, want = clamp(d * 9, -max, max);
+    this.yawV = smooth(this.yawV || 0, want, 18, dt); const s = this.yawV * dt; c.yaw += Math.abs(s) > Math.abs(d) && s * d > 0 ? d : s;
   }
 
   // workouts, sleeping, dancing, drinking: stand still and play the animation; move/jump/F to stop

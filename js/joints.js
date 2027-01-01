@@ -1,5 +1,4 @@
-// More joints for the people in the Photo Studio. Everybody in the city is drawn from nine rigid parts; in the studio
-// the same models also bend at the waist, the neck, the wrists and the ankles. No new models: the skin around each new
+// More joints for everybody. The models come in nine rigid parts; the same models also bend at the waist, the neck, the wrists and the ankles. No new models: the skin around each new
 // joint just follows two bones instead of one (a second weight per corner, made here when a model is first posed).
 import * as THREE from './three.js';
 
@@ -128,18 +127,13 @@ export function mirror(P) {
 // a pose the game's own animation left in the bones (somebody standing at 0, 0, 0, facing south), as a pose of your own
 const Q0 = new THREE.Quaternion();
 export function takePose(world, hipY) {
-  const q = []; for (let i = 0; i < 9; i++) q[i] = rotOf(world[i], new THREE.Quaternion());
+  const q = []; for (let i = 0; i < BONES; i++) q[i] = rotOf(world[i], new THREE.Quaternion());
   return { q, hip: new THREE.Vector3().setFromMatrixPosition(world[0]), hipY };
 }
 export function bake(T0, rootTurn, keep) {
   const P = keep ? clonePose(keep) : blankPose(), a = P.a, put = (i, q) => { _e.setFromQuaternion(q, 'YXZ'); a[i * 3] = _e.x; a[i * 3 + 1] = _e.y; a[i * 3 + 2] = _e.z; }; a.fill(0);
   const R = Q0.copy(rootTurn), inv = R.clone().invert(); _e.setFromQuaternion(R, 'YXZ'); P.r[0] = _e.x; P.r[1] = _e.z; const yaw = _e.y;
   P.r[2] = T0.hip.x; P.r[3] = T0.hip.y - T0.hipY; P.r[4] = T0.hip.z;
-  // half of what the back does goes into the waist: the hips lean a little, the chest does the rest
-  const back = new THREE.Quaternion().multiplyQuaternions(inv, T0.q[0]), half = new THREE.Quaternion().slerp(back, 0.42), rest = half.clone().invert().multiply(back); put(0, half); put(CHEST, rest);
-  const rel = (i, p) => put(i, T0.q[p].clone().invert().multiply(T0.q[i])); rel(1, 0); rel(3, 0); rel(2, 1); rel(4, 3); rel(6, 5); rel(8, 7);
-  put(5, inv.clone().multiply(T0.q[5])); put(7, inv.clone().multiply(T0.q[7]));
-  // the head stays up when the body leans
-  _e.setFromQuaternion(back, 'YXZ'); a[HEAD * 3] = -_e.x * 0.5; a[HEAD * 3 + 2] = -_e.z * 0.5;
+  for (let i = 0; i < BONES; i++) { const p = PARENT[i]; put(i, (p < 0 ? inv.clone() : T0.q[p].clone().invert()).multiply(T0.q[i])); }
   P.yaw = yaw; return P;
 }
