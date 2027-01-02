@@ -10,6 +10,7 @@ import { MODELS, GeoBuilder, F } from './models.js';
 import { MAT } from './render.js';
 import { cutOf, bodyOf, tuckOf, tuckFor } from './garments.js';
 import { findJoints, rebone, poseWorlds, BONES, HEAD, HAND_L, HAND_R, FOOT_L, FOOT_R, CHEST, FIST_R } from './joints.js';
+import { attachGeo, onOf, muzzleOut, hasShape } from './attachkit.js';
 import { gait, gaitPose, airPose, legs, gunHands, phoneHand, cadence, onFeet, X, B, PHONE_IN_HAND } from './gait.js';
 
 // ---------------------------------------------------------------- who exists
@@ -31,6 +32,7 @@ const WEAPON_LEN = { pistol: 0.16, smg: 0.3, shotgun: 0.75, rifle: 0.62, rpg: 0.
 
 // ---------------------------------------------------------------- guns, drills, phones in hands
 export function weaponGeo(id) {
+  if (id.startsWith('att:')) { const [, w, a] = id.split(':'); return attachGeo(w, a); }
   const b = new GeoBuilder();
   const M = (name, ox, oy, oz) => { const m = MODELS[name]; if (!m) return false; const g = m.parts[0].geo.clone(); g.translate(ox, oy, oz); return g; };
   switch (id) {
@@ -59,7 +61,7 @@ export function weaponGeo(id) {
 }
 const pick2 = (a) => a[(Math.random() * a.length) | 0], BAGS = new Set(['bag', 'shopbag', 'duffel']);
 const _wm = new THREE.Matrix4(), _wr = new THREE.Matrix4().makeRotationX(Math.PI / 2), _wt = new THREE.Matrix4();
-class WeaponRenderer {
+class WeaponRenderer { // (and what's fitted to them: 'att:rifle:sup', attachkit.js)
   constructor(scene, mat) { this.mat = mat; this.scene = scene; this.meshes = {}; }
   mesh(id) {
     let m = this.meshes[id];
@@ -389,7 +391,10 @@ export class CharRenderer {
     writePose(b, c, i);
     // whatever is in their hands
     const wid = c._wShown || null;
-    if (wid && this.weapons && (!c.vehicle || c.pose.aim)) this.weapons.push(wid, b.world[b.joints ? HAND_R : 4], b.handY); // (drive-bys: out of the window)
+    if (wid && this.weapons && (!c.vehicle || c.pose.aim)) { // (drive-bys: out of the window)
+      const h = b.world[b.joints ? HAND_R : 4], at = c.isPlayer ? onOf(wid) : c.att; this.weapons.push(wid, h, b.handY);
+      if (at) for (const a of at) if (hasShape(a)) this.weapons.push(`att:${wid}:${a}`, h, b.handY);
+    }
     if (c.gait && c.gait.phone > 0.25 && c.gait.f === G.frame && this.weapons && !c.vehicle) this.weapons.push('phone', b.world[b.joints ? HAND_L : 2], b.handY);
     if (c.bag && !c.vehicle && c.pose.state === 'stand') this.weapons.push(c.bag, b.world[b.joints ? HAND_R : 4], b.handY);
     const own = c.isPlayer && G.player.firstPerson, wear = c.wear && WEAR[c.wear], hat = wear ? wear.hat : c.hat;
@@ -433,7 +438,7 @@ export class CharRenderer {
     const b = this.batch(c.model);
     writePose(b, c, -1);
     const h = b.world[b.joints ? HAND_R : 4]; out.set(0, b.handY, 0.05).applyMatrix4(h);
-    if (c._wShown && WEAPON_LEN[c._wShown]) { _d.set(0, -1, 0).transformDirection(h); out.addScaledVector(_d, WEAPON_LEN[c._wShown]); }
+    if (c._wShown && WEAPON_LEN[c._wShown]) { _d.set(0, -1, 0).transformDirection(h); out.addScaledVector(_d, WEAPON_LEN[c._wShown] + muzzleOut(c.isPlayer ? onOf(c._wShown) : c.att, c._wShown)); }
     return out;
   }
 }

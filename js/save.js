@@ -13,7 +13,7 @@ function defaults() {
     name: 'Player' + Math.floor(Math.random() * 900 + 100),
     look: { model: 'male', shirt: [1, 0.3, 0.55], pants: [0.2, 0.3, 0.55], skin: [0.93, 0.74, 0.58] },
     money: 1500,
-    inv: { weapons: { pistol: { mag: 12, reserve: 36 } }, medkits: 2, armor: 0, snacks: 1, drill: false },
+    inv: { weapons: { pistol: { mag: 12, reserve: 36 } }, medkits: 2, armor: 0, snacks: 1, drill: false, att: {} },
     garage: [
       { id: 1, type: 'hatch', paint: 0xf77f00, floor: 0, spot: 0, out: false },
       { id: 2, type: 'scooter', paint: 0xff8fb8, floor: 0, spot: 1, out: false },

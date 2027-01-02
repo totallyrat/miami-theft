@@ -5,6 +5,7 @@ import * as THREE from './three.js';
 import { G, clamp, lerp, smooth, angWrap, angDiff, bus, fmtMoney, rand } from './game.js';
 import { Character } from './characters.js';
 import { WEAPONS } from './weapons.js';
+import { gunOf, steady, calm } from './attachkit.js';
 import { VEH } from './vehicles.js';
 import { toggleHat } from './clothes.js';
 import { Boarding, mount, climb, grab, reach, standAt, stepAt, sit } from './seating.js';
@@ -181,7 +182,7 @@ export class Player {
     const wantAim = !lim && (input.aimHeld || input.fireHeld) && this.equipped !== 'drill' && !c.swimming;
     this.aiming = wantAim && this.isGun();
     const sprint = input.held.sprint && !this.aiming && !lim;
-    const speed = lim ? 1.9 : c.swimming ? 2.2 : c.sneaking && !this.aiming ? 2.3 : this.aiming ? 2.4 : sprint ? 7.2 + this.fit().sta * 0.012 : 4.6;
+    const speed = lim ? 1.9 : c.swimming ? 2.2 : c.sneaking && !this.aiming ? 2.3 : this.aiming ? gunOf(this.equipped).walk || 2.4 : sprint ? 7.2 + this.fit().sta * 0.012 : 4.6;
     if (mag > 0.01) { wx /= Math.max(mag, 1e-3); wz /= Math.max(mag, 1e-3); }
     const tv = speed * mag;
     const cov = G.cover.move(dt, input, wx, wz, mag, wantAim); // (behind something: cover.js moves you)
@@ -209,7 +210,7 @@ export class Player {
     this.fireCd -= dt;
     if (this.reloadT > 0) { this.reloadT -= dt; if (this.reloadT <= 0) this.finishReload(); }
     if (input.pressed.reload) this.startReload();
-    const w = WEAPONS[this.equipped];
+    const w = gunOf(this.equipped);
     if (w && !c.swimming && !lim) {
       const wantFire = w.auto ? input.fireHeld : input.firePressed || (input.fireHeld && w.melee);
       if (wantFire && this.fireCd <= 0) this.shoot(w);
@@ -269,7 +270,7 @@ export class Player {
     const cam = G.camera;
     cam.getWorldDirection(_d);
     const c = this.char;
-    let tx = cam.position.x + _d.x * 80, ty = cam.position.y + _d.y * 80, tz = cam.position.z + _d.z * 80;
+    const g = this.aiming && gunOf(this.equipped), far = g && g.zoom > 1 ? 240 : 80; let tx = cam.position.x + _d.x * far, ty = cam.position.y + _d.y * far, tz = cam.position.z + _d.z * far;
     // aim assist on touch / gamepad: snap to the closest target near the crosshair
     this.aimTarget = null;
     if (this.aiming && (G.isTouch || G.pad.on || G.save.data.settings.aimAssist)) {
@@ -279,7 +280,7 @@ export class Player {
         if (o === c || o.dead || o.hidden || o.friendly || (myV && (o.vehicle === myV || o.rideVeh === myV))) continue;
         const dx = o.x - cam.position.x, dy = o.y + 1.2 - cam.position.y, dz = o.z - cam.position.z;
         const dl = Math.hypot(dx, dy, dz);
-        if (dl > 55 || dl < 1) continue;
+        if (dl > (far > 80 ? 110 : 55) || dl < 1) continue;
         const dot = (dx * _d.x + dy * _d.y + dz * _d.z) / dl;
         const s = (1 - dot) * (1 + dl / 60);
         if (dot > 0.965 && s < bestS && (o.hostile || o.isCop || o.cashier || o.remote || o.target)) { bestS = s; best = o; }
@@ -297,18 +298,19 @@ export class Player {
       }
     }
     if (!this.aimTarget) {
-      const sk = c.deck && c.deck.v.freeCam ? this.camDist : 0; let hit = G.city.raycast(cam.position.x + _d.x * sk, cam.position.y + _d.y * sk, cam.position.z + _d.z * sk, _d.x, _d.y, _d.z, 80 - sk) + sk; // (freeCam: the camera may be inside the wall behind you)
+      const sk = c.deck && c.deck.v.freeCam ? this.camDist : 0; let hit = G.city.raycast(cam.position.x + _d.x * sk, cam.position.y + _d.y * sk, cam.position.z + _d.z * sk, _d.x, _d.y, _d.z, far - sk) + sk; // (freeCam: the camera may be inside the wall behind you)
       for (const tg of G.weapons.targets) { // converge on a prop under the crosshair, not the wall behind it
         if (!tg.on) continue;
         const ex = tg.x - cam.position.x, ey = tg.y - cam.position.y, ez = tg.z - cam.position.z, t = ex * _d.x + ey * _d.y + ez * _d.z;
         if (t > 0 && t < hit && ex * ex + ey * ey + ez * ez - t * t < tg.r * tg.r) hit = t;
       }
-      if (hit < 80) { tx = cam.position.x + _d.x * hit; ty = cam.position.y + _d.y * hit; tz = cam.position.z + _d.z * hit; }
+      if (g && g.sharp) { const q = G.weapons.trace(cam.position.x, cam.position.y, cam.position.z, _d.x, _d.y, _d.z, hit, c).t; if (q > this.camDist + 0.8 && q < hit) hit = q; } // (a sight: on the person, not on the wall behind them)
+      if (hit < far) { tx = cam.position.x + _d.x * hit; ty = cam.position.y + _d.y * hit; tz = cam.position.z + _d.z * hit; }
     }
     const ox = c.x, oy = c.y + 1.45, oz = c.z;
     _v.set(tx - ox, ty - oy, tz - oz).normalize();
     this.aimDir.copy(_v);
-    this.aimOrigin = [ox, oy, oz];
+    this.aimOrigin = [ox, oy, oz]; this.aimAt = [tx, ty, tz];
   }
 
   melee() { return WEAPONS.fist; }
@@ -325,20 +327,21 @@ export class Player {
     G.renderers.chars.handPos(c, _hand);
     const o = this.aimOrigin;
     const hx = _hand.x, hy = _hand.y, hz = _hand.z;
-    G.weapons.fire(c, w.id, hx, hy, hz, this.aimDir.x, this.aimDir.y, this.aimDir.z, { team: 'player', spreadMul: this.aimTarget ? 0.6 : 1 });
-    if (G.net) G.net.sendShot(w.id, hx, hy, hz, this.aimDir.x, this.aimDir.y, this.aimDir.z);
+    if (w.sharp) { const a = this.aimAt, d = Math.hypot(a[0] - hx, a[1] - hy, a[2] - hz); if (d > 2.5) this.aimDir.set((a[0] - hx) / d, (a[1] - hy) / d, (a[2] - hz) / d); } // (a sight or a laser: from the barrel to exactly that spot)
+    G.weapons.fire(c, w.id, hx, hy, hz, this.aimDir.x, this.aimDir.y, this.aimDir.z, { team: 'player', gun: w, calm, spreadMul: steady(w, this), lock: w.track ? G.attach.lock : null });
+    if (G.net) G.net.sendShot(w.id, hx, hy, hz, this.aimDir.x, this.aimDir.y, this.aimDir.z, w.quiet);
     bus.emit('fired', w.id, ws.mag); // (what your hands feel: pad.js)
     if (ws.mag === 0 && ws.reserve > 0) this.startReload();
     bus.emit('invChanged');
   }
   startReload() {
-    const w = WEAPONS[this.equipped];
+    const w = gunOf(this.equipped);
     const ws = this.inv().weapons[this.equipped];
     if (!w || w.melee || !ws || ws.reserve <= 0 || ws.mag >= w.mag || this.reloadT > 0) return;
-    this.reloadT = w.reload; bus.emit('reload', w.id);
+    this.reloadT = w.reload; bus.emit('reload', w.id, w.reloadK || 1);
   }
   finishReload() {
-    const w = WEAPONS[this.equipped];
+    const w = gunOf(this.equipped);
     const ws = this.inv().weapons[this.equipped];
     if (!w || !ws) return;
     const need = w.mag - ws.mag, take = Math.min(need, ws.reserve);
@@ -606,7 +609,7 @@ export class Player {
     P.aimTwist = clamp(angDiff(Math.atan2(d.x, d.z), v.yaw), -1.35, 1.35);
     P.aimPitch = clamp(Math.asin(clamp(d.y, -1, 1)), -0.7, 0.9);
     if (input.pressed.reload) this.startReload();
-    const w = WEAPONS[id];
+    const w = gunOf(id);
     if ((w.auto ? input.fireHeld : input.firePressed) && this.fireCd <= 0) this.shoot(w);
   }
   // out of the car (or a friend's): arm back in, and the gun you had before the drive-by back in your hand
@@ -750,9 +753,10 @@ export class Player {
     const cam = G.camera;
     const sensY = G.save.data.settings.invertY ? -1 : 1;
     if (Math.abs(look.x) + Math.abs(look.y) > 0) this.lookIdle = 0; else this.lookIdle += dt;
-    this.camYaw -= look.x;
-    this.camPitch = clamp(this.camPitch + look.y * sensY * (G.emperor.gun >= 0 ? 1 - G.emperor.zoom * 0.6 : 1), G.emperor.gun >= 0 ? -1.4 : -0.9, G.emperor.gun >= 0 ? 1.45 : 1.2);
-    let tx, ty, tz, dist, height;
+    const zk = this.aiming && !v && cam.fov < 46 ? cam.fov / 46 : 1; // (through a scope: slower, so you can hold it still)
+    this.camYaw -= look.x * zk;
+    this.camPitch = clamp(this.camPitch + look.y * sensY * zk * (G.emperor.gun >= 0 ? 1 - G.emperor.zoom * 0.6 : 1), G.emperor.gun >= 0 ? -1.4 : -0.9, G.emperor.gun >= 0 ? 1.45 : 1.2);
+    let tx, ty, tz, dist, height, zoom = 1;
     if (v) {
       // chase cam swings back behind the car when you stop looking around
       const sp = Math.hypot(v.vx, v.vz);
@@ -770,8 +774,8 @@ export class Player {
       if (this.aiming) { ty += 0.9; dist *= 0.85; } // drive-by: the crosshair sits above the roof, not on it
       if (input.held.lookBack && !this.aiming) { this.camYaw = v.yaw + Math.PI; }
     } else {
-      const aim = this.aiming;
-      dist = aim ? 2.1 : [4.4, 3.0, 7.0][this.camMode];
+      const aim = this.aiming; zoom = aim ? G.attach.zoom : 1;
+      dist = aim ? (zoom > 1 ? 0.75 : 2.1) : [4.4, 3.0, 7.0][this.camMode];
       height = 1.62 - (c.pose.sneak || 0) * 0.42;
       const P = c.pose;
       const lying = P.state === 'ragdoll' || P.state === 'dead';
@@ -827,8 +831,8 @@ export class Player {
     cam.position.set(cx, cy, cz);
     this.camLook.set(tx, ty + (v ? 0 : 0.05), tz);
     cam.lookAt(this.camLook);
-    const fovT = RS ? 66 : v ? (this.aiming ? 58 : 66) + clamp(Math.abs(v.speed) * 0.25, 0, 14) : this.aiming ? 52 : mvC ? mvC[2] : 65 - 12 * G.fists.k;
-    if (RS) { cam.fov = this.fovB = smooth(this.fovB || cam.fov, fovT, 4, dt); cam.fov += RS.f; cam.updateProjectionMatrix(); } else if ((this.fovB = 0, Math.abs(cam.fov - fovT) > 0.2)) { cam.fov = smooth(cam.fov, fovT, 4, dt); cam.updateProjectionMatrix(); }
+    const fovT = RS ? 66 : v ? (this.aiming ? 58 : 66) + clamp(Math.abs(v.speed) * 0.25, 0, 14) : this.aiming ? (zoom > 1 ? 2 * Math.atan(Math.tan(26 * Math.PI / 180) / zoom) * 180 / Math.PI : 52) : mvC ? mvC[2] : 65 - 12 * G.fists.k;
+    if (RS) { cam.fov = this.fovB = smooth(this.fovB || cam.fov, fovT, 4, dt); cam.fov += RS.f; cam.updateProjectionMatrix(); } else if ((this.fovB = 0, Math.abs(cam.fov - fovT) > 0.2)) { cam.fov = smooth(cam.fov, fovT, zoom > 1 || cam.fov < 46 ? 13 : 4, dt); cam.updateProjectionMatrix(); }
     cam.updateMatrixWorld();
   }
 }

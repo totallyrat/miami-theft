@@ -33,6 +33,7 @@ export class Hurt {
   before(c, dmg, from, kind, zone) {
     if (c.vehicle || c.dead || kind === 'car' || kind === 'explosion') return dmg;
     const H = this.of(c), lying = c.pose.state === 'ragdoll';
+    if (c.hush === 2) return c.health + (c.armor || 0) + 10; // (a suppressor, and no idea you were there: attachkit.js)
     if (kind === 'fist') return G.fists.before(c, dmg, from, zone);
     if (zone === 'legs') dmg *= 0.7;
     if (this.civ(c) && !lying && this.canFall(c)) { // the first shot puts them on the ground and that's all it does
@@ -57,7 +58,7 @@ export class Hurt {
       H.sore = Math.max(H.sore, zone === 'legs' ? 14 : 9); H.lame = zone === 'legs'; return;
     }
     if (G.t - H.nT > 7) H.n = 0;        // (they've had time to catch their breath)
-    H.nT = G.t; H.n += WEIGHT[kind] || 1;
+    H.nT = G.t; H.n += kind === 'shotgun' && dmg > 45 ? 2 : WEIGHT[kind] || 1; // (a slug isn't a pellet)
     const crit = zone === 'head' || zone === 'legs' || H.fall; H.fall = false;
     if (fall && !H.tough && (crit || H.n >= H.need)) {
       this.down(c, dx, dz, zone, force, rand(2.3, 3.7), rand(1.4, 1.9)); if (zone === 'legs') { H.sore = 8; H.lame = true; } else H.sore = Math.max(H.sore, 3);

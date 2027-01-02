@@ -3,6 +3,7 @@ import * as THREE from './three.js';
 import { G, bus, fmtMoney, clamp, escapeHtml, noKeys } from './game.js';
 import { openShop } from './shopui.js';
 import { WEAPONS } from './weapons.js';
+import { gunOf, onOf, hasShape } from './attachkit.js';
 import { VEH } from './vehicles.js';
 import { carSpec, bikeSpec, piClass } from './tuning.js';
 import { toggleHat } from './clothes.js';
@@ -71,7 +72,7 @@ export class UI {
     // the same pictures as in the shops (goods.js), your own hat and your own hands
     const L = G.save.data.look, sk = Array.isArray(L.skin) ? L.skin.reduce((a, v) => a * 256 + Math.round(Math.pow(clamp(v, 0, 1), 1) * 255), 0) : 0, hat = L.hat || inv.lastHat || (inv.hats && inv.hats[0]);
     const PIC = { none: 'hand:' + sk, fist: 'fist:' + sk, medkit: 'medkit', armor: 'armor', snack: 'sandwich', drill: 'gun:drill', hat: 'hat:' + hat };
-    for (const s of slots) { const k = PIC[s.id] || 'gun:' + s.id; s.pic = hasPic(k) ? k : ''; }
+    for (const s of slots) { const on = s.ammo ? onOf(s.id).filter(hasShape) : null, k = PIC[s.id] || 'gun:' + s.id + (on && on.length ? ':' + on.join('+') : ''); s.pic = hasPic(k) ? k : ''; }
     const key = slots.map((s) => s.id + s.pic).join() + eq + (hurt ? 'h' : '');
     if (key === this._invKey) {
       slots.forEach((s, i) => { const d = this.el.inv.children[i], e = d && d.querySelector('.am'); if (e) e.innerHTML = this.slotSub(s); if (d) d.classList.toggle('empty', s.count === 0); });
@@ -83,15 +84,18 @@ export class UI {
     const sel = this.el.inv.querySelector('.sel');
     if (sel && this.el.inv.classList.contains('open')) sel.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     this.el.inv.querySelectorAll('.slot').forEach((d) => {
-      const fn = (e) => { e.preventDefault(); e.stopPropagation(); this.tapSlot(+d.dataset.i); };
+      const fn = (e) => { e.preventDefault(); e.stopPropagation(); const q = e.touches && e.touches[0] || e; this.tapSlot(+d.dataset.i, q.clientX || 0, q.clientY || 0); };
       d.addEventListener('click', fn);
       if (!G.isTouch) d.addEventListener('touchstart', fn, { passive: false });
     });
   }
   slotSub(s) { return s.ammo ? `<u>${s.ammo.mag}</u> / ${s.ammo.reserve}` : s.count !== undefined ? s.count : ''; }
   // on a touch screen the bar is folded down to what you're holding: the first tap opens it, a pick closes it again
-  tapSlot(i) {
-    const bar = this.el.inv, s = this.slots[i];
+  // (the same spot twice in a row on a gun: its attachments, attach.js. The bar may have moved under your finger in between)
+  tapSlot(i, x = 0, y = 0) {
+    const bar = this.el.inv, s = this.slots[i], n = performance.now(), L = this._tap; if (!s) return;
+    if (L && n - L.t < 420 && Math.hypot(x - L.x, y - L.y) < 26 && G.attach.isGun(L.id)) { this._tap = null; G.attach.toggle(L.id); if (G.isTouch) this.foldIn(0); return; }
+    this._tap = { id: s.id, x, y, t: n };
     if (G.isTouch && s && !bar.classList.contains('open') && s.id !== 'medkit') { bar.classList.add('open'); this.foldIn(G.tutorial.on || G.nit.on ? 15000 : 4200); bus.emit('sound', 'ui'); return; } // (learning it: no hurry)
     this.useSlot(i);
     if (G.isTouch) this.foldIn(s && s.count !== undefined ? 2500 : 260);
@@ -100,12 +104,13 @@ export class UI {
   // a number key: the toolbar, or whatever the interactions menu has on that number
   slotKey(i) {
     const S = G.social;
-    if (S && S.open && !(i === 0 && performance.now() - S.tapT < 420)) S.digit(i); else this.useSlot(i);
+    if (S && S.open && !(i === 0 && performance.now() - S.tapT < 420)) S.digit(i); else if (G.attach.open) G.attach.digit(i); else { const s = this.slots[i]; if (s && G.attach.isGun(s.id) && G.attach.again(s.id)) return; this.useSlot(i); } // (a gun's number twice: its attachments)
   }
   useSlot(i) {
     const s = this.slots[i];
     if (!s) return;
     const P = G.player, S = G.social;
+    if (s.id !== P.equipped && G.attach.open && !s.ammo) G.attach.close();
     if (s.id === 'none') { if (S && S.hands()) return; } else if (S) { S.tapT = -9999; S.close(); } // (hands free twice: the interactions menu)
     bus.emit('sound', 'ui');
     if (P.limited && s.id !== 'hat' && s.id !== 'medkit' && s.id !== 'snack' && s.id !== 'armor') { this.toast(G.sports.on ? 'Not while you\'re playing' : 'Not now. Somebody is talking to you'); return; }
@@ -327,6 +332,7 @@ export class UI {
     const pad = G.pad.help(); return `${G.pad.on ? pad : ''}<div class="help"><div><h3>Keyboard and mouse</h3>
       <p><b>WASD</b> move or drive, <b>mouse</b> look (click to lock), <b>Shift</b> sprint<br>
       <b>Left click</b> shoot, <b>right click</b> aim, <b>R</b> reload, <b>1 to 9</b> toolbar, <b>Q</b>, <b>X</b> or <b>wheel</b> switch weapon. In a car too: with your hands free a click does nothing there<br>
+      <b>A gun's number twice</b> (or a double click on it) puts attachments on it and takes them off. Gun stores sell them<br>
       <b>F</b> get in or out, <b>E</b> use (hold to drill), <b>Space</b> jump or handbrake<br>
       <b>Space</b> at a rail, wall or fence takes you over it. Keep it held while you run and it happens by itself<br>
       <b>Tab</b> or <b>P</b> phone, <b>M</b> map, <b>H</b> horn or siren, <b>V</b> camera, <b>C</b> sneak, or look back in a car, <b>Z</b> take cover behind what's in front of you, <b>Esc</b> pause</p>
@@ -336,7 +342,7 @@ export class UI {
       <h3>Helicopters</h3><p><b>W</b> and <b>S</b> tilt it forward and back, <b>A</b> and <b>D</b> turn, <b>Shift</b> up, <b>Space</b> down. Let go and it stops in a hover</p>
       <h3>Parachute</h3><p>Always on your back. Climb over the rail of a roof, or press <b>F</b> in a plane or helicopter, then <b>Space</b> opens it. <b>A</b> and <b>D</b> steer, <b>W</b> dives, <b>S</b> brakes before you land, <b>F</b> lets go</p>
       <h3>Boats and diving</h3><p><b>F</b> aboard, at the wheel and up again. Face the water on deck to fish or dive, and jump the rail to get off. Under water: <b>WASD</b> where you look, <b>Space</b> up, <b>C</b> down, <b>Shift</b> kick</p></div>
-      <div><h3>Touch</h3><p>Your left thumb moves, your right thumb looks. Tap <b>Run</b> (») once to keep running until you stop. Buttons for doors, cars and weapons show up when they are useful. Jump at a rail or fence to get over it. In a fist fight that button says Dodge, and lights up when a punch is coming. In the air the big button opens your parachute, and the stick steers it. In a car the stick steers and the pedals are on the right; in a plane, pull the stick down to climb. The round buttons at the top are your phone, headwear, camera and menu. Tap the toolbar to switch weapons and the small map for the big one. Button size and pedals are in Settings.</p>
+      <div><h3>Touch</h3><p>Your left thumb moves, your right thumb looks. Tap <b>Run</b> (») once to keep running until you stop. Buttons for doors, cars and weapons show up when they are useful. Jump at a rail or fence to get over it. In a fist fight that button says Dodge, and lights up when a punch is coming. In the air the big button opens your parachute, and the stick steers it. In a car the stick steers and the pedals are on the right; in a plane, pull the stick down to climb. The round buttons at the top are your phone, headwear, camera and menu. Tap the toolbar to switch weapons, tap a gun twice for its attachments, and tap the small map for the big one. Button size and pedals are in Settings.</p>
       <h3>Making money</h3><p>Aim at a cashier to rob a store. The mansions on the bay islands have safes, art and jewels: sneak in, or don't. Banks have vaults: buy a drill on Zamazama. Wheelies and stoppies pay by the second. Jobs are on your phone, and races start at the flag pins on the map.</p></div></div>${G.pad.on ? '' : `<h3 class="ph-t">Controller</h3>${pad}`}`;
   }
 
@@ -452,7 +458,7 @@ export class UI {
     const dr = !!(G.bases && G.bases.drone); // flying a drone: the plane buttons climb/sink, the car button lands
     const rv = G.ride && G.ride.active ? G.ride.vehicle() : null; // riding along in a friend's car
     const vgun = !dr && !!(v || rv) && !!P.driveByGun(v || rv); // drive-by buttons
-    const ws2 = P.isGun() && d.inv.weapons[P.equipped], full = ws2 && WEAPONS[P.equipped].mag;
+    const ws2 = P.isGun() && d.inv.weapons[P.equipped], full = ws2 && gunOf(P.equipped).mag;
     G.input.touch.update({ v, sport: G.sports.touch(), drone: dr, pass: !!rv, lim: !!P.limited, tur: G.emperor.gun >= 0, dive: !!G.sea.dive, swim: !!c.swimming, fall: G.moves.sky, chute: !!G.moves.open, sneak: !!c.sneaking, gun: P.isGun(), vgun, fist: P.equipped === 'fist', duel: G.fists.on, warn: G.fists.warn > 0, low: !!ws2 && ws2.reserve > 0 && ws2.mag < full * 0.67, job: !!(G.heists.job || G.missions.active) || G.police.stars > 0, cover: G.cover.on, police: !!(v && v.police) });
     this.updateSpeech(dt);
   }

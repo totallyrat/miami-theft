@@ -110,7 +110,7 @@ export class Heists {
     bus.on('playerWasted', (revived) => { const J = this.job; if (J && !revived) this.fail(J.outOfLives ? 'The crew is out of lives' : 'You got knocked out', false, !!J.outOfLives); });
     bus.on('playerBusted', () => this.job && this.fail('You got busted'));
     bus.on('robbed', (s) => this.onRobbed(s));
-    bus.on('gunshot', (c, x, z, w) => { const J = this.job; if (J && w !== 'fist' && c === G.player.char && this.level && !J.loud && !J.exposed && this.level !== 'P1') this.expose('Shots fired'); });
+    bus.on('gunshot', (c, x, z, w, quiet) => { const J = this.job; if (J && !quiet && w !== 'fist' && c === G.player.char && this.level && !J.loud && !J.exposed && this.level !== 'P1') this.expose('Shots fired'); });
     this.v3 = new THREE.Vector3();
     this.lobby = new HeistLobby(this, scene);
     this.ids = new IdChecks(this, scene); this.beacon = new Beacon(scene); this.panels = new VaultPanels(scene);

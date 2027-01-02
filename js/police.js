@@ -342,14 +342,14 @@ export class Police {
     this.wheelieWarn = 0;
     this.zone = null; this.desc = ''; this.disguised = false; this.susp = 0; this.record = null; this.gunT = 0; this.eyeT = 0;
     bus.on('npcKilled', (c, from) => {
-      if (!from || !from.isPlayer || c.noCrime) return; // noCrime: private security on private land (Ironveil)
+      if (!from || !from.isPlayer || c.noCrime || c.hush && !G.attach.seen(c)) return; // (hush: a suppressor, and nobody saw it) noCrime: private security on private land (Ironveil)
       if (c.isCop) { this.copKills++; this.crime('killCop'); }
       else this.crime('kill', c.x, c.z);
     });
-    bus.on('gunshot', (shooter, x, z, wid) => { if (shooter && shooter.isPlayer && wid !== 'fist' && !G.nit.practice(x, z)) this.crime('shoot', x, z); });
+    bus.on('gunshot', (shooter, x, z, wid, quiet) => { if (shooter && shooter.isPlayer && wid !== 'fist' && !(quiet && !this.copNear(x, z, 14)) && !G.nit.practice(x, z)) this.crime('shoot', x, z); });
     bus.on('carjack', (v, drv) => { if (drv.isCop) this.crime('stealCop'); else this.crime('carjack', v.x, v.z); });
     bus.on('enterVehicle', (v) => { if (v.police) this.crime('stealCop'); });
-    bus.on('hitChar', (c, dmg, from) => { if (from && from.isPlayer && c.isCop) this.crime('assaultCop'); });
+    bus.on('hitChar', (c, dmg, from) => { if (from && from.isPlayer && c.isCop && !(c.hush && c.dead && !G.attach.seen(c))) this.crime('assaultCop'); });
     bus.on('vcollide', (a, b) => {
       const pv = G.player.vehicle;
       if (pv && ((a === pv && b.police) || (b === pv && a.police))) this.crime('ramCop');

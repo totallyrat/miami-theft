@@ -228,7 +228,7 @@ function cops(ev, lead, at) {
 const ODDS = [['crash', 5], ['arrest', 4], ['snatch', 4], ['robbery', 3], ['chase', 4], ['ticket', 3], ['breakdown', 3], ['argue', 3], ['dancer', 3]];
 
 export class StreetLife {
-  constructor() { this.now = []; this.next = 22; this.last = []; this.count = {}; bus.on('gunshot', (s, x, z) => { for (const e of this.now) if (dist2(e.x, e.z, x, z) < 45 * 45) { e.broke = true; e.fright = e.fright || [x, z, 9]; } }); }
+  constructor() { this.now = []; this.next = 22; this.last = []; this.count = {}; bus.on('gunshot', (s, x, z, w, quiet) => { const r = quiet ? 12 : 45; for (const e of this.now) if (dist2(e.x, e.z, x, z) < r * r) { e.broke = true; e.fright = e.fright || [x, z, 9]; } }); }
   // nothing of this while something bigger is going on
   quiet() {
     const P = G.player, c = P.char; return P.state !== 'alive' || P.interior || c.y > 45 || c.x > 4400 || c.swimming || G.police.stars > 0 || (G.missions && G.missions.active) || (G.heists && G.heists.job) || G.police.heistLock() || (G.cutscene && G.cutscene.active) || (G.races && (G.races.active || G.races.race)) || (G.airRaces && G.airRaces.active) || (G.studio && G.studio.on) || (G.net && G.net.ultraClient) || G.map.nearAurelia(c.x, c.z, 60);

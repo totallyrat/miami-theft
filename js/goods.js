@@ -7,6 +7,7 @@ import { GeoBuilder, F } from './models.js';
 import { rbox, sofa, plant } from './furniture.js';
 import { VEH, vehicleAll } from './vehicles.js';
 import { weaponGeo } from './characters.js';
+import { attachGeo } from './attachkit.js';
 import { hatGeo } from './hats.js';
 
 const M = F.METAL, W = F.WOOD, C = F.CLOTH, GL = F.GLASS, T = Math.PI * 2;
@@ -141,12 +142,13 @@ function shoot(parts, W, H, yaw, pitch, fill = 0.92, fov = 18) {
 const LUT = new Uint8ClampedArray(256); for (let i = 0; i < 256; i++) LUT[i] = 255 * Math.pow(i / 255, 1 / 2.2);
 
 // ---------------------------------------------------------------- pictures by name
-// 'medkit', 'gun:rifle', 'hat:cap', 'veh:cheetah:16711680', 'shirt:12345', 'pants:12345'
+// 'medkit', 'gun:rifle', 'gun:rifle:sup+dot' (with those on it), 'att:rifle:sup', 'hat:cap', 'veh:cheetah:16711680', 'shirt:12345', 'pants:12345'
 const done = new Map(), queue = []; let ticking = false;
 export const KITPIC = { fn: null }; // 'kit:shape.cube': the Photo Studio's own list (studiokit.js)
 function draw(key) {
   const [k, a, c] = key.split(':'); let parts, yaw = -0.4, pitch = 0.25, fill = 0.9, w = 400, h = 300;
-  if (k === 'gun') { const g = weaponGeo(a); parts = geoParts(g); yaw = -Math.PI / 2 - 0.28; pitch = 0.14; }
+  if (k === 'gun') { const g = weaponGeo(a); parts = geoParts(g); if (c) for (const q of c.split('+')) parts.push(...geoParts(attachGeo(a, q))); yaw = -Math.PI / 2 - 0.28; pitch = 0.14; }
+  else if (k === 'att') { parts = geoParts(attachGeo(a, c)); const r = c === 'ap' || c === 'slug'; yaw = r ? -0.4 : -Math.PI / 2 - 0.5; pitch = r ? 0.35 : 0.22; w = 240; h = 180; fill = 0.82; }
   else if (k === 'hat') { parts = geoParts(hatGeo(a)); yaw = -0.55; pitch = 0.2; }
   else if (k === 'veh') { const V = VEH[a]; parts = []; for (const [g, m] of vehicleAll(a)) { if (!g || !g.attributes.position || !g.attributes.position.count) continue; for (const q of geoParts(g, +c, true)) { q.applyMatrix4(m); parts.push(q); } } w = 520; h = 300; yaw = V.kind === 'bike' ? -1.15 : V.kind === 'boat' ? -1.2 : V.kind === 'plane' ? -0.75 : V.kind === 'heli' ? -1.0 : -0.85; pitch = V.kind === 'plane' || V.kind === 'heli' ? 0.26 : 0.17; fill = 1.12; }
   else if (k === 'kit') { parts = []; for (const g of (KITPIC.fn && KITPIC.fn(a)) || []) { parts.push(...geoParts(g)); g.dispose(); } if (!parts.length) return ''; w = 240; h = 180; yaw = -0.6; pitch = 0.3; fill = 0.94; }
@@ -156,7 +158,7 @@ function draw(key) {
   else { const q = G3[k]; if (!q || !q[0]) return ''; const b = new GeoBuilder(); q[0](b, isNaN(+a) ? a : +a, c); parts = geoParts(b.build()); yaw = q[1]; pitch = q[2]; fill = q[3] || fill; }
   return shoot(parts, w, h, yaw, pitch, fill);
 }
-export function hasPic(key) { const k = key.split(':')[0]; return ['gun', 'hat', 'veh', 'shirt', 'pants', 'wear', 'fit', 'who', 'kit'].includes(k) || !!(G3[k] && G3[k][0]); }
+export function hasPic(key) { const k = key.split(':')[0]; return ['gun', 'att', 'hat', 'veh', 'shirt', 'pants', 'wear', 'fit', 'who', 'kit'].includes(k) || !!(G3[k] && G3[k][0]); }
 // the picture now if it's been taken, else '' and cb(url) a moment later (one or two a frame, so opening a shop never stalls)
 export function pic(key, cb) {
   if (done.has(key)) return done.get(key);

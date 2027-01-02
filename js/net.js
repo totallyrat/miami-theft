@@ -16,6 +16,7 @@ import { Character, ALL_PEOPLE, fightField, fightApply } from './characters.js';
 import { Vehicle, VEH, seatsShow } from './vehicles.js';
 import { angDiff } from './game.js';
 import { WEAPONS, rayVehicle } from './weapons.js';
+import { maskOf, listOf } from './attachkit.js';
 
 const TYPES = Object.keys(VEH);
 const STATES = ['stand', 'sit', 'bike', 'swim', 'ragdoll', 'dead'];
@@ -218,9 +219,9 @@ export class Net {
         if (w.rocket) { G.weapons.projectiles.push({ x: o[0], y: o[1], z: o[2], vx: d[0] * 55, vy: d[1] * 55, vz: d[2] * 55, life: 4, shooter: r.char, dmg: 0, team: 'remote', radius: 7 }); break; }
         const hit = G.weapons.trace(o[0], o[1], o[2], d[0], d[1], d[2], w.range, r.char);
         G.weapons.tracer(o[0], o[1], o[2], o[0] + d[0] * hit.t, o[1] + d[1] * hit.t, o[2] + d[2] * hit.t);
-        G.weapons.muzzle(o[0], o[1], o[2]);
-        bus.emit('sound', w.snd || m.w, o[0], o[2]);
-        bus.emit('gunshot', r.char, o[0], o[2], m.w); // NPCs panic
+        if (m.q) G.weapons.puff(o[0], o[1], o[2]); else G.weapons.muzzle(o[0], o[1], o[2]);
+        bus.emit('sound', m.q ? (m.w === 'rifle' || m.w === 'shotgun' ? 'hush2' : 'hush') : w.snd || m.w, o[0], o[2]);
+        bus.emit('gunshot', r.char, o[0], o[2], m.w, !!m.q); // NPCs panic
         break;
       }
       case 'hit': {
@@ -338,7 +339,7 @@ export class Net {
     const to = thread === 'all' ? 'all' : thread === 'gang' ? 'gang' : thread;
     this.send({ t: 'chat', to, text, link });
   }
-  sendShot(w, x, y, z, dx, dy, dz) { this.send({ t: 'shot', w, o: [+x.toFixed(2), +y.toFixed(2), +z.toFixed(2)], d: [+dx.toFixed(3), +dy.toFixed(3), +dz.toFixed(3)] }); }
+  sendShot(w, x, y, z, dx, dy, dz, quiet) { this.send({ t: 'shot', w, q: quiet ? 1 : undefined, o: [+x.toFixed(2), +y.toFixed(2), +z.toFixed(2)], d: [+dx.toFixed(3), +dy.toFixed(3), +dz.toFixed(3)] }); }
 
   // ------------------------------------------------------------ per frame
   update(dt) {
@@ -358,7 +359,7 @@ export class Net {
       if (G.sea.fish && !dk) msg.f = 1; if (ps.activity === 'leap') msg.j = [f(ps.leap || 0), f(ps.leapA || 0), f(ps.leapIn || 0)]; // fishing off a pier; going in head first
       const mvF = G.moves.field(); if (mvF) msg.m = mvF; // over a fence, falling, under a parachute
       if (ps.sneak > 0.5) msg.q = ps.cov > 0.5 ? 2 : 1; // crouched, or right down behind something
-      if (c.weapon && WEAP.includes(c.weapon)) msg.g = WEAP.indexOf(c.weapon); const ff = fightField(ps); if (ff) msg.b = ff; // in a fist fight (fists.js)
+      if (c.weapon && WEAP.includes(c.weapon)) msg.g = WEAP.indexOf(c.weapon); if (msg.g) { const x = maskOf(c.weapon); if (x) msg.x = x; } const ff = fightField(ps); if (ff) msg.b = ff; // in a fist fight (fists.js)
       const em = G.social && G.social.field(); if (em) msg.e = em;
       if (own) msg.c = (([v]) => [TYPES.indexOf(v.type), v.paint.getHex(), f(v.x), f(v.y), f(v.z), f(v.yaw), f(v.wheelie), f(v.roll), f(v.pitch), v.siren ? 1 : 0, f(v.speed), v.destroyed ? 1 : 0, f(v.turret || 0)])([own]); if (own && own.def.vtol) msg.c.push(G.emperor.pack(own));
       if (G.weather && this.ownsClock() && !((this.clockN = (this.clockN || 0) + 1) % 20)) msg.w = G.weather.clock();
@@ -385,7 +386,7 @@ export class Net {
       const mv = Array.isArray(c2.m) ? c2.m : null; r.netAct = c2.j ? 'leap' : c2.f ? 'fish' : mv ? ACTS[mv[0]] || null : null;
       if (mv) { P.soft = 14; P.actT = +mv[1] || 0; P.mA = (P.mA || 0) + ((+mv[2] || 0) - (P.mA || 0)) * Math.min(1, dt * 8); P.mB = (P.mB || 0) + ((+mv[3] || 0) - (P.mB || 0)) * Math.min(1, dt * 8); r.softT = 0.3; } else if (r.softT > 0 && (r.softT -= dt) <= 0) P.soft = 0;
       if (mv && mv[4]) r.chuteT = Math.max((r.chuteT || 0) + dt, +mv[4] - 0.3); else r.chuteT = undefined; if (c2.j) { P.leap = c2.j[0]; P.leapA = c2.j[1]; P.leapIn = c2.j[2]; } if (r.netAct) P.activity = r.netAct; else if (wasA) P.activity = null;
-      fightApply(P, c2.b); ch.dead = P.state === 'dead'; ch.health = c2.h; ch.weapon = c2.g > 0 ? WEAP[c2.g] || null : null; P.twoHand = !!(ch.weapon && WEAPONS[ch.weapon] && WEAPONS[ch.weapon].twoHand); { const bdt = ch.blend(dt); if (!down) ch.hands(bdt); }
+      fightApply(P, c2.b); ch.dead = P.state === 'dead'; ch.health = c2.h; ch.weapon = c2.g > 0 ? WEAP[c2.g] || null : null; ch.att = c2.x ? listOf(c2.x) : null; P.twoHand = !!(ch.weapon && WEAPONS[ch.weapon] && WEAPONS[ch.weapon].twoHand); { const bdt = ch.blend(dt); if (!down) ch.hands(bdt); }
       ch.sneaking = !!c2.q; P.sneak = (P.sneak || 0) + ((c2.q ? 1 : 0) - (P.sneak || 0)) * Math.min(1, dt * 10); P.cov = (P.cov || 0) + ((c2.q === 2 ? 1 : 0) - (P.cov || 0)) * Math.min(1, dt * 10);
       ch.hidden = !!c2.i && c2.i !== this.roomKey(); // inside somewhere else: don't draw them (same room: you see each other)
       r.room = c2.i || 0; // (a passenger in their car follows them in and out: ride.js)

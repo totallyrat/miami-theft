@@ -156,7 +156,7 @@ export class Pad {
     if (this.osk) return this.osk.el; if (G.ui && G.ui.dialogOpen) return $('dialog'); if (G.minimap && G.minimap.isOpen) return $('fullmap'); if (G.phone && G.phone.open) return $('phone');
     if (RS && RS.lobbyOn) return RS.lobbyEl; if (RS && RS.offer && RS.resEl) return RS.resEl; if (H && H.lobby && H.lobby.open) return H.lobby.panel;
     if (G.heistScreen && G.heistScreen.mode) return G.heistScreen.tap; if (G.endRoad && G.endRoad.mode === 'screen') return G.endRoad.tap; if (G.elevator && G.elevator.active && G.elevator.active.phase === 'pick') return G.elevator.tap;
-    if (G.studio && G.studio.on) return G.studio.ui.el; if (G.social && G.social.open) return G.social.el; if (G.uiOpen) return document.body; return null;
+    if (G.studio && G.studio.on) return G.studio.ui.el; if (G.social && G.social.open) return G.social.el; if (G.attach && G.attach.open) return G.attach.el; if (G.uiOpen) return document.body; return null;
   }
   show(on) { this.cur.classList.toggle('on', on); if (!on) { this.warm(null); if (this.osk) this.type(null); } }
   drawn(root) { return root === (G.heistScreen && G.heistScreen.tap) || root === (G.endRoad && G.endRoad.tap) || root === (G.elevator && G.elevator.tap); }
@@ -258,7 +258,7 @@ export class Pad {
       if (id === 'shotgun') { this.shake(0.1, 0.8, 0.05, 0.34); this.shake(0.3, 1, 0.06, 0.47); } if (id === 'rpg') this.shake(0.5, 0.1, 0.5, 0.45); // the pump; the rocket on its way
     });
     bus.on('gunshot', (c, x, z, id) => { if (c === me() && id === 'fist') this.shake(0, 0.3, 0.05); }); bus.on('hitChar', (c, n, from, id) => { if (id === 'fist' && from && from === me()) this.shake(0.95, 0.45, 0.1); });
-    bus.on('reload', (id) => { const g = GUNS[id]; if (g) for (const [at, k] of g.load) this.shake(...CLICK[k], at, 'load'); });
+    bus.on('reload', (id, q = 1) => { const g = GUNS[id]; if (g) for (const [at, k] of g.load) this.shake(...CLICK[k], at * q, 'load'); });
     bus.on('enterVehicle', (v) => { if (mine(v) && !v.engineOn && v.def.acc > 5) this.shake(0.55, 0.35, 0.35, 0.15); }); // the starter
     bus.on('explosion', (x, y, z, r) => { const k = this.near(x, z, (r || 8) * 8); if (k) { this.shake(k, k, 0.18); this.shake(k * 0.7, k * 0.25, 0.4 + k * 0.5, 0.08); } });
     bus.on('crash', (v, imp, o) => { if (mine(v) || mine(o)) { const k = clamp((imp || 0) / 16, 0.12, 1); this.shake(k, k, 0.09); this.shake(k * 0.6, k * 0.3, 0.12 + k * 0.3, 0.06); } });
@@ -356,7 +356,7 @@ export class Pad {
   }
   help() {
     const c = (...k) => k.map((x) => this.chip(x)).join(''), row = (k, t) => `<div>${k}<span>${t}</span></div>`;
-    return `<div class="padhelp"><section><h3>On foot</h3>${row(c('ls') + c('rs'), 'Walk, look')}${row(c('L3'), 'Run until you let go of the stick')}${row(c('x'), 'Jump, climb, open the parachute')}${row(c('o'), 'Sneak, or take cover when there is some')}${row(c('s'), 'Use, hold for locks. Reload when there\'s nothing to use')}${row(c('t'), 'Get in')}${row(c('L2', 'R2'), 'Aim, shoot')}${row(c('R2', 'x'), 'In a fist fight: punch, dodge')}${row(c('L1'), 'Hold: medkits, armor, food and headwear')}${row(c('L1', 'R1'), 'Tap: switch weapon')}${row(c('R3'), 'Camera')}</section>
+    return `<div class="padhelp"><section><h3>On foot</h3>${row(c('ls') + c('rs'), 'Walk, look')}${row(c('L3'), 'Run until you let go of the stick')}${row(c('x'), 'Jump, climb, open the parachute')}${row(c('o'), 'Sneak, or take cover when there is some')}${row(c('s'), 'Use, hold for locks. Reload when there\'s nothing to use')}${row(c('t'), 'Get in')}${row(c('L2', 'R2'), 'Aim, shoot')}${row(c('R2', 'x'), 'In a fist fight: punch, dodge')}${row(c('L1'), 'Hold: medkits, armor, food and headwear')}${row(c('L1', 's'), 'Hold, then press: what\'s fitted to your gun')}${row(c('L1', 'R1'), 'Tap: switch weapon')}${row(c('R3'), 'Camera')}</section>
       <section><h3>Driving</h3>${row(c('R2', 'L2'), 'Gas, brake')}${row(c('x'), 'Handbrake. On a bike: lean back')}${row(c('R1'), 'Shoot')}${row(c('o'), 'Aim')}${row(c('L1'), 'Hold: medkits, armor, food and headwear. In a lowrider: hop')}${row(c('L3'), 'Horn, siren')}${row(c('R3'), 'Look back')}${row(c('t'), 'Get out, jump out')}</section>
       <section><h3>Flying</h3>${row(c('ls'), 'Plane: pull back to climb. Helicopter: tilt and turn')}${row(c('R2', 'L2'), 'Plane: gas, slower. Helicopter: up, down')}${row(c('L3'), 'Wheels')}${row(c('L3'), 'Sky Emperor: tilt the rotors. As a plane it flies like one')}${row(c('right'), 'Sky Emperor: the ramp')}${row(c('R1'), 'Sky Emperor: the nose guns')}${row(c('L1', 'R1'), 'At a turret: to the next one')}</section>
       <section><h3>Everywhere</h3>${row(c('up'), 'Phone')}${row(c('map'), 'Map')}${row(c('left', 'right'), 'Switch weapon')}${row(c('down'), 'Camera in a car, headwear on foot. Online: interactions')}${row(c('opt'), 'Pause')}${row(c('ls', 'x', 'o'), 'In menus: move, choose, back')}${row(c('L1', 'R1'), 'In menus: next tab')}${row(c('L2', 'R2'), 'On the map: zoom')}</section></div>`;

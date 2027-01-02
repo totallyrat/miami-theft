@@ -252,7 +252,7 @@ export class BunkerRaid {
     this.tint = document.createElement('div'); this.tint.id = 'seaTint';
     document.body.appendChild(this.tint);
     this.buildTower();
-    bus.on('gunshot', (shooter) => this.onShot(shooter));
+    bus.on('gunshot', (shooter, x, z, w, quiet) => { if (!quiet) this.onShot(shooter); });
     bus.on('missionFailed', (def, why) => {
       const r = this.run;
       if (!r || def !== r.def) return;
@@ -672,7 +672,7 @@ export class BunkerRaid {
       r.stage = 'pen';
       if (!G.missions.start(r.def, { noCall: true })) { self.end(false); return; }
       if (r.loud) self.alarm('Loud: they know you\'re here');
-      else G.ui.toast('🤫 Stay out of their sight. Takedowns from behind. Gunshots set off the alarm.', 4200);
+      else G.ui.toast('🤫 Stay out of their sight. Takedowns from behind. Gunshots set off the alarm, unless your gun has a suppressor.', 4200);
     });
   }
   burst(x, y, z, R, n) { for (let i = 0; i < n; i++) { const a = rand(0, Math.PI * 2), rr = rand(0, R); this.addBubble(x + (i % 2 ? 0.2 : -0.2) * rand(0, 1), y + Math.sin(a) * rr, z + rand(-0.5, 0.5), rand(1.5, 4)); } }

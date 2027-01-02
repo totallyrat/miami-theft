@@ -153,7 +153,7 @@ export class Estates {
     }
     const hud = this.hud = document.createElement('div'); hud.id = 'estHud'; hud.style.display = 'none'; (document.getElementById('hud') || document.body).appendChild(hud);
     const cv = this.dial = document.createElement('canvas'); cv.id = 'safedial'; cv.width = cv.height = 320; cv.style.display = 'none'; (document.getElementById('hud') || document.body).appendChild(cv);
-    bus.on('gunshot', (who, x, z, w) => { if (w === 'fist' || w === 'knife' || w === 'bat') return; for (const r of this.runs.values()) if (r.mine && !r.alarm && who && (who.isPlayer || who.remote) && dist(x, z, r.E.cx, r.E.cz) < 60) { if (inEstate(r.E, x, z, 6)) this.alarm(r, 'Gunshots!', { x, z, y: who.y || 0 }); else for (const g of r.guards) g.hear(x, z, 0); } });
+    bus.on('gunshot', (who, x, z, w, quiet) => { if (quiet || w === 'fist' || w === 'knife' || w === 'bat') return; for (const r of this.runs.values()) if (r.mine && !r.alarm && who && (who.isPlayer || who.remote) && dist(x, z, r.E.cx, r.E.cz) < 60) { if (inEstate(r.E, x, z, 6)) this.alarm(r, 'Gunshots!', { x, z, y: who.y || 0 }); else for (const g of r.guards) g.hear(x, z, 0); } });
     bus.on('playerWasted', () => this.stopCrack());
     bus.on('playerBusted', () => this.stopCrack());
     bus.on('netChanged', () => { if (!G.net.connected) { this.prox.clear(); this.foes.length = 0; for (const r of [...this.runs.values()]) if (!r.mine) this.drop(r); } });
@@ -346,7 +346,7 @@ export class Estates {
 
   // ================================================================ online
   send(m) { if (G.net && G.net.connected) G.net.send(Object.assign({ t: 'est' }, m)); }
-  hitFoe(c, dmg, w, dx, dz) { this.send({ ev: 'hit', to: c.estOwner, i: c.estI, id: c.proxyId, dmg: Math.round(dmg), w, dx: f2(dx || 0), dz: f2(dz || 0), z: c.zone || undefined }); }
+  hitFoe(c, dmg, w, dx, dz) { if (c.hush === 2) { dmg = 999; w = 'fist'; } /* (a suppressor: as quiet as your hands) */ this.send({ ev: 'hit', to: c.estOwner, i: c.estI, id: c.proxyId, dmg: Math.round(dmg), w, dx: f2(dx || 0), dz: f2(dz || 0), z: c.zone || undefined }); }
   onNet(m) {
     const from = m.from, q = G.net.remotes.get(from); if (!q) return; const E = ESTATES[m.i | 0]; if (!E) return; const r = this.runs.get(E.i);
     switch (m.ev) {

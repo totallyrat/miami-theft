@@ -106,6 +106,9 @@ const SFX = {
   rifle: [4, gun({ len: 0.34, ck: 0.0016, cg: 1.5, bt: 0.032, hi: 11000, lo: 620, ft: 0.016, f0: 185, f1: 52, th: 0.05, tg: 1.2, dr: 3.6, mech: [[0.034, 1900, 0.1], [0.058, 2500, 0.07]] })],
   shotgun: [3, gun({ len: 0.62, ck: 0.0014, bt: 0.07, hi: 7200, lo: 420, ft: 0.04, f0: 150, f1: 38, th: 0.095, tg: 1.5, bg: 1.2, dr: 3.8 })],
   cannon: [2, () => { const b = gun({ len: 1.1, ck: 0.002, bt: 0.13, hi: 4200, lo: 200, ft: 0.07, f0: 110, f1: 28, th: 0.24, tg: 1.8, dr: 3.6 })(); return b; }],
+  // with a suppressor: hardly a crack, a breath of gas, and mostly the gun's own working
+  hush: [3, gun({ len: 0.22, ck: 0.0005, cg: 0.28, bt: 0.022, bg: 0.75, hi: 2600, lo: 420, ft: 0.02, f0: 150, f1: 70, th: 0.02, tg: 0.3, dr: 1.3, mech: [[0.024, 2300, 0.34], [0.052, 1750, 0.26]] })],
+  hush2: [3, gun({ len: 0.28, ck: 0.0006, cg: 0.34, bt: 0.034, bg: 0.85, hi: 2100, lo: 320, ft: 0.03, f0: 130, f1: 52, th: 0.032, tg: 0.45, dr: 1.4, mech: [[0.03, 1900, 0.3], [0.062, 2400, 0.22]] })],
   rocket: [2, () => { const b = B(1.5); mix(b, gun({ ck: 0.002, bt: 0.05, hi: 3600, lo: 300, ft: 0.05, f0: 120, f1: 40, th: 0.08 })()[0], 0.7); mix(b, env(fl(nz(1.5), 'bp', (t) => 520 + 1500 * exp(-t * 2.6), 0.7), (t) => min(1, t / 0.05) * exp(-t * 2.3)), 1.4); return [fin(drive(b, 1.6))]; }],
   gunfar: [3, () => { const L = B(1.4), Q = B(1.4), s = fl(mix(nz(0.3, 0.03), sw(0.3, 150, 60, 0.02, 0.06), 1.2), 'lp', 1100); for (const S of [L, Q]) { mix(S, s); mix(S, env(fl(nz(1.4, 0.32), 'lp', (t) => 900 * exp(-t * 2) + 140), (t) => min(1, t / 0.02)), 0.5); mix(S, s, 0.35, rr(0.16, 0.24)); mix(S, s, 0.18, rr(0.36, 0.5)); } return fin2(L, Q, 0.8, 0.2); }],
   tailcity: [3, echo({ len: 1.5, first: 0.055, f: 3400, k: 0.66, tau: 0.3, wash: 0.55 })],

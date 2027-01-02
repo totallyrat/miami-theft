@@ -1,6 +1,6 @@
 // The quick wheel, for controllers: hold L1 and your medkits, armor, food and headwear come up in the middle of the screen.
 // The right stick (or the D-pad) points at one and letting go of L1 uses it. ✕ uses it and leaves the wheel open, ○ closes
-// it without touching anything, R1 goes through your headwear. You keep walking, driving and aiming meanwhile, and
+// it without touching anything, R1 goes through your headwear, □ opens the attachments of the gun in your hand. You keep walking, driving and aiming meanwhile, and
 // playing alone the world slows down. pad.js decides when it opens.
 import { G, bus, clamp, angDiff } from './game.js';
 import { ico } from './icons.js';
@@ -48,6 +48,7 @@ export class QuickWheel {
     ['up', 'right', 'down', 'left'].forEach((k, i) => { if (hit(k)) n = i; });
     if (n !== this.at) { this.at = n; this.used = false; this.draw(); bus.emit('sound', 'click'); G.pad.shake(0, 0.5, 0.03); }
     const l = owned(); if (hit('R1') && n === 3 && l.length > 1) { this.hat = l[(l.indexOf(this.hat) + 1) % l.length]; this.used = false; this.draw(); bus.emit('sound', 'click'); G.pad.shake(0, 0.4, 0.03); }
+    if (hit('s') && G.attach.gun) { G.attach.show(); return true; } // (what's on your gun: attach.js)
     if (hit('x') && n >= 0) this.use(); return hit('o');
   }
   use() {
@@ -61,6 +62,6 @@ export class QuickWheel {
     ITEMS.forEach((s, i) => { const q = this.look(i), d = this.cells[i]; d.querySelector('b').textContent = q.tag || q.n; d.classList.toggle('no', !q.n); d.classList.toggle('at', i === at); this.parts[i].classList.toggle('at', i === at); const k = s.pic || (this.hat ? 'hat:' + this.hat : ''), im = d.querySelector('img'); if (im.dataset.pic !== k) { im.classList.remove('in'); im.removeAttribute('src'); if (k) im.dataset.pic = k; else delete im.dataset.pic; } });
     fillPics(this.el); mid.querySelector('b').textContent = sel ? sel.name : 'Quick wheel'; mid.querySelector('small').textContent = sel ? sel.sub : 'Point with the right stick'; mid.classList.toggle('no', !!sel && !sel.ok);
     const [h, a] = mid.querySelectorAll('u'); h.style.width = clamp(c.health / P.maxHealth() * 100, 0, 100) + '%'; a.style.width = clamp(c.armor, 0, 100) + '%';
-    this.el.querySelector('p').innerHTML = `<span>${chip('L1')}Let go to use it</span><span>${chip('x')}Use, keep this open</span>${at === 3 && owned().length > 1 ? `<span>${chip('R1')}Next one</span>` : ''}<span>${chip('o')}Close</span>`;
+    this.el.querySelector('p').innerHTML = `<span>${chip('L1')}Let go to use it</span><span>${chip('x')}Use, keep this open</span>${at === 3 && owned().length > 1 ? `<span>${chip('R1')}Next one</span>` : ''}${G.attach.gun ? `<span>${chip('s')}Attachments</span>` : ''}<span>${chip('o')}Close</span>`;
   }
 }

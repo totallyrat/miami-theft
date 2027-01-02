@@ -367,7 +367,7 @@ export class NPCs {
     this.hash = new SpatialHash(10);
     this.spawnT = 0; this.bodies = []; this.cars = []; // (people and cars that left the street, waiting to be somebody else)
     this.out = [];
-    bus.on('gunshot', (shooter, x, z, wid) => G.nit && G.nit.practice(x, z) || this.panicAround(x, z, wid === 'fist' ? 8 : 45, shooter));
+    bus.on('gunshot', (shooter, x, z, wid, quiet) => G.nit && G.nit.practice(x, z) || this.panicAround(x, z, wid === 'fist' || quiet ? 8 : 45, shooter));
     bus.on('explosion', (x, y, z, r) => this.panicAround(x, z, r * 5, null));
     bus.on('hitChar', (c, dmg, from, kind, dx, dz) => this.onHit(c, dmg, from, kind, dx, dz));
     bus.on('carjack', (v, drv) => this.onCarjack(v, drv));
@@ -419,7 +419,7 @@ export class NPCs {
     if (wasAlive) { dmg = G.hurt.before(c, dmg, from, kind, zone || 'body'); if (dmg < 0) return; } // (dodged it)
     c.damage(dmg, from);
     if (kind === 'explosion' && !c.dead && !c.vehicle) c.knock(dx * 8, dz * 8, 1.4);
-    if (c.brain && c.brain.onHurt) c.brain.onHurt(from);
+    if (c.brain && c.brain.onHurt && !(c.hush && c.dead)) c.brain.onHurt(from); // (out cold before they could say a word: nobody raises the alarm)
     if (wasAlive) G.hurt.after(c, dmg, from, kind, zone || 'body', dx, dz);
     if (c.brain && c.brain.scare && !c.dead) c.brain.scare(from ? from.x : c.x - dx, from ? from.z : c.z - dz, 10);
     if (wasAlive && c.dead) {

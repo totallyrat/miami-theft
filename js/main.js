@@ -28,6 +28,7 @@ import { Phone } from './phone.js';
 import { Net } from './net.js';
 import { Coop } from './coop.js';
 import { Social } from './social.js';
+import { Attach } from './attach.js';
 import { Tutorial } from './tutorial.js';
 import { NewInTown } from './newintown.js';
 import { Cover } from './cover.js';
@@ -198,7 +199,7 @@ async function boot() {
   G.phone = new Phone();
   G.net = new Net();
   G.coop = new Coop(R.scene);
-  G.social = new Social();
+  G.social = new Social(); G.attach = new Attach(R.scene);
   G.tutorial = new Tutorial(R.scene); G.nit = new NewInTown(R.scene); G.cover = new Cover(); G.tap = new WorldTap(R.scene);
   G.facetime = new FaceTime();
   G.cutscene = new Cutscenes();
@@ -489,6 +490,7 @@ function frame(now) {
     else if (G.minimap.isOpen) G.minimap.closeFull();
     else if (G.phone.open) G.phone.toggle();
     else if (G.social.open) G.social.close();
+    else if (G.attach.open) G.attach.close();
     else G.ui.openPause();
   }
   if (input.pressed.phone && !G.ui.dialogOpen && !G.player.limited) G.phone.toggle();
@@ -558,7 +560,7 @@ function frame(now) {
     up(G.scenes, 'update', dt);
     up(G.weapons, 'update', dt);
     up(G.net, 'update', dt);
-    up(G.coop, 'update', dt); up(G.social, 'update', dt);
+    up(G.coop, 'update', dt); up(G.social, 'update', dt); up(G.attach, 'update', dt);
     up(G.tutorial, 'update', dt); up(G.nit, 'update', dt); up(G.cover, 'update', dt);
     up(G.weather, 'update', dt);
     R.updateTime(dt);
@@ -583,7 +585,7 @@ function frame(now) {
   U.uIndoor.value += (inK - U.uIndoor.value) * Math.min(1, dt * 3 + (paused ? 0.1 : 0));
   // render lists
   G.city.update(G.camera.position);
-  const cr = G.renderers.chars;
+  const cr = G.renderers.chars; if (!paused) up(G.attach, 'late');
   settle(all); // passengers sit where their car is now, not where it was when they were placed
   cr.begin(G.camera);
   for (const c of all) cr.push(c);

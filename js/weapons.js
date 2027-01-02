@@ -81,6 +81,7 @@ export class Weapons {
   hitPuff(x, y, z) { for (let i = 0; i < 3; i++) this.emit(x, y, z, rand(-0.9, 0.9), rand(0.2, 1.2), rand(-0.9, 0.9), 0.32, 0.2, 0.92, 0.9, 0.86, 0.5, 1.5, 1.2); }
   dust(x, y, z) { for (let i = 0; i < 3; i++) this.emit(x, y, z, rand(-1, 1), rand(0.5, 1.5), rand(-1, 1), 0.6, 0.35, 0.7, 0.66, 0.58, 0.5, 2, 1); }
   muzzle(x, y, z) { this.emit(x, y, z, 0, 0, 0, 0.06, 0.55, 1, 0.85, 0.4, 1); this.emit(x, y, z, 0, 0.3, 0, 0.12, 0.3, 1, 0.6, 0.2, 0.8); }
+  puff(x, y, z) { for (let i = 0; i < 2; i++) this.emit(x, y, z, rand(-0.3, 0.3), rand(0.2, 0.7), rand(-0.3, 0.3), 0.35, 0.09, 0.8, 0.8, 0.82, 0.3, -0.3, 0.5); } // (a suppressor: a wisp of smoke, no flash)
   cash(x, y, z) { for (let i = 0; i < 8; i++) this.emit(x, y, z, rand(-2, 2), rand(2, 5), rand(-2, 2), 0.9, 0.2, 0.3, 0.95, 0.4, 1, 9); }
   fireball(x, y, z, s = 1) {
     for (let i = 0; i < 26 * s; i++) this.emit(x + rand(-1, 1) * s, y + rand(0, 1) * s, z + rand(-1, 1) * s, rand(-6, 6) * s, rand(1, 8) * s, rand(-6, 6) * s, rand(0.4, 0.9), rand(1.2, 2.4) * s, 1, rand(0.35, 0.7), 0.1, 1, -2, 2);
@@ -89,12 +90,12 @@ export class Weapons {
   }
 
   // ------------------------------------------------------------ shooting
-  // shooter: Character (or {x,y,z}); returns hit info
+  // shooter: Character (or {x,y,z}); returns hit info. opts.gun: yours, with what you've fitted to it (attachkit.js)
   fire(shooter, wid, ox, oy, oz, dx, dy, dz, opts = {}) {
-    const w = WEAPONS[wid];
+    const w = opts.gun || WEAPONS[wid], quiet = !!opts.gun && !!w.quiet;
     const team = opts.team || 'none';
     if (w.rocket) {
-      this.projectiles.push({ x: ox + dx, y: oy + dy, z: oz + dz, vx: dx * 55, vy: dy * 55, vz: dz * 55, life: 4, shooter, dmg: w.dmg, team, radius: 7 });
+      this.projectiles.push({ x: ox + dx, y: oy + dy, z: oz + dz, vx: dx * 55, vy: dy * 55, vz: dz * 55, life: opts.lock ? 7 : 4, shooter, dmg: w.dmg, team, radius: 7, lock: opts.lock || null });
       if (G.net && G.net.isAuthority && shooter && !shooter.isPlayer && !shooter.remote) G.net.send({ t: 'nshot', w: wid, o: [ox, oy, oz], d: [dx, dy, dz] });
       this.muzzle(ox, oy, oz);
       bus.emit('sound', 'rocket', ox, oz);
@@ -112,10 +113,13 @@ export class Weapons {
       if (hit.char) {
         const zone = hit.glass ? (ey > hit.char.y + (hit.char.model_hipY || 0.95) + 0.62 ? 'head' : 'body') : zoneOf(hit.char, ey, hit.off);
         const dmg = w.dmg * (zone === 'head' ? 2.2 : 1) * (opts.dmgMul || 1); hit.char.zone = zone; // (hurt.js: what it does to them)
-        bus.emit('hitChar', hit.char, dmg, shooter, wid, ddx, ddz);
+        // (hush: 2 never saw it coming and goes down at once, 1 it was quiet, but they know now. ap: straight through the vest)
+        if (w.ap && hit.char.armor > 0 && !hit.char.remote) hit.char.armor = Math.max(0, hit.char.armor - dmg);
+        hit.char.hush = quiet ? (opts.calm && opts.calm(hit.char) ? 2 : 1) : 0;
+        bus.emit('hitChar', hit.char, dmg, shooter, wid, ddx, ddz); if (!hit.char.dead) hit.char.hush = 0;
         this.hitPuff(ex, ey, ez); if (!w.melee) bus.emit('impact', 'body', ex, ey, ez);
       } else if (hit.veh) {
-        hit.veh.damage(w.dmg * 0.8 * (opts.dmgMul || 1), shooter);
+        hit.veh.damage(w.dmg * (w.ap ? 2.1 : 0.8) * (opts.dmgMul || 1), shooter);
         bus.emit('hitVehicle', hit.veh, shooter);
         this.sparks(ex, ey, ez, 4); if (p < 3) bus.emit('impact', 'metal', ex, ey, ez);
       } else if (hit.target) {
@@ -126,10 +130,10 @@ export class Weapons {
       }
       last = hit;
     }
-    if (!w.melee) { this.muzzle(ox, oy, oz); bus.emit('sound', w.snd || wid, ox, oz); }
+    if (!w.melee) { if (quiet) this.puff(ox, oy, oz); else this.muzzle(ox, oy, oz); bus.emit('sound', quiet ? (wid === 'rifle' || wid === 'shotgun' ? 'hush2' : 'hush') : w.snd || wid, ox, oz); }
     if (G.net && G.net.isAuthority && shooter && !shooter.isPlayer && !shooter.remote && !w.melee) G.net.send({ t: 'nshot', w: wid, o: [ox, oy, oz].map((n) => Math.round(n * 100) / 100), d: [dx, dy, dz].map((n) => Math.round(n * 1000) / 1000) });
     if (G.coop && G.coop.crew.size && shooter && shooter.mission && !w.melee && !w.rocket && !G.net.isAuthority) for (const to of G.coop.crew.keys()) G.net.send({ t: 'nshot', to, w: wid, o: [ox, oy, oz].map((n) => Math.round(n * 100) / 100), d: [dx, dy, dz].map((n) => Math.round(n * 1000) / 1000) });
-    bus.emit('gunshot', shooter, ox, oz, wid);
+    bus.emit('gunshot', shooter, ox, oz, wid, quiet);
     return last;
   }
 
@@ -252,11 +256,19 @@ export class Weapons {
     }
   }
 
+  // a rocket with a tracking sight: round towards what it was locked on to, and a bit faster than the others
+  steer(p, dt) {
+    const v = p.lock; if (v.destroyed || v.removed) { p.lock = null; return; }
+    const dx = v.x - p.x, dy = v.y + Math.min(1.4, v.def.len * 0.2) - p.y, dz = v.z - p.z, d = Math.hypot(dx, dy, dz) || 1, k = Math.min(1, dt * 5), sp = Math.min(95, Math.hypot(p.vx, p.vy, p.vz) + dt * 60);
+    const x = p.vx / sp + (dx / d - p.vx / sp) * k, y = p.vy / sp + (dy / d - p.vy / sp) * k, z = p.vz / sp + (dz / d - p.vz / sp) * k, l = Math.hypot(x, y, z) || 1; p.vx = x / l * sp; p.vy = y / l * sp; p.vz = z / l * sp;
+  }
+
   update(dt) {
     // projectiles
     for (let i = this.projectiles.length - 1; i >= 0; i--) {
       const p = this.projectiles[i];
       p.life -= dt;
+      if (p.lock) this.steer(p, dt);
       const sx = p.vx * dt, sy = p.vy * dt, sz = p.vz * dt;
       const len = Math.hypot(sx, sy, sz);
       const hit = this.trace(p.x, p.y, p.z, sx / len, sy / len, sz / len, len, p.shooter);

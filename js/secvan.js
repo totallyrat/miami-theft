@@ -55,7 +55,7 @@ export class SecVan {
     // kills the driver still counts as a rocket)
     bus.on('explosion', (x, y, z) => { const r = this.run, v = this.van; if (r && v && !r.down && dist(x, z, v.x, v.z) < 9 && Math.abs(y - v.y) < 8) this.hit('rocket'); });
     bus.on('vehicleDestroyed', (v) => { const r = this.run; if (r && v === this.van) { r.burnt = true; r.open = true; if (!r.down) this.hit('boom'); } });
-    bus.on('gunshot', (shooter, x, z) => { const r = this.run, v = this.van; if (r && v && !r.spooked && shooter === G.player.char && G.player.equipped !== 'fist' && dist(x, z, v.x, v.z) < 70) this.spook('Gunshots near the truck'); });
+    bus.on('gunshot', (shooter, x, z, w, quiet) => { const r = this.run, v = this.van; if (r && v && !quiet && !r.spooked && shooter === G.player.char && G.player.equipped !== 'fist' && dist(x, z, v.x, v.z) < 70) this.spook('Gunshots near the truck'); });
     bus.on('missionFailed', (def, why) => { const r = this.run; if (r && def === r.def) { this.send(r.auth || r.outOfLives ? 'fail' : 'out', { why: r.outOfLives ? 'The crew is out of lives' : why, team: !!r.outOfLives }); this.end(); } }); // (the truck lives on the leader's game: if they're out, everyone is)
     // team lives: 3 for the crew. Go down with one left and you're back on your feet on a street nearby, out of
     // the guards' sight

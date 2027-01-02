@@ -110,7 +110,7 @@ export class AITakedown {
     this.comm = null;       // earpiece subtitles outside cutscenes
     bus.on('missionComplete', (def) => { if (this.run && def === this.run.def) this.end(true); });
     bus.on('missionFailed', (def) => { if (this.run && def === this.run.def) this.end(false); });
-    bus.on('gunshot', (c, x, z, w) => { const r = this.run; if (r && c === G.player.char && w !== 'fist' && Math.hypot(x - VOSS.x, z - VOSS.z) < 170) r.group.alert = true; });
+    bus.on('gunshot', (c, x, z, w, quiet) => { const r = this.run; if (r && !quiet && c === G.player.char && w !== 'fist' && Math.hypot(x - VOSS.x, z - VOSS.z) < 170) r.group.alert = true; });
   }
 
   // ---------------------------------------------------------------- board + phone

@@ -61,7 +61,7 @@ class MBrain {
 export class MiaHeist {
   constructor(scene) {
     this.scene = scene; this.run = null; this.parts = []; this.t = 0; this.where = null;
-    bus.on('gunshot', (s) => { const r = this.run; if (r && r.lvl && !r.alarm && s === G.player.char && !['fist', 'knife', 'bat'].includes(G.player.equipped || 'fist')) this.alarm('Gunshots'); });
+    bus.on('gunshot', (s, x, z, w, quiet) => { const r = this.run; if (r && !quiet && r.lvl && !r.alarm && s === G.player.char && !['fist', 'knife', 'bat'].includes(G.player.equipped || 'fist')) this.alarm('Gunshots'); });
     bus.on('missionFailed', (def, why) => { const r = this.run; if (!r || def !== r.def) return; if (r.outOfLives) this.send('fail', { team: true }); else this.send(crewLead(r) === this.me() && !/wasted/i.test(why || '') ? 'fail' : 'out', { why }); this.end(false); });
     bus.on('missionComplete', (def) => { const r = this.run; if (r && def === r.def) this.end(true); });
     G.player.reviveHooks.push(() => this.reviveHook());

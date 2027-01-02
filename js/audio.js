@@ -13,6 +13,7 @@ import { Director } from './director.js';
 // how loud, how far it carries (m), and what it's made of when that isn't just the sound of the same name
 const T = {
   pistol: { g: 0.8, r: 300, gun: 1 }, smg: { g: 0.62, r: 300, gun: 1 }, rifle: { g: 0.85, r: 420, gun: 1 }, shotgun: { g: 1, r: 380, gun: 1 }, cannon: { g: 1, r: 700, gun: 1 }, rocket: { g: 0.8, r: 300 },
+  hush: { g: 0.5, r: 38 }, hush2: { g: 0.55, r: 46 },
   explosion: { g: 1, r: 1100 }, thunder: { g: 0.8 }, vault: { g: 0.9, r: 90 }, vwheel: { g: 0.45, r: 50 }, vbolt: { g: 0.6, r: 60 }, vhiss: { g: 0.5, r: 50 }, vroll: { g: 0.75, r: 90 }, vslam: { g: 1, r: 150 }, alarm: { g: 0.3, r: 150 }, gatemotor: { g: 0.5, r: 60 }, door: { g: 0.45, r: 40 }, cardoor: { g: 0.5, r: 45 }, elevator: { g: 0.3, r: 40 },
   crash1: { g: 0.5, r: 120 }, crash2: { g: 0.75, r: 180 }, crash3: { g: 1, r: 260 }, glass: { g: 0.55, r: 90 }, splash: { g: 0.7, r: 120 }, punch: { g: 0.7, r: 40 }, swing: { g: 0.25, r: 25 }, thud: { g: 0.6, r: 40 }, gundrop: { g: 0.4, r: 45 },
   scream: { g: 0.3, r: 80 }, grunt: { g: 0.35, r: 40 }, breath: { g: 0.35 }, bubbles: { g: 0.25, r: 40 }, hop: { g: 0.3, r: 30 }, rattle: { g: 0.35, r: 45 }, chute: { g: 0.7 }, whoosh: { g: 0.45 }, plane: { g: 0.6 }, clap: { g: 0.4, r: 50 }, golfhit: { g: 0.55, r: 90 }, putt: { g: 0.4, r: 30 }, gland: { g: 0.35, r: 300 }, cup: { g: 0.6, r: 300 }, racket: { g: 0.5, r: 70 }, tbounce: { g: 0.35, r: 50 }, hornship: { g: 0.7, r: 700 }, bark: { g: 0.45, r: 70 }, snap: { g: 0.35, r: 40 },
@@ -89,7 +90,7 @@ export class Audio {
     addEventListener('pointerdown', unlock, { once: false, capture: true }); addEventListener('keydown', unlock, { once: false, capture: true });
     for (const k of ['touchend', 'click']) addEventListener(k, unlock, { capture: true, passive: true }); // (iOS only lets sound back in on these)
     bus.on('sound', (name, x, z) => this.play(name, x, z)); bus.on('horn', (v) => this.horn(v)); bus.on('money', (m, n, quiet) => { if (n > 0 && !quiet) this.play('cash'); });
-    bus.on('reload', (id) => this.reload(id)); bus.on('impact', (k, x, y, z) => this.impact(k, x, z)); bus.on('crash', (v, imp) => this.crash(v, imp));
+    bus.on('reload', (id, q) => this.reload(id, q)); bus.on('impact', (k, x, y, z) => this.impact(k, x, z)); bus.on('crash', (v, imp) => this.crash(v, imp));
     bus.on('explosion', () => this.duckMusic(0.35, 1.4)); bus.on('land', (v, vy) => { if (vy > 3) this.play(vy > 9 ? 'crash1' : 'thud', v.x, v.z); }); bus.on('bikeLand', (v, w) => { if (w > 3) this.play('thud', v.x, v.z); });
     bus.on('gunshot', (s, x, z, w) => this.whiz(s, x, z, w)); bus.on('enterVehicle', (v) => { if (v && v.kind !== 'heli' && motorOf(v) && !v.engineOn) this.one('starter', { g: 0.3, at: 0.15, v: v.kind === 'boat' || v.kind === 'plane' ? 1 : 0 }); });
     bus.on('hitChar', (c, dmg) => { if (G.player && c === G.player.char && dmg > 4) this.few('grunt', 0.7, () => this.one('grunt', { g: 0.4 })); });
@@ -169,9 +170,9 @@ export class Audio {
     if (pl.d < 95) this.few('tail', name === 'smg' || name === 'rifle' ? 0.16 : 0.05, () => { const D = this.amb.d, open = D === 'glades' || D === 'southdade' || (this.amb.ocean || 0) > 0.75; this.one(inside ? 'tailroom' : open ? 'tailopen' : 'tailcity', Object.assign({ g: S.g * (inside ? 0.55 : 0.42) }, H)); });
     if (mine) { if (name === 'shotgun') this.one('pump', { g: 0.4, at: 0.34 }); if (name !== 'cannon' && !(G.player && G.player.vehicle)) this.one('shell', { g: 0.1, at: 0.42 + Math.random() * 0.12 + (name === 'shotgun' ? 0.25 : 0), rate: name === 'shotgun' ? 0.6 : 1 }); this.duckMusic(0.72, 0.8); }
   }
-  reload(id) {
+  reload(id, q = 1) {
     const Q = { pistol: [['magout', 0.08], ['magin', 0.55], ['slide', 0.86]], smg: [['magout', 0.15], ['magin', 0.75], ['slide', 1.1]], rifle: [['magout', 0.2, 0.88], ['magin', 0.95, 0.85], ['slide', 1.42, 0.9]], shotgun: [0, 1, 2, 3, 4].map((i) => ['magin', 0.12 + i * 0.27, 1.35]).concat([['pump', 1.55]]), rpg: [['grab', 0.2], ['magout', 0.6, 0.6], ['magin', 1.3, 0.55], ['slide', 1.85, 0.7]] }[id] || [['magin', 0.3]];
-    this.one('cloth', { g: 0.2 }); for (const [n, at, rate] of Q) this.one(n, { g: 0.42, at, rate: rate || 1 });
+    this.one('cloth', { g: 0.2 }); for (const [n, at, rate] of Q) this.one(n, { g: 0.42, at: at * q, rate: rate || 1 });
   }
   impact(k, x, z) { if (this.voices > this.max * 0.6) return; if (k === 'body') this.few('ib', 0.03, () => this.play('hitbody', x, z)); else if (k === 'metal') this.few('im', 0.03, () => this.play('hitmetal', x, z)); else this.few('is', 0.05, () => { this.play('hitstone', x, z); if (Math.random() < 0.16) this.play('ricochet', x, z); }); }
   // somebody shot at you and missed
