@@ -214,7 +214,7 @@ async function boot() {
   G.auction = new Auction(R.scene);      // chapter 14: paddle fourteen, a dinosaur, and seven letters on a rope
   G.p2 = new PartTwo();                  // what those chapters share: the big screen, Jeffery between jobs, Gustavo's taxi
   G.tonyStory = new TonyStory(R.scene); // Tony's backroom + the reworked chapters' scenes
-  if (R.ultra) G.lights = new TrafficLights();
+  G.lights = new TrafficLights();
   G.metro = new Metro(R.scene);
   G.airport = new Airport(R.scene);
   G.choke = new Takedown();

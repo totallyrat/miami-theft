@@ -7,20 +7,20 @@ THREE.ColorManagement.enabled = false; // we work directly in display colours (c
 
 // ---------------------------------------------------------------- quality presets
 export const QUALITY = {
-  low: { name: 'Low', res: 0.6, maxDpr: 1, draw: 240, view: 1600, mid: 430, traffic: 11, peds: 20, palms: 0.45, aa: false, lodDist: 45, carNear: 7, charDist: 70, small: true, lite: true },
-  medium: { name: 'Medium', res: 0.8, maxDpr: 1.5, draw: 360, view: 1900, mid: 600, traffic: 22, peds: 44, palms: 0.8, aa: false, lodDist: 70, carNear: 10, charDist: 110, lite: true },
-  high: { name: 'High', res: 1, maxDpr: 2, draw: 520, view: 2800, mid: 900, traffic: 30, peds: 66, palms: 1, aa: true, lodDist: 110, carNear: 18, charDist: 160 },
+  low: { name: 'Low', res: 0.6, maxDpr: 1, draw: 240, view: 1600, mid: 430, traffic: 10, peds: 15, palms: 0.45, aa: false, lodDist: 45, carNear: 7, charDist: 70, small: true, lite: true },
+  medium: { name: 'Medium', res: 0.8, maxDpr: 1.5, draw: 360, view: 1900, mid: 600, traffic: 16, peds: 28, palms: 0.8, aa: false, lodDist: 70, carNear: 10, charDist: 110, lite: true },
+  high: { name: 'High', res: 1, maxDpr: 2, draw: 520, view: 2800, mid: 900, traffic: 22, peds: 40, palms: 1, aa: true, lodDist: 110, carNear: 18, charDist: 160 },
   // Ultra: PBR + shadows + bloom + interior-mapped windows + hi-res models + cutscenes + smarter AI
   // Ultra (Performance): the Ultra look on a Low/Medium budget: heavy fog, low res, half-rate small shadows, cheap bloom, FXAA
-  ultraperf: { name: 'Ultra (Performance)', res: 0.62, maxDpr: 1, draw: 260, view: 1700, mid: 450, traffic: 15, peds: 28, palms: 0.5, aa: false, lodDist: 50, carNear: 12, charDist: 80, ultra: true, perf: true, details: false, small: true, lite: true },
+  ultraperf: { name: 'Ultra (Performance)', res: 0.62, maxDpr: 1, draw: 260, view: 1700, mid: 450, traffic: 12, peds: 20, palms: 0.5, aa: false, lodDist: 50, carNear: 12, charDist: 80, ultra: true, perf: true, details: false, small: true, lite: true },
   // maxMP: pixel budget (megapixels). A Retina iPad at full DPR is ~4 MP of PBR + shadows + bloom per frame,
   // which is what made Ultra crawl there; 2.2 MP is about 1080p and still looks sharp on a tablet. Desktop GPUs get
   // more room (4.6 MP covers 1440p).
-  ultra: { name: 'Ultra', res: 1, maxDpr: 2, maxMP: 2.2, maxMPDesktop: 4.6, minDyn: 0.6, minDynDesktop: 0.75, draw: 680, view: 3600, mid: 1250, traffic: 38, peds: 90, palms: 1, aa: false, lodDist: 150, carNear: 26, charDist: 220, ultra: true, details: true },
+  ultra: { name: 'Ultra', res: 1, maxDpr: 2, maxMP: 2.2, maxMPDesktop: 4.6, minDyn: 0.6, minDynDesktop: 0.66, draw: 680, view: 3600, mid: 1250, traffic: 26, peds: 48, palms: 1, aa: false, lodDist: 150, carNear: 26, charDist: 220, ultra: true, details: true },
   // Ultra (Extra): for strong GPUs. Full device resolution (no 1080p budget), resolution only drops a little when
   // it has to, 4x MSAA everywhere, sharper and wider sun shadows, more street lamps lighting the scene, a richer
   // bloom with a light-shaft pass, the city drawn ~40% further with the fog pushed back, and busier streets.
-  extra: { name: 'Ultra (Extra)', res: 1, maxDpr: 3, maxMP: 6, maxMPDesktop: 9, minDyn: 0.85, draw: 950, view: 4800, mid: 2000, traffic: 50, peds: 130, palms: 1, aa: false, lodDist: 230, carNear: 45, charDist: 300, ultra: true, details: true, extra: true },
+  extra: { name: 'Ultra (Extra)', res: 1, maxDpr: 3, maxMP: 6, maxMPDesktop: 9, minDyn: 0.85, draw: 950, view: 4800, mid: 2000, traffic: 40, peds: 80, palms: 1, aa: false, lodDist: 230, carNear: 45, charDist: 300, ultra: true, details: true, extra: true },
   // Ultra (Photo): only inside the Photo Studio, where nothing moves and a frame may take as long as it wants. Extra's
   // pipeline with bigger shadow maps (and a second one for the whole city), reflections and contact shadows at full
   // resolution, cars that mirror what really stands around them, and a view twice as far. Never one of the slider's stops

@@ -93,7 +93,7 @@ class Event {
 function kerb(min, max, room = 9) {
   const p = G.player.char, m = G.map, L = G.npc.roads(p.x, p.z, Math.max(160, max)), cam = G.camera.position, d = G.camera.getWorldDirection(G.npc._dir || (G.npc._dir = new G.THREE.Vector3()));
   for (let i = 0; i < 40 && L.length; i++) {
-    const e = L[(Math.random() * L.length) | 0]; if (e.highway && e.road.highway || e.road.aur || e.len < 56 || G.races && G.races.blocks(e)) continue;
+    const e = L[(Math.random() * L.length) | 0]; if (e.road.highway || e.road.aur || e.len < 56 || G.races && G.races.blocks(e)) continue;
     const fwd = chance(0.5), A = m.nodes[fwd ? e.a : e.b], dx = fwd ? e.dx : -e.dx, dz = fwd ? e.dz : -e.dz, t = rand(20, e.len - 20), at = (a, r) => [A.x + dx * (t + a) - dz * r, A.z + dz * (t + a) + dx * r], k = e.w / 2 - 1.25, [x, z] = at(0, k), q = Math.hypot(x - p.x, z - p.z);
     if (q < min || q > max || !(m.onLandRect(x, z) || m.keysTown(x, z))) continue;
     const vx = x - cam.x, vz = z - cam.z, c = (vx * d.x + vz * d.z) / (Math.hypot(vx, vz) || 1); if (c > 0.35 && q < 85 && !(G.occ && G.occ.on && G.occ.ball(x, 1, z, 4, 1.8))) continue;
@@ -150,7 +150,7 @@ const PLAYS = {
   },
   // ---------------------------------------------------------------- my bag!
   *snatch(ev) {
-    const p = G.player.char, W = G.npc.chars.filter((c) => c.isPed && !c.dead && !c.keep && !c.fits && c.brain instanceof PedBrain && !(c.brain.flee > 0) && !c.brain.lead && !(c.brain.stand > 0) && !c.vehicle && !c.gang && c.pose.state === 'stand');
+    const p = G.player.char, W = G.npc.chars.filter((c) => c.isPed && !c.dead && !c.keep && !c.fits && c.brain instanceof PedBrain && !c.brain.beach && !(c.brain.flee > 0) && !c.brain.lead && !(c.brain.stand > 0) && !c.vehicle && !c.gang && c.pose.state === 'stand');
     let V = null, T = null; for (const a of W) { const d = Math.hypot(a.x - p.x, a.z - p.z); if (d < 12 || d > 55 || a.brain.speed > 1.8) continue; for (const b of W) { const g = Math.hypot(a.x - b.x, a.z - b.z); if (b !== a && b.model !== a.model && g > 3 && g < 22 && !W.some((o) => o.brain.lead === b || o.brain.lead === a)) { V = a; T = b; break; } } if (V) break; }
     if (!V) return false; V.bag = 'bag'; T.bag = null; const t = ev.take(T), t0 = ev.t; T.noCrime = true; V.keep = true;
     yield () => { t.to = [V.x, V.z]; t.v = 4.6; ev.x = V.x; ev.z = V.z; return Math.hypot(T.x - V.x, T.z - V.z) < 0.95 || ev.t - t0 > 9 || V.dead || V.removed; };
@@ -182,7 +182,7 @@ const PLAYS = {
   },
   // ---------------------------------------------------------------- somebody won't stop
   *chase(ev) {
-    const p = G.player.char, L = G.npc.roads(p.x, p.z, 230); for (let i = 0; i < 60; i++) {
+    const p = G.player.char, L = G.npc.roads(p.x, p.z, 230, 'car'); for (let i = 0; i < 60; i++) {
       const e = L[(Math.random() * L.length) | 0]; if (!e || e.road.aur || e.len < 90 || G.races && G.races.blocks(e)) continue; const fwd = chance(0.5), q = laneLine(e, fwd, 0), t = rand(62, e.len - 14), x = q.sx + q.dx * t, z = q.sz + q.dz * t, D = Math.hypot(x - p.x, z - p.z); if (D < 110 || D > 230 || (p.x - x) * q.dx + (p.z - z) * q.dz < D * 0.5) continue;
       const hid = (x, z) => { const C = G.camera.position, f = G.camera.getWorldDirection(G.npc._dir), a = x - C.x, b = z - C.z; return (a * f.x + b * f.z) / (Math.hypot(a, b) || 1) < 0.4 || G.occ && G.occ.on && G.occ.ball(x, 1, z, 4, 1.8) || Math.hypot(a, b) > 170; }, at = (k) => [q.sx + q.dx * k, q.sz + q.dz * k], yaw = Math.atan2(q.dx, q.dz);
       if (!hid(x, z) || !hid(...at(t - 24)) || G.vehicles.near(x, z, 9, near).length || G.vehicles.near(...at(t - 24), 9, near).length) continue; ev.x = x; ev.z = z;

@@ -267,6 +267,7 @@ export class City {
     }
     for (let z = -860; z < 880; z += 150) this.lifeguard(1075, z + 40);
     for (let z = -880; z < 880; z += 23) if (this.rng.chance(0.55)) this.umbrella(1045 + this.rng.range(0, 55), z + this.rng.range(0, 10));
+    { const r = new Rng(4711); for (let z = -872; z < 872; z += 15) { const x = 1050 + r.range(0, 52), q = z + r.range(0, 9), lg = ((q + 820) % 150 + 150) % 150; if (Math.abs(x - 1075) < 6 && (lg < 7 || lg > 143) || m.ramps.some((p) => Math.hypot(p.x - x, p.z - q) < 14) || this.towels.some((t) => Math.hypot(t[0] - x, t[1] - q) < 5)) continue; this.umbrella(x, q); } } // (people lie here: npc.js)
     // bayfront promenade on the mainland
     // bayfront promenade, cut open wherever a causeway or bridge leaves the mainland
     const cuts = m.roadRects.filter((r) => r.x0 < 140 && r.x1 > 120 && r.road.dir === 'EW').map((r) => [r.z0 - 1, r.z1 + 1]).sort((a, b) => a[0] - b[0]);
@@ -288,7 +289,7 @@ export class City {
     buildMetro(this);
     buildAirport(this);
     this.furniture();
-    if (this.ultra) this.ultraStreets();
+    this.ultraStreets();
     buildDodge(this);
     buildHideout(this);
     buildFueraEdge(this);
@@ -407,7 +408,7 @@ export class City {
     this.collider(x - 1.6, z - 1.6, x + 1.6, z + 1.6, 4.6, 'wall');
   }
   umbrella(x, z) {
-    const b = this.D(x, z);
+    const b = this.D(x, z); (this.towels || (this.towels = [])).push([x + 1.2, z]);
     b.box(x, 0, z, 0.08, 2.2, 0.08, 0xffffff);
     b.cyl(x, 2.0, z, 1.5, 0.5, 8, [0xff5fa2, 0x3fd0ff, 0xffd23f, 0xff7b3a, 0x8f6bff][Math.abs(Math.floor(x * 3 + z)) % 5], 255, 'y', 0.05);
     b.box(x + 1.2, 0.05, z, 0.8, 0.02, 1.8, [0xffffff, 0x3fd0ff, 0xff5fa2][Math.abs(Math.floor(z)) % 3]);

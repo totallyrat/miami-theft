@@ -13,16 +13,16 @@ const TAU = Math.PI * 2, ANKLE = 0.095, BALL = 0.12;
 const ss = (x) => { x = x < 0 ? 0 : x > 1 ? 1 : x; return x * x * (3 - 2 * x); };
 // tables over speed in m/s: [speed, value]
 const at = (K, v) => { let i = 0; while (i < K.length - 2 && v > K[i + 1][0]) i++; const a = K[i], b = K[i + 1], t = (v - a[0]) / (b[0] - a[0]); return a[1] + (b[1] - a[1]) * (t < 0 ? 0 : t > 1 ? 1 : t); };
-const CAD = [[0, 0.5], [0.6, 0.74], [1.4, 0.98], [2.2, 1.2], [3, 1.33], [4.6, 1.46], [6, 1.64], [7.5, 1.86], [9.5, 2.05]];      // strides a second
-const DUTY = [[0, 0.7], [1.4, 0.61], [2, 0.55], [2.7, 0.42], [4.6, 0.3], [7.2, 0.24], [9, 0.22]];                                // how much of a stride a foot is down
-const LIFT = [[0, 0.04], [0.6, 0.055], [1.4, 0.075], [2.4, 0.15], [3, 0.23], [4.6, 0.34], [7.2, 0.47]], OFF = [[0.3, 0.3], [1.4, 0.7], [4.6, 0.95], [7.2, 1.05]], HEEL = [[0.3, 0.08], [1.4, 0.3], [2.4, 0.2], [4.6, 0.1], [7.2, 0]];
-const SIDE = [[0, 0.1], [1.4, 0.075], [3, 0.055], [7.2, 0.035]], DROP = [[0, 0.001], [1.4, 0.018], [3, 0.05], [4.6, 0.06], [7.2, 0.078]], BOB = [[0, 0], [0.7, 0.01], [1.4, 0.018], [2.2, 0.002], [2.8, -0.018], [4.6, -0.036], [7.2, -0.042]];
-const HIPY = [[0, 0], [1.4, 0.11], [4.6, 0.16], [7.2, 0.2]], HIPR = [[0, 0], [1.4, 0.05], [4.6, 0.045], [7.2, 0.05]], SWAY = [[0, 0], [1.4, 0.02], [4.6, 0.011]];
-const CHESTY = [[0, 0], [1.4, 0.09], [4.6, 0.2], [7.2, 0.28]], SPINE = [[0, 0], [1.4, 0.02], [4.6, 0.09], [7.2, 0.17]], LEAN = [[0, 0], [1.4, 0.012], [4.6, 0.055], [7.2, 0.1]];
-const ARM = [[0, 0], [0.6, 0.15], [1.4, 0.33], [2.4, 0.42], [4.6, 0.62], [7.2, 0.95]], ARMC = [[0, 0], [1.4, 0.03], [3, 0.14], [7.2, 0.14]], ELB = [[0, -0.13], [1.4, -0.27], [2.4, -0.66], [3.2, -1.2], [4.6, -1.48], [7.2, -1.62]];
+const CAD = [[0, 0.6], [0.6, 0.86], [1.4, 1.14], [2.2, 1.42], [3, 1.62], [4.6, 1.86], [6, 2.04], [7.5, 2.25], [9.5, 2.45]];      // strides a second
+const DUTY = [[0, 0.7], [1.4, 0.59], [2, 0.52], [2.7, 0.39], [4.6, 0.25], [7.2, 0.19], [9, 0.18]];                                // how much of a stride a foot is down
+const LIFT = [[0, 0.04], [0.6, 0.055], [1.4, 0.075], [2.4, 0.13], [3, 0.18], [4.6, 0.26], [7.2, 0.37]], OFF = [[0.3, 0.25], [1.4, 0.58], [4.6, 0.82], [7.2, 0.95]], HEEL = [[0.3, 0.08], [1.4, 0.3], [2.4, 0.2], [4.6, 0.1], [7.2, 0]];
+const SIDE = [[0, 0.1], [1.4, 0.075], [3, 0.055], [7.2, 0.035]], DROP = [[0, 0.001], [1.4, 0.016], [3, 0.038], [4.6, 0.046], [7.2, 0.062]], BOB = [[0, 0], [0.7, 0.01], [1.4, 0.018], [2.2, 0.002], [2.8, -0.014], [4.6, -0.026], [7.2, -0.032]];
+const HIPY = [[0, 0], [1.4, 0.08], [4.6, 0.11], [7.2, 0.15]], HIPR = [[0, 0], [1.4, 0.05], [4.6, 0.045], [7.2, 0.05]], SWAY = [[0, 0], [1.4, 0.02], [4.6, 0.011]];
+const CHESTY = [[0, 0], [1.4, 0.07], [4.6, 0.15], [7.2, 0.22]], SPINE = [[0, 0], [1.4, 0.02], [4.6, 0.09], [7.2, 0.17]], LEAN = [[0, 0], [1.4, 0.012], [4.6, 0.055], [7.2, 0.1]];
+const ARM = [[0, 0], [0.6, 0.13], [1.4, 0.28], [2.4, 0.36], [4.6, 0.5], [7.2, 0.78]], ARMC = [[0, 0], [1.4, 0.03], [3, 0.14], [7.2, 0.14]], ELB = [[0, -0.13], [1.4, -0.27], [2.4, -0.66], [3.2, -1.2], [4.6, -1.48], [7.2, -1.62]];
 export const cadence = (v, P) => at(CAD, v) * (1 + 0.45 * ((P && P.sneak) || 0)); // (crouched: short quick steps)
 
-const foot = () => ({ x: 0, z: 0, yaw: 0, h: 0, p: 0, on: true, k: -1, sx: 0, sz: 0, sy: 0, sh: 0, sp: 0, p0: 0, dur: 0.3, up: 0.05 });
+const foot = () => ({ x: 0, z: 0, yaw: 0, h: 0, p: 0, on: true, k: -1, sx: 0, sz: 0, sy: 0, sh: 0, sp: 0, p0: 0, dur: 0.3, up: 0.05, bx: 0, bz: 0, was: 0, early: false });
 function make(c) {
   return { f: -99, x: c.x, z: c.z, yaw: c.yaw, v: 0, go: false, fw: 0, af: 0, yr: 0, rx: 0, rz: 0, dx: Math.sin(c.yaw), dz: Math.cos(c.yaw), ph: 0, lastPh: -1, run: 0, still: 9, kf: 1,
     y: c.y, oy: 0, lp: 0, lpv: 0, lr: 0, lrv: 0, hy: -0.01, hv: 0, feetYaw: 0, air: false, lead: 0, ly: 0, lp2: 0, tw: 0, ik: 1, ikT: 1, seed: (c.id * 7.31) % TAU, phone: 0, feet: [foot(), foot()] };
@@ -36,6 +36,9 @@ function stand(P, i, o) {
   o[0] = s * (0.105 + 0.035 * g); o[1] = (i ? -0.045 : 0.035) + (i ? -0.16 : 0.15) * g; o[2] = s * (i ? 0.2 : 0.12) + (i ? -0.25 : 0) * g; return o;
 }
 const _o = [0, 0, 0];
+// a foot in the air, seen from the body: from where it was left behind to where it comes down, already going back a little
+// when it does. (Flying straight to the spot where it lands had it far out in front halfway there: legs like a pair of scissors)
+const herm = (q, a, b, m) => { const q2 = q * q, q3 = q2 * q; return a * (2 * q3 - 3 * q2 + 1) + b * (3 * q2 - 2 * q3) + m * (q3 * 2 - q2 * 3 + q); }, back = (v) => 0.85 - 0.55 * ss((v - 1.4) / 2.4);
 // every foot where it would be at this moment of a stride, seen from the body (somebody who walks into view, a treadmill, a pose)
 function place(c, g, v, ph, dx, dz) {
   const lx = Math.cos(c.yaw), lz = -Math.sin(c.yaw), cad = cadence(v, c.pose), duty = at(DUTY, v), S = v * duty / cad, L = v / cad, a = S * (0.42 - 0.08 * ss((v - 2) / 2)), side = at(SIDE, v), P = c.pose;
@@ -44,7 +47,7 @@ function place(c, g, v, ph, dx, dz) {
     if (v < 0.2) { stand(P, i, _o); F.x = c.x + lx * _o[0] + Math.sin(c.yaw) * _o[1]; F.z = c.z + lz * _o[0] + Math.cos(c.yaw) * _o[1]; F.yaw = c.yaw + _o[2]; F.h = F.p = 0; F.on = true; continue; }
     const p = (ph + i * 0.5) % 1; let u;
     if (p < duty) { const q = p / duty; u = a - S * q; F.on = true; F.h = 0; F.p = stancePitch(q, v, 1); }
-    else { const q = (p - duty) / (1 - duty), e = ss(q); u = a - S + e * L - L * (1 - duty) * q; F.on = false; F.p0 = duty; F.sh = offH(at(OFF, v)); F.sp = at(OFF, v); F.sx = c.x - dx * (S - a + L * (1 - duty) * q); F.sz = c.z - dz * (S - a + L * (1 - duty) * q); F.sy = c.yaw; F.h = F.sh * (1 - ss(q * 1.3)) + at(LIFT, v) * Math.sin(Math.PI * Math.pow(q, 0.85)); F.p = swingPitch(q, F.sp, v, 1); }
+    else { const q = (p - duty) / (1 - duty), go = L * (1 - duty); u = herm(q, a - S, a, -go * back(v)); F.on = false; F.bx = c.x - dx * go * q; F.bz = c.z - dz * go * q; F.p0 = duty; F.sh = offH(at(OFF, v)); F.sp = at(OFF, v); F.sx = c.x - dx * (S - a + L * (1 - duty) * q); F.sz = c.z - dz * (S - a + L * (1 - duty) * q); F.sy = c.yaw; F.h = F.sh * (1 - ss(q * 1.3)) + at(LIFT, v) * Math.sin(Math.PI * Math.pow(q, 0.85)); F.p = swingPitch(q, F.sp, v, 1); }
     F.x = c.x + dx * u + lx * side * s; F.z = c.z + dz * u + lz * side * s; F.yaw = c.yaw + s * 0.07;
   }
 }
@@ -78,14 +81,14 @@ export function gait(c) {
   if (!own && P.phase === g.lastPh && sp > 0.25) P.phase = (P.phase || 0) + dt * TAU * cad;
   const air = (c.grounded === false && !c.deck && (P.airT || 0) > 0.25);
   if (!g.go && sp > 0.35) { // off you go: the foot that's further back leaves first
-    g.go = true; if (!jump && own) { const d = (F) => (F.x - c.x) * g.dx + (F.z - c.z) * g.dz, i = g.feet[0].k >= 0 ? 0 : g.feet[1].k >= 0 ? 1 : d(g.feet[0]) < d(g.feet[1]) ? 0 : 1; P.phase = TAU * (Math.floor((P.phase || 0) / TAU) + ((duty - i * 0.5 + 1) % 1)); }
+    g.go = true; if (!jump && own) { const d = (F) => (F.x - c.x) * g.dx + (F.z - c.z) * g.dz, i = g.feet[0].k >= 0 ? 0 : g.feet[1].k >= 0 ? 1 : d(g.feet[0]) < d(g.feet[1]) ? 0 : 1; P.phase = TAU * (Math.floor((P.phase || 0) / TAU) + ((duty + 0.5 * (1 - duty) - i * 0.5 + 1) % 1)); } // (half a step to begin with: a whole one from standing still is a lunge)
   } else if (g.go && sp < 0.22) { // and stop: whatever is in the air comes down next to the other one
     g.go = false; g.still = 0; for (const F of g.feet) if (!F.on) begin(F, 0.24, 0.03); else F.p = Math.max(0, F.p);
   }
   g.ph = angPos(P.phase); g.lastPh = P.phase; g.still += dt;
   if (jump) place(c, g, g.go ? v : 0, g.ph, g.dx, g.dz);
   else { // carried along (a boat under you, somebody pushing): the feet go with you
-    const px = own ? mx - vx * dt : mx - g.ex, pz = own ? mz - vz * dt : mz - g.ez; if (Math.abs(px) + Math.abs(pz) > 0.002) for (const F of g.feet) { F.x += px; F.z += pz; F.sx += px; F.sz += pz; }
+    const px = own ? mx - vx * dt : mx - g.ex, pz = own ? mz - vz * dt : mz - g.ez; if (Math.abs(px) + Math.abs(pz) > 0.002) for (const F of g.feet) { F.x += px; F.z += pz; F.sx += px; F.sz += pz; F.bx += px; F.bz += pz; }
   }
   // steps and kerbs: the ground jumps, they don't
   { const dy = c.y - g.y; g.y = c.y; if (!air && !jump && Math.abs(dy) > 0.02 + sp * dt * 0.7 && Math.abs(dy) < 0.5) g.oy -= dy; g.oy *= Math.exp(-13 * dt); if (jump || air) g.oy = 0; }
@@ -95,17 +98,19 @@ export function gait(c) {
   else if (g.air) { // down again: on one foot if you're moving, on both if not, and the knees give
     g.air = false; g.hv = -clamp(1.9 + (P.squat || 0) * 1.5, 0, 3); if (g.go) { const i = g.lead; P.phase = TAU * (Math.ceil((P.phase || 0) / TAU) + (i ? 0.5 : 0.0)) + 0.02; g.ph = angPos(P.phase); g.lastPh = P.phase; place(c, g, v, g.ph, g.dx, g.dz); } else place(c, g, 0, 0, g.dx, g.dz);
   } else if (g.go) {
-    const T = 1 / cad, S = sp * duty * T, a = S * (0.42 - 0.08 * ss((v - 2) / 2)), side = at(SIDE, v) + 0.03 * (1 - Math.abs(g.kf)), lift = at(LIFT, v) * (1 - 0.35 * (P.sneak || 0)), rim = S * 0.68 + 0.3;
+    const T = 1 / cad, S = sp * duty * T, a = S * (0.42 - 0.08 * ss((v - 2) / 2)), side = at(SIDE, v) + 0.03 * (1 - Math.abs(g.kf)), lift = at(LIFT, v) * (1 - 0.35 * (P.sneak || 0)), rim = Math.max(0.3, S * 0.62 + 0.15);
     for (let i = 0; i < 2; i++) {
-      const F = g.feet[i], s = i ? -1 : 1, p = (g.ph + i * 0.5) % 1; F.k = -1;
-      if (p < duty) {
+      const F = g.feet[i], s = i ? -1 : 1, p = (g.ph + i * 0.5) % 1; F.k = -1; const O = g.feet[1 - i], r0 = Math.hypot(F.x - c.x, F.z - c.z);
+      // left behind (a turn, a sudden start): it's picked up early instead of being dragged along
+      if (p < (F.was || 0)) F.early = false; F.was = p; if (p < duty && p > duty * 0.35 && !F.early && F.on && O.on && r0 > rim) F.early = true;
+      if (p < duty && !F.early) {
         F.on = true; F.h = 0; F.p = stancePitch(p / duty, v, g.kf);
         const rx = F.x - c.x, rz = F.z - c.z, d = Math.hypot(rx, rz); if (d > rim) { F.x = c.x + rx * rim / d; F.z = c.z + rz * rim / d; } // (never further behind than a leg reaches)
         const w = angDiff(c.yaw + s * 0.07, F.yaw); if (Math.abs(w) > 0.7) F.yaw += (w - Math.sign(w) * 0.7); // (on the ball of the foot, round with you)
       } else {
-        if (F.on) { const q = F.p; F.on = false; F.sx = F.x + Math.sin(F.yaw) * offZ(q); F.sz = F.z + Math.cos(F.yaw) * offZ(q); F.sy = F.yaw; F.sh = offH(q); F.sp = q; F.p0 = p; }
-        const q = clamp((p - F.p0) / Math.max(0.05, 1 - F.p0), 0, 1), e = ss(q), t = (1 - p) * T, X = c.x + vx * t + g.dx * a + lx * side * s, Z = c.z + vz * t + g.dz * a + lz * side * s;
-        F.x = F.sx + (X - F.sx) * e; F.z = F.sz + (Z - F.sz) * e; F.yaw = F.sy + angDiff(c.yaw + clamp(g.yr * 0.08, -0.4, 0.4) + s * 0.07, F.sy) * e; F.h = F.sh * (1 - ss(q * 1.3)) + lift * Math.sin(Math.PI * Math.pow(q, 0.85)); F.p = swingPitch(q, F.sp, v, g.kf);
+        if (F.on) { const q = F.p; F.on = false; F.sx = F.x + Math.sin(F.yaw) * offZ(q); F.sz = F.z + Math.cos(F.yaw) * offZ(q); F.sy = F.yaw; F.sh = offH(q); F.sp = q; F.p0 = p; F.bx = c.x; F.bz = c.z; }
+        const q = clamp((p - F.p0) / Math.max(0.05, 1 - F.p0), 0, 1), e = ss(q), m = -(1 - F.p0) * T * back(v);
+        F.x = c.x + herm(q, F.sx - F.bx, g.dx * a + lx * side * s, vx * m); F.z = c.z + herm(q, F.sz - F.bz, g.dz * a + lz * side * s, vz * m); F.yaw = F.sy + angDiff(c.yaw + clamp(g.yr * 0.08, -0.4, 0.4) + s * 0.07, F.sy) * e; F.h = F.sh * (1 - ss(q * 1.3)) + lift * Math.sin(Math.PI * Math.pow(q, 0.85)); F.p = swingPitch(q, F.sp, v, g.kf);
       }
     }
   } else {
@@ -120,13 +125,13 @@ export function gait(c) {
     }
   }
   // weight: forward on a start, back on a stop (and a little over, and back), into a bend
-  const kf = g.kf, tp = clamp(g.af * 0.0125, -0.15, 0.13) + at(LEAN, v) * Math.max(0, kf) - at(LEAN, v) * 0.6 * Math.max(0, -kf), tr = -clamp(v * g.yr * 0.022, -0.2, 0.2) * Math.max(0.2, kf);
+  const kf = g.kf, tp = clamp(g.af * 0.0075, -0.12, 0.1) + at(LEAN, v) * Math.max(0, kf) - at(LEAN, v) * 0.6 * Math.max(0, -kf), tr = -clamp(v * g.yr * 0.016, -0.15, 0.15) * Math.max(0.2, kf);
   g.lpv += ((tp - g.lp) * 85 - g.lpv * 10.5) * dt; g.lp += g.lpv * dt; g.lrv += ((tr - g.lr) * 110 - g.lrv * 15) * dt; g.lr += g.lrv * dt;
   g.tw = smooth(g.tw, clamp(g.yr * 0.06, -0.24, 0.24), 9, dt);
   // the hips: never higher than the legs on the ground reach
   let top = -at(DROP, v); const L = (H - ANKLE) * 0.9985, hx = c.x + sy * Math.sin(g.lp) * H, hz = c.z + cy * Math.sin(g.lp) * H;
   for (let i = 0; i < 2; i++) { const F = g.feet[i]; if (!F.on && F.k < 0) continue; const s = i ? -0.11 : 0.11, z = offZ(F.p), r = Math.hypot(F.x + Math.sin(F.yaw) * z - hx - lx * s, F.z + Math.cos(F.yaw) * z - hz - lz * s); top = Math.min(top, ANKLE + offH(F.p) + F.h + Math.sqrt(Math.max(0.2, L * L - r * r)) - H); }
-  top = Math.max(top, -0.2); g.hv += ((top - g.hy) * 420 - g.hv * 30) * dt; g.hy = clamp(g.hy + g.hv * dt, -0.42, 0.01);
+  top = Math.max(top, -0.13); g.hv += ((top - g.hy) * 420 - g.hv * 30) * dt; g.hy = clamp(g.hy + g.hv * dt, -0.42, 0.01);
   g.feetYaw = g.go ? smooth(g.feetYaw, 0, 8, dt) : smooth(g.feetYaw, clamp((angDiff(g.feet[0].yaw - 0.12, c.yaw) + angDiff(g.feet[1].yaw + 0.2, c.yaw)) / 2, -0.9, 0.9) * (1 - Math.max(P.guard || 0, P.aimT || 0) * 0.7), 14, dt);
   look(c, P, g, dt, sy, cy);
   g.phone = clamp(g.phone + (P.phoneOut && !P.handsUp && !P.cuffed ? dt / 0.42 : -dt / 0.34), 0, 1);

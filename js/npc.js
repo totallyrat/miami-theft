@@ -7,9 +7,10 @@ import { Character, randomPedLook, fueraLook } from './characters.js';
 import { islanderLook } from './islanders.js';
 import { randomTrafficType, VEH } from './vehicles.js';
 import { placePassenger } from './crew.js';
+import { BEACH, armOf, around, carsNow, choose, clock, cornerOf, junction, pedsNow, route, wetCars, wetPeople, wetSand, zone } from './cityzones.js';
 
 const LANE_W = 3.3;
-const tmp = [], near = [];
+const tmp = [], near = [], near2 = [];
 // behind a building from where you're looking: somebody can appear there without anybody noticing
 const unseen = (x, z, r) => !!(G.occ && G.occ.on && G.occ.ball(x, 1, z, r, 1.3));
 
@@ -25,19 +26,11 @@ export function laneLine(e, fwd, lane) {
 function nextEdge(e, fwd) {
   const m = G.map;
   const node = m.nodes[fwd ? e.b : e.a];
-  const opts = node.edges.filter((id) => id !== e.id && !m.edges[id].road.ferry && !m.edges[id].road.landing); // (nobody drives onto the ferry by accident)
-  if (!opts.length) return { e, fwd: !fwd }; // dead end: U-turn
-  // avoid driving onto bridges to nowhere; mild preference to go straight
-  const dx = fwd ? e.dx : -e.dx, dz = fwd ? e.dz : -e.dz;
-  let pickId = pick(opts);
-  for (let i = 0; i < 2; i++) {
-    const cand = m.edges[pickId];
-    const cf = cand.a === node.id;
-    const cdx = cf ? cand.dx : -cand.dx, cdz = cf ? cand.dz : -cand.dz;
-    if (cdx * dx + cdz * dz > 0.9 || chance(0.5)) break;
-    pickId = pick(opts);
-  }
-  const ne = m.edges[pickId];
+  // the busier roads more often, rather straight on, and never down a road where nobody has any business (cityzones.js)
+  const dx = fwd ? e.dx : -e.dx, dz = fwd ? e.dz : -e.dz, O = []; let sum = 0;
+  for (const id of node.edges) { const n = m.edges[id]; if (id === e.id || n.road.ferry || n.road.landing) continue; const z = zone(n).car; if (!(z > 0) && zone(e).car > 0) continue; const f = n.a === node.id ? 1 : -1, w = Math.sqrt(z + 0.02) * ((n.dx * dx + n.dz * dz) * f > 0.9 ? 2 : 1); sum += w; O.push([n, w]); }
+  if (!O.length) return { e, fwd: !fwd }; // dead end: U-turn
+  let r = Math.random() * sum, ne = O[0][0]; for (const [n, w] of O) if ((r -= w) <= 0) { ne = n; break; }
   return { e: ne, fwd: ne.a === node.id };
 }
 
@@ -200,10 +193,52 @@ export class PedBrain {
     this.speed = rand(1.2, 1.6);
     this.flee = 0; this.fleeX = 0; this.fleeZ = 0;
     this.wait = 0; this.aside = 0; this.lane = rand(-0.2, 0.25) + (fwd === this.side > 0 ? 0.75 : 0); // (keep to one side: those who come towards you are on the other)
-    this.lead = null; this.stand = 0; this.mate = null;
+    this.lead = null; this.stand = 0; this.mate = null; this.path = null; this.hop = null; this.keep(); this.j = rand(-0.85, 0.85);
   }
+  keep() { this.lane = rand(-0.2, 0.25) + (this.fwd === this.side > 0 ? 0.75 : 0); }
   // back on the sidewalk, from wherever they are now
-  rejoin() { const c = this.char, r = G.map.nearestRoad(c.x, c.z); if (!r) return; this.edge = r.edge; this.fwd = Math.sin(c.yaw) * r.edge.dx + Math.cos(c.yaw) * r.edge.dz > 0; this.t = this.fwd ? r.t : r.edge.len - r.t; const e = r.edge, s = (c.x - G.map.nodes[e.a].x) * -e.dz + (c.z - G.map.nodes[e.a].z) * e.dx; this.side = (s > 0) === this.fwd ? 1 : -1; }
+  rejoin() { this.path = null; const c = this.char, r = G.map.nearestRoad(c.x, c.z); if (!r) return; this.edge = r.edge; this.fwd = Math.sin(c.yaw) * r.edge.dx + Math.cos(c.yaw) * r.edge.dz > 0; this.t = this.fwd ? r.t : r.edge.len - r.t; const e = r.edge, s = (c.x - G.map.nodes[e.a].x) * -e.dz + (c.z - G.map.nodes[e.a].z) * e.dx; this.side = (s > 0) === this.fwd ? 1 : -1; this.keep(); }
+  // ---- a car that's about to drive over them: out of the way, sideways. s: which side of its path they are on, t: how
+  // long until it's here. Nobody is instant: a moment to notice, longer with your back to it or your eyes on a phone
+  danger(v, ux, uz, s, t, walkway) {
+    const c = this.char; if (this.hop || c.rag || c.pose.state !== 'stand') return;
+    if (!this.seen || G.t - this.seen.t > 1.2) { const back = Math.sin(c.yaw) * ux + Math.cos(c.yaw) * uz > 0.3; this.seen = { t: G.t, at: G.t + rand(0.1, 0.3) + (c.phoneOut ? 0.25 : 0) + (back ? 0.18 : 0) + (chance(0.1) ? 0.5 : 0) }; c.gaze = { x: v.x, z: v.z, t: G.t + 2 }; return; }
+    this.seen.t = G.t; if (G.t < this.seen.at) return;
+    let k = s >= 0 ? 1 : -1; const free = (k) => !G.city.collideCircle(c.x - uz * k * 1.9, c.z + ux * k * 1.9, 0.35, c.y, HIT); if (!free(k) && Math.abs(s) < 1 && free(-k)) k = -k; // (not into a wall, if the other side is as close)
+    const dive = t < 0.62 && chance(0.75), need = v.def.wid / 2 + 1 - s * k; c.phoneOut = false; this.stand = 0; this.mate = null; this.lead = null; if (c.pose.activity) c.pose.activity = null;
+    this.hop = { x: -uz * k, z: ux * k, t: 0, for: dive ? 0.56 : clamp(need / 4.6, 0.3, 0.8), dive, fx: v.x, fz: v.z, run: walkway ? rand(3, 5.5) : chance(0.35) ? rand(1.5, 3) : 0 };
+    if (dive) { c.pose.activity = 'roll'; c.pose.actT = 0; }
+    if (G.t > (PedBrain.shout || 0) && chance(0.4)) { PedBrain.shout = G.t + 2.5; if (chance(0.45)) bus.emit('pedScream', c); else G.ui.speech(c, pick(walkway ? ['This is a sidewalk!', 'Are you crazy?!', 'Get off the sidewalk!', 'Run!'] : ['Watch it!', 'Whoa! Slow down!', 'Hey! I\'m walking here!', 'Learn to drive!', 'Look out!'])); }
+  }
+  leap(c, dt) {
+    const H = this.hop, v = H.dive ? 5.4 : 5; H.t += dt; c.pose.handsUp = false; this.wary = 0; c.physics(dt, H.x * v, H.z * v, H.dive ? 40 : 22);
+    c.yaw += angDiff(Math.atan2(H.x, H.z), c.yaw) * Math.min(1, dt * (H.dive ? 26 : 15)); if (H.dive) c.pose.actT = Math.min(1, H.t / H.for); if (H.t < H.for) return;
+    if (H.dive) c.pose.activity = null; this.hop = null; if (H.run > 0) this.scare(H.fx, H.fz, H.run); else { this.path = null; this.rejoin(); this.wait = rand(0.6, 1.6); c.gaze = { x: H.fx, z: H.fz, t: G.t + 2 }; }
+  }
+  // ---- at the kerb: may they go? Lights: while the cars have red, and only if there's time to get across. No lights:
+  // look both ways
+  clear(w) {
+    const c = this.char, mx = (w.x + w.to[0]) / 2, mz = (w.z + w.to[1]) / 2, len = Math.hypot(w.to[0] - w.x, w.to[1] - w.z), left = G.lights ? G.lights.walk(w.node, w.over.road.dir) : null; if (left !== null && left < len / 2.5) return 0;
+    const ax = w.over.dx, az = w.over.dz; let near2 = left === null ? 4.2 : 1.7; if (left === null && this.held2 > 9) near2 = 1.6; // (they have waited long enough)
+    for (const v of G.vehicles.near(mx, mz, 34, tmp)) { if (v.kind === 'heli') continue; const f = (v.x - mx) * ax + (v.z - mz) * az, s = v.vx * ax + v.vz * az; if (Math.abs(s) < 2 || f * s > 0 && Math.abs(f) > 3) continue; if (Math.abs(f) - v.def.len / 2 - 1.5 < Math.abs(s) * near2 && !(left !== null && Math.abs(f) > 6 && Math.abs(s) < 7)) return 0; }
+    return clamp(len / (left === null ? 9 : left - 0.5), Math.max(1.35, this.speed), 2.5);
+  }
+  // round a corner, over the crosswalks on the way (cityzones.js)
+  turn(c, dt, far) {
+    const P = this.path, w = P.W[0]; if (!w) { this.edge = P.e; this.fwd = P.fwd; this.side = P.side; this.t = P.t; this.path = null; this.keep(); return false; }
+    const dx = w.x - c.x, dz = w.z - c.z, l = Math.hypot(dx, dz), run = this.speed > 4; let v = P.v || this.speed;
+    if (l < (w.over ? 0.35 : 0.6) || far && l < v * dt + 0.5) {
+      if (w.over && !run) { // waiting, and looking where the cars come from
+        if ((this.askT = (this.askT || 0) - dt) <= 0) { this.askT = rand(0.15, 0.4); w.node = P.n; const go = this.clear(w); if (go) P.v = go; else { P.v = 0; if (chance(0.25)) { const k = chance(0.5) ? 14 : -14; c.gaze = { x: w.x + w.over.dx * k, z: w.z + w.over.dz * k, t: G.t + 1.4 }; } } }
+        this.held2 = (this.held2 || 0) + dt; if (!P.v) { if (far) { c.vx = c.vz = 0; return true; } c.physics(dt, 0, 0, 14); c.yaw += angDiff(Math.atan2(w.to[0] - w.x, w.to[1] - w.z), c.yaw) * Math.min(1, dt * 6); return true; }
+      }
+      if (w.over) { this.held2 = 0; this.askT = 0; P.on = true; } else if (P.on) { P.on = false; P.v = 0; } P.W.shift(); return true;
+    }
+    if (far) { const k = Math.min(1, v * dt / l); c.x += dx * k; c.z += dz * k; c.y = Math.max(0, G.map.groundY(c.x, c.z)); c.yaw = Math.atan2(dx, dz); c.vx = dx / l * v; c.vz = dz / l * v; return true; }
+    if (l > 30) { this.rejoin(); return true; } v = Math.min(v, Math.max(0.5, l * 4)); const a = P.on ? 0 : this.want || 0, x = dx / l, z = dz / l, q = Math.hypot(1, a * 0.7); c.physics(dt, (x - z * a * 0.7) / q * v, (z + x * a * 0.7) / q * v, 9);
+    c.yaw += angDiff(Math.atan2(dx, dz), c.yaw) * Math.min(1, dt * 7); return true;
+  }
+
   // walking next to somebody, or standing together for a talk
   along(c, dt) {
     const L = this.lead, b = L.brain;
@@ -245,13 +280,14 @@ export class PedBrain {
     const c = this.char;
     if (c.dead) return;
     const far = G.nearestPlayerD2(c.x, c.z) > (G.quality.small ? 2000 : 5600); // (45 m on the lightest levels, 75 m elsewhere)
+    if (this.hop) { this.leap(c, dt); return; }
     if (!far && this.flee <= 0) { if ((this.eyeT = (this.eyeT || rand(0, 0.4)) - dt) <= 0) { this.eyeT = 0.35; this.watch(c); } if (this.wary > 0) { this.shy(c, dt); return; } }
     if (this.flee > 0) {
       c.pose.handsUp = false; this.wary = 0;
       this.flee -= dt;
       let dx = c.x - this.fleeX, dz = c.z - this.fleeZ;
       const l = Math.hypot(dx, dz) || 1;
-      dx /= l; dz /= l;
+      dx /= l; dz /= l; if (this.beach && c.x > 1100 && dx > 0) { dx = -0.15; dz = dz < 0 ? -1 : 1; } // (not into the water)
       c.yaw += angDiff(Math.atan2(dx, dz), c.yaw) * Math.min(1, dt * 8);
       c.physics(dt, dx * 5.8, dz * 5.8);
       if (this.flee <= 0) this.rejoin();
@@ -262,6 +298,8 @@ export class PedBrain {
       c.physics(dt, 0, 0); const o = this.mate; if (o && (o.removed || o.dead)) this.mate = null; else if (o) c.yaw += angDiff(Math.atan2(o.x - c.x, o.z - c.z), c.yaw) * Math.min(1, dt * 3);
       if ((this.stand -= dt) <= 0) { c.phoneOut = false; c.pose.activity = null; this.mate = null; this.rejoin(); } return;
     }
+    if (this.wet !== undefined || U.uRain.value > 0.2) this.hurry(c);
+    if (this.path && !(this.wait > 0)) { if (this.turn(c, dt, far)) return; }
     const e = this.edge;
     const m = G.map;
     const A = m.nodes[this.fwd ? e.a : e.b];
@@ -269,22 +307,56 @@ export class PedBrain {
     this.aside = smooth(this.aside, this.want || 0, 3, dt); const off = (e.w / 2 + 1.5 + clamp(this.lane + this.aside, -0.6, 1.15)) * this.side;
     const rx = -dz, rz = dx;
     if (this.wait > 0) { this.wait -= dt; c.physics(dt, 0, 0); if (this.wait <= 0 && this.look) { this.look = false; c.phoneOut = false; } return; }
-    this.t += this.speed * dt;
-    if (this.t > e.len - 0.5) {
-      const n = nextEdge(e, this.fwd);
-      this.edge = n.e; this.fwd = n.fwd; this.t = 0.5;
-      if (chance(0.1)) { this.wait = rand(2, 6); if (!c.phoneOut && !c.pose.activity && chance(0.5)) this.look = c.phoneOut = true; }
+    if (!(this.lag > 4)) this.t += this.speed * dt;
+    const end = m.nodes[this.fwd ? e.b : e.a]; if (this.t > e.len - Math.min(junction(end).at, e.len * 0.45) - 1.2) {
+      const own = armOf(-dx, -dz), R = route(end, cornerOf(-dx + rx * this.side, -dz + rz * this.side), own, this.j, this.lane); this.lag = 0;
+      if (R) { R.n = end; R.v = 0; this.path = R; } else { this.fwd = !this.fwd; this.side = -this.side; this.t = e.len - this.t + 1; this.keep(); } // (nowhere to go: back the same way)
+      if (chance(0.08)) { this.wait = rand(2, 6); if (!c.phoneOut && !c.pose.activity && chance(0.5)) this.look = c.phoneOut = true; }
       return;
     }
     const tx = A.x + dx * (this.t + 1.2) + rx * off, tz = A.z + dz * (this.t + 1.2) + rz * off;
     if (far) { c.x = tx; c.z = tz; c.y = Math.max(0, m.groundY(tx, tz, c.keepY ? c.y : undefined)); c.yaw = Math.atan2(dx, dz); c.vx = dx * this.speed; c.vz = dz * this.speed; return; }
     let wx = tx - c.x, wz = tz - c.z;
-    const l = Math.hypot(wx, wz);
+    const l = this.lag = Math.hypot(wx, wz);
     if (l > 0.01) { wx /= l; wz /= l; }
     const s = l > 3 ? this.speed * 1.5 : this.speed;
-    c.physics(dt, wx * s, wz * s, 6);
+    c.physics(dt, wx * s, wz * s, 9);
     if (l > 0.05) c.yaw += angDiff(Math.atan2(wx, wz), c.yaw) * Math.min(1, dt * 6);
     if (l > 25) { c.x = tx; c.z = tz; } // got shoved far away: snap back
+  }
+  // rain: nobody strolls
+  hurry(c) { const r = U.uRain.value, k = r > 0.2 ? 1.25 + 0.45 * Math.min(1, r) : 1; if (this.wet === k) return; this.speed = Math.min(4.2, this.speed / (this.wet || 1) * k); this.wet = k === 1 ? undefined : k; }
+}
+const HIT = { x: 0, z: 0, nx: 0, nz: 0 };
+
+// ------------------------------------------------------------ people on the beach
+// Along the water and up by the grass they walk and run, in between they lie on their towels, sit, or look at the sea.
+// Rain or the evening: they pack up and go back to the street
+const SUMMER = ['cit03', 'cit07', 'cit09', 'cit10', 'cit11', 'cit12', 'cit14'], SPORTY = ['cit03', 'cit10', 'cit12']; // (nobody lies in the sand in a suit)
+export class BeachBrain extends PedBrain {
+  constructor(char, mode) {
+    const r = G.map.nearestRoad(1000, char.z); super(char, r.edge, true, r.t); this.beach = true; this.mode = mode; this.dir = chance(0.5) ? 1 : -1; this.low = mode === 'run' || chance(0.6); this.line = this.low ? rand(1107, 1115) : rand(1031.5, 1040);
+    if (mode === 'run') this.speed = rand(2.7, 3.3); if (mode === 'lie' || mode === 'sit') { char.pose.activity = mode === 'lie' ? 'sleep' : 'sand'; char.pose.sandK = 1; }
+  }
+  rejoin() { this.stand = 0; this.path = null; if (this.char.x < 1018) { const b = this.char.brain = new PedBrain(this.char, this.edge, true, 0); b.rejoin(); } else if (!this.home) this.mode = 'walk'; }
+  // up from the sand first, then everything else
+  up(c, dt) { const P = c.pose; if (P.activity === 'sleep') { P.activity = 'sand'; P.sandK = 1; } if (P.activity !== 'sand') return false; P.sandK -= dt / 0.5; c.physics(dt, 0, 0, 20); if (P.sandK <= 0) { P.activity = null; P.sandK = 1; } return true; }
+  scare(x, z, t = 6) { const P = this.char.pose, a = P.activity; super.scare(x, z, t); if (a === 'sleep' || a === 'sand') P.activity = a; this.mode = 'walk'; }
+  danger(v, ux, uz, s, t, w) { const P = this.char.pose; if (P.activity === 'sleep' || P.activity === 'sand') { if (t < 1.6 && !(this.flee > 0)) { this.scare(this.char.x - (-uz * (s >= 0 ? 1 : -1)), this.char.z - ux * (s >= 0 ? 1 : -1), 3); } return; } super.danger(v, ux, uz, s, t, w); }
+  update(dt) {
+    const c = this.char; if (c.dead) return; const low = c.pose.activity === 'sleep' || c.pose.activity === 'sand';
+    if (low && (this.flee > 0 || this.wary > 0 || this.mode === 'walk')) { if (this.up(c, dt)) return; }
+    if ((this.skyT = (this.skyT || rand(1, 5)) - dt) <= 0) { this.skyT = 3; if (clock('sand') * wetSand() < 0.2 && !this.home && chance(0.5)) { this.home = true; this.mode = 'walk'; this.stand = 0; if (!low) c.pose.activity = null; c.phoneOut = false; } }
+    if (this.hop || this.flee > 0 || this.wary > 0 || this.lead || this.stand > 0) { super.update(dt); return; }
+    const far = G.nearestPlayerD2(c.x, c.z) > (G.quality.small ? 2000 : 5600); if (!far && (this.eyeT = (this.eyeT || rand(0, 0.4)) - dt) <= 0) { this.eyeT = 0.35; if (!low) this.watch(c); else this.want = 0; }
+    if (this.mode === 'lie' || this.mode === 'sit') { if (!far) c.physics(dt, 0, 0, 20); return; }
+    if (this.mode === 'look') { c.physics(dt, 0, 0, 12); c.yaw += angDiff(Math.PI / 2, c.yaw) * Math.min(1, dt * 3); if (chance(dt / 25)) this.mode = 'walk'; return; }
+    // walking: along their line; home: across the grass to the street
+    if (this.home) { if (c.x < 1009) { const b = c.brain = new PedBrain(c, this.edge, true, 0); b.rejoin(); return; } } else { if (c.z > BEACH.z1 - 8) this.dir = -1; else if (c.z < BEACH.z0 + 8) this.dir = 1; if (chance(dt / 60) && this.mode !== 'run') this.mode = 'look'; }
+    let dx = this.home ? 1004 - c.x : clamp((this.line - c.x) * 0.35, -1, 1), dz = this.home ? 0 : this.dir; const l = Math.hypot(dx, dz) || 1, v = this.home ? Math.max(1.7, this.speed) : this.speed; dx /= l; dz /= l; const a = (this.want || 0) * 0.6, x = dx - dz * a, z = dz + dx * a;
+    if (far) { c.x += dx * v * dt; c.z += dz * v * dt; c.y = Math.max(0, G.map.groundY(c.x, c.z)); c.vx = dx * v; c.vz = dz * v; c.yaw = Math.atan2(dx, dz); return; }
+    c.physics(dt, x * v, z * v, 9); c.yaw += angDiff(Math.atan2(x, z), c.yaw) * Math.min(1, dt * 6);
+    if (Math.hypot(c.vx, c.vz) < 0.3) { if ((this.stuck2 = (this.stuck2 || 0) + dt) > 1.2) { this.stuck2 = 0; this.line = rand(1031.5, 1040); this.dir = -this.dir; } } else this.stuck2 = 0;
   }
 }
 
@@ -376,24 +448,21 @@ export class NPCs {
   }
 
   // ------------------------------------------------------------ spawning
-  // the roads around here (longer ones more often). Somebody new picks from these: out of all the roads in the city
-  // nearly every pick would be too far away, and the streets never filled up
-  roads(px, pz, r) {
-    const k = r > 150 ? 'nearR' : 'nearP', N = this[k]; if (N && N.r === r && G.t - N.t < 2 && Math.hypot(N.x - px, N.z - pz) < 25) return N.l;
-    const m = G.map, E = m.nearAurelia(px, pz, 30) ? m.aurEdges : m.edges, l = [], R = r + 20;
-    for (const e of E) { const A = m.nodes[e.a], u = clamp((px - A.x) * e.dx + (pz - A.z) * e.dz, 0, e.len), dx = A.x + e.dx * u - px, dz = A.z + e.dz * u - pz; if (dx * dx + dz * dz < R * R) for (let n = Math.ceil(Math.min(e.len, r) / 70); n > 0; n--) l.push(e); }
+  // the streets around here with something going on (cityzones.js), the busier ones more often: streetlife.js picks from these
+  roads(px, pz, r, kind = 'ped') {
+    const k = 'near' + kind, N = this[k]; if (N && N.r === r && G.t - N.t < 2 && Math.hypot(N.x - px, N.z - pz) < 25) return N.l;
+    const l = []; for (const a of around(px, pz, r, kind).l) if (!a.e.beach && (kind === 'car' ? carsNow(a.e) : pedsNow(a.e)) > 0.12) for (let n = Math.ceil((a.hi - a.lo) / 70); n > 0; n--) l.push(a.e);
     this[k] = { l, r, t: G.t, x: px, z: pz }; return l;
   }
   // (fresh: you only just got here, so it may also happen in plain sight, a bit away. Otherwise only far off, behind you
   // or behind a building. The first tries are for places you're looking towards: that's where a full street counts)
   spawnTraffic(px, pz, cam, fresh) {
-    const m = G.map, isle = m.nearAurelia(px, pz, 30), E = this.roads(px, pz, this.reach || 220); if (!E.length) return null; // Isla Aurelia: golf carts, and only those
+    const m = G.map, isle = m.nearAurelia(px, pz, 30), N = around(px, pz, this.reach || 220, 'car'); if (!N.l.length) return null; // Isla Aurelia: golf carts, and only those
     for (let tries = 0; tries < 24; tries++) {
-      const e = E[(Math.random() * E.length) | 0]; if (e.road.aur && !isle) continue;
+      const { e, lo, hi } = choose(N);
       if (G.races && G.races.blocks(e)) continue; // the race course is closed
-      const t = rand(8, e.len - 8);
-      if (t < 8) continue;
-      const fwd = chance(0.5);
+      const fwd = chance(0.5), u = rand(lo, hi), t = fwd ? u : e.len - u;
+      if (t < 8 || t > e.len - 8) continue;
       const L = laneLine(e, fwd, 0);
       const x = L.sx + L.dx * t, z = L.sz + L.dz * t;
       const d = Math.hypot(x - px, z - pz);
@@ -419,11 +488,10 @@ export class NPCs {
   }
 
   spawnParked(px, pz) {
-    const m = G.map, E = this.roads(px, pz, this.reach || 220); if (!E.length) return null;
+    const m = G.map, N = around(px, pz, 170, 'park'); if (!N.l.length) return null;
     for (let tries = 0; tries < 10; tries++) {
-      const e = E[(Math.random() * E.length) | 0]; if (e.road.aur) continue;
-      const t = rand(14, e.len - 14);
-      if (t < 14) continue;
+      const { e, lo, hi } = choose(N), t = rand(lo, hi);
+      if (t < 14 || t > e.len - 14) continue;
       const side = chance(0.5) ? 1 : -1;
       const A = m.nodes[e.a];
       const off = (e.w / 2 - 1.3) * side;
@@ -441,11 +509,11 @@ export class NPCs {
   }
 
   spawnPed(px, pz, cam, fresh) {
-    const m = G.map, isle = m.nearAurelia(px, pz, 20), E = this.roads(px, pz, this.crowd || 95); if (!E.length) return null;
+    const m = G.map, isle = m.nearAurelia(px, pz, 20), N = around(px, pz, this.crowd || 95, 'ped'); if (!N.l.length) return null;
     for (let tries = 0; tries < 24; tries++) {
-      const e = E[(Math.random() * E.length) | 0];
-      const fwd = chance(0.5);
-      const t = rand(3, e.len - 3);
+      const { e, lo, hi } = choose(N); if (e.beach) { const c = this.spawnBeach(px, pz, rand(lo, hi), cam, fresh, tries); if (c) return c; continue; }
+      const fwd = chance(0.5), u = rand(lo, hi), t = fwd ? u : e.len - u;
+      if (t < 3 || t > e.len - 3) continue;
       const side = chance(0.5) ? 1 : -1;
       const A = m.nodes[fwd ? e.a : e.b];
       const dx = fwd ? e.dx : -e.dx, dz = fwd ? e.dz : -e.dz;
@@ -460,7 +528,7 @@ export class NPCs {
         const c = this.body(look.model, x, z, Math.atan2(dx, dz)); Object.assign(c, { paint: look.paint, paint2: look.paint2, skin: look.skin, hat: look.hat, fits: look.fits || null }); if (look.gang) c.gang = 'fuera';
         c.y = Math.max(0, m.groundY(x, z)); c.brain = new PedBrain(c, e, fwd, t); c.brain.side = side; c.brain.lane = rand(-0.2, 0.25) + (fwd === side > 0 ? 0.75 : 0); c.isPed = true; this.add(c); return c;
       }, c = one(look, x, z), b = c.brain, r = Math.random();
-      if (chance(0.1)) c.bag = chance(0.5) ? 'shopbag' : 'bag';
+      if (chance(0.1)) c.bag = chance(0.5) ? 'shopbag' : 'bag'; if (r >= 0.37 && r < 0.49 && U.uRain.value > 0.3) return c; // (nobody strolls along with a phone in the rain)
       // not everybody is just on their way: two together, somebody on the phone, a talk on the corner, a runner
       const other = () => { for (let k = 0; k < 4; k++) { const l = isle ? islanderLook() : x < -1200 && z < 2000 ? fueraLook() : randomPedLook(); if (l.model !== look.model) return l; } return look; };
       if (r < 0.2) { const o = one(other(), x - dz * 0.8 * side, z + dx * 0.8 * side); o.brain.lead = c; o.brain.side = side; b.speed = rand(1.1, 1.35); b.lane = Math.min(b.lane, 0.1); }
@@ -471,6 +539,34 @@ export class NPCs {
       return c;
     }
     return null;
+  }
+  // somebody on the sand: on a towel, sitting, looking at the sea, or walking and running along the water
+  spawnBeach(px, pz, z, cam, fresh, tries) {
+    const r = Math.random(), T = G.city.towels; let x, mode = r < 0.28 ? 'lie' : r < 0.46 ? 'sit' : r < 0.58 ? 'look' : r < 0.72 ? 'run' : 'walk';
+    if (mode === 'lie') { const q = T && pick(T.filter((q) => Math.abs(q[1] - pz) < (this.crowd || 95))); if (!q) return null; x = q[0]; z = q[1]; } else x = mode === 'sit' ? rand(1060, 1106) : mode === 'look' ? rand(1100, 1114) : chance(0.62) ? rand(1107, 1115) : rand(1031.5, 1040);
+    const d = Math.hypot(x - px, z - pz), R = this.crowd || 95, vx = x - cam.x, vz = z - cam.z, k = (vx * cam.fx + vz * cam.fz) / (Math.hypot(vx, vz) || 1); if (d < (fresh ? 14 : 28) || d > R) return null;
+    if (tries < 15 && k < 0.4 || !fresh && d < R * 0.66 && k > 0.5 && !unseen(x, z, 1.1)) return null;
+    for (const o of this.hash.query(x, z, 2.6, near)) if (Math.hypot(o.x - x, o.z - z) < 2.4) return null; if (mode !== 'lie' && G.city.collideCircle(x, z, 0.5, 0.3, HIT)) return null;
+    const one = (x, z, yaw, mode, not) => { const l = randomPedLook(), F = (mode === 'run' ? SPORTY : SUMMER).filter((k) => k !== not); if (/^cit/.test(l.model)) l.model = pick(F); const c = this.body(l.model, x, z, yaw); Object.assign(c, { paint: l.paint, paint2: l.paint2, skin: l.skin, hat: l.hat, fits: l.fits || null }); c.y = Math.max(0, G.map.groundY(x, z)); c.brain = new BeachBrain(c, mode); c.isPed = true; this.add(c); return c; };
+    if (mode === 'lie') { const up = chance(0.7) ? 1 : -1; return one(x, z + 0.86 * up, up > 0 ? 0 : Math.PI, 'lie'); } // (feet where they stand, the head lies behind them)
+    const c = one(x, z, mode === 'sit' || mode === 'look' ? Math.PI / 2 + rand(-0.4, 0.4) : 0, mode), b = c.brain; if (mode === 'walk' || mode === 'run') { c.yaw = b.dir > 0 ? 0 : Math.PI; b.line = x; }
+    if (mode === 'sit' && chance(0.5)) one(x + rand(-0.15, 0.15), z + 1.15, c.yaw + rand(-0.2, 0.1), 'sit', c.model); // two of them
+    else if (mode === 'walk' && chance(0.35)) { const o = one(x - 0.8, z, c.yaw, 'walk', c.model); o.brain.lead = c; o.brain.side = b.side; b.speed = rand(1, 1.25); }
+    else if (mode === 'look' && chance(0.4)) c.phoneOut = true;
+    return c;
+  }
+
+  // who is in the way of this car within the next two seconds? They get to jump (PedBrain.danger). Only for cars that
+  // won't brake for them: yours, other players', sirens, somebody fleeing or looking at their phone
+  warn(v, sp) {
+    const D = v.driver, B = D && D.brain; if (D && !D.isPlayer && !D.remote && !v.siren && !(B && (B.blind > 0 || B.panic > 0 || B.rush))) return;
+    const ux = v.vx / sp, uz = v.vz / sp, L = v.def.len / 2, look = Math.min(70, sp * 2.1 + 3), bend = clamp((v.yawRate || 0) / sp, -0.09, 0.09), half = v.def.wid / 2 + 0.55 + Math.min(0.5, sp * 0.02);
+    if (G.t > (v.walkT || 0)) { v.walkT = G.t + 0.2; const r = G.map.nearestRoad(v.x, v.z); v.walkway = !!r && r.d > r.edge.w / 2 - 0.4; } // (on the sidewalk, or across the sand)
+    for (const c of this.hash.query(v.x + ux * look * 0.5, v.z + uz * look * 0.5, look * 0.5 + 3, near2)) {
+      const b = c.brain; if (!b || !b.danger || b.hop || c.dead || c.vehicle || c.keep || c.stage || c.isPlayer || Math.abs(c.y - v.y) > 2) continue;
+      const dx = c.x - v.x, dz = c.z - v.z, f = dx * ux + dz * uz; if (f < L * 0.5 || f > look + L) continue; const s = dx * -uz + dz * ux + 0.5 * bend * f * f, t = (f - L) / sp; if (Math.abs(s) > (v.walkway ? half + 0.9 : half) + Math.min(1, t) * 0.3 || t > (v.walkway ? 2.1 : 1.7)) continue;
+      b.danger(v, ux, uz, Math.abs(s) < 0.05 ? (c.id || 0) % 2 - 0.5 : s, Math.max(0, t), v.walkway);
+    }
   }
 
   // ------------------------------------------------------------ per frame
@@ -501,6 +597,7 @@ export class NPCs {
     for (const v of G.vehicles.list) {
       const sp = Math.hypot(v.vx, v.vz);
       if (sp < 2.5 || v.kind === 'heli' || v.static) continue;
+      if (sp > 4.5 && v.kind !== 'boat' && !(v.y > 6 && v.def.fly)) this.warn(v, sp);
       const fx = Math.sin(v.yaw), fz = Math.cos(v.yaw);
       const near = this.charsNear(v.x, v.z, v.def.len / 2 + 1.5);
       for (const c of near) {
@@ -550,21 +647,26 @@ export class NPCs {
       for (const c of this.chars) if (c.isPed && !c.dead) peds++;
       const busy = G.player.interior && !dr ? 0 : 1, mul = 1 + more * 0.6;
       const isle = G.map.nearAurelia(ax, az, 30); // (quiet: a handful of carts, a few people out for a stroll)
-      // the city has its hours: full in the daytime and the evening, quieter late at night, and rain sends people inside
-      const h = G.R.hour, wet = U.uRain.value, day = h < 5 || h > 23.7 ? 0.5 : h < 7 ? 0.75 : 1, big = !q.small && !q.lite; this.crowd = big ? 120 : q.small ? 74 : 100; this.reach = big ? 250 : 220;
-      const T = (isle ? Math.min(9, q.traffic) : q.traffic * day) * busy * mul, K = Math.ceil(q.parked === undefined ? q.traffic * 0.45 : q.parked) * busy * mul, W = (isle ? Math.min(12, q.peds) : q.peds * day * (1 - 0.35 * Math.min(1, wet))) * busy * mul;
+      // how busy it is right here and now: the zone, the hour and the weather (cityzones.js). The quality level says how
+      // many that is when it's as full as it gets
+      const big = !q.small && !q.lite; this.crowd = big ? 120 : q.small ? 74 : 100; this.reach = big ? 250 : 220;
+      const T = (isle ? Math.min(9, q.traffic) * clock('home') * wetCars() : q.traffic * around(ax, az, this.reach, 'car').full) * busy * mul, K = Math.ceil(q.parked === undefined ? q.traffic * 0.45 : q.parked) * around(ax, az, 170, 'park').full * busy * mul, W = (isle ? Math.min(12, q.peds) * clock('phome') * wetPeople() : q.peds * around(ax, az, this.crowd, 'ped').full) * busy * mul;
       // (far too empty, say you just got here: several at once)
-      if (peds < W * 0.35) this.freshT = G.t + 1.5; const fresh = G.t < (this.freshT || 0);
+      if (peds < W * 0.35 && W - peds > 4) this.freshT = G.t + 1.5; const fresh = G.t < (this.freshT || 0);
       for (let n = traffic < T * 0.6 ? 3 : traffic < T ? 1 : 0; n-- > 0;) this.spawnTraffic(ax, az, cam, fresh);
       if (!isle) for (let n = parked < K * 0.5 ? 2 : parked < K ? 1 : 0; n-- > 0;) this.spawnParked(ax, az);
       for (let n = fresh ? 12 : peds < W * 0.85 ? 3 : peds < W ? 1 : 0; n-- > 0 && peds < W; peds++) this.spawnPed(ax, az, cam, fresh);
       // despawn. What's behind you goes earlier, so most of it is where you look
       const gone = (x, z, all, back) => { const dd = G.nearestPlayerD2(x, z); if (dd > all * all) return true; if (more || dr || dd < back * back) return false; const vx = x - cam.x, vz = z - cam.z, k = (vx * cam.fx + vz * cam.fz) / (Math.hypot(vx, vz) || 1); return k < -0.25 || k < 0.35 && dd > back * back * 1.8; };
+      // (more than there should be by now, it got late or it started to rain: they go as soon as you don't see it)
+      let offCars = more || dr ? 0 : traffic > T * 1.15 + 1.5 ? 1 : 0, offPeds = more || dr ? 0 : peds > W * 1.15 + 1.5 ? 2 : 0;
+      const away = (x, z, min, r) => { const vx = x - cam.x, vz = z - cam.z, l = Math.hypot(vx, vz) || 1, k = (vx * cam.fx + vz * cam.fz) / l; return l > min && (k < 0.3 || unseen(x, z, r)); };
       for (let i = G.vehicles.list.length - 1; i >= 0; i--) {
         const v = G.vehicles.list[i];
         if (v.keep || v.owned || v.mission || v === p.vehicle || (v.driver && v.driver.isPlayer)) continue;
         const dd = G.nearestPlayerD2(v.x, v.z), easy = v.traffic && !v.touched;
-        if ((easy ? gone(v.x, v.z, this.reach + 35, 175) : dd > 250 * 250) || (v.destroyed && v.fireT > 25 && dd > 60 * 60) || (v.sinking && v.sinkT > 6)) {
+        const over = offCars > 0 && easy && v.driver && v.driver.brain instanceof DriverBrain && !v.driver.brain.trail && away(v.x, v.z, 45, 3); if (over) offCars--;
+        if (over || (easy ? gone(v.x, v.z, this.reach + 35, 175) : dd > 250 * 250) || (v.destroyed && v.fireT > 25 && dd > 60 * 60) || (v.sinking && v.sinkT > 6)) {
           if (v.driver && !v.driver.isPlayer) { if (easy) this.rest(v.driver); else this.remove(v.driver); }
           this.garage(v);
         }
@@ -574,7 +676,7 @@ export class NPCs {
         if (c.keep) continue;
         const dd = G.nearestPlayerD2(c.x, c.z);
         if (c.vehicle) continue;
-        if (c.isPed && !c.dead) { if (gone(c.x, c.z, this.crowd + 28, 56)) this.rest(c); continue; }
+        if (c.isPed && !c.dead) { if (gone(c.x, c.z, this.crowd + 28, 56)) this.rest(c); else if (offPeds > 0 && !c.gang && !c.bagged && away(c.x, c.z, 18, 1.1)) { offPeds--; this.rest(c); } continue; }
         if (c.dead && (dd > 120 * 120 || c.deadT > 25)) this.remove(c);
         else if (!c.isPed && !c.isCop && !c.mission && !c.cashier && dd > 160 * 160) this.remove(c);
       }
@@ -582,8 +684,9 @@ export class NPCs {
   }
 }
 
-// ------------------------------------------------------------ traffic lights (Ultra)
-// Signals at real intersections. 22 s cycle: north-south green, yellow, all-red, east-west green, yellow, all-red.
+// ------------------------------------------------------------ traffic lights
+// Signals at real intersections. 30 s cycle: north-south green, yellow, all-red, east-west green, yellow, all-red. Long
+// enough to walk across the widest street while the other one has green.
 export class TrafficLights {
   constructor() {
     this.nodes = G.map.nodes.filter((n) => n.signal);
@@ -591,18 +694,21 @@ export class TrafficLights {
   }
   state(node, dir) {
     if (!node || !node.signal) return null;
-    const t = (G.t + node.sigOff) % 22;
-    const ns = t < 8 ? 'green' : t < 10 ? 'yellow' : 'red';
-    const ew = t >= 11 && t < 19 ? 'green' : t >= 19 && t < 21 ? 'yellow' : 'red';
+    const t = (G.t + node.sigOff * 1.36) % 30;
+    const ns = t < 12 ? 'green' : t < 14 ? 'yellow' : 'red';
+    const ew = t >= 15 && t < 27 ? 'green' : t >= 27 && t < 29 ? 'yellow' : 'red';
     return dir === 'NS' ? ns : ew;
   }
+  // crossing a road that runs this way: how many seconds until its cars get green again. 0: they have green or yellow
+  // now. null: no lights here
+  walk(node, dir) { if (!node || !node.signal) return null; const t = (G.t + node.sigOff * 1.36) % 30; return dir === 'NS' ? (t >= 14 ? 30 - t : 0) : t < 15 ? 15 - t : t >= 29 ? 45 - t : 0; }
   // lamp heads near the camera: instanced boxes, recoloured every frame
   render(scene) {
     if (!this.heads) {
       const g = new THREE.BoxGeometry(0.36, 0.36, 0.2);
       const col = new Uint8Array(24 * 4).fill(255); // plain flag for the PBR shader
       g.setAttribute('col', new THREE.BufferAttribute(new Uint8Array(g.attributes.position.count * 4).map((_, i) => (i % 4 === 3 ? 64 : 255)), 4, true));
-      this.heads = new THREE.InstancedMesh(g, MATL(), 600);
+      this.heads = new THREE.InstancedMesh(g, MATL(), 900);
       this.heads.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       this.heads.setColorAt(0, new THREE.Color());
       this.heads.frustumCulled = false;
@@ -610,14 +716,19 @@ export class TrafficLights {
       void col;
     }
     const cam = G.camera.position, m = this._m || (this._m = new THREE.Matrix4()), c = this._c || (this._c = new THREE.Color());
-    let k = 0;
-    const COL = { green: [0.1, 1.4, 0.3], yellow: [1.6, 1.0, 0.05], red: [1.7, 0.08, 0.05] }, OFF = [0.06, 0.06, 0.06];
+    if (this.at && Math.abs(G.t - this.at.t) < 0.15 && dist2(cam.x, cam.z, this.at.x, this.at.z) < 64) return; this.at = { t: G.t, x: cam.x, z: cam.z }; // (they don't move: ten times a second is plenty)
+    let k = 0; const far = G.quality.lite ? 110 : 170;
+    const COL = { green: [0.1, 1.4, 0.3], yellow: [1.6, 1.0, 0.05], red: [1.7, 0.08, 0.05] }, OFF = [0.06, 0.06, 0.06], WALK = [1.2, 1.3, 1.35], WAIT = [1.5, 0.45, 0.04];
     for (const n of this.nodes) {
-      if (dist2(n.x, n.z, cam.x, cam.z) > 170 * 170 || k > 575) continue;
+      if (dist2(n.x, n.z, cam.x, cam.z) > far * far || k > 866) continue;
       // a pole on every corner, with a head for each road
       for (const [sx, sz] of n.corners) {
         for (const dir of ['NS', 'EW']) {
           const st = this.state(n, dir);
+          { // for people: white to walk, orange to wait, blinking when it's about to end. It faces whoever comes from the other side
+            const l = this.walk(n, dir), go = l > 4.5, x = n.x + sx * (n.wNS / 2 + 1.2), z = n.z + sz * (n.wEW / 2 + 1.2), W = go ? WALK : l > 0 && l % 0.8 < 0.4 ? OFF : WAIT, o = 0.19;
+            m.makeScale(dir === 'NS' ? 0.3 : 0.72, 0.9, dir === 'NS' ? 0.72 : 0.5).setPosition(x - (dir === 'NS' ? sx * o : 0), 2.86, z - (dir === 'EW' ? sz * o : 0)); this.heads.setMatrixAt(k, m); c.setRGB(W[0], W[1], W[2]); this.heads.setColorAt(k, c); k++;
+          }
           const facing = dir === 'NS' ? (sz > 0 ? Math.PI : 0) : (sx > 0 ? -Math.PI / 2 : Math.PI / 2);
           const hx = n.x + sx * (n.wNS / 2 + 1.2), hz = n.z + sz * (n.wEW / 2 + 1.2);
           const ox = Math.sin(facing) * 0.25, oz = Math.cos(facing) * 0.25;

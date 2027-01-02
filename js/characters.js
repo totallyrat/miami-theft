@@ -915,6 +915,11 @@ function activityPose(P, set, yaw = 0) {
       set(1, -1.5, 0, 0.1); set(3, -1.5, 0, -0.1);
       break;
     }
+    case 'sand': { // sitting on the ground, leaning back on both hands. sandK: 1 sitting, 0 back on your feet
+      const k = P.sandK === undefined ? 1 : P.sandK, b = s(t * 1.1) * 0.015; P.rootY = -0.77 * k; P.rootPitch = -0.22 * k; set(5, -1.74 * k, 0, 0.16 * k); set(6, 1.06 * k, 0, 0); set(7, -1.52 * k, 0, -0.2 * k); set(8, 0.62 * k, 0, 0);
+      set(1, 0.95 * k + b, 0, 0.3 * k); set(2, -0.05, 0, 0); set(3, 0.95 * k + b, 0, -0.3 * k); set(4, -0.05, 0, 0); set(0, 0.12 * k + b, 0, 0);
+      break;
+    }
     case 'sleep': {
       P.rootPitch = -1.52; P.rootY = 0.1;
       const br = s(t * 1.4) * 0.03;

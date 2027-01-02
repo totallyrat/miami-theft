@@ -223,20 +223,23 @@ export class Player {
     c.animate(dt);
   }
 
-  // you have weight: a moment to get going, a moment to stop, and you run where you're facing. Turning round at a run
-  // means slowing down first (gait.js does the legs)
+  // you have weight, and grip: a moment to get going, a moment to stop, and you go where you're facing. What's left of the
+  // old direction is gone within a step, so a turn never slides; a sharp one costs speed instead (gait.js does the legs)
   walk(dt, c, wx, wz, mag, tv) {
     if (!c.grounded || c.swimming) { c.physics(dt, wx * tv, wz * tv, c.grounded ? 14 : 2); return; }
-    if (c.slow < 1) tv *= c.slow; const sp = Math.hypot(c.vx, c.vz); let tx = wx * tv, tz = wz * tv;
-    if (!this.aiming && mag > 0.1) { // along the way you face, more and more the faster you go
-      const d = angDiff(Math.atan2(wx, wz), c.yaw), a = Math.abs(d), k = clamp((sp - 0.6) / 2.2, 0, 1), dir = c.yaw + d * (1 - k * 0.8), t = tv * (1 - k * 0.88 * clamp((a - 0.9) / 1.3, 0, 1)); tx = Math.sin(dir) * t; tz = Math.cos(dir) * t;
+    if (c.slow < 1) tv *= c.slow; const sp = Math.hypot(c.vx, c.vz), q = c.slow < 1 ? Math.max(0.05, c.slow) : 1; let nx, nz;
+    if (this.aiming || mag <= 0.1) { // stopping, or stepping any which way behind a gun
+      const tx = mag > 0.1 ? wx * tv : 0, tz = mag > 0.1 ? wz * tv : 0, dx = tx - c.vx, dz = tz - c.vz, l = Math.hypot(dx, dz), k = l > 1e-4 ? Math.min(1, (this.aiming ? 30 : 15 + sp * 2.4) * dt / l) : 1; nx = c.vx + dx * k; nz = c.vz + dz * k;
+    } else {
+      const d = angDiff(Math.atan2(wx, wz), c.yaw), a = Math.abs(d), k = clamp((sp - 0.5) / 1.5, 0, 1), dir = c.yaw + d * (1 - k), ux = Math.sin(dir), uz = Math.cos(dir), t = tv * (1 - k * 0.8 * clamp((a - 0.7) / 1.3, 0, 1));
+      let f = c.vx * ux + c.vz * uz, r = c.vz * ux - c.vx * uz; f += clamp(t - f, -34 * dt, (20 - clamp((sp - 3.5) / 3.7, 0, 1) * 11) * dt); r -= clamp(r, -46 * dt, 46 * dt);
+      nx = ux * f - uz * r; nz = uz * f + ux * r;
     }
-    const dx = tx - c.vx, dz = tz - c.vz, l = Math.hypot(dx, dz), up = Math.hypot(tx, tz) > sp, rate = this.aiming ? 22 : mag < 0.1 ? 9.5 + sp * 1.1 : up ? 12 - clamp((sp - 3.5) / 3.7, 0, 1) * 6.5 : 15, s = Math.min(l, rate * dt, l * (1 - Math.exp(-16 * dt)) + rate * dt * 0.35);
-    const k = l > 1e-4 ? s / l : 1, q = c.slow < 1 ? Math.max(0.05, c.slow) : 1; c.physics(dt, (c.vx + dx * k) / q, (c.vz + dz * k) / q, 400); // (physics takes care of being hurt: not twice)
+    c.physics(dt, nx / q, nz / q, 400); // (physics takes care of being hurt: not twice)
   }
   face(dt, c, to) {
-    const d = angDiff(to, c.yaw), sp = Math.hypot(c.vx, c.vz), max = 9.5 - clamp(sp / 7.2, 0, 1) * 3.6, want = clamp(d * 9, -max, max);
-    this.yawV = smooth(this.yawV || 0, want, 18, dt); const s = this.yawV * dt; c.yaw += Math.abs(s) > Math.abs(d) && s * d > 0 ? d : s;
+    const d = angDiff(to, c.yaw), sp = Math.hypot(c.vx, c.vz), max = 11 - clamp(sp / 7.2, 0, 1) * 3.6, want = clamp(d * 11, -max, max);
+    this.yawV = smooth(this.yawV || 0, want, 24, dt); const s = this.yawV * dt; c.yaw += Math.abs(s) > Math.abs(d) && s * d > 0 ? d : s;
   }
 
   // workouts, sleeping, dancing, drinking: stand still and play the animation; move/jump/F to stop

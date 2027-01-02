@@ -5,6 +5,7 @@
 import * as THREE from './three.js';
 import { G } from './game.js';
 import { U, GRADE } from './render.js';
+import { clock, wetCars, zone } from './cityzones.js';
 import { SKY_BASE } from './ultra.js';
 
 const MOST = 1400, PAINT = [0xe9e9ea, 0xd8d9db, 0x1b1c1f, 0x2a2d33, 0x8c9096, 0x6a6e75, 0x9a1f26, 0x1f3f7a, 0xf4f4f2, 0x3b4a3a, 0xc9b896, 0xe0a81c];
@@ -26,7 +27,7 @@ export class FarTraffic {
   constructor(city, scene) {
     const m = city.map, lin = !!G.R.ultra, L = [], E = [];
     const lanes = (e) => (e.lanes === 2 ? 2 : 1); let all = 0;
-    for (const e of m.edges) { const r = e.road; if (r.ferry || r.landing || r.aur || r.service || e.len < 24) continue; const w = e.len * lanes(e) * (r.highway ? 1.5 : 1); all += w; E.push([e, w]); }
+    for (const e of m.edges) { const r = e.road; if (r.ferry || r.landing || r.aur || e.len < 24) continue; const w = e.len * lanes(e) * zone(e).car; if (!(w > 0)) continue; all += w; E.push([e, w]); }
     const per = MOST / all, c = new THREE.Color(); let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
     for (const [e, w] of E) {
       const A = m.nodes[e.a], B = m.nodes[e.b], Y = (x, z) => Math.max(0, m.groundY(x, z)), yA = Y(A.x, A.z), yB = Y(B.x, B.z), yM = Y((A.x + B.x) / 2, (A.z + B.z) / 2);
@@ -64,7 +65,7 @@ export class FarTraffic {
     this.mesh.frustumCulled = false; this.mesh.renderOrder = 0.4; scene.add(this.mesh);
   }
   update(p, view) {
-    const q = G.quality, a = q.traffic / 38, P = G.player, c = P && P.char, h = G.R.hour, late = h > 23.5 || h < 5 ? 0.45 : h < 6.5 ? 0.7 : 1;
+    const q = G.quality, a = q.traffic / 26, P = G.player, c = P && P.char, late = Math.min(1, 0.1 + clock('road') * 0.5 + clock('work') * 0.45) * wetCars(); // (the same hours and weather as the real ones, npc.js)
     this.near.value = Math.min(260, q.draw * 1.05); this.end.value = Math.min(view * 0.62, 2200); this.mid.value.set(c ? c.x : p.x, c ? c.z : p.z);
     const n = q.photo || G.studio && G.studio.on ? 0 : Math.round(this.n * Math.min(1, a * 0.9 + (a > 0 ? 0.12 : 0)) * late); this.mesh.geometry.instanceCount = n; this.mesh.visible = n > 0 && U.uIndoor.value < 0.5;
   }
